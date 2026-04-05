@@ -1,0 +1,1359 @@
+import React, { useState, useRef } from 'react';
+import axios from 'axios';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  ShoppingCart, 
+  User, 
+  Menu, 
+  X, 
+  Search, 
+  Gift, 
+  Percent,
+  Sparkles,
+  ChevronDown,
+  ChevronRight,
+  Headphones,
+  Blocks,
+  Puzzle,
+  Music,
+  Dices,
+  Sofa,
+  Car,
+  Baby,
+  Clock,
+  TrendingUp
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import SidebarMenu from '@/components/SidebarMenu';
+import TopBar from '@/components/TopBar';
+import { useData } from '@/context/DataContext';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { formatCurrency } from '@/lib/utils';
+
+const NAV_ITEMS = [
+  { label: 'BRINQUEDOS', id: 'toys', icon: Blocks },
+  { label: 'BRINQUEDOS\nEDUCATIVOS', id: 'educational', icon: Puzzle },
+  { label: 'INSTRUMENTOS\nMUSICAIS', id: 'music', icon: Music },
+  { label: 'JOGOS E\nDESAFIOS', id: 'games', icon: Dices },
+  { label: 'MÓVEIS E\nDECORAÇÃO', id: 'furniture', icon: Sofa },
+  { label: 'PROMOÇÕES', id: 'promo', icon: Percent },
+  { label: 'CARRINHOS', id: 'cars', icon: Car },
+  { label: 'POR IDADE', id: 'age', icon: Baby },
+];
+
+const Header = ({
+  cartItemsCount,
+  onCartClick,
+  onAuthClick,
+  user,
+  onLogout,
+  onSelectCategory
+}) => {
+  const { settings, categories, products } = useData();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
+  const suppressQuerySyncRef = useRef(false);
+  const titleFontStyle = {
+    fontFamily: '"Calibri", "Calibri (Corpo)", "Segoe UI", system-ui, -apple-system, "DM Sans", sans-serif',
+  };
+  
+  // Search Autocomplete State
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [isSearchHovered, setIsSearchHovered] = useState(false);
+  const [isSearchButtonHovered, setIsSearchButtonHovered] = useState(false);
+  const [isSearchButtonActive, setIsSearchButtonActive] = useState(false);
+  const [recentSearches, setRecentSearches] = useState([]);
+  const [trendingSearches, setTrendingSearches] = useState([]);
+  const searchContainerRef = useRef(null);
+  const mobileSearchRef = useRef(null);
+  const envApiBase = import.meta.env.VITE_API_URL;
+  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
+    ? envApiBase
+    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const handleAccountClick = () => {
+    if (user) {
+      setIsUserMenuOpen(!isUserMenuOpen);
+      return;
+    }
+    onAuthClick();
+  };
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
+    if (normalizedUrl !== url) return normalizedUrl;
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    return `${apiBase}${url}`;
+  };
+  const defaultHomeButtonsEffects = {
+    variant: 'classic',
+    shimmerColor: '#ffffff',
+    borderColor: settings?.themeColors?.accent?.background || '#facc15',
+    glowColor: settings?.themeColors?.accent?.background || '#f59e0b',
+    disableBorder: false,
+    intensity: 70
+  };
+  const defaultSearchBarStyle = {
+    variant: 'classic',
+    backgroundColor: '#ffffff',
+    borderColor: '#e5e7eb',
+    borderWidth: 1,
+    radius: 999,
+    textColor: '#4b5563',
+    placeholderColor: '#9ca3af',
+    placeholderText: 'Encontre aqui um mundo de diversão...',
+    shadowStrength: 20,
+    glowColor: settings?.themeColors?.accent?.background || '#f59e0b',
+    glowStrength: 50,
+    hoverScale: 1.01,
+    focusScale: 1,
+    focusRingColor: settings?.themeColors?.primary?.background || '#a855f7',
+    focusRingWidth: 2,
+    buttonFrom: settings?.themeColors?.primary?.background || '#facc15',
+    buttonTo: settings?.themeColors?.secondary?.background || '#f97316',
+    buttonIconColor: settings?.themeColors?.primary?.text || '#ffffff',
+    buttonBorderColor: '#ffffff',
+    buttonBorderAlpha: 0.5,
+    buttonHoverScale: 1.05,
+    buttonActiveScale: 0.98,
+    buttonShimmer: true
+  };
+  const normalizeHexColor = (value) => {
+    if (!value || typeof value !== 'string') return null;
+    let hex = value.replace('#', '').trim();
+    if (hex.length === 3) {
+      hex = hex.split('').map((char) => `${char}${char}`).join('');
+    }
+    if (hex.length !== 6) return null;
+    const intValue = Number.parseInt(hex, 16);
+    if (Number.isNaN(intValue)) return null;
+    return {
+      r: (intValue >> 16) & 255,
+      g: (intValue >> 8) & 255,
+      b: intValue & 255
+    };
+  };
+  const hexToRgba = (value, alpha) => {
+    const rgb = normalizeHexColor(value);
+    const clampedAlpha = Math.max(0, Math.min(1, alpha));
+    if (!rgb) return `rgba(255, 255, 255, ${clampedAlpha})`;
+    return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${clampedAlpha})`;
+  };
+  const clampNumber = (value, min, max, fallback) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return fallback;
+    return Math.max(min, Math.min(max, numeric));
+  };
+  const normalizeHomeButtonsEffects = (value) => {
+    const next = { ...defaultHomeButtonsEffects, ...(value || {}) };
+    const intensity = Number.isFinite(Number(next.intensity))
+      ? Number(next.intensity)
+      : defaultHomeButtonsEffects.intensity;
+    return {
+      ...next,
+      intensity: Math.max(0, Math.min(100, intensity))
+    };
+  };
+  const normalizeSearchBarStyle = (value) => {
+    const next = { ...defaultSearchBarStyle, ...(value || {}) };
+    const variant = next.variant || 'classic';
+    let shadowStrength = clampNumber(next.shadowStrength, 0, 100, defaultSearchBarStyle.shadowStrength);
+    let glowStrength = clampNumber(next.glowStrength, 0, 100, defaultSearchBarStyle.glowStrength);
+    if (variant === 'soft') {
+      shadowStrength *= 0.7;
+      glowStrength *= 0.7;
+    }
+    if (variant === 'flat') {
+      shadowStrength = 0;
+      glowStrength = 0;
+    }
+    const placeholderText = typeof next.placeholderText === 'string' && next.placeholderText.trim().length > 0
+      ? next.placeholderText
+      : defaultSearchBarStyle.placeholderText;
+    return {
+      ...next,
+      variant,
+      placeholderText,
+      borderWidth: clampNumber(next.borderWidth, 0, 6, defaultSearchBarStyle.borderWidth),
+      radius: clampNumber(next.radius, 0, 1000, defaultSearchBarStyle.radius),
+      shadowStrength,
+      glowStrength,
+      hoverScale: clampNumber(next.hoverScale, 1, 1.2, defaultSearchBarStyle.hoverScale),
+      focusScale: clampNumber(next.focusScale, 1, 1.2, defaultSearchBarStyle.focusScale),
+      focusRingWidth: clampNumber(next.focusRingWidth, 0, 12, defaultSearchBarStyle.focusRingWidth),
+      buttonBorderAlpha: clampNumber(next.buttonBorderAlpha, 0, 1, defaultSearchBarStyle.buttonBorderAlpha),
+      buttonHoverScale: clampNumber(next.buttonHoverScale, 1, 1.2, defaultSearchBarStyle.buttonHoverScale),
+      buttonActiveScale: clampNumber(next.buttonActiveScale, 0.9, 1, defaultSearchBarStyle.buttonActiveScale)
+    };
+  };
+
+  const getDefaultHeaderStarsEffect = () => ({
+    enabled: true,
+    opacity: 20,
+    animationSpeed: 'normal',
+    image: 'https://www.transparenttextures.com/patterns/stardust.png'
+  });
+
+  const normalizeHeaderStarsEffect = (value) => {
+    const next = { ...getDefaultHeaderStarsEffect(), ...(value || {}) };
+    return {
+      ...next,
+      opacity: Math.max(0, Math.min(100, Number(next.opacity) || 20))
+    };
+  };
+
+  const homeButtonsEffects = normalizeHomeButtonsEffects(settings?.homeButtonsEffects);
+  const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
+  const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
+
+  const homeEffectsVariant = homeButtonsEffects.variant || 'classic';
+  const intensityFactor = Math.max(
+    0,
+    Math.min(
+      1,
+      (homeEffectsVariant === 'soft' ? 0.6 : 1) * (homeButtonsEffects.intensity / 100)
+    )
+  );
+  const homeEffectsEnabled = homeEffectsVariant !== 'none' && intensityFactor > 0;
+  const homeShimmerStyle = {
+    backgroundImage: `linear-gradient(to right, rgba(255,255,255,0), ${hexToRgba(homeButtonsEffects.shimmerColor, 0.45 * intensityFactor)}, rgba(255,255,255,0))`
+  };
+  const homeBorderStyle = {
+    backgroundColor: homeButtonsEffects.borderColor,
+    boxShadow: `0 0 ${6 + 10 * intensityFactor}px ${hexToRgba(homeButtonsEffects.borderColor, 0.7 * intensityFactor)}`
+  };
+  const homeGlowStyle = {
+    backgroundImage: `linear-gradient(to top, ${hexToRgba(homeButtonsEffects.glowColor, 0.25 * intensityFactor)}, rgba(0,0,0,0))`
+  };
+  const showHomeBorder = !homeButtonsEffects.disableBorder;
+  const searchBarGlowIntensity = Math.max(0, Math.min(1, searchBarStyle.glowStrength / 100));
+  const searchBarGlowOpacity = (isSearchHovered || isSearchFocused) && searchBarStyle.glowStrength > 0
+    ? Math.min(1, 0.25 + searchBarGlowIntensity)
+    : 0;
+  const searchBarGlowStyle = {
+    backgroundImage: `linear-gradient(90deg, ${hexToRgba(searchBarStyle.glowColor, 0.35 * searchBarGlowIntensity)}, ${hexToRgba(searchBarStyle.glowColor, 0.7 * searchBarGlowIntensity)}, ${hexToRgba(searchBarStyle.glowColor, 0.35 * searchBarGlowIntensity)})`
+  };
+  const searchBarBaseShadow = searchBarStyle.shadowStrength > 0
+    ? `inset 0 1px ${4 + searchBarStyle.shadowStrength * 0.1}px rgba(0,0,0,${0.08 + searchBarStyle.shadowStrength / 500})`
+    : '';
+  const searchBarFocusRing = isSearchFocused && searchBarStyle.focusRingWidth > 0
+    ? `0 0 0 ${searchBarStyle.focusRingWidth}px ${hexToRgba(searchBarStyle.focusRingColor, 0.4)}`
+    : '';
+  const searchBarBoxShadow = [searchBarBaseShadow, searchBarFocusRing].filter(Boolean).join(', ');
+  const searchBarWrapperScale = isSearchFocused
+    ? searchBarStyle.focusScale
+    : isSearchHovered
+      ? searchBarStyle.hoverScale
+      : 1;
+  const searchButtonScale = isSearchButtonActive
+    ? searchBarStyle.buttonActiveScale
+    : isSearchButtonHovered
+      ? searchBarStyle.buttonHoverScale
+      : 1;
+  const searchButtonBorderColor = hexToRgba(searchBarStyle.buttonBorderColor, searchBarStyle.buttonBorderAlpha);
+  const searchButtonShadow = searchBarStyle.glowStrength > 0
+    ? `0 0 ${8 + searchBarStyle.glowStrength * 0.25}px ${hexToRgba(searchBarStyle.buttonTo, 0.3 * searchBarGlowIntensity)}`
+    : '';
+  const homeButtonEffectsNodes = homeEffectsEnabled ? (
+    <>
+      <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] group-active:animate-[shimmer_1.5s_infinite] z-0" style={homeShimmerStyle}></div>
+      {showHomeBorder && (
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0 h-[2px] group-hover:w-full group-active:w-full transition-all duration-300 z-10" style={homeBorderStyle}></div>
+      )}
+      {showHomeBorder && (
+        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-[2px] group-hover:w-full group-active:w-full transition-all duration-300 z-10" style={homeBorderStyle}></div>
+      )}
+      <div className="absolute bottom-0 left-0 right-0 h-1/2 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 z-0" style={homeGlowStyle}></div>
+    </>
+  ) : null;
+
+  React.useEffect(() => {
+    if (suppressQuerySyncRef.current) {
+      suppressQuerySyncRef.current = false;
+      return;
+    }
+    setSearchTerm(searchParams.get('q') || '');
+  }, [searchParams]);
+
+  // Load Search History and Trends
+  React.useEffect(() => {
+    const history = JSON.parse(localStorage.getItem('searchHistory') || '[]');
+    setRecentSearches(history);
+
+    const fetchTrends = async () => {
+      try {
+        const response = await axios.get('/api/search/trends');
+        if (response.data.success) {
+          setTrendingSearches(response.data.trends);
+        }
+      } catch (error) {
+        console.error('Error fetching trends:', error);
+      }
+    };
+    fetchTrends();
+  }, []);
+
+  // Close menus when clicking outside
+  React.useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (isUserMenuOpen && !event.target.closest('.user-menu-container')) {
+        setIsUserMenuOpen(false);
+      }
+      
+      const isDesktopClick = searchContainerRef.current && searchContainerRef.current.contains(event.target);
+      const isMobileClick = mobileSearchRef.current && mobileSearchRef.current.contains(event.target);
+      
+      if (isSearchFocused && !isDesktopClick && !isMobileClick) {
+        setIsSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isUserMenuOpen, isSearchFocused]);
+
+  const productSuggestions = React.useMemo(() => {
+    const normalizedTerm = searchTerm.trim().toLowerCase();
+    if (!normalizedTerm) return [];
+    return (products || [])
+      .filter((product) => {
+        const name = String(product.name || '').toLowerCase();
+        const sku = String(product.sku || '').toLowerCase();
+        return name.includes(normalizedTerm) || sku.includes(normalizedTerm);
+      })
+      .slice(0, 6)
+      .map((product) => {
+        const promoPrice = product.promotionalPrice ?? product.promotional_price;
+        const basePrice = product.price ?? 0;
+        const images = Array.isArray(product.images) ? product.images : [];
+        const detailedImages = Array.isArray(product.imagesDetailed) ? product.imagesDetailed : [];
+        const detailedImage = detailedImages[0];
+        const imageSource = product.imageThumb || product.image || detailedImage?.thumb_path || detailedImage?.url || detailedImage || images[0] || '';
+        return {
+          id: product.id,
+          name: product.name || 'Produto',
+          price: promoPrice ?? basePrice,
+          originalPrice: promoPrice ? basePrice : null,
+          image: imageSource
+        };
+      });
+  }, [products, searchTerm]);
+
+  const textSuggestions = React.useMemo(() => {
+    const normalizedTerm = searchTerm.trim().toLowerCase();
+    if (!normalizedTerm) return [];
+    const uniqueNames = [];
+    const seen = new Set();
+    (products || []).forEach((product) => {
+      const name = String(product.name || '').trim();
+      if (!name) return;
+      if (!name.toLowerCase().includes(normalizedTerm)) return;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      uniqueNames.push(name);
+    });
+    return uniqueNames.slice(0, 6);
+  }, [products, searchTerm]);
+
+  const handleProductSelect = (productId) => {
+    navigate(`/produto/${productId}`);
+    setSearchTerm('');
+    suppressQuerySyncRef.current = true;
+    setIsSearchFocused(false);
+    setIsMobileMenuOpen(false);
+  };
+
+  const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
+
+  // 1. Process configured items from settings
+  const configuredItems = (settings?.navItems || []).map(item => {
+    const iconValue = item.icon ? item.icon.trim() : '';
+    const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
+    const rawId = String(item.id || '').trim();
+    const normalizedIdValue = normalizeId(rawId);
+    const matchedCategory = normalizedIdValue
+      ? (categories || []).find(cat => {
+          const catId = normalizeId(cat.id);
+          const catSlug = normalizeId(cat.slug);
+          return catId === normalizedIdValue || catSlug === normalizedIdValue;
+        })
+      : null;
+    const normalizedId = matchedCategory ? matchedCategory.slug : rawId;
+    const labelValue = item.label && item.label.trim()
+      ? item.label.trim()
+      : (matchedCategory ? matchedCategory.name.toUpperCase() : item.label);
+    
+    let IconComponent = null;
+    if (!isUrl) {
+         const iconMap = {
+            toys: Blocks, educational: Puzzle, music: Music, games: Dices, 
+            furniture: Sofa, promotions: Percent, cars: Car, age: Baby,
+            clothing: Gift, electronics: Headphones, accessories: Sparkles,
+            default: Gift
+        };
+        IconComponent = iconMap[normalizedId] || iconMap[iconValue] || Blocks;
+    }
+
+    const resolvedIcon = isUrl ? resolveImageUrl(iconValue) : iconValue;
+    return { ...item, id: normalizedId, label: labelValue, icon: resolvedIcon, isUrl, IconComponent };
+  }).filter(item => !hiddenIds.has(normalizeId(item.id)));
+
+  // 2. Identify DB categories NOT in configured items
+  const iconMapReference = {
+      toys: Blocks, educational: Puzzle, music: Music, games: Dices, 
+      furniture: Sofa, promotions: Percent, cars: Car, age: Baby,
+      clothing: Gift, electronics: Headphones, accessories: Sparkles,
+      default: Gift
+  };
+
+  const missingCategories = (categories || []).filter(cat => {
+      // Check if category slug or id exists in configured items
+      const catSlug = normalizeId(cat.slug);
+      const catId = normalizeId(cat.id);
+      
+      return !configuredItems.some(item => {
+        const itemId = normalizeId(item.id);
+        return itemId === catSlug || itemId === catId;
+      }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
+  }).map(cat => ({
+      label: cat.name.toUpperCase(),
+      id: cat.slug,
+      icon: cat.slug,
+      isUrl: false,
+      IconComponent: iconMapReference[cat.slug] || iconMapReference.default
+  }));
+
+  // 3. Merge: Configured items first, then new categories
+  let navigationItems = [...configuredItems, ...missingCategories];
+
+  // If both are empty (initial load or no data), fallback to static NAV_ITEMS
+  if (navigationItems.length === 0 && (!categories || categories.length === 0)) {
+       navigationItems = NAV_ITEMS.map(item => ({ ...item, isUrl: false, IconComponent: item.icon }));
+  }
+
+  const handleNavClick = (id, scrollToProducts = true) => {
+    if (location.pathname !== '/') {
+      navigate('/');
+      if (id !== 'all') {
+         // Optional: Implement logic in Home.jsx
+      }
+    } else {
+      if (onSelectCategory) {
+        onSelectCategory(id, scrollToProducts);
+      }
+    }
+    setIsMobileMenuOpen(false);
+  };
+
+  const resetSearch = () => {
+    setSearchTerm('');
+    if (location.pathname !== '/' || location.search) {
+      navigate('/');
+    } else {
+      const header = document.getElementById('main-header');
+      if (header) {
+        header.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      handleNavClick('all', false);
+    }
+  };
+
+  const handleSearch = (termOrEvent) => {
+    const termToSearch = typeof termOrEvent === 'string' ? termOrEvent : searchTerm;
+
+    if (termToSearch.trim()) {
+      // Save to history
+      const newHistory = [termToSearch.trim(), ...recentSearches.filter(t => t !== termToSearch.trim())].slice(0, 5);
+      setRecentSearches(newHistory);
+      localStorage.setItem('searchHistory', JSON.stringify(newHistory));
+
+      navigate(`/?q=${encodeURIComponent(termToSearch.trim())}`);
+      setSearchTerm('');
+      suppressQuerySyncRef.current = true;
+      setIsMobileMenuOpen(false);
+      setIsSearchFocused(false);
+      
+      // Scroll to products section if on home page
+      setTimeout(() => {
+          const productsSection = document.getElementById('products');
+          if (productsSection) {
+            productsSection.scrollIntoView({ behavior: 'smooth' });
+          }
+      }, 100);
+    } else {
+      resetSearch();
+      setIsMobileMenuOpen(false);
+    }
+  };
+
+  const clearSearchHistory = () => {
+    setRecentSearches([]);
+    localStorage.removeItem('searchHistory');
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      handleSearch();
+    }
+  };
+
+  const hasSearchTerm = searchTerm.trim().length > 0;
+
+  const getFriezeStyle = () => {
+    const frieze = settings?.headerFrieze;
+    const height = frieze?.height ? `${frieze.height}px` : '4px';
+
+    if (!frieze) {
+      return { backgroundImage: 'linear-gradient(90deg, #d97706, #fcd34d, #d97706)', height };
+    }
+    if (frieze.enabled === false) {
+      return { display: 'none' };
+    }
+    
+    let style = { height };
+
+    if (frieze.type === 'solid') {
+      style.backgroundColor = frieze.solid || '#d97706';
+    } else {
+      style.backgroundImage = `linear-gradient(90deg, ${frieze.gradientFrom || '#d97706'}, ${frieze.gradientTo || '#fcd34d'})`;
+    }
+    return style;
+  };
+  const friezeStyle = getFriezeStyle();
+
+  return (
+    <>
+      <SidebarMenu 
+        isOpen={isSidebarOpen} 
+        onClose={() => setIsSidebarOpen(false)} 
+        onSelectCategory={handleNavClick}
+      />
+      
+      <header id="main-header" className="relative z-50 flex flex-col shadow-xl">
+        
+        <TopBar />
+
+        {/* Golden Divider Line (Top) */}
+        <div className="w-full shadow-md relative z-[60] border-y border-black/10 -mt-[1px]" style={friezeStyle}></div>
+
+        {/* 2. Main Header (Gradient Background) */}
+        <div 
+          className="relative pt-2 shadow-md z-[70] overflow-visible"
+          style={(() => {
+            const bg = settings?.headerBackground;
+            if (!bg) {
+              return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
+            }
+            if (typeof bg === 'string') {
+              return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+            }
+            if (bg.type === 'solid') {
+              return { backgroundColor: bg.solid || '#f97316' };
+            }
+            if (bg.type === 'gradient') {
+              return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#ec4899'}, ${bg.gradientTo || '#eab308'})` };
+            }
+            if (bg.type === 'image' && bg.image) {
+              return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+            }
+            return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
+          })()}
+        >
+          {/* Sparkles Effect Overlay */}
+          {headerStarsEffect.enabled && (
+             <div 
+               className="absolute inset-0 pointer-events-none z-0"
+               style={{
+                 backgroundImage: `url('${resolveImageUrl(headerStarsEffect.image)}')`,
+                 opacity: headerStarsEffect.opacity / 100,
+                 animation: `pulse ${headerStarsEffect.animationSpeed === 'slow' ? '4s' : headerStarsEffect.animationSpeed === 'fast' ? '1s' : '2s'} cubic-bezier(0.4, 0, 0.6, 1) infinite`
+               }}
+             ></div>
+          )}
+          
+          <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="flex items-center justify-between gap-2 md:gap-6">
+              
+              {/* Logo */}
+              <motion.div 
+                className="flex-shrink-0 z-30 relative"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <button onClick={() => {
+                  resetSearch();
+                }}>
+                  {settings?.headerLogo && (
+                    <img 
+                      src={resolveImageUrl(settings.headerLogo)}
+                      alt={settings?.siteName || 'BibiMix'}
+                      className="h-20 md:h-44 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110"
+                    />
+                  )}
+                </button>
+              </motion.div>
+
+              {/* Search Bar (Desktop) */}
+              <div className="hidden md:flex [@media(max-width:1023px)_and_(orientation:landscape)]:hidden flex-1 items-center z-50">
+                <div
+                  ref={searchContainerRef}
+                  className="relative flex-1 group transition-transform duration-200"
+                  style={{ transform: `scale(${searchBarWrapperScale})` }}
+                  onMouseEnter={() => setIsSearchHovered(true)}
+                  onMouseLeave={() => setIsSearchHovered(false)}
+                >
+                  <div
+                    className="absolute -inset-0.5 rounded-full blur transition-opacity duration-300"
+                    style={{ ...searchBarGlowStyle, opacity: searchBarGlowOpacity }}
+                  ></div>
+                  <div
+                    className="relative flex items-center p-1 h-14 z-20 transition-shadow duration-300"
+                    style={{
+                      backgroundColor: searchBarStyle.backgroundColor,
+                      borderColor: searchBarStyle.borderColor,
+                      borderWidth: searchBarStyle.borderWidth,
+                      borderStyle: 'solid',
+                      borderRadius: `${searchBarStyle.radius}px`,
+                      boxShadow: searchBarBoxShadow || undefined
+                    }}
+                  >
+                    {searchTerm && (
+                      <button
+                        onClick={() => {
+                          resetSearch();
+                          const input = document.querySelector('input[name="desktop-search"]');
+                          if (input) input.focus();
+                        }}
+                        className="absolute left-4 z-10 p-1 text-gray-400 hover:text-theme-primary transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                    <input
+                      name="desktop-search"
+                      type="text"
+                      placeholder={searchBarStyle.placeholderText}
+                      className={`flex-1 w-full min-w-0 h-full ${searchTerm ? 'pl-12' : 'pl-6'} pr-16 bg-transparent focus:outline-none placeholder:text-[color:var(--search-placeholder)] font-medium text-lg transition-all duration-200`}
+                      style={{
+                        color: searchBarStyle.textColor,
+                        '--search-placeholder': searchBarStyle.placeholderColor
+                      }}
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onFocus={() => setIsSearchFocused(true)}
+                      onKeyDown={handleKeyDown}
+                      autoComplete="off"
+                    />
+                    <div className="absolute right-2 top-0 bottom-0 flex items-center justify-center z-30">
+                      <button 
+                        onClick={handleSearch}
+                        onMouseEnter={() => setIsSearchButtonHovered(true)}
+                        onMouseLeave={() => {
+                          setIsSearchButtonHovered(false);
+                          setIsSearchButtonActive(false);
+                        }}
+                        onMouseDown={() => setIsSearchButtonActive(true)}
+                        onMouseUp={() => setIsSearchButtonActive(false)}
+                        className="relative p-2 rounded-full text-white transition-all duration-300 border-2 group/search overflow-hidden shrink-0"
+                        style={{
+                          backgroundImage: `linear-gradient(135deg, ${searchBarStyle.buttonFrom}, ${searchBarStyle.buttonTo})`,
+                          borderColor: searchButtonBorderColor,
+                          boxShadow: searchButtonShadow || undefined,
+                          transform: `scale(${searchButtonScale})`
+                        }}
+                      >
+                        {/* Modern Futuristic Hover Effect for Search */}
+                        {searchBarStyle.buttonShimmer && (
+                          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover/search:animate-[shimmer_1.5s_infinite] z-0"></div>
+                        )}
+                        <div className="absolute inset-0 opacity-0 group-hover/search:opacity-100 transition-opacity duration-300 z-0" style={{ backgroundColor: hexToRgba(searchBarStyle.buttonFrom, 0.25) }}></div>
+                        
+                        <div className="relative z-10 flex items-center justify-center">
+                          <div className="absolute inset-0 blur-lg rounded-full scale-0 group-hover/search:scale-150 transition-transform duration-300" style={{ backgroundColor: hexToRgba(searchBarStyle.buttonTo, 0.2) }}></div>
+                          <Search className="w-6 h-6 drop-shadow-sm group-hover/search:scale-110 transition-transform duration-300" style={{ color: searchBarStyle.buttonIconColor }} />
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Search Autocomplete Dropdown */}
+                  <AnimatePresence>
+                    {isSearchFocused && ((hasSearchTerm && (productSuggestions.length > 0 || textSuggestions.length > 0)) || (!hasSearchTerm && (recentSearches.length > 0 || trendingSearches.length > 0))) && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-[200]"
+                      >
+                        <div className={`p-4 ${productSuggestions.length > 0 ? 'grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4' : 'grid grid-cols-1 gap-4'}`}>
+                          <div className="space-y-4">
+                            {hasSearchTerm && textSuggestions.length > 0 && (
+                              <div>
+                                <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                  Sugestões
+                                </h3>
+                                <div className="space-y-1">
+                                  {textSuggestions.map((term, index) => (
+                                    <button
+                                      key={`sugg-${index}`}
+                                      onClick={() => handleSearch(term)}
+                                      className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-primary-50 hover:text-primary rounded-lg transition-colors flex items-center justify-between group/item"
+                                    >
+                                      <span className="font-medium">{term}</span>
+                                      <div className="opacity-0 group-hover/item:opacity-100 transition-opacity text-icon">
+                                        <Search className="w-3 h-3" />
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {!hasSearchTerm && recentSearches.length > 0 && (
+                              <div>
+                                <div className="flex items-center justify-between px-2 mb-2">
+                                  <h3 className="text-lg font-semibold text-gray-700 tracking-wide flex items-center gap-2" style={titleFontStyle}>
+                                    <Clock className="w-3 h-3" /> histórico
+                                  </h3>
+                                  <button
+                                    onClick={clearSearchHistory}
+                                    className="text-xs font-semibold text-theme-primary hover:text-theme-primary-dark transition-colors"
+                                  >
+                                    limpar histórico
+                                  </button>
+                                </div>
+                                <div className="space-y-1">
+                                  {recentSearches.map((term, index) => (
+                                    <button
+                                      key={`hist-${index}`}
+                                      onClick={() => handleSearch(term)}
+                                      className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-theme-primary/10 hover:text-theme-primary rounded-lg transition-colors flex items-center justify-between group/item"
+                                    >
+                                      <span className="font-medium">{term}</span>
+                                      <div className="opacity-0 group-hover/item:opacity-100 transition-opacity text-theme-primary/60">
+                                        <Search className="w-3 h-3" />
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {!hasSearchTerm && trendingSearches.length > 0 && (
+                              <div>
+                                <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                  <TrendingUp className="w-3 h-3" /> Em Alta
+                                </h3>
+                                <div className="space-y-1">
+                                  {trendingSearches.map((trend, index) => (
+                                    <button
+                                      key={`trend-${index}`}
+                                      onClick={() => handleSearch(trend.term)}
+                                      className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-primary-50 hover:text-primary rounded-lg transition-colors flex items-center justify-between group/item"
+                                    >
+                                      <div className="flex items-center gap-3">
+                                        <span className="w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full bg-primary text-white">
+                                          {index + 1}
+                                        </span>
+                                        <span className="font-medium">{trend.term}</span>
+                                      </div>
+                                      <div className="opacity-0 group-hover/item:opacity-100 transition-opacity text-yellow-500">
+                                        <TrendingUp className="w-3 h-3" />
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {productSuggestions.length > 0 && (
+                            <div>
+                              <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                Produtos sugeridos
+                              </h3>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {productSuggestions.map((product) => (
+                                  <button
+                                    key={`prod-${product.id}`}
+                                    onClick={() => handleProductSelect(product.id)}
+                                    className="w-full text-left p-3 bg-gray-50 hover:bg-theme-primary/10 rounded-xl transition-colors border border-gray-100 hover:border-theme-primary/30"
+                                  >
+                                    <div className="flex flex-col gap-3">
+                                      <div className="w-full h-36 bg-white rounded-lg border border-gray-100 flex items-center justify-center overflow-hidden">
+                                        {product.image ? (
+                                          <img
+                                            src={resolveImageUrl(product.image)}
+                                            alt={product.name}
+                                            className="w-full h-full object-contain"
+                                            loading="lazy"
+                                          />
+                                        ) : (
+                                          <div className="w-full h-full bg-gray-100" />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-semibold text-gray-800 line-clamp-2 min-h-[2.5rem]">
+                                          {product.name}
+                                        </p>
+                                        <div className="mt-2 flex items-center gap-2">
+                                          {product.originalPrice ? (
+                                            <span className="text-xs text-gray-400 line-through">
+                                              {formatCurrency(product.originalPrice)}
+                                            </span>
+                                          ) : null}
+                                          <span className="text-sm font-bold text-theme-primary">
+                                            {formatCurrency(product.price)}
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* Mobile Actions */}
+              <div className="flex md:hidden items-center gap-1 z-50">
+                {/* User Account (Mobile) */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="relative group flex flex-col items-end justify-center cursor-pointer px-1 py-1 rounded-xl h-auto overflow-hidden transition-all duration-300 select-none"
+                    onClick={handleAccountClick}
+                  >
+                    {homeButtonEffectsNodes}
+                    <span className="relative z-10 text-[10px] text-white/90 group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300 select-none">Bem-vindo(a)</span>
+                    <div className="relative z-10 flex items-center gap-1 font-bold text-white text-xs group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300 group-hover:-translate-y-0.5 group-active:-translate-y-0.5 transition-transform">
+                      <span className="truncate max-w-[100px] select-none">{user ? `Olá, ${user.name || 'Cliente'}` : 'Entrar / Cadastrar'}</span>
+                      <div className="relative">
+                        <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 group-active:scale-150 transition-transform duration-300"></div>
+                        <User className="w-5 h-5 drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
+                      </div>
+                    </div>
+                  </button>
+                  <AnimatePresence>
+                    {isUserMenuOpen && user && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 z-50"
+                      >
+                        <div className="absolute -top-2 right-3 w-4 h-4 bg-white rotate-45 border-t border-l border-gray-100 z-50"></div>
+                        <div className="relative z-10 flex flex-col p-2 gap-1">
+                           <button
+                             onClick={() => {
+                               navigate('/minha-conta');
+                               setIsUserMenuOpen(false);
+                             }}
+                             className="w-full text-left px-4 py-2.5 text-sm font-bold text-white bg-theme-primary hover:bg-theme-primary-dark rounded-lg transition-colors flex items-center justify-center shadow-sm"
+                           >
+                             Minha Conta
+                           </button>
+                           <div className="h-px bg-gray-100 my-1"></div>
+                           <button
+                             onClick={() => {
+                               onLogout();
+                               setIsUserMenuOpen(false);
+                             }}
+                             className="w-full text-left px-4 py-2.5 text-sm font-medium text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center justify-center border border-gray-200"
+                           >
+                             Sair
+                           </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Vertical Separator */}
+                <div className="h-6 w-px bg-white/30 mx-1"></div>
+
+                <Button variant="ghost" onClick={onCartClick} className="relative group flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-hidden transition-all duration-300">
+                  {homeButtonEffectsNodes}
+                  <div className="relative">
+                    <ShoppingCart className="w-7 h-7 text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
+                    {cartItemsCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white">
+                        {cartItemsCount}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col items-start text-white leading-tight group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300">
+                    <span className="text-[10px] font-normal">Meu</span>
+                    <span className="text-xs font-bold">Carrinho</span>
+                  </div>
+                </Button>
+              </div>
+
+              {/* Desktop Actions Section (Support, Account, Cart) */}
+              <div className="hidden md:flex items-center gap-2 xl:gap-4">
+                
+
+
+                {/* Account */}
+                <div 
+                  className="user-menu-container relative"
+                >
+                  <div
+                    className="relative group flex flex-col items-end justify-center cursor-pointer hover:bg-white/10 px-4 py-2 rounded-xl min-w-[150px] h-auto overflow-hidden transition-all duration-300"
+                    onClick={() => {
+                      if (user) {
+                        setIsUserMenuOpen(!isUserMenuOpen);
+                      } else {
+                        navigate('/login');
+                      }
+                    }}
+                  >
+                    {homeButtonEffectsNodes}
+
+                    <span className="relative z-10 text-xs text-white/90 group-hover:text-yellow-100 transition-colors duration-300">Bem-vindo(a)</span>
+                    <div className="relative z-10 flex items-center gap-2 font-bold text-white text-base group-hover:text-yellow-200 transition-colors duration-300 group-hover:-translate-y-0.5 transition-transform">
+                      <span className="truncate max-w-[150px]">{user ? `Olá, ${user.name || 'Cliente'}` : 'Entrar / Cadastrar'}</span>
+                      <div className="relative">
+                        <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
+                        <User className="w-6 h-6 drop-shadow-sm" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* User Dropdown Menu */}
+                  <AnimatePresence>
+                    {isUserMenuOpen && user && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                        transition={{ duration: 0.2 }}
+                        className="absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 z-50"
+                      >
+                        {/* Little triangle arrow pointing up */}
+                        <div className="absolute -top-2 right-6 w-4 h-4 bg-white rotate-45 border-t border-l border-gray-100 z-50"></div>
+                        
+                        <div className="relative z-10 flex flex-col p-2 gap-1">
+                           <button
+                             onClick={() => {
+                               navigate('/minha-conta');
+                               setIsUserMenuOpen(false);
+                             }}
+                             className="w-full text-left px-4 py-2.5 text-sm font-bold text-white bg-theme-primary hover:bg-theme-primary-dark rounded-lg transition-colors flex items-center justify-center shadow-sm"
+                           >
+                             Minha Conta
+                           </button>
+                           
+                           <div className="h-px bg-gray-100 my-1"></div>
+                           
+                           <button
+                             onClick={() => {
+                               onLogout();
+                               setIsUserMenuOpen(false);
+                             }}
+                             className="w-full text-left px-4 py-2.5 text-sm font-medium text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center justify-center border border-gray-200"
+                           >
+                             Sair
+                           </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Vertical Separator */}
+                <div className="h-8 w-px bg-white/30 mx-1"></div>
+
+                {/* Cart */}
+                <Button
+                  variant="ghost"
+                  className="relative group flex items-center gap-3 hover:bg-white/10 rounded-xl px-4 py-2 h-auto overflow-hidden transition-all duration-300"
+                  onClick={onCartClick}
+                >
+                  {homeButtonEffectsNodes}
+
+                  <div className="relative z-10 group-hover:-translate-y-1 transition-transform duration-300">
+                    <div className="relative">
+                      <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
+                      <ShoppingCart className="w-9 h-9 text-white drop-shadow-sm group-hover:text-yellow-100 transition-colors duration-300" />
+                      {cartItemsCount > 0 && (
+                        <motion.span
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          className="absolute -top-2 -right-2 w-6 h-6 bg-theme-accent text-theme-accent-foreground text-xs font-bold rounded-full flex items-center justify-center shadow border-2 border-theme-primary z-20"
+                        >
+                          {cartItemsCount}
+                        </motion.span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-start text-white leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300">
+                    <span className="text-xs font-normal">Meu</span>
+                    <span className="text-base font-bold">Carrinho</span>
+                  </div>
+                </Button>
+              </div>
+            </div>
+
+          </div>
+
+          <div className="flex flex-col">
+            <div className="md:hidden [@media(max-width:1023px)_and_(orientation:landscape)]:!block pt-4 pb-2 order-1 [@media(max-width:767px)_and_(orientation:landscape)]:order-2">
+              <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
+                  <div ref={mobileSearchRef} className="relative z-50">
+                    <input
+                      type="text"
+                      placeholder={searchBarStyle.placeholderText}
+                      className="w-full h-10 pl-4 pr-10 bg-transparent focus:outline-none placeholder:text-[color:var(--search-placeholder)]"
+                      style={{
+                        color: searchBarStyle.textColor,
+                        '--search-placeholder': searchBarStyle.placeholderColor,
+                        backgroundColor: searchBarStyle.backgroundColor,
+                        borderColor: searchBarStyle.borderColor,
+                        borderWidth: searchBarStyle.borderWidth,
+                        borderStyle: 'solid',
+                        borderRadius: `${searchBarStyle.radius}px`,
+                        boxShadow: searchBarBoxShadow || undefined
+                      }}
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onFocus={() => setIsSearchFocused(true)}
+                      onKeyDown={handleKeyDown}
+                      autoComplete="off"
+                    />
+                    <button 
+                      onClick={handleSearch}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full text-white border-2 group/search overflow-hidden transition-transform duration-200"
+                      style={{
+                        backgroundImage: `linear-gradient(135deg, ${searchBarStyle.buttonFrom}, ${searchBarStyle.buttonTo})`,
+                        borderColor: searchButtonBorderColor,
+                        boxShadow: searchButtonShadow || undefined
+                      }}
+                    >
+                      {searchBarStyle.buttonShimmer && (
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover/search:animate-[shimmer_1.5s_infinite] z-0"></div>
+                      )}
+                      <div className="relative z-10 flex items-center justify-center">
+                        <Search className="w-5 h-5" style={{ color: searchBarStyle.buttonIconColor }} />
+                      </div>
+                    </button>
+
+                    {/* Mobile Dropdown */}
+                    <AnimatePresence>
+                      {isSearchFocused && ((hasSearchTerm && (productSuggestions.length > 0 || textSuggestions.length > 0)) || (!hasSearchTerm && (recentSearches.length > 0 || trendingSearches.length > 0))) && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 5 }}
+                          className="absolute top-full left-0 right-0 mt-2 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50"
+                        >
+                           <div className="p-4 grid grid-cols-1 gap-4 max-h-[60vh] overflow-y-auto">
+                              {productSuggestions.length > 0 && (
+                                <div>
+                                  <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                    Produtos sugeridos
+                                  </h3>
+                                  <div className="space-y-2">
+                                    {productSuggestions.map((product) => (
+                                      <button
+                                        key={`m-prod-${product.id}`}
+                                        onClick={() => handleProductSelect(product.id)}
+                                        className="w-full text-left p-3 bg-gray-50 hover:bg-theme-primary/10 rounded-xl transition-colors border border-gray-100 hover:border-theme-primary/30"
+                                      >
+                                        <div className="flex flex-col gap-3">
+                                          <div className="w-full h-32 bg-white rounded-lg border border-gray-100 flex items-center justify-center overflow-hidden">
+                                            {product.image ? (
+                                              <img
+                                                src={resolveImageUrl(product.image)}
+                                                alt={product.name}
+                                                className="w-full h-full object-contain"
+                                                loading="lazy"
+                                              />
+                                            ) : (
+                                              <div className="w-full h-full bg-gray-100" />
+                                            )}
+                                          </div>
+                                          <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-gray-800 line-clamp-2 min-h-[2.5rem]">
+                                              {product.name}
+                                            </p>
+                                            <div className="mt-2 flex items-center gap-2">
+                                              {product.originalPrice ? (
+                                                <span className="text-xs text-gray-400 line-through">
+                                                  {formatCurrency(product.originalPrice)}
+                                                </span>
+                                              ) : null}
+                                              <span className="text-sm font-bold text-theme-primary">
+                                                {formatCurrency(product.price)}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {hasSearchTerm && textSuggestions.length > 0 && (
+                                <div>
+                                  <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                    Sugestões
+                                  </h3>
+                                  <div className="space-y-1">
+                                    {textSuggestions.map((term, index) => (
+                                      <button
+                                        key={`m-sugg-${index}`}
+                                        onClick={() => handleSearch(term)}
+                                        className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-primary-50 hover:text-primary rounded-lg transition-colors flex items-center justify-between group/item"
+                                      >
+                                        <span className="font-medium">{term}</span>
+                                        <div className="text-icon">
+                                          <Search className="w-3 h-3" />
+                                        </div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {!hasSearchTerm && recentSearches.length > 0 && (
+                                <div>
+                                  <div className="flex items-center justify-between px-2 mb-2">
+                                    <h3 className="text-lg font-semibold text-gray-700 tracking-wide flex items-center gap-2" style={titleFontStyle}>
+                                      <Clock className="w-3 h-3" /> histórico
+                                    </h3>
+                                    <button
+                                      onClick={clearSearchHistory}
+                                      className="text-xs font-semibold text-theme-primary hover:text-theme-primary-dark transition-colors"
+                                    >
+                                      limpar histórico
+                                    </button>
+                                  </div>
+                                  <div className="space-y-1">
+                                    {recentSearches.map((term, index) => (
+                                      <button
+                                        key={`m-hist-${index}`}
+                                        onClick={() => handleSearch(term)}
+                                        className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-primary-50 hover:text-primary rounded-lg transition-colors flex items-center justify-between group/item"
+                                      >
+                                        <span className="font-medium">{term}</span>
+                                        <div className="text-icon">
+                                          <Search className="w-3 h-3" />
+                                        </div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {!hasSearchTerm && trendingSearches.length > 0 && (
+                                <div>
+                                  <h3 className="text-lg font-semibold text-gray-700 tracking-wide mb-2 flex items-center gap-2 px-2" style={titleFontStyle}>
+                                    <TrendingUp className="w-3 h-3" /> Em Alta
+                                  </h3>
+                                  <div className="space-y-1">
+                                    {trendingSearches.map((trend, index) => (
+                                      <button
+                                        key={`m-trend-${index}`}
+                                        onClick={() => handleSearch(trend.term)}
+                                        className="w-full text-left px-3 py-2 text-sm text-gray-600 hover:bg-yellow-50 hover:text-yellow-700 rounded-lg transition-colors flex items-center justify-between group/item"
+                                      >
+                                        <div className="flex items-center gap-3">
+                                          <span className={`w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full ${index < 3 ? 'bg-yellow-100 text-yellow-600' : 'bg-gray-100 text-gray-400'}`}>
+                                            {index + 1}
+                                          </span>
+                                          <span className="font-medium">{trend.term}</span>
+                                        </div>
+                                        <div className="text-yellow-500">
+                                          <TrendingUp className="w-3 h-3" />
+                                        </div>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                           </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </div>
+            <div className="order-2 [@media(max-width:767px)_and_(orientation:landscape)]:order-1">
+        <div className="h-1 w-full shadow-md relative z-0 border-y border-black/10" style={friezeStyle}></div>
+
+        <div 
+          className="text-white shadow-lg block border-t border-white/10 z-0 relative overflow-hidden"
+          style={(() => {
+            const bg = settings?.navBackground;
+            if (!bg) {
+              return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
+            }
+            if (typeof bg === 'string') {
+              return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+            }
+            if (bg.type === 'solid') {
+              return { backgroundColor: bg.solid || '#dc2626' };
+            }
+            if (bg.type === 'gradient') {
+              return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#dc2626'}, ${bg.gradientTo || '#f97316'})` };
+            }
+            if (bg.type === 'image' && bg.image) {
+              return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+            }
+            return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
+          })()}
+        >
+          {!settings?.navBackground && (
+            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
+          )}
+
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="flex items-center justify-between h-24">
+              
+              <div
+                className="hidden md:flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden"
+                onClick={() => setIsSidebarOpen(true)}
+              >
+                {homeButtonEffectsNodes}
+
+                <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                  <Menu className="w-6 h-6 text-white drop-shadow-sm group-hover:text-yellow-100" />
+                </div>
+                <span className="relative z-10 text-xs font-bold text-center leading-tight drop-shadow-sm uppercase tracking-wide mt-1 group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">Todos os<br/>Departamentos</span>
+              </div>
+
+              <nav className="flex items-center flex-1 justify-start md:justify-center px-4 h-full overflow-x-auto">
+                <ul className="flex items-center gap-4 w-full md:justify-between h-full min-w-max md:min-w-0 pr-4">
+                  <li className="flex-1 h-full flex items-center md:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setIsSidebarOpen(true)}
+                      className="flex flex-col items-center justify-center gap-2 w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden"
+                    >
+                      {homeButtonEffectsNodes}
+
+                      <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 group-active:bg-white/20 transition-all duration-300 group-hover:scale-110 group-active:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                        <Menu className="w-6 h-6 text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
+                      </div>
+                      <span className="relative z-10 text-[11px] leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-active:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">
+                        Todos os<br />Departamentos
+                      </span>
+                    </button>
+                  </li>
+                  {navigationItems.map((item) => (
+                    <li key={item.id} className="flex-1 h-full flex items-center">
+                      <button
+                        onClick={() => handleNavClick(item.id)}
+                        className="flex flex-col items-center justify-center gap-2 w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden"
+                      >
+                        {homeButtonEffectsNodes}
+
+                        <div className="relative z-10 group-hover:-translate-y-2 transition-transform duration-300">
+                          {/* Icon Circle Background with Pulse */}
+                          <div className="relative">
+                            <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
+                            {item.isUrl ? (
+                              <img src={item.icon} alt={item.label} className="w-10 h-10 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] filter brightness-110 group-hover:scale-110 transition-transform duration-300" />
+                            ) : (
+                              item.IconComponent && <item.IconComponent className="w-10 h-10 text-yellow-300 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] group-hover:text-yellow-100 group-hover:drop-shadow-[0_0_8px_rgba(253,224,71,0.8)] transition-all duration-300" />
+                            )}
+                          </div>
+                        </div>
+                        
+                        <span className="relative z-10 text-[11px] leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">
+                          {item.label}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+
+            </div>
+          </div>
+        </div>
+            </div>
+          </div>
+        </div>
+
+          {/* Mobile Menu Overlay */}
+          <AnimatePresence>
+            {isMobileMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, x: '-100%' }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: '-100%' }}
+                transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                className="fixed inset-0 z-[60] bg-white md:hidden overflow-y-auto"
+              >
+                <div className="p-4 flex flex-col h-full">
+                  <div className="flex items-center justify-between mb-6">
+                    <span className="text-xl font-black text-theme-primary">Menu</span>
+                    <Button variant="ghost" size="icon" onClick={() => setIsMobileMenuOpen(false)}>
+                      <X className="w-6 h-6 text-gray-500" />
+                    </Button>
+                  </div>
+
+                  {/* Mobile Search */}
+                  <div ref={mobileSearchRef} className="relative mb-6">
+                    <input
+                      type="text"
+                      placeholder="O que você procura?"
+                      className="w-full bg-gray-100 border-none rounded-xl py-3 pl-10 pr-4 text-gray-800 font-medium focus:ring-2 focus:ring-theme-primary"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onKeyDown={handleKeyDown}
+                    />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mb-6">
+                    {navigationItems.map((item) => {
+                       const Icon = item.IconComponent;
+                       return (
+                        <button
+                          key={item.id}
+                          onClick={() => handleNavClick(item.id)}
+                          className="flex flex-col items-center p-4 bg-gray-50 rounded-2xl hover:bg-theme-primary/10 active:scale-95 transition-all"
+                        >
+                          <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm mb-2 text-theme-primary">
+                             {item.isUrl ? (
+                                <img src={item.icon} alt={item.label} className="w-6 h-6 object-contain" />
+                              ) : (
+                                Icon && <Icon className="w-6 h-6" />
+                              )}
+                          </div>
+                          <span className="text-xs font-bold text-gray-700 text-center">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+      </header>
+    </>
+  );
+};
+
+export default Header;

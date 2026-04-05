@@ -1,0 +1,157 @@
+import React, { useState } from 'react';
+import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
+import { LayoutGrid, List, ChevronDown, Filter } from 'lucide-react';
+import ProductCard from '@/components/ProductCard';
+import { useData } from '@/context/DataContext';
+
+const ProductGrid = ({ 
+  products, 
+  onAddToCart, 
+  title = "Ofertas em Destaque",
+  sortBy,
+  onSortChange,
+  showCount = false,
+  onOpenFilters
+}) => {
+  const navigate = useNavigate();
+  const { settings } = useData();
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
+
+  const titlesStyle = settings.titlesStyle || {
+    type: 'gradient',
+    solid: '#6b21a8',
+    gradientFrom: '#9333ea',
+    gradientTo: '#4f46e5',
+    baseColor: '#1f2937'
+  };
+
+  const sortOptions = [
+    { value: 'newest', label: 'Mais Recentes' },
+    { value: 'price_asc', label: 'Menor Preço' },
+    { value: 'price_desc', label: 'Maior Preço' },
+    { value: 'rating', label: 'Melhor Avaliados' },
+  ];
+
+  return (
+    <section id="products" className="py-8 px-0 bg-transparent">
+      <div className="w-full">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="text-left"
+          >
+          <h2 
+            className="text-3xl md:text-4xl font-black mb-2"
+            style={{ color: titlesStyle.baseColor || '#1f2937' }}
+          >
+              {title.split(' ').map((word, i) => {
+                if (i === title.split(' ').length - 1) {
+                  const isGradient = titlesStyle.type === 'gradient';
+                  return (
+                    <span 
+                      key={i} 
+                      className={isGradient ? "bg-clip-text text-transparent" : ""}
+                      style={{
+                        backgroundImage: isGradient ? `linear-gradient(to right, ${titlesStyle.gradientFrom}, ${titlesStyle.gradientTo})` : 'none',
+                        color: isGradient ? 'transparent' : titlesStyle.solid
+                      }}
+                    >
+                      {word}
+                    </span>
+                  );
+                }
+                return <span key={i}>{word} </span>;
+              })}
+            </h2>
+            {showCount && (
+              <p className="text-base text-gray-500 font-medium mt-4">
+                {products.length === 0
+                  ? 'Nenhum produto encontrado.'
+                  : `Encontramos ${products.length} ${products.length === 1 ? 'produto' : 'produtos'} !`}
+              </p>
+            )}
+          </motion.div>
+
+          <div className="flex flex-wrap items-center gap-4">
+            {/* Mobile Filters Toggle */}
+            {onOpenFilters && (
+              <button
+                onClick={onOpenFilters}
+                className="lg:hidden flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-100 rounded-xl shadow-sm text-sm font-bold text-gray-700 hover:bg-gray-50 transition-colors"
+              >
+                <Filter className="w-4 h-4" />
+                Filtros
+              </button>
+            )}
+
+            {/* View Mode Toggle */}
+            <div className="hidden sm:flex items-center bg-white rounded-xl p-1 shadow-sm border border-gray-100">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+              >
+                <LayoutGrid className="w-5 h-5" />
+              </button>
+              <button
+                onClick={() => setViewMode('list')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+              >
+                <List className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Sort Dropdown */}
+            <div className="relative group min-w-[180px]">
+              <div className="absolute inset-0 bg-theme-primary/10 rounded-xl blur opacity-50 group-hover:opacity-100 transition-opacity"></div>
+              <div className="relative flex items-center bg-white border border-gray-100 rounded-xl px-4 py-2.5 cursor-pointer">
+                <select
+                  value={sortBy}
+                  onChange={(e) => onSortChange(e.target.value)}
+                  className="w-full bg-transparent appearance-none outline-none text-sm font-bold text-gray-700 pr-8 cursor-pointer"
+                >
+                  {sortOptions.map(option => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none group-hover:text-primary transition-colors" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {products.length > 0 ? (
+          <div className={
+            viewMode === 'grid' 
+              ? "grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6"
+              : "flex flex-col gap-4"
+          }>
+            {products.map((product, index) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                index={index}
+                viewMode={viewMode}
+                onClick={() => navigate(`/produto/${product.id}`)}
+                onAddToCart={onAddToCart}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-gray-100">
+            <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
+              <span className="text-4xl">🔍</span>
+            </div>
+            <h3 className="text-xl font-bold text-gray-800 mb-2">Nenhum produto encontrado</h3>
+            <p className="text-gray-500">Tente ajustar seus filtros para encontrar o que procura.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
+
+export default ProductGrid;

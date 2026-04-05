@@ -1,0 +1,1280 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { motion, AnimatePresence } from 'framer-motion';
+import { 
+  X, Plus, Minus, ShoppingCart, Heart, Star, Check, 
+  Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, Box, Ruler, Info, PlayCircle,
+  Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, CreditCard as CreditCardIcon,
+  Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
+import { formatCurrency } from '@/lib/utils';
+import { useWishlist } from '@/context/WishlistContext';
+import { useAuth } from '@/context/AuthContext';
+import { useData } from '@/context/DataContext';
+
+const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
+  const [productData, setProductData] = useState(product);
+  const [quantity, setQuantity] = useState(1);
+  const [selectedImage, setSelectedImage] = useState(0);
+  const [zipCode, setZipCode] = useState('');
+  const [shippingOptions, setShippingOptions] = useState(null);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [reviews, setReviews] = useState([]);
+  const [questions, setQuestions] = useState([]);
+  const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
+  const [questionText, setQuestionText] = useState('');
+  const [isSubmittingQuestion, setIsSubmittingQuestion] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+
+  const handleShare = (platform) => {
+    const url = window.location.href;
+    const text = `Confira este produto na ${settings?.siteName || 'BibiMix'}: ${product.name}`;
+    
+    let shareUrl = '';
+    switch (platform) {
+      case 'whatsapp':
+        shareUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text + ' ' + url)}`;
+        break;
+      case 'facebook':
+        shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+        break;
+      case 'x':
+        shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+        break;
+      case 'pinterest':
+        shareUrl = `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&media=${encodeURIComponent(resolveImageUrl(images[0]))}&description=${encodeURIComponent(text)}`;
+        break;
+      case 'copy':
+        navigator.clipboard.writeText(url);
+        setIsSharing(true);
+        toast({
+          title: "Link copiado!",
+          variant: "default",
+        });
+        setTimeout(() => setIsSharing(false), 2000);
+        setShowShareMenu(false);
+        return;
+    }
+    
+    if (shareUrl) {
+      window.open(shareUrl, '_blank', 'width=600,height=400');
+      setShowShareMenu(false);
+    }
+  };
+  const [searchTerm, setSearchTerm] = useState('');
+  const [visibleQuestionsCount, setVisibleQuestionsCount] = useState(10);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [zoomPos, setZoomPos] = useState({ x: 0, y: 0 });
+  const [imageError, setImageError] = useState(false);
+  const { toast } = useToast();
+  const { toggleWishlist, isInWishlist } = useWishlist();
+  const { user } = useAuth();
+  const { cashbackRules, settings } = useData();
+  const scrollContainerRef = React.useRef(null);
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const envApiBase = import.meta.env.VITE_API_URL;
+  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
+    ? envApiBase
+    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
+    if (normalizedUrl !== url) return normalizedUrl;
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    return `${apiBase}${url}`;
+  };
+
+  // Scroll to section handler
+  const scrollToSection = (id) => {
+    const element = document.getElementById(id);
+    if (element) {
+      const y = element.getBoundingClientRect().top + window.scrollY - 100; // Offset for header
+      window.scrollTo({ top: y, behavior: 'smooth' });
+    }
+  };
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowBackToTop(window.scrollY > 300);
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const getYouTubeId = (url) => {
+    if (!url) return null;
+    const trimmedUrl = url.trim();
+    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*)/;
+    const match = trimmedUrl.match(regExp);
+    return (match && match[2].length === 11) ? match[2] : null;
+  };
+
+  useEffect(() => {
+    // Fetch full details to get all images
+    const fetchDetails = async () => {
+      try {
+        const res = await axios.get(`/api/products/${product.id}`);
+        setProductData(prev => ({ ...prev, ...res.data }));
+      } catch (err) {
+        console.error("Erro ao carregar detalhes completos", err);
+      }
+    };
+    if (product.id) fetchDetails();
+
+    const fetchReviews = async () => {
+      try {
+        const res = await axios.get(`/api/reviews/product/${product.id}`);
+        if (res.data.success) {
+          setReviews(res.data.reviews);
+        }
+      } catch (err) {
+        console.error("Erro ao carregar avaliações", err);
+      }
+    };
+    if (product.id) fetchReviews();
+
+    const fetchQuestions = async () => {
+      try {
+        setIsLoadingQuestions(true);
+        const token = localStorage.getItem('bibiMixToken');
+        const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+        const res = await axios.get(`/api/qa/product/${product.id}`, config);
+        if (res.data.success) {
+          setQuestions(res.data.questions || []);
+        }
+      } catch (err) {
+        console.error("Erro ao carregar perguntas", err);
+      } finally {
+        setIsLoadingQuestions(false);
+      }
+    };
+    if (product.id) fetchQuestions();
+  }, [product.id]);
+
+  // Auto-calculate freight if user has zipCode
+  useEffect(() => {
+    if (user?.address?.zipCode) {
+      const userCep = user.address.zipCode;
+      // Format CEP if needed (e.g. 12345678 to 12345-678)
+      const formattedCep = userCep.replace(/\D/g, '').replace(/(\d{5})(\d)/, '$1-$2');
+      setZipCode(formattedCep);
+      
+      // We need to wait for productData to be loaded or at least use the initial product
+      // to calculate freight correctly
+      const calculateInitialFreight = async () => {
+        setIsCalculating(true);
+        try {
+          const response = await axios.post('/api/shipping/calculate', {
+            cep: userCep,
+            items: [{
+              ...(productData || product),
+              quantity: quantity
+            }]
+          });
+          if (response.data.success) {
+            setShippingOptions(response.data.data.options);
+          }
+        } catch (error) {
+          console.error('Erro ao auto-calcular frete:', error);
+        } finally {
+          setIsCalculating(false);
+        }
+      };
+      
+      calculateInitialFreight();
+    }
+  }, [user, product.id]); // Only run when user or product changes
+
+  const images = (productData.images && productData.images.length > 0) 
+    ? productData.images 
+    : (productData.image ? [productData.image] : []);
+  const imageThumbs = (productData.imageThumbs && productData.imageThumbs.length > 0)
+    ? productData.imageThumbs
+    : (productData.imagesThumbs && productData.imagesThumbs.length > 0 ? productData.imagesThumbs : []);
+  const imageAlts = (productData.imageAlts && productData.imageAlts.length > 0)
+    ? productData.imageAlts
+    : (productData.imagesAlt && productData.imagesAlt.length > 0 ? productData.imagesAlt : []);
+
+  // Use videos array from productData, or fallback to single videoUrl if present (migration compatibility)
+  const videos = (productData.videos && productData.videos.length > 0)
+    ? productData.videos
+    : (productData.videoUrl ? [productData.videoUrl] : []);
+  const rawDescription = typeof product.description === 'string' ? product.description.trim() : '';
+  const cleanedDescription = rawDescription
+    ? (rawDescription.toLowerCase().startsWith(product.name.toLowerCase())
+        ? rawDescription.substring(product.name.length).trim()
+        : rawDescription)
+    : '';
+
+  const handlePrevImage = (e) => {
+    if (e?.stopPropagation) {
+      e.stopPropagation();
+    }
+    setIsZoomed(false);
+    const totalItems = images.length + videos.length;
+    setSelectedImage((prev) => (prev - 1 + totalItems) % totalItems);
+  };
+
+  const handleNextImage = (e) => {
+    if (e?.stopPropagation) {
+      e.stopPropagation();
+    }
+    setIsZoomed(false); // Reset zoom when changing image
+    const totalItems = images.length + videos.length;
+    setSelectedImage((prev) => (prev + 1) % totalItems);
+  };
+
+  const handleMouseMove = (e) => {
+    // Zoom position should track mouse even if not zoomed yet, 
+    // so it's ready when clicked, or track only when zoomed. 
+    // Tracking always allows instant zoom to correct spot on click.
+    const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - left) / width) * 100;
+    const y = ((e.clientY - top) / height) * 100;
+    setZoomPos({ x, y });
+  };
+
+  const handleAddToCart = () => {
+    onAddToCart(product, quantity);
+    toast({
+      variant: "primary",
+      title: "Item adicionado ao carrinho",
+    });
+  };
+
+  const calculateFreight = async () => {
+    const cleanCep = zipCode.replace(/\D/g, '');
+    if (cleanCep.length !== 8) {
+      toast({
+        title: "CEP Inválido",
+        description: "Por favor, digite um CEP válido.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsCalculating(true);
+    setShippingOptions(null);
+
+    try {
+        const response = await axios.post('/api/shipping/calculate', {
+            cep: zipCode,
+            items: [{
+                ...product,
+                quantity: quantity
+            }]
+        });
+
+        if (response.data.success) {
+            setShippingOptions(response.data.data.options);
+        }
+    } catch (error) {
+        console.error(error);
+        toast({
+            variant: "destructive",
+            title: "Erro no cálculo",
+            description: "Não foi possível calcular o frete.",
+        });
+    } finally {
+        setIsCalculating(false);
+    }
+  };
+
+
+  const handleSubmitQuestion = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      toast({
+        title: "Faça login",
+        description: "Você precisa estar logado para enviar uma pergunta.",
+        variant: "destructive"
+      });
+      return;
+    }
+    const text = questionText.trim();
+    if (text.length < 10) {
+      toast({
+        title: "Pergunta muito curta",
+        description: "A pergunta deve ter pelo menos 10 caracteres.",
+        variant: "destructive"
+      });
+      return;
+    }
+    try {
+      setIsSubmittingQuestion(true);
+      const token = localStorage.getItem('bibiMixToken');
+      const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+      const res = await axios.post('/api/qa', {
+        product_id: product.id,
+        question: text
+      }, config);
+      if (res.data.success) {
+        toast({
+          title: "Pergunta enviada.",
+          variant: "success"
+        });
+        setQuestionText('');
+        const refresh = await axios.get(`/api/qa/product/${product.id}`);
+        if (refresh.data.success) {
+          setQuestions(refresh.data.questions || []);
+        }
+      }
+    } catch (err) {
+      console.error("Erro ao enviar pergunta", err);
+      toast({
+        title: "Erro",
+        description: err.response?.data?.message || "Erro ao enviar pergunta.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsSubmittingQuestion(false);
+    }
+  };
+
+  const handleQuestionFeedback = async (answerId, vote) => {
+    if (!user) {
+      toast({
+        title: "Faça login",
+        description: "Você precisa estar logado para avaliar uma resposta.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem('bibiMixToken');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      
+      // Find the current vote for this answer
+      const question = questions.find(q => q.answer_id === answerId);
+      const currentVote = question?.user_vote;
+
+      let response;
+      if (currentVote === vote) {
+        // Remove vote if clicking same button
+        response = await axios.delete(`/api/qa/answers/${answerId}/feedback`, config);
+      } else {
+        // Add or change vote
+        response = await axios.post(`/api/qa/answers/${answerId}/feedback`, { vote }, config);
+      }
+
+      if (response.data.success) {
+        // Update local state to show change immediately
+        setQuestions(prev => prev.map(q => {
+          if (q.answer_id === answerId) {
+            return {
+              ...q,
+              helpful_up_count: response.data.up,
+              helpful_down_count: response.data.down,
+              user_vote: response.data.user_vote
+            };
+          }
+          return q;
+        }));
+      }
+    } catch (err) {
+      console.error("Erro ao processar feedback:", err);
+      console.error("Detalhes do erro:", err.response?.data || err.message);
+      toast({
+        title: "Erro",
+        description: "Não foi possível processar sua avaliação.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const installmentValue = (product.price / 2).toFixed(2);
+  const currentPrice = product.promotionalPrice || product.price;
+  
+  // Calculate discount percentage dynamically if promotional price exists
+  const discount = React.useMemo(() => {
+    if (product.promotionalPrice && product.price && product.price > product.promotionalPrice) {
+      return Math.round(((product.price - product.promotionalPrice) / product.price) * 100);
+    }
+    return product.discount || 0;
+  }, [product.price, product.promotionalPrice, product.discount]);
+
+  const activeCashbackRule = React.useMemo(() => {
+    if (!cashbackRules || cashbackRules.length === 0) return null;
+    
+    // Sort rules by min_order_value descending to get the highest applicable tier
+    // Filter for active rules that match the current price threshold
+    const applicableRules = cashbackRules
+      .filter(rule => (rule.active === 1 || rule.active === true) && currentPrice >= parseFloat(rule.min_order_value))
+      .sort((a, b) => parseFloat(b.min_order_value) - parseFloat(a.min_order_value));
+
+    return applicableRules.length > 0 ? applicableRules[0] : null;
+  }, [cashbackRules, currentPrice]);
+
+  // Parse specs from productData.specs and add automatic info (weight/dimensions)
+  const productSpecs = React.useMemo(() => {
+    let specsList = [];
+    
+    // 1. Get manual specs
+    if (productData.specs) {
+        try {
+            if (typeof productData.specs === 'string') {
+                specsList = JSON.parse(productData.specs);
+            } else if (Array.isArray(productData.specs)) {
+                // Create a copy to avoid mutating state
+                specsList = [...productData.specs];
+            }
+        } catch (e) {
+            console.error("Erro ao processar especificações do produto:", e);
+        }
+    }
+
+    // 2. Add Weight if available and not present
+    if (productData.weight) {
+        const hasWeight = specsList.some(s => s.label && s.label.toLowerCase() === 'peso');
+        if (!hasWeight) {
+            specsList.push({ 
+                label: 'Peso', 
+                value: `${productData.weight} kg` 
+            });
+        }
+    }
+
+    // 3. Add Dimensions if available and not present
+    // Check if any dimension exists to avoid showing "0 x 0 x 0 cm" if all are missing/zero
+    if (productData.height || productData.width || productData.depth) {
+        const hasDimensions = specsList.some(s => s.label && s.label.toLowerCase().includes('dimensões'));
+        if (!hasDimensions) {
+            const h = productData.height || 0;
+            const w = productData.width || 0;
+            const d = productData.depth || 0;
+            specsList.push({ 
+                label: 'Dimensões (AxLxC)', 
+                value: `${h} x ${w} x ${d} cm` 
+            });
+        }
+    }
+
+    return specsList;
+  }, [productData.specs, productData.weight, productData.height, productData.width, productData.depth]);
+
+  const getDisplayCode = (sku, id) => {
+    if (!sku) {
+        // Fallback generator if SKU is missing
+        return id ? id.toString().padStart(5, '0') : '00000';
+    }
+    // Extract numeric part (matches "00123" in "BBM-CAM-00123-P-M" or "TOY001")
+    const match = sku.match(/(\d+)/);
+    return match ? match[1] : sku;
+  };
+
+  const displayCode = getDisplayCode(productData.sku, productData.id);
+
+  const filteredQuestions = questions.filter(q => 
+    q.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (q.answer && q.answer.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
+
+  // Schema.org Structured Data for SEO
+  const schemaData = {
+    "@context": "https://schema.org/",
+    "@type": "Product",
+    "name": productData.name,
+    "image": images,
+    "description": productData.description,
+    "sku": productData.sku,
+    "brand": {
+      "@type": "Brand",
+      "name": settings?.siteName || "BibiMix"
+    },
+    ...(reviews.length > 0 && {
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": productData.rating_avg || 0,
+        "reviewCount": productData.rating_count || 0
+      },
+      "review": reviews.map(r => ({
+        "@type": "Review",
+        "reviewRating": {
+          "@type": "Rating",
+          "ratingValue": r.rating
+        },
+        "author": {
+          "@type": "Person",
+          "name": r.first_name
+        },
+        "reviewBody": r.comment
+      }))
+    })
+  };
+
+  return (
+    <div className="bg-white rounded-3xl max-w-7xl mx-auto w-full my-4 flex flex-col relative">
+      <script type="application/ld+json">
+        {JSON.stringify(schemaData)}
+      </script>
+      <div className="flex-1">
+        {/* Breadcrumbs */}
+        <nav className="px-6 pt-6 lg:px-10 flex items-center gap-2 text-[10px] lg:text-xs font-bold uppercase tracking-wider text-gray-400">
+          <button onClick={onClose} className="hover:text-theme-link transition-colors flex items-center gap-1">
+            <Home className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">HOME</span>
+          </button>
+          <ChevronRight className="w-3 h-3" />
+          <span 
+            className="hover:text-theme-link cursor-pointer transition-colors"
+            onClick={() => onSelectCategory && onSelectCategory(productData.category)}
+          >
+            {productData.categoryName || productData.category || 'DEPARTAMENTO'}
+          </span>
+          {productData.subcategoryName && (
+            <>
+              <ChevronRight className="w-3 h-3" />
+              <span className="hover:text-theme-link cursor-pointer transition-colors">
+                {productData.subcategoryName}
+              </span>
+            </>
+          )}
+          <ChevronRight className="w-3 h-3" />
+          <span className="text-gray-900 line-clamp-1">{productData.name}</span>
+        </nav>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 p-6 lg:p-10">
+              
+              {/* Left Column: Images (Gallery + Main) - Spans 6 cols */}
+              <div className="lg:col-span-6 flex flex-col gap-4 self-start">
+                {/* Actions: Favoritar & Compartilhar */}
+                <div className="flex items-center gap-4 mb-2">
+                   <button 
+                    onClick={() => toggleWishlist(product)}
+                    className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${isInWishlist(product.id) ? 'text-red-500 hover:text-red-600' : 'text-gray-400 hover:text-red-500'}`}
+                  >
+                    <Heart className={`w-4 h-4 ${isInWishlist(product.id) ? 'fill-current' : ''}`} />
+                    <span className="underline">favoritar</span>
+                  </button>
+
+                  <div className="relative">
+                    <button 
+                      onClick={() => setShowShareMenu(!showShareMenu)}
+                      className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-theme-primary transition-colors"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span className="underline">{isSharing ? 'copiado!' : 'compartilhar'}</span>
+                    </button>
+
+                    <AnimatePresence>
+                      {showShareMenu && (
+                        <>
+                          {/* Dark Overlay */}
+                          <motion.div 
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-[9998]" 
+                            onClick={() => setShowShareMenu(false)}
+                          />
+                          
+                          {/* Floating Share Buttons in Arc - Positioned relative to the share button */}
+                          <div className="absolute left-4 top-1/2 -translate-y-1/2 z-[9999] pointer-events-none">
+                            <div className="relative pointer-events-auto">
+                              {/* Facebook - Top */}
+                              <motion.button
+                                initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                animate={{ opacity: 1, scale: 1, x: 10, y: -65 }}
+                                exit={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                whileHover={{ scale: 1.1 }}
+                                onClick={() => handleShare('facebook')}
+                                className="absolute w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-gray-800 hover:bg-gray-50 transition-all"
+                                title="Facebook"
+                              >
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                </svg>
+                              </motion.button>
+ 
+                               {/* WhatsApp - Left Top */}
+                               <motion.button
+                                 initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                 animate={{ opacity: 1, scale: 1, x: -35, y: -45 }}
+                                 exit={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                 whileHover={{ scale: 1.1 }}
+                                 onClick={() => handleShare('whatsapp')}
+                                 className="absolute w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-gray-800 hover:bg-gray-50 transition-all"
+                                 title="WhatsApp"
+                               >
+                                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                                   <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.414 0 .018 5.396.015 12.03c0 2.12.554 4.189 1.605 6.01L0 24l6.135-1.61a11.814 11.814 0 005.912 1.586h.005c6.636 0 12.032-5.396 12.035-12.03a11.82 11.82 0 00-3.535-8.484"/>
+                                 </svg>
+                               </motion.button>
+
+                              {/* X (Twitter) - Left Bottom */}
+                              <motion.button
+                                initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                animate={{ opacity: 1, scale: 1, x: -35, y: 5 }}
+                                exit={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                whileHover={{ scale: 1.1 }}
+                                onClick={() => handleShare('x')}
+                                className="absolute w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-gray-800 hover:bg-gray-50 transition-all"
+                                title="X"
+                              >
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                                </svg>
+                              </motion.button>
+ 
+                               {/* Copy Link - Bottom */}
+                              <motion.button
+                                initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                animate={{ opacity: 1, scale: 1, x: 10, y: 25 }}
+                                exit={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+                                whileHover={{ scale: 1.1 }}
+                                onClick={() => handleShare('copy')}
+                                className="absolute w-10 h-10 bg-white rounded-full shadow-lg flex items-center justify-center text-gray-800 hover:bg-gray-50 transition-all"
+                                title="Copiar Link"
+                              >
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                                  <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+                                </svg>
+                              </motion.button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                {/* Main Image or Video */}
+                <div className="w-full relative bg-white dark:bg-gray-900 rounded-3xl overflow-hidden aspect-square flex items-center justify-center group">
+                   {selectedImage >= images.length && videos.length > 0 ? (
+                     <div className="w-full h-full p-4">
+                       {getYouTubeId(videos[selectedImage - images.length]) ? (
+                          <iframe 
+                            className="w-full h-full rounded-2xl bg-black dark:bg-gray-900"
+                            src={`https://www.youtube.com/embed/${getYouTubeId(videos[selectedImage - images.length])}?autoplay=0&mute=0`}
+                            title="YouTube video player"
+                            frameBorder="0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          ></iframe>
+                       ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
+                            <PlayCircle size={64} />
+                            <p className="font-bold">Vídeo não disponível</p>
+                          </div>
+                       )}
+                     </div>
+                   ) : (
+                     images.length > 0 && !imageError ? (
+                      <motion.div 
+                        className={`relative w-full h-full flex items-center justify-center ${isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                        onMouseMove={handleMouseMove}
+                        onClick={() => setIsZoomed(!isZoomed)}
+                        onMouseLeave={() => setIsZoomed(false)}
+                        drag={isZoomed ? false : "x"}
+                        dragConstraints={{ left: 0, right: 0 }}
+                        onDragEnd={(e, { offset }) => {
+                          if (isZoomed) return;
+                          if (offset.x < -120) {
+                            handleNextImage();
+                          } else if (offset.x > 120) {
+                            handlePrevImage();
+                          }
+                        }}
+                      >
+                        <img 
+                          src={resolveImageUrl(images[selectedImage])} 
+                          alt={imageAlts[selectedImage] || product.name} 
+                           onError={() => setImageError(true)}
+                          loading="eager"
+                           className={`w-full h-full object-contain p-4 transition-transform duration-200 ${isZoomed ? 'scale-150' : 'scale-100'}`}
+                          draggable="false"
+                           style={isZoomed ? {
+                             transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`
+                           } : {}}
+                         />
+                      </motion.div>
+                     ) : (
+                       <div className="flex flex-col items-center justify-center text-gray-400 gap-4">
+                         <Box size={80} />
+                         <p className="text-xl font-bold uppercase">Imagem não disponível</p>
+                       </div>
+                     )
+                   )}
+                  
+                  {/* Tags (only for image) */}
+                  {selectedImage < images.length && (
+                    <div className="absolute top-6 left-6 flex flex-col gap-2">
+                      {product.isNew && (
+                         <span className="bg-sky-400 text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm">
+                          +3 ANOS
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Carousel Controls */}
+                  {(images.length + videos.length) > 1 && (
+                    <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none z-20">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={handlePrevImage}
+                        className="pointer-events-auto bg-white/80 rounded-full shadow-sm hover:bg-white hover:scale-110 transition-all"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={handleNextImage}
+                        className="pointer-events-auto bg-white/80 rounded-full shadow-sm hover:bg-white hover:scale-110 transition-all"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Thumbnails */}
+                 <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-2">
+                  {images.map((img, index) => (
+                     <button
+                       key={`img-${index}`}
+                       onClick={() => setSelectedImage(index)}
+                      className={`relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${
+                        selectedImage === index 
+                          ? 'border-theme-primary ring-2 ring-theme-primary/30' 
+                          : 'border-transparent hover:border-gray-200'
+                      }`}
+                    >
+                      <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="w-full h-full object-cover" loading="lazy" />
+                    </button>
+                  ))}
+
+                  {/* Video Thumbnail Buttons */}
+                  {videos.map((vid, index) => (
+                    <button
+                      key={`vid-${index}`}
+                      onClick={() => setSelectedImage(images.length + index)}
+                      className={`relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all bg-gray-100 flex items-center justify-center ${
+                        selectedImage === (images.length + index)
+                          ? 'border-theme-primary ring-2 ring-theme-primary' 
+                          : 'border-transparent hover:border-gray-200'
+                      }`}
+                    >
+                      <PlayCircle className="w-6 h-6 text-icon" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Center Column: Product Info - Spans 6 cols */}
+              <div className="lg:col-span-6 flex flex-col gap-4">
+                <div>
+                  <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 leading-tight mb-2">
+                    {product.name}
+                  </h1>
+
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="flex text-yellow-400">
+                      {[...Array(5)].map((_, i) => (
+                        <Star key={i} className={`w-4 h-4 ${(productData.rating_avg && i < Math.round(productData.rating_avg)) ? 'fill-current' : 'text-gray-200'}`} />
+                      ))}
+                    </div>
+                    <span className="text-xs text-gray-500 font-medium ml-1">({productData.rating_count || 0} avaliações)</span>
+                  </div>
+                  
+                  <div className="prose prose-sm prose-neutral prose-a:text-theme-primary prose-strong:text-gray-900 text-gray-600 mb-6">
+                    <p className="line-clamp-4">
+                      <strong className="text-gray-900">{product.name}</strong>
+                      {cleanedDescription && <> {cleanedDescription}</>}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 text-sm font-medium">
+                    <button onClick={() => scrollToSection('details')} className="text-left underline text-gray-500 hover:text-theme-primary transition-colors">
+                      Mais informações
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xl sticky top-24">
+                  <div className="flex flex-col mb-6">
+                    <div className="flex flex-col">
+                        {discount > 0 && (
+                          <span className="text-sm text-gray-400 line-through">
+                            {formatCurrency(product.price)}
+                          </span>
+                        )}
+                        <span className="text-4xl font-black text-gray-900 leading-tight">
+                          {formatCurrency(currentPrice)}
+                        </span>
+                    </div>
+                    
+                    <div className="mt-4 flex flex-col gap-2">
+                       <div className="flex items-start gap-2 text-sm text-gray-600">
+                         <div>
+                           {discount > 0 && (
+                             <p className="text-base text-green-600 font-bold">
+                               {discount}% OFF à vista
+                             </p>
+                           )}
+                         </div>
+                       </div>
+
+                       {activeCashbackRule && (
+                        <span className="inline-flex items-center gap-1.5 bg-sky-100 text-sky-700 text-[10px] font-bold px-3 py-1.5 rounded-full uppercase tracking-wider w-full justify-center">
+                          <Check className="w-3 h-3" />
+                          Receba {activeCashbackRule.type === 'PERCENTUAL' ? `${parseFloat(activeCashbackRule.value)}%` : formatCurrency(parseFloat(activeCashbackRule.value))} Cashback!
+                        </span>
+                       )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-4 pt-4 border-t border-gray-100">
+                     <div className="flex flex-col gap-2">
+                        <span className="text-xs font-bold text-gray-500 uppercase tracking-wider w-40 text-center">Quantidade:</span>
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center bg-gray-50 border border-gray-200 rounded-xl h-12 w-40">
+                            <button 
+                              onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                              className="w-12 h-full flex items-center justify-center text-gray-400 hover:text-theme-primary transition-colors"
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <div className="flex-1 text-center font-bold text-gray-700">{quantity}</div>
+                            <button 
+                              onClick={() => setQuantity(quantity + 1)}
+                              className="w-12 h-full flex items-center justify-center text-gray-400 hover:text-theme-primary transition-colors"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <Button
+                            onClick={() => {
+                              handleAddToCart();
+                            }}
+                            className="h-12 flex-1 btn-primary font-bold text-base rounded-xl shadow-lg shadow-primary/30 transition-all uppercase tracking-wider flex items-center justify-center gap-2"
+                          >
+                            <ShoppingCart className="w-5 h-5" />
+                            Comprar
+                          </Button>
+                        </div>
+                     </div>
+
+                  </div>
+
+                  <div className="mt-6 pt-6 border-t border-gray-100">
+                     <div className="flex items-center gap-2 mb-3">
+                       <Truck className="w-4 h-4 text-gray-400" />
+                       <span className="text-sm font-bold text-gray-700">Calcular frete</span>
+                     </div>
+                     <div className="relative flex items-center group/freight">
+                       <input
+                          type="text"
+                          placeholder="00000-000"
+                          value={zipCode}
+                          onChange={(e) => {
+                            const value = e.target.value
+                              .replace(/\D/g, '')
+                              .replace(/(\d{5})(\d)/, '$1-$2')
+                              .replace(/(-\d{3})(\d+?)$/, '$1');
+                            setZipCode(value);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              calculateFreight();
+                            }
+                          }}
+                          maxLength={9}
+                          className="w-full h-11 pl-4 pr-14 rounded-xl border border-gray-200 focus:border-theme-primary focus:outline-none text-sm bg-gray-50 transition-all"
+                       />
+                       <button 
+                         onClick={calculateFreight}
+                         className="absolute right-1.5 h-8 px-4 btn-secondary font-bold rounded-full text-[10px] shadow-md hover:shadow-lg hover:shadow-theme-primary/30 transition-all active:scale-95 tracking-widest"
+                       >
+                         OK
+                       </button>
+                     </div>
+                     <a 
+                       href="https://buscacepinter.correios.com.br/app/endereco/index.php" 
+                       target="_blank" 
+                       rel="noopener noreferrer"
+                       className="text-[10px] text-gray-400 underline mt-2 inline-block hover:text-theme-link"
+                     >
+                       Não sei meu CEP
+                     </a>
+
+                     <AnimatePresence mode="wait">
+                       {isCalculating && (
+                         <div key="calculating" className="mt-4 flex items-center justify-center text-theme-primary gap-2">
+                           <div className="w-3 h-3 border-2 border-theme-primary border-t-transparent rounded-full animate-spin" />
+                           <span className="text-xs font-bold">Calculando...</span>
+                         </div>
+                       )}
+
+                       {shippingOptions && (
+                         <motion.div 
+                           key="shipping-results"
+                           initial={{ opacity: 0, height: 0 }} 
+                           animate={{ opacity: 1, height: 'auto' }}
+                           className="mt-4 space-y-2"
+                         >
+                           {shippingOptions.slice(0, 3).map((opt, index) => (
+                             <div key={`${opt.id}-${index}`} className="flex justify-between items-center py-2 border-b border-gray-100 text-xs">
+                               <div className="flex items-center gap-2">
+                                 <span className="font-bold text-gray-700">{opt.name}</span>
+                                 <span className="text-gray-400">
+                                   {opt.days === 0 ? 'Hoje' : `${opt.days}d`}
+                                 </span>
+                               </div>
+                               <div className="font-bold text-theme-primary">
+                                 {opt.price === 0 ? 'Grátis' : formatCurrency(opt.price)}
+                                </div>
+                             </div>
+                           ))}
+                           {shippingOptions.length > 3 && (
+                             <p className="text-[10px] text-center text-gray-400 italic mt-2">
+                               + {shippingOptions.length - 3} opções disponíveis
+                             </p>
+                           )}
+                         </motion.div>
+                       )}
+                     </AnimatePresence>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Sections (Vertical Layout) */}
+            <div className="border-t border-gray-100 bg-gray-50/50">
+               
+               {/* 1. Mais Detalhes (Especificações) */}
+               <div id="details" className="p-6 lg:p-10 border-b border-gray-200">
+                 <div className="flex items-center gap-3 mb-6">
+                   <Info className="text-icon" size={24} />
+                   <h3 className="font-bold text-xl text-gray-900">Mais Detalhes</h3>
+                 </div>
+                 
+                 <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                   <table className="w-full text-sm text-left">
+                     <thead className="bg-gray-50 text-gray-500 font-medium">
+                       <tr>
+                         <th className="p-4 w-1/3">Propriedade</th>
+                         <th className="p-4">Especificação</th>
+                       </tr>
+                     </thead>
+                     <tbody className="divide-y divide-gray-100">
+                       {productSpecs.length > 0 ? (
+                         productSpecs.map((spec, i) => (
+                           <tr key={i} className="hover:bg-gray-50/50">
+                             <td className="p-4 font-bold text-gray-900">{spec.label || spec.name}</td>
+                             <td className="p-4 text-gray-700">{spec.value}</td>
+                           </tr>
+                         ))
+                       ) : (
+                         <tr>
+                           <td colSpan="2" className="p-8 text-center text-gray-400 italic">
+                             Especificações técnicas não disponíveis para este produto.
+                           </td>
+                         </tr>
+                       )}
+                     </tbody>
+                   </table>
+                 </div>
+               </div>
+
+               {/* 2. Descrição */}
+               <div className="p-6 lg:p-10 border-b border-gray-200">
+                 <div className="flex items-center gap-3 mb-6">
+                   <Ruler className="text-icon" size={24} />
+                   <h3 className="font-bold text-xl text-gray-900">Descrição</h3>
+                 </div>
+                 <div className="prose prose-theme-primary max-w-none text-gray-600">
+                   <p className="text-lg leading-relaxed">{product.description}</p>
+                 </div>
+               </div>
+
+               {/* 3. Avaliações */}
+               <div className="p-6 lg:p-10 border-b border-gray-200">
+                 <div className="flex items-center gap-3 mb-6">
+                   <Star className="text-icon" size={24} />
+                   <h3 className="font-bold text-xl text-gray-900">Avaliações</h3>
+                 </div>
+                 
+                 <div className="space-y-8">
+                      {/* Summary Header */}
+                      <div className="flex flex-col md:flex-row gap-8 items-start md:items-center bg-white p-8 rounded-3xl border border-gray-100 shadow-sm">
+                        <div className="text-center md:text-left">
+                          <h4 className="text-5xl font-black text-gray-900 mb-1">
+                            {productData.rating_avg ? parseFloat(productData.rating_avg).toFixed(1) : '0.0'}
+                          </h4>
+                          <div className="flex text-yellow-400 justify-center md:justify-start mb-2">
+                            {[...Array(5)].map((_, i) => (
+                              <Star key={i} size={20} className={(productData.rating_avg && i < Math.round(productData.rating_avg)) ? 'fill-current' : 'text-gray-200'} />
+                            ))}
+                          </div>
+                          <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">
+                            {productData.rating_count || 0} AVALIAÇÕES
+                          </p>
+                        </div>
+
+                        <div className="flex-1 w-full space-y-2">
+                          {[5, 4, 3, 2, 1].map((rating) => {
+                            const count = reviews.filter(r => r.rating === rating).length;
+                            const percentage = reviews.length > 0 ? (count / reviews.length) * 100 : 0;
+                            return (
+                              <div key={rating} className="flex items-center gap-4 text-sm">
+                                <span className="w-3 font-bold text-gray-600">{rating}</span>
+                                <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
+                                  <div 
+                                    className="h-full bg-yellow-400 rounded-full" 
+                                    style={{ width: `${percentage}%` }}
+                                  />
+                                </div>
+                                <span className="w-10 text-right text-gray-400 font-medium">{Math.round(percentage)}%</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Reviews List */}
+                      <div className="space-y-6">
+                        {reviews.length > 0 ? (
+                          reviews.map((review) => (
+                            <div key={review.id} className="p-6 bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                              <div className="flex justify-between items-start mb-4">
+                                <div>
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <div className="flex text-yellow-400">
+                                      {[...Array(5)].map((_, i) => (
+                                        <Star key={i} size={14} className={i < review.rating ? 'fill-current' : 'text-gray-200'} />
+                                      ))}
+                                    </div>
+                                    <span className="text-sm font-black text-gray-900">{review.title}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-bold text-gray-800">{review.first_name}</span>
+                                    {review.is_verified && (
+                                      <span className="flex items-center gap-1 text-[10px] font-black text-green-600 bg-green-50 px-2 py-0.5 rounded-full uppercase tracking-tighter border border-green-100">
+                                        <Check size={10} />
+                                        Compra Verificada
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="text-xs text-gray-400 font-medium">
+                                  {new Date(review.created_at).toLocaleDateString('pt-BR')}
+                                </span>
+                              </div>
+                              <p className="text-gray-600 text-sm leading-relaxed">{review.comment}</p>
+                              
+                              {review.media && review.media.length > 0 && (
+                                <div className="flex gap-2 mt-4">
+                                  {review.media.map((item, idx) => (
+                                    <div key={idx} className="w-20 h-20 rounded-xl overflow-hidden border border-gray-100">
+                                      <img src={item.url} alt="" className="w-full h-full object-cover" />
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-center py-10 bg-white rounded-3xl border border-dashed border-gray-200">
+                            <p className="text-gray-500 font-medium italic">Esse produto ainda não tem avaliações</p>
+                          </div>
+                        )}
+                      </div>
+                 </div>
+               </div>
+
+               {/* 4. Perguntas */}
+               <div className="p-6 lg:p-10">
+                 <div className="flex items-center gap-3 mb-6">
+                   <MessageCircle className="text-icon" size={24} />
+                   <h3 className="font-bold text-xl text-gray-900">Perguntas & Respostas</h3>
+                 </div>
+
+                 <div className="space-y-6">
+                      {/* Search Section */}
+                      <div className="bg-white rounded-2xl border border-gray-200 p-6">
+                        <h4 className="font-bold text-gray-700 mb-4 text-base">Confira se já existe uma resposta pra sua dúvida</h4>
+                        <div className="relative">
+                          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                          <input 
+                            type="text"
+                            placeholder="Pesquise nas perguntas anteriores: o que você procura saber?"
+                            className="w-full h-12 pl-12 pr-4 bg-gray-50 border border-gray-300 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-theme-primary transition-all"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Ask Question Section */}
+                      <div className="bg-white rounded-2xl border border-gray-200 p-6">
+                        <h4 className="font-bold text-gray-800 mb-2">Ainda tem dúvidas?</h4>
+                        <p className="text-sm text-gray-500 mb-4">
+                          Tire suas dúvidas sobre este produto. Nossa equipe responde em pouco tempo.
+                        </p>
+                        <form onSubmit={handleSubmitQuestion} className="space-y-3">
+                          <textarea
+                            spellCheck="false"
+                            value={questionText}
+                            onChange={(e) => setQuestionText(e.target.value)}
+                            rows={3}
+                            className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-theme-primary resize-none"
+                            placeholder={user ? "Escreva aqui sua pergunta sobre o produto..." : "Faça login para enviar uma pergunta."}
+                            disabled={isSubmittingQuestion || !user}
+                          />
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <span className="text-xs text-gray-400">
+                              {user ? `Perguntando como ${user.name || 'cliente'}` : 'Você precisa estar logado para enviar uma pergunta.'}
+                            </span>
+                            <Button
+                              type="submit"
+                              disabled={isSubmittingQuestion || !user}
+                              className="h-10 px-6 btn-primary font-bold rounded-lg transition-all"
+                            >
+                              {isSubmittingQuestion ? 'Enviando...' : 'Enviar pergunta'}
+                            </Button>
+                          </div>
+                        </form>
+                      </div>
+
+                      {/* Questions Count Header */}
+                      {!isLoadingQuestions && questions.length > 0 && (
+                        <div className="bg-gray-50 border-y border-gray-200 px-6 py-3 -mx-2 rounded-lg">
+                           <h4 className="font-bold text-gray-700">{questions.length} {questions.length === 1 ? 'pergunta' : 'perguntas'}</h4>
+                        </div>
+                      )}
+
+                      {/* Questions List */}
+                      <div className="space-y-4 mt-4">
+                        {isLoadingQuestions && (
+                          <div className="flex items-center justify-center py-10 gap-2 text-theme-primary">
+                            <div className="w-5 h-5 border-2 border-theme-primary border-t-transparent rounded-full animate-spin" />
+                            <span className="text-sm font-bold">Carregando perguntas...</span>
+                          </div>
+                        )}
+
+                        {!isLoadingQuestions && filteredQuestions.length === 0 && (
+                          <div className="text-center py-12 bg-white rounded-3xl border border-dashed border-gray-200">
+                            <p className="text-gray-500 font-medium italic">
+                              {searchTerm ? 'Nenhuma pergunta encontrada para sua busca.' : 'Esse produto ainda não tem perguntas.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {!isLoadingQuestions && filteredQuestions.length > 0 && (
+                          <div className="space-y-6">
+                            {filteredQuestions.slice(0, visibleQuestionsCount).map((q) => (
+                              <div key={q.id} className="bg-white rounded-2xl overflow-hidden border border-gray-100">
+                                {/* Question Part */}
+                                <div className="p-4 flex gap-4 items-start">
+                                  <div className="mt-1 bg-gray-100 p-2 rounded-full text-gray-600">
+                                    <MessageCircle size={18} />
+                                  </div>
+                                  <div>
+                                    <p className="text-base font-bold text-gray-800 leading-tight mb-1">{q.question}</p>
+                                    <div className="flex items-center gap-2">
+                                      <p className="text-xs text-gray-400 font-medium">
+                                        {q.first_name || 'Cliente'} em {q.created_at ? new Date(q.created_at).toLocaleDateString('pt-BR') : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Answer Part */}
+                                {q.answer && (
+                                  <div className="bg-gray-50 p-4 ml-12 rounded-2xl border border-gray-200 -mt-2 mb-4 mr-4">
+                                    <div className="flex gap-4 items-start mb-2">
+                                      <div className="mt-1 text-gray-400">
+                                        <MessageSquare size={18} />
+                                      </div>
+                                      <div className="flex-1">
+                                        <p className="text-base text-gray-700 leading-relaxed whitespace-pre-line">{q.answer}</p>
+                                      </div>
+                                    </div>
+                                    
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-3 pt-3 border-t border-gray-200">
+                                      <span className="text-xs font-bold text-theme-primary">
+                                        respondida por {settings?.siteName || 'BibiMix'} em {q.answer_created_at ? new Date(q.answer_created_at).toLocaleDateString('pt-BR') : ''}
+                                      </span>
+                                      
+                                      <div className="flex items-center gap-4">
+                                        <span className="text-[11px] text-gray-400 font-medium">esta resposta foi útil?</span>
+                                        <div className="flex items-center gap-3">
+                                          <button 
+                                            onClick={() => handleQuestionFeedback(q.answer_id, 'UP')}
+                                            className={`flex items-center gap-1.5 text-xs font-bold transition-colors ${
+                                              q.user_vote === 'UP' ? 'text-blue-600' : 'text-gray-500 hover:text-theme-primary'
+                                            }`}
+                                          >
+                                            <ThumbsUp size={14} fill={q.user_vote === 'UP' ? 'currentColor' : 'none'} /> ({q.helpful_up_count || 0})
+                                          </button>
+                                          <button 
+                                            onClick={() => handleQuestionFeedback(q.answer_id, 'DOWN')}
+                                            className={`flex items-center gap-1.5 text-xs font-bold transition-colors ${
+                                              q.user_vote === 'DOWN' ? 'text-blue-600' : 'text-gray-500 hover:text-theme-primary'
+                                            }`}
+                                          >
+                                            <ThumbsDown size={14} fill={q.user_vote === 'DOWN' ? 'currentColor' : 'none'} /> ({q.helpful_down_count || 0})
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                            {filteredQuestions.length > visibleQuestionsCount && (
+                              <div className="flex justify-center pt-4">
+                                <button 
+                                  onClick={() => setVisibleQuestionsCount(prev => prev + 10)}
+                                  className="px-8 py-2.5 border border-theme-primary text-theme-primary font-bold text-sm rounded transition-colors hover:bg-theme-primary/10 uppercase tracking-wide"
+                                >
+                                  Mostrar mais
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                 </div>
+               </div>
+            </div>
+            
+          </div>
+            
+            <AnimatePresence>
+              {showBackToTop && (
+                <motion.button
+                  initial={{ opacity: 0, scale: 0.5 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.5 }}
+                  onClick={scrollToTop}
+                  className="fixed bottom-8 right-8 z-50 inline-flex items-center justify-center text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rounded-full h-12 w-12 btn-primary shadow-lg"
+                  title="Voltar ao topo"
+                >
+                  <ArrowUp className="h-6 w-6" />
+                </motion.button>
+              )}
+            </AnimatePresence>
+    </div>
+  );
+};
+
+export default ProductDetail;

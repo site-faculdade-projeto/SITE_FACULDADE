@@ -1,0 +1,402 @@
+import React from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
+import { useData } from '@/context/DataContext';
+import mercadoLivreIcon from '@/assets/mercado-livre.png';
+
+const Footer = ({ onSelectCategory }) => {
+  const { settings, categories } = useData();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const envApiBase = import.meta.env.VITE_API_URL;
+  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
+    ? envApiBase
+    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
+    if (normalizedUrl !== url) return normalizedUrl;
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    return `${apiBase}${url}`;
+  };
+  const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
+  const footerLogoSrc = resolveImageUrl(settings?.footerLogo) || "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCAxNTAgNTAiPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbGw9IiNmMGYwZjAiLz48dGV4dCB4PSI1MCUiIHk9IjUwJSIgZG9taW5hbnQtYmFzZWxpbmU9Im1pZGRsZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjIwIiBmaWxsPSIjODg4Ij5CaWJpTWl4PC90ZXh0Pjwvc3ZnPg==";
+
+  // Background Logic
+  const footerBackground = settings?.footerBackground || { type: 'gradient', solid: '#111827', gradientFrom: '#111827', gradientTo: '#581c87' };
+  const footerBackgroundType = footerBackground.type || 'gradient';
+  const footerTextColor = settings?.footerTextColor || '#ffffff';
+  
+  const footerStyle = footerBackgroundType === 'image'
+    ? {
+        backgroundImage: footerBackground.image
+          ? `url(${resolveImageUrl(footerBackground.image)})`
+          : `linear-gradient(to bottom right, #111827, #581c87)`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+        color: footerTextColor
+      }
+    : footerBackgroundType === 'solid'
+      ? { backgroundColor: footerBackground.solid || '#111827', color: footerTextColor }
+      : { 
+          backgroundImage: `linear-gradient(to bottom right, ${footerBackground.gradientFrom || '#111827'}, ${footerBackground.gradientTo || '#581c87'})`,
+          color: footerTextColor
+        };
+
+  // Helper to format label
+  const formatLabel = (text) => {
+    if (!text) return '';
+    const lower = text.toLowerCase().replace('\n', ' ');
+    return lower.split(' ').map((word, index) => {
+      if (index > 0 && ['e', 'de', 'da', 'do', 'dos', 'das', 'para'].includes(word)) {
+        return word;
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(' ');
+  };
+
+  // 1. Configured items
+  const configuredItems = (settings?.navItems || []).map(item => {
+    const rawId = String(item.id || '').trim();
+    const normalizedIdValue = normalizeId(rawId);
+    const matchedCategory = normalizedIdValue
+      ? (categories || []).find(cat => {
+          const catId = normalizeId(cat.id);
+          const catSlug = normalizeId(cat.slug);
+          return catId === normalizedIdValue || catSlug === normalizedIdValue;
+        })
+      : null;
+    const normalizedId = matchedCategory ? matchedCategory.slug : rawId;
+    const labelValue = item.label && item.label.trim()
+      ? item.label.trim()
+      : (matchedCategory ? matchedCategory.name : item.label);
+
+    return {
+      label: formatLabel(labelValue),
+      id: normalizedId
+    };
+  }).filter(item => !hiddenIds.has(normalizeId(item.id)));
+
+  // 2. Missing categories
+  const missingCategories = (categories || []).filter(cat => {
+      const catSlug = normalizeId(cat.slug);
+      const catId = normalizeId(cat.id);
+      
+      return !configuredItems.some(item => {
+        const itemId = normalizeId(item.id);
+        return itemId === catSlug || itemId === catId;
+      }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
+  }).map(cat => ({
+      label: cat.name.charAt(0).toUpperCase() + cat.name.slice(1).toLowerCase(),
+      id: cat.slug
+  }));
+
+  // 3. Merge
+  let shopLinks = [...configuredItems, ...missingCategories];
+
+  // Fallback
+  if (shopLinks.length === 0) {
+      shopLinks = [
+        { label: 'Brinquedos', id: 'toys' },
+        { label: 'Brinquedos Educativos', id: 'educational' },
+        { label: 'Instrumentos Musicais', id: 'music' },
+        { label: 'Jogos e Desafios', id: 'games' },
+        { label: 'Móveis e Decoração', id: 'furniture' },
+        { label: 'Promoções', id: 'promo' },
+        { label: 'Carrinhos', id: 'cars' },
+        { label: 'Por Idade', id: 'age' }
+      ];
+  }
+
+  const footerLinks = {
+    'Loja': shopLinks,
+    'Atendimento': [
+      { label: 'Central de Ajuda', url: '/central-de-ajuda' },
+      { label: 'Devoluções', url: '/termos', state: { section: 'trocas' } },
+      { label: 'Rastrear Pedido', url: '/central-de-ajuda', state: { category: 'orders' } },
+      { label: 'Fale Conosco', url: '/fale-conosco' }
+    ],
+  };
+
+  const handleLinkClick = (e, link) => {
+    if (link.id) {
+      e.preventDefault();
+      if (location.pathname !== '/') {
+        // Navigate to home and pass the category in state
+        navigate('/', { state: { selectCategory: link.id } });
+      } else if (onSelectCategory) {
+        onSelectCategory(link.id);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setTimeout(() => {
+          const productsSection = document.getElementById('products');
+          if (productsSection) {
+            productsSection.scrollIntoView({ behavior: 'smooth' });
+          }
+        }, 100);
+      }
+    }
+  };
+
+  const socialLinks = [
+    { 
+      icon: ({ className }) => {
+        if (settings?.instagramIcon) {
+          return (
+            <img 
+              src={resolveImageUrl(settings.instagramIcon)}
+              alt="Instagram"
+              className="w-full h-full object-cover"
+            />
+          );
+        }
+        return <Instagram className="w-full h-full text-white p-1" />;
+      }, 
+      color: 'bg-gradient-to-tr from-[#f09433] via-[#bc1888] to-[#cc2366]', 
+      label: 'Instagram', 
+      url: 'https://www.instagram.com/bibimixshop/' 
+    },
+    { 
+      icon: ({ className }) => {
+        if (settings?.tiktokIcon) {
+          return (
+            <img 
+              src={resolveImageUrl(settings.tiktokIcon)}
+              alt="TikTok"
+              className="w-full h-full object-cover"
+            />
+          );
+        }
+        return (
+          <svg viewBox="0 0 24 24" fill="currentColor" className={className} xmlns="http://www.w3.org/2000/svg">
+            <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+          </svg>
+        );
+      },
+      color: 'bg-black', 
+      label: 'TikTok', 
+      url: 'https://www.tiktok.com/@bibimixshop' 
+    },
+    { 
+      icon: ({ className }) => {
+        if (settings?.youtubeIcon) {
+          return (
+            <img 
+              src={resolveImageUrl(settings.youtubeIcon)} 
+              alt="Youtube"
+              className="w-full h-full object-cover"
+            />
+          );
+        }
+        return <Youtube className="w-full h-full text-white p-1" />;
+      },
+      color: 'bg-white', 
+      label: 'Youtube', 
+      url: 'https://www.youtube.com/@BibiMixShop' 
+    },
+    {
+      icon: ({ className }) => {
+        const src = settings?.shopeeIcon ? resolveImageUrl(settings.shopeeIcon) : "https://assets.zyrosite.com/dbwjAn00lnF2YTgH/logo-shopee-2-D9lrtwm7drZpywZd.png";
+        return (
+          <img 
+            src={src}
+            alt="Shopee"
+            className={`w-full h-full ${settings?.shopeeIcon ? 'object-cover' : 'object-contain'}`}
+          />
+        );
+      },
+      color: 'bg-white',
+      label: 'Shopee',
+      url: 'https://shopee.com.br/bibimix3'
+    },
+    {
+      icon: ({ className }) => {
+        const src = settings?.mercadolivreIcon ? resolveImageUrl(settings.mercadolivreIcon) : mercadoLivreIcon;
+        return (
+          <img 
+            src={src}
+            alt="Mercado Livre"
+            className="w-full h-full object-cover"
+          />
+        );
+      },
+      color: 'bg-transparent',
+      label: 'Mercado Livre',
+      url: 'https://lista.mercadolivre.com.br/_CustId_12345678'
+    },
+    {
+      icon: ({ className }) => {
+        if (settings?.amazonIcon) {
+          return (
+            <img 
+              src={resolveImageUrl(settings.amazonIcon)}
+              alt="Amazon"
+              className="w-full h-full object-cover"
+            />
+          );
+        }
+        return <ShoppingCart className="w-full h-full text-black p-1" />;
+      },
+      color: 'bg-white',
+      label: 'Amazon',
+      url: 'https://www.amazon.com.br/s?me=YOUR_SELLER_ID'
+    },
+  ];
+
+  return (
+    <footer 
+      className="text-white pt-16 pb-8 transition-colors duration-300"
+      style={footerStyle}
+    >
+      <div className="max-w-7xl mx-auto px-4">
+        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 mb-12">
+          <div className="lg:col-span-2">
+            <div className="flex items-center gap-2 mb-12">
+              <Link 
+                to="/" 
+                className="group relative inline-block cursor-pointer transition-transform duration-300 hover:scale-105"
+                onClick={() => {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              >
+                <img 
+                  src={footerLogoSrc}
+                  alt={settings?.siteName || 'BibiMix'}
+                  className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
+                />
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-4 mb-6">
+              {socialLinks.map((social) => {
+                if (social.variant === 'button') {
+                  return (
+                    <motion.a
+                      key={social.label}
+                      href={social.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.98 }}
+                      className="h-10 px-4 bg-theme-accent text-theme-primary-dark rounded-full flex items-center gap-3 shadow-lg hover:shadow-xl transition-all duration-300 font-black"
+                      aria-label={social.label}
+                    >
+                      <img src={social.logoUrl} alt={social.label} className="h-5 w-auto" />
+                      <span className="text-sm leading-none">{social.label}</span>
+                    </motion.a>
+                  );
+                }
+
+                const Icon = social.icon;
+                return (
+                  <motion.a
+                    key={social.label}
+                    href={social.url || `#${social.label.toLowerCase()}`}
+                    target={social.url ? "_blank" : "_self"}
+                    rel={social.url ? "noopener noreferrer" : ""}
+                    whileHover={{ scale: 1.1, rotate: 5 }}
+                    whileTap={{ scale: 0.95 }}
+                    className={`w-12 h-12 ${social.color} rounded-xl flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden`}
+                    aria-label={social.label}
+                  >
+                    <Icon className="w-6 h-6 text-white" />
+                  </motion.a>
+                );
+              })}
+            </div>
+
+          </div>
+
+          {Object.entries(footerLinks).map(([category, links]) => (
+            <div key={category}>
+              <h3 className="font-black text-lg mb-4" style={{ color: footerTextColor }}>{category}</h3>
+              <ul className="space-y-2">
+                {links.map((link) => {
+                  const isInternal = link.url?.startsWith('/');
+                  const commonClasses = "hover:!text-theme-primary transition-colors inline-block hover:translate-x-1 transform duration-200 cursor-pointer";
+                  const linkStyle = { color: footerTextColor, opacity: 0.8 };
+                  
+                  return (
+                    <li key={link.label}>
+                      {link.id ? (
+                        <button 
+                          onClick={(e) => handleLinkClick(e, link)}
+                          className={commonClasses}
+                          style={linkStyle}
+                        >
+                          {link.label}
+                        </button>
+                      ) : isInternal ? (
+                        <Link 
+                          to={link.url} 
+                          state={link.state}
+                          className={commonClasses}
+                          style={linkStyle}
+                        >
+                          {link.label}
+                        </Link>
+                      ) : (
+                        <a
+                          href={link.url || '#'}
+                          target={link.external ? "_blank" : "_self"}
+                          rel={link.external ? "noopener noreferrer" : ""}
+                          className={commonClasses}
+                          style={linkStyle}
+                        >
+                          {link.label}
+                        </a>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t pt-8 mb-8" style={{ borderColor: `${footerTextColor}33` }}>
+          <div className="flex flex-col md:flex-row justify-between items-center gap-6">
+            <div className="flex flex-col gap-4">
+              <h4 className="font-bold text-lg" style={{ color: footerTextColor }}>Pagamentos disponíveis</h4>
+              <div className="flex flex-wrap gap-4">
+                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                  <CreditCard className="w-8 h-8 text-gray-200" />
+                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Cartão de Crédito</span>
+                </div>
+                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                  <Barcode className="w-8 h-8 text-orange-400" />
+                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Boleto Bancário</span>
+                </div>
+                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                  <div className="relative">
+                    <QrCode className="w-8 h-8 text-green-400" />
+                    <div className="absolute -bottom-1 -right-1 bg-green-500 rounded-full w-3 h-3"></div>
+                  </div>
+                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Pix</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-6 text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
+              <Link to="/privacidade" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Política de Privacidade</Link>
+              <Link to="/termos#terms-top" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Termos de Serviço</Link>
+              <Link to="/privacidade#cookies" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Política de Cookies</Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-center text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
+          <p className="flex items-center justify-center gap-2 flex-wrap">
+            <span>© {new Date().getFullYear()} {settings?.siteName || 'BibiMix'}. Todos os direitos reservados.</span>
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+export default Footer;

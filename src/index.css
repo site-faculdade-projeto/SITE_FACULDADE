@@ -1,0 +1,146 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@layer utilities {
+  .text-shadow {
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+  
+  .text-shadow-lg {
+    text-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom scrollbar */
+:root {
+  --scrollbar-track: #f1f1f1;
+  --scrollbar-thumb: linear-gradient(to bottom, #a855f7, #ec4899);
+  --scrollbar-thumb-hover: linear-gradient(to bottom, #9333ea, #db2777);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@layer components {
+  .btn-primary {
+    @apply transition-colors duration-200;
+    background-color: var(--color-primary-bg, #7e22ce);
+    color: var(--color-primary-text, #ffffff);
+    border-style: solid;
+    border-width: var(--color-primary-border-width, 0px);
+    border-color: var(--color-primary-border, transparent);
+  }
+  .btn-primary:hover {
+    background-color: var(--color-primary-hover-bg, var(--color-primary-bg, #7e22ce));
+    color: var(--color-primary-hover-text, var(--color-primary-text, #ffffff));
+  }
+  
+  .btn-secondary {
+    @apply transition-colors duration-200;
+    background-color: var(--color-secondary-bg, #9333ea);
+    color: var(--color-secondary-text, #ffffff);
+    border-style: solid;
+    border-width: var(--color-secondary-border-width, 0px);
+    border-color: var(--color-secondary-border, transparent);
+  }
+  .btn-secondary:hover {
+    background-color: var(--color-secondary-hover-bg, var(--color-secondary-bg, #9333ea));
+    color: var(--color-secondary-hover-text, var(--color-secondary-text, #ffffff));
+  }
+  
+  .btn-accent {
+    @apply transition-colors duration-200;
+    background-color: var(--color-accent-bg, #facc15);
+    color: var(--color-accent-text, #000000);
+    border-style: solid;
+    border-width: var(--color-accent-border-width, 0px);
+    border-color: var(--color-accent-border, transparent);
+  }
+  .btn-accent:hover {
+    background-color: var(--color-accent-hover-bg, var(--color-accent-bg, #facc15));
+    color: var(--color-accent-hover-text, var(--color-accent-text, #000000));
+  }
+
+  .text-icon {
+    color: var(--color-icon, #7e22ce);
+  }
+  
+  .text-link {
+    color: var(--color-link, #7e22ce);
+  }
+
+  .text-primary {
+    color: var(--color-primary-bg, #7e22ce);
+  }
+  
+  .text-secondary {
+    color: var(--color-secondary-bg, #9333ea);
+  }
+  
+  .border-primary {
+    border-color: var(--color-primary-bg, #7e22ce);
+  }
+  
+  .ring-primary {
+    --tw-ring-color: var(--color-primary-bg, #7e22ce);
+  }
+  
+  .bg-primary-50 {
+    background-color: color-mix(in srgb, var(--color-primary-bg, #7e22ce) 10%, transparent);
+  }
+
+  :is(button, a)[class~="bg-theme-primary"] {
+    border-style: solid !important;
+    border-width: var(--color-primary-border-width, 0px) !important;
+    border-color: var(--color-primary-border, var(--color-primary-bg, #7e22ce)) !important;
+  }
+
+  :is(button, a)[class~="bg-theme-primary"]:hover {
+    background-color: var(--color-primary-hover-bg, var(--color-primary-bg, #7e22ce)) !important;
+    color: var(--color-primary-hover-text, var(--color-primary-text, #ffffff)) !important;
+  }
+
+  :is(button, a)[class~="bg-theme-secondary"]:hover {
+    background-color: var(--color-secondary-hover-bg, var(--color-secondary-bg, #9333ea)) !important;
+    color: var(--color-secondary-hover-text, var(--color-secondary-text, #ffffff)) !important;
+  }
+
+  :is(button, a)[class~="bg-theme-accent"]:hover {
+    background-color: var(--color-accent-hover-bg, var(--color-accent-bg, #facc15)) !important;
+    color: var(--color-accent-hover-text, var(--color-accent-text, #000000)) !important;
+  }
+}

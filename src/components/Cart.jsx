@@ -1,0 +1,160 @@
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
+import { formatCurrency } from '@/lib/utils';
+const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const subtotal = items.reduce((sum, item) => {
+    const currentPrice = item.promotionalPrice || item.price;
+    return sum + currentPrice * item.quantity;
+  }, 0);
+
+  // Bloquear scroll do body quando o carrinho estiver aberto
+  React.useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'unset';
+    }
+    // Cleanup ao desmontar o componente
+    return () => {
+      document.body.style.overflow = 'unset';
+    };
+  }, [isOpen]);
+
+  const handleCheckout = () => {
+    onClose();
+    navigate('/checkout');
+  };
+  return <AnimatePresence>
+      {isOpen && <>
+          <motion.div initial={{
+        opacity: 0
+      }} animate={{
+        opacity: 1
+      }} exit={{
+        opacity: 0
+      }} onClick={onClose} className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50" />
+          <motion.div initial={{
+        x: '100%'
+      }} animate={{
+        x: 0
+      }} exit={{
+        x: '100%'
+      }} transition={{
+        type: 'spring',
+        damping: 25,
+        stiffness: 200
+      }} className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl z-50 flex flex-col">
+            <div className="p-6 border-b border-gray-200">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-2xl font-black text-gray-800">Carrinho de Compras</h2>
+                <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full hover:bg-gray-100">
+                  <X className="w-5 h-5" />
+                </Button>
+              </div>
+              <p className="text-gray-600">
+                {items.length} {items.length === 1 ? 'item' : 'itens'}
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+              {items.length === 0 ? <div className="flex flex-col items-center justify-center h-full text-center">
+                  <div className="w-24 h-24 bg-gradient-to-br from-gray-100 to-primary-50 rounded-full flex items-center justify-center mb-4">
+                    <ShoppingBag className="w-12 h-12 text-primary" />
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-800 mb-2">Seu carrinho está vazio</h3>
+                  <p className="text-gray-600 mb-6">Adicione alguns produtos incríveis!</p>
+                  <Button onClick={onClose} className="btn-primary font-bold rounded-full px-8">
+                    Começar a Comprar
+                  </Button>
+                </div> : <div className="space-y-4">
+                  {items.map(item => {
+              const currentPrice = item.promotionalPrice || item.price;
+              return <motion.div key={item.id} initial={{
+                opacity: 0,
+                y: 20
+              }} animate={{
+                opacity: 1,
+                y: 0
+              }} className="flex gap-4 bg-white border-b border-gray-100 p-4 relative group">
+                        <img 
+                          src={(item.images && item.images.length > 0) ? item.images[0] : item.image} 
+                          alt={item.name} 
+                          className="w-20 h-28 object-contain rounded-lg" 
+                        />
+                        
+                        <div className="flex-1 flex flex-col">
+                          <div className="flex justify-between items-start mb-2">
+                            <h3 className="font-bold text-gray-800 text-sm leading-tight line-clamp-2 pr-6">{item.name}</h3>
+                            <Button 
+                              size="icon" 
+                              variant="ghost" 
+                              onClick={() => onRemoveItem(item.id)} 
+                              className="absolute top-4 right-2 w-8 h-8 rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+
+                          <div className="mt-auto">
+                            {item.promotionalPrice && (
+                              <span className="text-xs text-gray-400 line-through block">
+                                {formatCurrency(item.price)}
+                              </span>
+                            )}
+                            <p className="font-bold text-primary text-lg leading-none mb-3">
+                              {formatCurrency(currentPrice)}
+                            </p>
+                            
+                            <div className="flex items-center w-32 border border-gray-200 rounded-md overflow-hidden h-9">
+                              <button 
+                                onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
+                                className="w-10 h-full flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-500 transition-colors border-r border-gray-200"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="flex-1 text-center font-bold text-sm text-gray-700">{item.quantity}</span>
+                              <button 
+                                onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
+                                className="w-10 h-full flex items-center justify-center bg-white hover:bg-gray-50 text-gray-500 transition-colors border-l border-gray-200"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </motion.div>;
+            })}
+                </div>}
+            </div>
+
+            {items.length > 0 && <div className="p-6 border-t border-gray-200 bg-gray-50">
+                <div className="space-y-4 mb-6">
+                  <div className="flex justify-between items-center">
+                    <span className="text-gray-800 font-bold text-lg">Subtotal</span>
+                    <span className="text-2xl font-black text-primary">{formatCurrency(subtotal)}</span>
+                  </div>
+                  <div className="bg-primary-50 p-3 rounded-xl border border-primary/20">
+                    <p className="text-[11px] text-primary text-center font-medium leading-tight">
+                      O valor do frete e possíveis descontos serão aplicados na próxima etapa.
+                    </p>
+                  </div>
+                </div>
+
+                <Button onClick={handleCheckout} className="w-full btn-secondary font-bold py-6 rounded-full shadow-xl hover:shadow-2xl hover:shadow-secondary/20 transition-all duration-300 mb-3">
+                  Finalizar Compra
+                </Button>
+
+                <Button variant="outline" onClick={onClearCart} className="w-full border-2 border-gray-300 text-gray-600 hover:bg-gray-100 font-bold rounded-full">Limpar carrinho</Button>
+              </div>}
+          </motion.div>
+        </>}
+    </AnimatePresence>;
+};
+export default Cart;
