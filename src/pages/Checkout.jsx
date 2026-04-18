@@ -371,11 +371,13 @@ const Checkout = () => {
 
     return new Promise((resolve, reject) => {
       const csrfToken = sessionStorage.getItem('bibiMixCsrfToken');
+      const userToken = localStorage.getItem('bibiMixToken');
       fetch("/api/payment/process", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {})
+          ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
+          ...(userToken ? { Authorization: `Bearer ${userToken}` } : {})
         },
         credentials: "include",
         body: JSON.stringify(payload),

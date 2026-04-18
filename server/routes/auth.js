@@ -701,6 +701,35 @@ router.post('/admin/logout', async (req, res) => {
   });
 });
 
+router.post('/logout', async (req, res) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
+  }
+
+  verifyJwt(token, async (err, decoded) => {
+    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (!decoded?.id || decoded?.isAdmin) {
+      return res.status(403).json({ success: false, message: 'Acesso inválido.' });
+    }
+
+    const sessionId = decoded.sessionId;
+    if (!sessionId) {
+      return res.status(403).json({ success: false, message: 'Sessão inválida.' });
+    }
+
+    try {
+      await db.query('DELETE FROM user_sessions WHERE user_id = ? AND session_token = ?', [decoded.id, sessionId]);
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Erro ao encerrar sessão do usuário:', error);
+      res.status(500).json({ success: false, message: 'Erro no servidor.' });
+    }
+  });
+});
+
 // GOOGLE LOGIN
 router.post('/google', async (req, res) => {
   const { accessToken } = req.body;

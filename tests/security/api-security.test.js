@@ -1,0 +1,255 @@
+// @vitest-environment node
+import request from 'supertest';
+import { createRequire } from 'module';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const proxyquire = require('proxyquire').noCallThru();
+const express = require('../../server/node_modules/express');
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
+process.env.NODE_ENV = 'test';
+
+const state = {
+  nextOrderId: 100,
+  nextUserId: 10,
+  userSessions: new Map(),
+  products: new Map(),
+  lastInsertedUser: null,
+  lastOrderInsertValues: null
+};
+const paymentCalls = [];
+
+const dbMock = {
+  async query(sql, params = []) {
+    const normalized = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
+
+    if (normalized.includes('select id from user_sessions where user_id = ? and session_token = ?')) {
+      const [userId, sessionToken] = params;
+      const found = state.userSessions.get(String(userId)) === sessionToken;
+      return [found ? [{ id: 1 }] : []];
+    }
+    if (normalized.includes('select id from user_sessions where user_id = ? limit 1')) {
+      const [userId] = params;
+      const found = state.userSessions.has(String(userId));
+      return [found ? [{ id: 1 }] : []];
+    }
+    if (normalized.includes('delete from user_sessions where user_id = ? and session_token = ?')) {
+      const [userId, sessionToken] = params;
+      if (state.userSessions.get(String(userId)) === sessionToken) {
+        state.userSessions.delete(String(userId));
+      }
+      return [{ affectedRows: 1 }];
+    }
+    if (normalized.includes('select id from users where id = ? limit 1')) return [[{ id: Number(params[0]) }]];
+    if (normalized.includes('select id, price, promotional_price, stock, is_active, name from products where id in (?)')) {
+      const ids = Array.isArray(params[0]) ? params[0] : [];
+      const rows = ids.map((id) => state.products.get(Number(id))).filter(Boolean);
+      return [rows];
+    }
+    if (normalized.includes('select * from coupons where id = ?')) return [[]];
+    if (normalized.includes('select count(*) as count from coupon_usages')) return [[{ count: 0 }]];
+    if (normalized.includes('select balance_available from user_wallets')) return [[{ balance_available: 0 }]];
+    if (normalized.includes('select id from addresses where user_id = ?')) return [[{ id: 1 }]];
+    if (normalized.includes('insert into orders')) {
+      state.lastOrderInsertValues = params;
+      state.nextOrderId += 1;
+      return [{ insertId: state.nextOrderId }];
+    }
+    if (normalized.includes('insert into order_items')) return [{ affectedRows: 1 }];
+    if (normalized.includes('insert into payments')) return [{ affectedRows: 1 }];
+    if (normalized.includes('update orders set status = ? where id = ?')) return [{ affectedRows: 1 }];
+    if (normalized.includes('insert into wallet_transactions')) return [{ affectedRows: 1 }];
+    if (normalized.includes('update user_wallets set balance_available = balance_available - ? where user_id = ?')) return [{ affectedRows: 1 }];
+    if (normalized.includes('select * from cashback_rules')) return [[]];
+    if (normalized.includes('select mp_access_token from site_settings limit 1')) return [[]];
+    if (normalized.includes('insert into antifraud_checks')) return [{ insertId: 1 }];
+    if (normalized.includes('update antifraud_checks set order_id = ? where id = ?')) return [{ affectedRows: 1 }];
+    if (normalized.includes('insert into audit_logs')) return [{ affectedRows: 1 }];
+    if (normalized.includes('create table')) return [{ affectedRows: 0 }];
+    if (normalized.includes('select id from users where email = ? or cpf = ?')) return [[]];
+    if (normalized.includes('insert into users')) {
+      state.nextUserId += 1;
+      state.lastInsertedUser = params;
+      return [{ insertId: state.nextUserId }];
+    }
+    if (normalized.includes('select smtp_host')) return [[]];
+    if (normalized.includes('select * from users where email = ?')) return [[]];
+    if (normalized.includes('select count(*) as count from orders where deleted_at is null')) return [[{ count: 0 }]];
+    if (normalized.includes('from orders o') && normalized.includes('where o.user_id = ?')) return [[]];
+    if (normalized.includes('where oi.order_id in (?)')) return [[]];
+    if (normalized.includes('select * from wallet_transactions')) return [[]];
+    if (normalized.includes('select * from admin_users where email = ?')) return [[]];
+    if (normalized.includes('select id from admin_sessions')) return [[]];
+    return [[]];
+  },
+  async getConnection() {
+    return {
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+      query: async (sql, params) => dbMock.query(sql, params)
+    };
+  }
+};
+
+const nodemailerMock = {
+  createTransport: () => ({
+    sendMail: async () => ({ accepted: ['ok@test.com'] })
+  })
+};
+
+const mercadopagoMock = {
+  MercadoPagoConfig: class MercadoPagoConfig {},
+  Payment: class Payment {
+    async create(data) {
+      paymentCalls.push(data);
+      return { id: 'mp-test-id', status: 'approved' };
+    }
+  }
+};
+
+const createApp = () => {
+  const authRoutes = proxyquire('../../server/routes/auth', {
+    '../database': dbMock,
+    nodemailer: nodemailerMock
+  });
+  const adminRoutes = proxyquire('../../server/routes/admin', {
+    '../database': dbMock
+  });
+  const paymentRoutes = proxyquire('../../server/routes/payment', {
+    '../database': dbMock,
+    mercadopago: mercadopagoMock,
+    nodemailer: nodemailerMock
+  });
+  const ordersRoutes = proxyquire('../../server/routes/orders', {
+    '../database': dbMock
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', authRoutes);
+  app.use('/api/admin', adminRoutes);
+  app.use('/api/payment', paymentRoutes);
+  app.use('/api/orders', ordersRoutes);
+  return app;
+};
+
+describe('Seguranca da API', { timeout: 15000 }, () => {
+  beforeEach(() => {
+    state.nextOrderId = 100;
+    state.nextUserId = 10;
+    state.userSessions.clear();
+    state.products.clear();
+    state.lastInsertedUser = null;
+    state.lastOrderInsertValues = null;
+    paymentCalls.length = 0;
+  });
+
+  it('bloqueia acesso admin sem autenticacao', async () => {
+    const app = createApp();
+    const response = await request(app).get('/api/admin/users');
+    expect(response.status).toBe(401);
+  });
+
+  it('bloqueia usuario comum em rota admin', async () => {
+    const app = createApp();
+    const { signJwt } = require('../../server/jwt');
+    const userToken = signJwt({ id: 1, role: 'cliente', sessionId: 'sess-user' }, { expiresIn: '1h' });
+    const response = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${userToken}`);
+    expect(response.status).toBe(403);
+  });
+
+  it('rejeita token invalido em rota protegida', async () => {
+    const app = createApp();
+    const response = await request(app).get('/api/orders').set('Authorization', 'Bearer token-invalido');
+    expect(response.status).toBe(403);
+  });
+
+  it('invalida sessao apos logout do usuario', async () => {
+    const app = createApp();
+    const { signJwt } = require('../../server/jwt');
+    state.userSessions.set('7', 'sess-7');
+    const token = signJwt({ id: 7, role: 'cliente', sessionId: 'sess-7' }, { expiresIn: '1h' });
+
+    const logout = await request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${token}`);
+    expect(logout.status).toBe(200);
+
+    const payment = await request(app)
+      .post('/api/payment/process')
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(payment.status).toBe(403);
+  });
+
+  it('recalcula total no backend e ignora manipulacao de preco enviada pelo frontend', async () => {
+    const app = createApp();
+    const { signJwt } = require('../../server/jwt');
+    state.userSessions.set('42', 'sess-42');
+    state.products.set(1, {
+      id: 1,
+      name: 'Produto Seguro',
+      price: 100,
+      promotional_price: null,
+      stock: 10,
+      is_active: 1
+    });
+    const token = signJwt({ id: 42, role: 'cliente', sessionId: 'sess-42' }, { expiresIn: '1h' });
+
+    const response = await request(app)
+      .post('/api/payment/process')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        transaction_amount: 1,
+        subtotal: 1,
+        payment_method_id: 'pix',
+        payer: {
+          email: 'user@test.com',
+          identification: { type: 'CPF', number: '93541134780' }
+        },
+        items: [{ id: 1, title: 'Produto Seguro', quantity: 1, unit_price: 1 }],
+        shipping: { cost: 0, method: 'Padrao' }
+      });
+
+    expect(response.status).toBe(200);
+    expect(paymentCalls.length).toBe(1);
+    expect(paymentCalls[0].body.transaction_amount).toBe(100);
+    expect(state.lastOrderInsertValues).toBeTruthy();
+    expect(state.lastOrderInsertValues[2]).toBe(100);
+  });
+
+  it('rejeita tentativa de SQL Injection em campos com validacao de email', async () => {
+    const app = createApp();
+    const response = await request(app).post('/api/auth/register').send({
+      name: 'Ataque SQL',
+      email: "' OR 1=1 --",
+      password: '12345678',
+      cpf: '93541134780',
+      gender: 'masculino',
+      birthDate: '1990-01-01',
+      phone: '14999999999',
+      newsletter: false
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('escapa payload malicioso (XSS) no cadastro', async () => {
+    const app = createApp();
+    const response = await request(app).post('/api/auth/register').send({
+      name: "<script>alert('hack')</script> Silva",
+      email: 'seguranca@teste.com',
+      password: 'senha12345',
+      cpf: '93541134780',
+      gender: 'masculino',
+      birthDate: '1990-01-01',
+      phone: '14999999999',
+      newsletter: false
+    });
+
+    expect(response.status).toBe(201);
+    expect(state.lastInsertedUser).toBeTruthy();
+    expect(String(state.lastInsertedUser[0])).toContain('&lt;script&gt;');
+  });
+});

@@ -297,6 +297,12 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logoutUser = () => {
+    const currentToken = localStorage.getItem('bibiMixToken');
+    if (currentToken) {
+      axios.post('/api/auth/logout', null, {
+        headers: { Authorization: `Bearer ${currentToken}` }
+      }).catch(() => {});
+    }
     setUser(null);
     localStorage.removeItem('bibiMixUser');
     localStorage.removeItem('bibiMixToken');

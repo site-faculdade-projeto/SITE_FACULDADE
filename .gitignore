@@ -3,3 +3,6 @@
 server/.env
 server/.env.*
 node_modules
+coverage
+playwright-report
+test-results

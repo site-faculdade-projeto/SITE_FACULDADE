@@ -3,6 +3,7 @@ const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
 const { calculateCashback } = require('../services/cashbackService');
+const { verifyJwt } = require('../jwt');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 
@@ -133,7 +134,67 @@ const ensureAntifraudTable = async () => {
   }
 };
 
-router.post('/process', async (req, res) => {
+const authenticateCustomer = (req, res, next) => {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Autenticação obrigatória para finalizar compra.' });
+  }
+  verifyJwt(token, async (err, decoded) => {
+    if (err || !decoded?.id || decoded?.isAdmin) {
+      return res.status(403).json({ success: false, message: 'Token inválido.' });
+    }
+    try {
+      const sessionQuery = decoded.sessionId
+        ? ['SELECT id FROM user_sessions WHERE user_id = ? AND session_token = ? LIMIT 1', [decoded.id, decoded.sessionId]]
+        : ['SELECT id FROM user_sessions WHERE user_id = ? LIMIT 1', [decoded.id]];
+      const [sessions] = await db.query(sessionQuery[0], sessionQuery[1]);
+      if (sessions.length === 0) {
+        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
+      }
+      req.user = { id: decoded.id, sessionId: decoded.sessionId || null };
+      return next();
+    } catch (dbError) {
+      return res.status(500).json({ success: false, message: 'Erro ao validar sessão.' });
+    }
+  });
+};
+
+const computeCouponDiscount = async (connection, couponId, subtotalAmount, userId) => {
+  if (!couponId) return 0;
+  const [coupons] = await connection.query('SELECT * FROM coupons WHERE id = ?', [couponId]);
+  if (coupons.length === 0) return 0;
+  const coupon = coupons[0];
+  const now = new Date();
+  if (
+    coupon.status !== 'active' ||
+    now < new Date(coupon.start_at) ||
+    now > new Date(coupon.end_at) ||
+    Number(subtotalAmount) < Number(coupon.min_order_value || 0)
+  ) {
+    return 0;
+  }
+  if (coupon.usage_limit !== null) {
+    const [usages] = await connection.query('SELECT COUNT(*) as count FROM coupon_usages WHERE coupon_id = ?', [coupon.id]);
+    if (Number(usages[0]?.count || 0) >= Number(coupon.usage_limit)) return 0;
+  }
+  if (coupon.usage_per_user !== null && userId) {
+    const [userUsages] = await connection.query(
+      'SELECT COUNT(*) as count FROM coupon_usages WHERE coupon_id = ? AND user_id = ?',
+      [coupon.id, userId]
+    );
+    if (Number(userUsages[0]?.count || 0) >= Number(coupon.usage_per_user)) return 0;
+  }
+  let discount = 0;
+  if (coupon.type === 'PERCENTUAL') discount = (Number(subtotalAmount) * Number(coupon.value || 0)) / 100;
+  else if (coupon.type === 'VALOR_FIXO') discount = Number(coupon.value || 0);
+  if (coupon.max_discount !== null && discount > Number(coupon.max_discount)) {
+    discount = Number(coupon.max_discount);
+  }
+  return Math.max(0, Math.min(discount, Number(subtotalAmount)));
+};
+
+router.post('/process', authenticateCustomer, async (req, res) => {
     let connection;
     try {
         connection = await db.getConnection();
@@ -152,22 +213,71 @@ router.post('/process', async (req, res) => {
 
         const payment = new Payment(client);
 
-        const { transaction_amount, token, description, installments, payment_method_id, issuer_id, payer, userId, items, shipping, discount, coupon_id, subtotal, cashback_used } = req.body;
-        let normalizedUserId = Number(userId);
+        const { token, description, installments, payment_method_id, issuer_id, payer, items, shipping, coupon_id, cashback_used } = req.body;
+        const normalizedUserId = Number(req.user.id);
         if (!Number.isInteger(normalizedUserId) || normalizedUserId <= 0) {
-            normalizedUserId = null;
-        }
-        if (normalizedUserId) {
-            const [userRows] = await connection.query('SELECT id FROM users WHERE id = ? LIMIT 1', [normalizedUserId]);
-            if (userRows.length === 0) {
-                normalizedUserId = null;
-            }
+            await connection.rollback();
+            return res.status(401).json({ success: false, message: 'Usuário inválido para finalizar compra.' });
         }
         const ipAddress = getIpAddress(req);
         const countryCode = getCountryCode(req);
         const cpf = normalizeCpf(payer?.identification?.number);
         const paymentTokenHash = hashToken(token);
-        const amountNumber = Number(transaction_amount) || 0;
+        if (!Array.isArray(items) || items.length === 0) {
+            await connection.rollback();
+            return res.status(400).json({ success: false, message: 'Carrinho inválido.' });
+        }
+
+        const productIds = [...new Set(items.map(item => Number(item.id)).filter(id => Number.isInteger(id) && id > 0))];
+        if (productIds.length === 0) {
+            await connection.rollback();
+            return res.status(400).json({ success: false, message: 'Itens inválidos.' });
+        }
+        const [products] = await connection.query(
+            'SELECT id, price, promotional_price, stock, is_active, name FROM products WHERE id IN (?)',
+            [productIds]
+        );
+        const productMap = new Map(products.map(product => [Number(product.id), product]));
+        const normalizedItems = [];
+        let serverSubtotal = 0;
+        for (const rawItem of items) {
+            const productId = Number(rawItem.id);
+            const quantity = Number(rawItem.quantity);
+            if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Item com quantidade inválida.' });
+            }
+            const product = productMap.get(productId);
+            if (!product || !product.is_active) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Produto indisponível no carrinho.' });
+            }
+            if (Number(product.stock) < quantity) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: `Estoque insuficiente para ${product.name}.` });
+            }
+            const unitPrice = Number(product.promotional_price ?? product.price);
+            if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Preço inválido no catálogo.' });
+            }
+            const lineTotal = unitPrice * quantity;
+            serverSubtotal += lineTotal;
+            normalizedItems.push({
+                id: productId,
+                title: product.name,
+                quantity,
+                unit_price: unitPrice
+            });
+        }
+
+        const shippingCost = Math.max(0, Number(shipping?.cost || 0));
+        const couponDiscount = await computeCouponDiscount(connection, coupon_id, serverSubtotal, normalizedUserId);
+        const cashbackRequested = Math.max(0, Number(cashback_used || 0));
+        const maxCashbackUsable = Math.max(0, serverSubtotal + shippingCost - couponDiscount);
+        const cashbackToUse = Math.min(cashbackRequested, maxCashbackUsable);
+        const finalAmount = Number((serverSubtotal + shippingCost - couponDiscount - cashbackToUse).toFixed(2));
+        const amountNumber = finalAmount;
         const blockedCountries = String(process.env.ANTIFRAUD_BLOCKED_COUNTRIES || '')
             .split(',')
             .map(value => value.trim().toUpperCase())
@@ -178,14 +288,14 @@ router.post('/process', async (req, res) => {
         const patternMultiplier = Number(process.env.ANTIFRAUD_PATTERN_MULTIPLIER || 3);
 
         console.log('Processing payment:', {
-            amount: transaction_amount,
+            amount: finalAmount,
             method: payment_method_id,
             email: payer?.email,
             docType: payer?.identification?.type,
             docNumber: payer?.identification?.number,
             userId: normalizedUserId,
             shipping: shipping,
-            cashback_used: cashback_used
+            cashback_used: cashbackToUse
         });
 
         await ensureAntifraudTable();
@@ -317,17 +427,17 @@ router.post('/process', async (req, res) => {
         }
 
         // 0. Handle Cashback Usage (Debit)
-        if (normalizedUserId && cashback_used > 0) {
+        if (normalizedUserId && cashbackToUse > 0) {
             // Verify balance
             const [wallet] = await connection.query('SELECT balance_available FROM user_wallets WHERE user_id = ? FOR UPDATE', [normalizedUserId]);
             const balance = wallet.length > 0 ? Number(wallet[0].balance_available) : 0;
             
-            if (balance < cashback_used) {
+            if (balance < cashbackToUse) {
                 throw new Error('Saldo de cashback insuficiente.');
             }
             
             // Deduct balance
-            await connection.query('UPDATE user_wallets SET balance_available = balance_available - ? WHERE user_id = ?', [cashback_used, normalizedUserId]);
+            await connection.query('UPDATE user_wallets SET balance_available = balance_available - ? WHERE user_id = ?', [cashbackToUse, normalizedUserId]);
         }
 
         // 1. Criar pedido no banco de dados (se houver usuário)
@@ -347,8 +457,8 @@ router.post('/process', async (req, res) => {
                     status, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
                 [
-                    normalizedUserId, addressId, transaction_amount, subtotal || transaction_amount,
-                    shipping?.method || 'Padrão', shipping?.cost || 0, discount || 0,
+                    normalizedUserId, addressId, finalAmount, serverSubtotal,
+                    shipping?.method || 'Padrão', shippingCost, couponDiscount,
                     'pending'
                 ]
             );
@@ -358,8 +468,8 @@ router.post('/process', async (req, res) => {
             }
 
             // Inserir itens do pedido
-            if (items && items.length > 0) {
-                const itemValues = items.map(item => [
+            if (normalizedItems.length > 0) {
+                const itemValues = normalizedItems.map(item => [
                     orderId, 
                     item.id, 
                     item.quantity, 
@@ -391,7 +501,7 @@ router.post('/process', async (req, res) => {
                                 tls: { rejectUnauthorized: false }
                             });
 
-                            const itemsHtml = items.map(item => `<li>${item.title || 'Produto'} (x${item.quantity}) - R$ ${Number(item.unit_price).toFixed(2)}</li>`).join('');
+                            const itemsHtml = normalizedItems.map(item => `<li>${item.title || 'Produto'} (x${item.quantity}) - R$ ${Number(item.unit_price).toFixed(2)}</li>`).join('');
 
                             await transporter.sendMail({
                                 from: settings.orders_email_from || settings.orders_smtp_user,
@@ -404,7 +514,7 @@ router.post('/process', async (req, res) => {
                                         <div style="background: #f3f4f6; padding: 15px; border-radius: 8px; margin: 15px 0;">
                                             <p><strong>Pedido ID:</strong> #${orderId}</p>
                                             <p><strong>Cliente:</strong> ${payer?.email}</p>
-                                            <p><strong>Valor Total:</strong> R$ ${Number(transaction_amount).toFixed(2)}</p>
+                                            <p><strong>Valor Total:</strong> R$ ${Number(finalAmount).toFixed(2)}</p>
                                         </div>
                                         <h3>Itens do Pedido:</h3>
                                         <ul>${itemsHtml}</ul>
@@ -446,7 +556,7 @@ router.post('/process', async (req, res) => {
         }
 
         const paymentBody = {
-            transaction_amount: Number(transaction_amount),
+            transaction_amount: Number(finalAmount),
             description: description || 'Compra na BibiMix',
             payment_method_id: payment_method_id,
             payer: sanitizedPayer
@@ -489,7 +599,7 @@ router.post('/process', async (req, res) => {
 
         if (Array.isArray(items) && items.length > 0) {
             paymentBody.additional_info = {
-                items: items.map(item => ({
+                items: normalizedItems.map(item => ({
                     id: String(item.id || ''),
                     title: String(item.title || 'Produto'),
                     quantity: Number(item.quantity) || 1,
@@ -522,16 +632,16 @@ router.post('/process', async (req, res) => {
             );
 
             // 3. Record Cashback Usage Transaction
-            if (normalizedUserId && cashback_used > 0) {
+            if (normalizedUserId && cashbackToUse > 0) {
                  await connection.query(
                     `INSERT INTO wallet_transactions (user_id, order_id, type, origin, amount, status, created_at) 
                      VALUES (?, ?, 'DEBIT', 'CASHBACK', ?, 'USED', NOW())`,
-                    [normalizedUserId, orderId, -Math.abs(cashback_used)]
+                    [normalizedUserId, orderId, -Math.abs(cashbackToUse)]
                 );
             }
             
             // 4. Calculate and Record Cashback Earning (Pending)
-            const { amount: earnedAmount } = await calculateCashback(subtotal || transaction_amount, items);
+            const { amount: earnedAmount } = await calculateCashback(serverSubtotal, normalizedItems);
             
             if (earnedAmount > 0 && normalizedUserId) {
                  await connection.query(
@@ -550,7 +660,7 @@ router.post('/process', async (req, res) => {
             await logAudit('ORDER_CREATED', {
                 orderId,
                 userId: normalizedUserId,
-                amount: transaction_amount,
+                amount: finalAmount,
                 paymentMethod: payment_method_id,
                 ipAddress: getIpAddress(req),
                 userAgent: (req.headers['user-agent'] || '').slice(0, 255)

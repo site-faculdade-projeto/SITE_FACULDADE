@@ -20,6 +20,7 @@ const toastStore = {
     if (typeof nextState === 'function') {
       toastStore.state = nextState(toastStore.state)
     } else {
+      /* c8 ignore next - nao e utilizado pela API publica atual */
       toastStore.state = { ...toastStore.state, ...nextState }
     }
     

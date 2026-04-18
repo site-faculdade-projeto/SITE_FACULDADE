@@ -202,22 +202,25 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
 
-// Keep process alive
-setInterval(() => {}, 1000);
+  // Keep process alive only in runtime mode
+  setInterval(() => {}, 1000);
 
-// Prevent process from exiting
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err);
-});
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+  });
 
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
-});
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  });
 
-process.on('exit', (code) => {
+  process.on('exit', (code) => {
     console.log(`Process exited with code: ${code}`);
-});
+  });
+}
+
+module.exports = app;
