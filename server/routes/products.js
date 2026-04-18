@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt } = require('../jwt');
+const { verifyAdminJwt } = require('../jwt');
 const { body, validationResult } = require('express-validator');
 const fs = require('fs');
 const path = require('path');
@@ -61,7 +61,7 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
@@ -232,7 +232,7 @@ router.get('/', async (req, res) => {
 // GET Categories (Helper for dropdown)
 router.get('/categories/all', async (req, res) => {
   try {
-    const [categories] = await db.query('SELECT * FROM categories ORDER BY name');
+    const [categories] = await db.query('SELECT id, name, slug FROM categories ORDER BY name');
     res.json(categories);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar categorias.' });
@@ -242,7 +242,7 @@ router.get('/categories/all', async (req, res) => {
 // GET Brands (Helper for dropdown)
 router.get('/brands/all', async (req, res) => {
   try {
-    const [brands] = await db.query('SELECT * FROM brands ORDER BY name');
+    const [brands] = await db.query('SELECT id, name FROM brands ORDER BY name');
     res.json(brands);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar marcas.' });

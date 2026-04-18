@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt } = require('../jwt');
+const { verifyUserJwt } = require('../jwt');
 
 const getIpAddress = req => {
   const forwarded = req.headers['x-forwarded-for'];
@@ -43,7 +43,7 @@ const authenticateToken = (req, res, next) => {
 
   if (!token) return res.status(401).json({ success: false, message: 'Acesso negado.' });
 
-  verifyJwt(token, (err, user) => {
+  verifyUserJwt(token, (err, user) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     req.user = user;
     next();

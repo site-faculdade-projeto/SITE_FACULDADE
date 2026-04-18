@@ -44,7 +44,7 @@ const ContactMessages = () => {
         localStorage.removeItem('bibiMixAdminToken');
         localStorage.removeItem('bibiMixAdminUser');
         setTimeout(() => {
-          window.location.href = '/admin/login';
+          window.location.href = '/entrar-99x-log/login';
         }, 1500);
         return;
       }

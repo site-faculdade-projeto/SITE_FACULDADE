@@ -81,6 +81,57 @@ const dbMock = {
     if (normalized.includes('select * from wallet_transactions')) return [[]];
     if (normalized.includes('select * from admin_users where email = ?')) return [[]];
     if (normalized.includes('select id from admin_sessions')) return [[]];
+    if (normalized.includes('select id, name, slug from categories order by name')) {
+      return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos' }]];
+    }
+    if (normalized.includes('select id, name from brands order by name')) {
+      return [[{ id: 1, name: 'BibiMix' }]];
+    }
+    if (normalized.includes('select id, name, type, value, min_order_value, start_at, end_at, status from cashback_rules order by created_at desc')) {
+      return [[{
+        id: 1,
+        name: 'Cashback Base',
+        type: 'PERCENTUAL',
+        value: 5,
+        min_order_value: 50,
+        start_at: '2025-01-01',
+        end_at: '2025-12-31',
+        status: 'active'
+      }]];
+    }
+    if (normalized.includes('from product_questions q')) {
+      return [[{
+        id: 900,
+        product_id: 1,
+        user_id: 77,
+        question: 'Produto funciona bem?',
+        status: 'PUBLISHED',
+        created_at: '2025-01-01T00:00:00.000Z',
+        first_name: 'Maria',
+        last_name: 'Silva',
+        answer_id: 901,
+        answer: 'Sim, funciona.',
+        answer_created_at: '2025-01-02T00:00:00.000Z',
+        helpful_up_count: 1,
+        helpful_down_count: 0,
+        admin_name: 'Admin',
+        user_vote: null
+      }]];
+    }
+    if (normalized.includes('from product_reviews r') && normalized.includes('where r.product_id = ? and r.status = \'approved\'')) {
+      return [[{
+        id: 910,
+        product_id: 1,
+        user_id: 77,
+        order_id: 123,
+        rating: 5,
+        title: 'Otimo',
+        comment: 'Produto excelente.',
+        created_at: '2025-01-01T00:00:00.000Z',
+        first_name: 'Joao',
+        media: []
+      }]];
+    }
     return [[]];
   },
   async getConnection() {
@@ -126,12 +177,28 @@ const createApp = () => {
   const ordersRoutes = proxyquire('../../server/routes/orders', {
     '../database': dbMock
   });
+  const productsRoutes = proxyquire('../../server/routes/products', {
+    '../database': dbMock
+  });
+  const cashbackRoutes = proxyquire('../../server/routes/cashback', {
+    '../database': dbMock
+  });
+  const qaRoutes = proxyquire('../../server/routes/qa', {
+    '../database': dbMock
+  });
+  const reviewsRoutes = proxyquire('../../server/routes/reviews', {
+    '../database': dbMock
+  });
   const app = express();
   app.use(express.json());
   app.use('/api/auth', authRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/payment', paymentRoutes);
   app.use('/api/orders', ordersRoutes);
+  app.use('/api/products', productsRoutes);
+  app.use('/api/cashback-rules', cashbackRoutes);
+  app.use('/api/qa', qaRoutes);
+  app.use('/api/reviews', reviewsRoutes);
   return app;
 };
 
@@ -154,8 +221,8 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
 
   it('bloqueia usuario comum em rota admin', async () => {
     const app = createApp();
-    const { signJwt } = require('../../server/jwt');
-    const userToken = signJwt({ id: 1, role: 'cliente', sessionId: 'sess-user' }, { expiresIn: '1h' });
+    const { signUserJwt } = require('../../server/jwt');
+    const userToken = signUserJwt({ id: 1, role: 'cliente', sessionId: 'sess-user' }, { expiresIn: '1h' });
     const response = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${userToken}`);
     expect(response.status).toBe(403);
   });
@@ -168,9 +235,9 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
 
   it('invalida sessao apos logout do usuario', async () => {
     const app = createApp();
-    const { signJwt } = require('../../server/jwt');
+    const { signUserJwt } = require('../../server/jwt');
     state.userSessions.set('7', 'sess-7');
-    const token = signJwt({ id: 7, role: 'cliente', sessionId: 'sess-7' }, { expiresIn: '1h' });
+    const token = signUserJwt({ id: 7, role: 'cliente', sessionId: 'sess-7' }, { expiresIn: '1h' });
 
     const logout = await request(app)
       .post('/api/auth/logout')
@@ -186,7 +253,7 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
 
   it('recalcula total no backend e ignora manipulacao de preco enviada pelo frontend', async () => {
     const app = createApp();
-    const { signJwt } = require('../../server/jwt');
+    const { signUserJwt } = require('../../server/jwt');
     state.userSessions.set('42', 'sess-42');
     state.products.set(1, {
       id: 1,
@@ -196,7 +263,7 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
       stock: 10,
       is_active: 1
     });
-    const token = signJwt({ id: 42, role: 'cliente', sessionId: 'sess-42' }, { expiresIn: '1h' });
+    const token = signUserJwt({ id: 42, role: 'cliente', sessionId: 'sess-42' }, { expiresIn: '1h' });
 
     const response = await request(app)
       .post('/api/payment/process')
@@ -251,5 +318,40 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
     expect(response.status).toBe(201);
     expect(state.lastInsertedUser).toBeTruthy();
     expect(String(state.lastInsertedUser[0])).toContain('&lt;script&gt;');
+  });
+
+  it('nao expoe user_id em perguntas publicas', async () => {
+    const app = createApp();
+    const response = await request(app).get('/api/qa/product/1');
+    expect(response.status).toBe(200);
+    expect(response.body.questions[0]).not.toHaveProperty('user_id');
+    expect(response.body.questions[0]).toHaveProperty('author_name');
+  });
+
+  it('nao expoe order_id e user_id em reviews publicas', async () => {
+    const app = createApp();
+    const response = await request(app).get('/api/reviews/product/1');
+    expect(response.status).toBe(200);
+    expect(response.body.reviews[0]).not.toHaveProperty('user_id');
+    expect(response.body.reviews[0]).not.toHaveProperty('order_id');
+    expect(response.body.reviews[0]).toHaveProperty('author_name');
+  });
+
+  it('retorna apenas campos minimos em categorias e marcas publicas', async () => {
+    const app = createApp();
+    const categories = await request(app).get('/api/products/categories/all');
+    const brands = await request(app).get('/api/products/brands/all');
+    expect(categories.status).toBe(200);
+    expect(brands.status).toBe(200);
+    expect(categories.body[0]).not.toHaveProperty('created_at');
+    expect(brands.body[0]).not.toHaveProperty('internal_note');
+  });
+
+  it('nao retorna metadados desnecessarios em regras de cashback publicas', async () => {
+    const app = createApp();
+    const response = await request(app).get('/api/cashback-rules');
+    expect(response.status).toBe(200);
+    expect(response.body[0]).not.toHaveProperty('created_at');
+    expect(response.body[0]).toHaveProperty('status');
   });
 });

@@ -138,9 +138,10 @@ const SalesCalculator = () => {
   const { toast } = useToast();
   const productIdFromUrl = searchParams.get('productId');
   const envApiBase = import.meta.env.VITE_API_URL;
-  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
-    ? envApiBase
-    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2071,7 +2072,7 @@ const SalesCalculator = () => {
           <Button variant="outline" onClick={handleOpenSaveModal} className="gap-2 bg-theme-primary text-theme-primary-foreground hover:bg-theme-primary/90 border-theme-primary dark:bg-theme-primary dark:text-theme-primary-foreground dark:hover:bg-theme-primary/90 dark:border-theme-primary">
             <Save size={16} /> Salvar Simulação
           </Button>
-          <Button variant="outline" onClick={() => navigate('/admin/products')} className="gap-2 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+          <Button variant="outline" onClick={() => navigate('/entrar-99x-log/products')} className="gap-2 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
             <ArrowLeft size={16} /> Voltar para Produtos
           </Button>
         </div>

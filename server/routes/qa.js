@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt, verifyJwtSync } = require('../jwt');
+const { verifyUserJwt, verifyUserJwtSync } = require('../jwt');
 
 const sanitizeText = value => {
   if (value === undefined || value === null) return value;
@@ -29,7 +29,7 @@ const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
   if (!token) return res.status(401).json({ success: false, message: 'Acesso negado.' });
-  verifyJwt(token, (err, user) => {
+  verifyUserJwt(token, (err, user) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     req.user = user;
     next();
@@ -50,6 +50,14 @@ const moderateContent = text => {
   return { isClean: true };
 };
 
+const maskAuthorName = (firstName, lastName) => {
+  const first = (firstName || '').trim();
+  const last = (lastName || '').trim();
+  if (!first && !last) return 'Cliente';
+  if (!last) return first;
+  return `${first} ${last.charAt(0).toUpperCase()}.`;
+};
+
 router.get('/product/:id', async (req, res) => {
   const productId = req.params.id;
   const authHeader = req.headers['authorization'];
@@ -58,7 +66,7 @@ router.get('/product/:id', async (req, res) => {
 
   if (token) {
     try {
-      const decoded = verifyJwtSync(token);
+      const decoded = verifyUserJwtSync(token);
       userId = decoded.id;
     } catch (e) {
       // Ignora erro de token, apenas busca sem o voto do usuário
@@ -96,7 +104,11 @@ router.get('/product/:id', async (req, res) => {
        ORDER BY (a.helpful_up_count - a.helpful_down_count) DESC, q.created_at DESC`,
       [userId, productId, userId]
     );
-    res.json({ success: true, questions: rows });
+    const safeQuestions = rows.map(({ user_id, first_name, last_name, ...question }) => ({
+      ...question,
+      author_name: maskAuthorName(first_name, last_name)
+    }));
+    res.json({ success: true, questions: safeQuestions });
   } catch (error) {
     console.error('Erro ao buscar perguntas:', error);
     res.status(500).json({ success: false, message: 'Erro ao buscar perguntas.' });

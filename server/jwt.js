@@ -1,4 +1,7 @@
 const jwt = require('jsonwebtoken');
+const jwtIssuer = process.env.JWT_ISSUER || 'bibimix-api';
+const JWT_AUDIENCE_USER = 'bibimix:user';
+const JWT_AUDIENCE_ADMIN = 'bibimix:admin';
 
 const parseKeyMap = () => {
   const raw = process.env.JWT_KEYS || '';
@@ -47,12 +50,13 @@ const resolveVerifySecret = token => {
 };
 
 const signJwt = (payload, options = {}) => {
+  const normalizedOptions = { issuer: jwtIssuer, ...options };
   const active = getActiveKey();
   if (active) {
-    return jwt.sign(payload, active.secret, { ...options, keyid: active.kid });
+    return jwt.sign(payload, active.secret, { ...normalizedOptions, keyid: active.kid });
   }
   if (process.env.JWT_SECRET) {
-    return jwt.sign(payload, process.env.JWT_SECRET, options);
+    return jwt.sign(payload, process.env.JWT_SECRET, normalizedOptions);
   }
   throw new Error('JWT secret not configured');
 };
@@ -60,17 +64,43 @@ const signJwt = (payload, options = {}) => {
 const verifyJwt = (token, cb, options = {}) => {
   const resolved = resolveVerifySecret(token);
   if (!resolved) return cb(new Error('JWT secret not configured'));
-  return jwt.verify(token, resolved.secret, options, cb);
+  return jwt.verify(token, resolved.secret, { issuer: jwtIssuer, ...options }, cb);
 };
 
 const verifyJwtSync = (token, options = {}) => {
   const resolved = resolveVerifySecret(token);
   if (!resolved) throw new Error('JWT secret not configured');
-  return jwt.verify(token, resolved.secret, options);
+  return jwt.verify(token, resolved.secret, { issuer: jwtIssuer, ...options });
 };
+
+const signUserJwt = (payload, options = {}) =>
+  signJwt(payload, { ...options, audience: JWT_AUDIENCE_USER });
+
+const signAdminJwt = (payload, options = {}) =>
+  signJwt(payload, { ...options, audience: JWT_AUDIENCE_ADMIN });
+
+const verifyUserJwt = (token, cb, options = {}) =>
+  verifyJwt(token, cb, { ...options, audience: JWT_AUDIENCE_USER });
+
+const verifyAdminJwt = (token, cb, options = {}) =>
+  verifyJwt(token, cb, { ...options, audience: JWT_AUDIENCE_ADMIN });
+
+const verifyUserJwtSync = (token, options = {}) =>
+  verifyJwtSync(token, { ...options, audience: JWT_AUDIENCE_USER });
+
+const verifyAdminJwtSync = (token, options = {}) =>
+  verifyJwtSync(token, { ...options, audience: JWT_AUDIENCE_ADMIN });
 
 module.exports = {
   signJwt,
   verifyJwt,
-  verifyJwtSync
+  verifyJwtSync,
+  signUserJwt,
+  signAdminJwt,
+  verifyUserJwt,
+  verifyAdminJwt,
+  verifyUserJwtSync,
+  verifyAdminJwtSync,
+  JWT_AUDIENCE_USER,
+  JWT_AUDIENCE_ADMIN
 };

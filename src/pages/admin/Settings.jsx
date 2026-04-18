@@ -34,6 +34,8 @@ const SECTIONS = [
   { id: 'topbar', label: 'Barra de Avisos', icon: Megaphone },
   { id: 'visual', label: 'Personalização Visual', icon: Palette },
   { id: 'email', label: 'Configurações de E-mail', icon: Mail },
+  { id: 'oauth_google', label: 'OAuth Google', icon: Shield },
+  { id: 'security', label: 'Segurança Admin', icon: Shield },
   { id: 'customers', label: 'Gerenciar Clientes', icon: Users },
   { id: 'admin_users', label: 'Gerenciar Administradores', icon: Shield },
 ];
@@ -43,9 +45,10 @@ const SettingsManager = () => {
   const [activeSection, setActiveSection] = useState('categories');
   const location = useLocation();
   const envApiBase = import.meta.env.VITE_API_URL;
-  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
-    ? envApiBase
-    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -88,6 +91,11 @@ const SettingsManager = () => {
   const [testingEmail, setTestingEmail] = useState(false);
   const [testingNewsletterEmail, setTestingNewsletterEmail] = useState(false);
   const [testingOrderEmail, setTestingOrderEmail] = useState(false);
+  const [savingGoogleOauth, setSavingGoogleOauth] = useState(false);
+  const [trustedIps, setTrustedIps] = useState([]);
+  const [loadingTrustedIps, setLoadingTrustedIps] = useState(false);
+  const [revokingTrustedIpId, setRevokingTrustedIpId] = useState(null);
+  const [revokingAllTrustedIps, setRevokingAllTrustedIps] = useState(false);
 
   const getDefaultTopBarBackground = () => ({
     type: 'gradient',
@@ -253,6 +261,11 @@ const SettingsManager = () => {
     homeButtonsEffects: getDefaultHomeButtonsEffects(),
     searchBarStyle: getDefaultSearchBarStyle(),
     headerStarsEffect: getDefaultHeaderStarsEffect()
+  });
+  const [googleOauthSettings, setGoogleOauthSettings] = useState({
+    googleOauthEnabled: true,
+    googleClientId: '',
+    googleSupportEmail: ''
   });
   const [themePreviewHover, setThemePreviewHover] = useState({
     primary: false,
@@ -442,6 +455,11 @@ const SettingsManager = () => {
       try {
         const response = await axios.get('/api/settings');
         if (response.data) {
+          setGoogleOauthSettings({
+            googleOauthEnabled: response.data.googleOauthEnabled !== false,
+            googleClientId: response.data.googleClientId || '',
+            googleSupportEmail: response.data.googleSupportEmail || ''
+          });
           if (response.data.smtp_host) {
             setEmailSettings({
                 ...response.data,
@@ -1212,7 +1230,15 @@ const SettingsManager = () => {
 
   const saveEmailSettings = async (sectionName = 'e-mail') => {
     try {
-        await axios.put('/api/settings', emailSettings);
+        const fullPayload = {
+          ...settings,
+          ...formData,
+          ...emailSettings,
+          ...paymentSettings,
+          siteName: settings?.siteName || 'BibiMix',
+          contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+        };
+        await axios.put('/api/settings', fullPayload);
         alert(`Configurações de ${sectionName} salvas com sucesso!`);
     } catch (error) {
         console.error("Erro ao salvar configurações de email:", error);
@@ -1222,13 +1248,99 @@ const SettingsManager = () => {
 
   const savePaymentSettings = async () => {
     try {
-      await axios.put('/api/settings', paymentSettings);
+      const fullPayload = {
+        ...settings,
+        ...formData,
+        ...emailSettings,
+        ...paymentSettings,
+        siteName: settings?.siteName || 'BibiMix',
+        contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+      };
+      await axios.put('/api/settings', fullPayload);
       alert('Configurações de pagamento salvas com sucesso!');
     } catch (error) {
       console.error("Erro ao salvar configurações de pagamento:", error);
       alert("Erro ao salvar configurações de pagamento.");
     }
   };
+
+  const saveGoogleOauthSettings = async () => {
+    setSavingGoogleOauth(true);
+    try {
+      const fullPayload = {
+        ...settings,
+        ...formData,
+        ...emailSettings,
+        ...paymentSettings,
+        ...googleOauthSettings,
+        siteName: settings?.siteName || 'BibiMix',
+        contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+      };
+      await axios.put('/api/settings', fullPayload);
+      alert('Configurações do Google OAuth salvas com sucesso!');
+    } catch (error) {
+      console.error('Erro ao salvar configurações do Google OAuth:', error);
+      alert(error.response?.data?.message || 'Erro ao salvar configurações do Google OAuth.');
+    } finally {
+      setSavingGoogleOauth(false);
+    }
+  };
+
+  const adminAuthConfig = () => {
+    const token = sessionStorage.getItem('bibiMixAdminToken');
+    return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+  };
+
+  const fetchTrustedIps = async () => {
+    setLoadingTrustedIps(true);
+    try {
+      const response = await axios.get('/api/auth/admin/trusted-ips', adminAuthConfig());
+      setTrustedIps(response.data?.trustedIps || []);
+    } catch (error) {
+      console.error('Erro ao buscar IPs confiáveis:', error);
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        alert('Sessão admin expirou. Faça login novamente para gerenciar IPs confiáveis.');
+        return;
+      }
+      alert(error.response?.data?.message || 'Não foi possível carregar os IPs confiáveis.');
+    } finally {
+      setLoadingTrustedIps(false);
+    }
+  };
+
+  const revokeTrustedIp = async (trustedIpId) => {
+    if (!window.confirm('Tem certeza que deseja remover este IP confiável? O próximo acesso nesse IP vai exigir 2FA.')) return;
+    setRevokingTrustedIpId(trustedIpId);
+    try {
+      await axios.delete(`/api/auth/admin/trusted-ips/${trustedIpId}`, adminAuthConfig());
+      await fetchTrustedIps();
+    } catch (error) {
+      console.error('Erro ao revogar IP confiável:', error);
+      alert(error.response?.data?.message || 'Não foi possível remover o IP confiável.');
+    } finally {
+      setRevokingTrustedIpId(null);
+    }
+  };
+
+  const revokeAllTrustedIps = async () => {
+    if (!window.confirm('Revogar todos os IPs confiáveis? Todos os próximos logins vão exigir 2FA.')) return;
+    setRevokingAllTrustedIps(true);
+    try {
+      await axios.delete('/api/auth/admin/trusted-ips', adminAuthConfig());
+      await fetchTrustedIps();
+    } catch (error) {
+      console.error('Erro ao revogar todos os IPs confiáveis:', error);
+      alert(error.response?.data?.message || 'Não foi possível revogar os IPs confiáveis.');
+    } finally {
+      setRevokingAllTrustedIps(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection === 'security') {
+      fetchTrustedIps();
+    }
+  }, [activeSection]);
 
   const topBarBackground = formData.topBarBackground || getDefaultTopBarBackground();
   const topBarBackgroundType = topBarBackground.type || 'gradient';
@@ -4018,6 +4130,154 @@ const SettingsManager = () => {
                     Salvar Pedidos
                   </Button>
                 </div>
+            </div>
+          </motion.div>
+        );
+
+      case 'security':
+        return (
+          <motion.div
+            key="security"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b pb-4 dark:border-gray-800">
+                <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2 dark:text-gray-100">
+                  <Shield className="w-5 h-5 text-theme-primary" />
+                  Máquinas Confiáveis (2FA)
+                </h3>
+                <Button
+                  type="button"
+                  onClick={fetchTrustedIps}
+                  variant="outline"
+                  className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  Atualizar Lista
+                </Button>
+              </div>
+
+              <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm text-blue-800 dark:bg-blue-900/10 dark:border-blue-900/30 dark:text-blue-200">
+                Se um IP não estiver nesta lista, o login admin exigirá código 2FA enviado para <strong>rg142silva@gmail.com</strong>.
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={revokeAllTrustedIps}
+                  disabled={revokingAllTrustedIps || loadingTrustedIps || trustedIps.length === 0}
+                  className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/20"
+                >
+                  {revokingAllTrustedIps ? 'Revogando...' : 'Revogar Todos os IPs'}
+                </Button>
+              </div>
+
+              {loadingTrustedIps ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">Carregando IPs confiáveis...</div>
+              ) : trustedIps.length === 0 ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">Nenhum IP confiável ativo.</div>
+              ) : (
+                <div className="space-y-3">
+                  {trustedIps.map((ipItem) => (
+                    <div key={ipItem.id} className="border rounded-xl p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between dark:border-gray-800">
+                      <div>
+                        <div className="font-semibold text-gray-800 dark:text-gray-100">{ipItem.ipAddress}</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">
+                          {ipItem.label || 'trusted-machine'} · Criado em {new Date(ipItem.createdAt).toLocaleString('pt-BR')}
+                        </div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">
+                          Último uso: {ipItem.lastUsedAt ? new Date(ipItem.lastUsedAt).toLocaleString('pt-BR') : 'nunca'}
+                          {ipItem.isCurrent ? ' · IP atual' : ''}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => revokeTrustedIp(ipItem.id)}
+                        disabled={revokingTrustedIpId === ipItem.id}
+                        className="border-red-200 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/20"
+                      >
+                        {revokingTrustedIpId === ipItem.id ? 'Removendo...' : 'Remover'}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        );
+
+      case 'oauth_google':
+        return (
+          <motion.div
+            key="oauth_google"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
+                <Shield className="w-5 h-5 text-theme-primary" />
+                OAuth Google (Login com Google)
+              </h3>
+
+              <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-sm text-amber-800 dark:bg-amber-900/10 dark:border-amber-900/30 dark:text-amber-200">
+                Esta seção controla os dados usados pelo site para iniciar o login com Google. O nome exibido no popup e o e-mail oficial de suporte são definidos no Google Cloud Console.
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="md:col-span-2 flex items-center pt-1">
+                  <label className="flex items-center space-x-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(googleOauthSettings.googleOauthEnabled)}
+                      onChange={(e) => setGoogleOauthSettings({ ...googleOauthSettings, googleOauthEnabled: e.target.checked })}
+                      className="w-5 h-5 text-theme-primary rounded focus:ring-theme-primary border-gray-300 dark:border-gray-700 dark:bg-gray-900"
+                    />
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Ativar botão "Entrar com Google"</span>
+                  </label>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Google Client ID</label>
+                  <input
+                    type="text"
+                    value={googleOauthSettings.googleClientId || ''}
+                    onChange={(e) => setGoogleOauthSettings({ ...googleOauthSettings, googleClientId: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="1234567890-abc123def456.apps.googleusercontent.com"
+                  />
+                  <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">Configure este valor no Google Cloud Console → APIs e serviços → Credenciais.</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">E-mail de suporte OAuth (referência)</label>
+                  <input
+                    type="email"
+                    value={googleOauthSettings.googleSupportEmail || ''}
+                    onChange={(e) => setGoogleOauthSettings({ ...googleOauthSettings, googleSupportEmail: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="suporte@seudominio.com"
+                  />
+                </div>
+
+              </div>
+
+              <div className="flex justify-end pt-4 border-t dark:border-gray-800">
+                <Button
+                  onClick={saveGoogleOauthSettings}
+                  disabled={savingGoogleOauth}
+                  size="lg"
+                  className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
+                >
+                  <Save className="w-5 h-5 mr-2" />
+                  {savingGoogleOauth ? 'Salvando...' : 'Salvar OAuth Google'}
+                </Button>
+              </div>
             </div>
           </motion.div>
         );

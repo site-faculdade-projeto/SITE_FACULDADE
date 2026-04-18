@@ -15,20 +15,20 @@ const LAYOUT_CONFIG = {
 
 // Admin Navigation Items - Add or remove items here
 const MENU_ITEMS = [
-  { icon: LayoutDashboard, label: 'Dashboard', path: '/admin' },
-  { icon: Package, label: 'Produtos', path: '/admin/products' },
-  { icon: Calculator, label: 'Calculo de Vendas', path: '/admin/calculator' },
-  { icon: ShoppingBag, label: 'Pedidos', path: '/admin/orders' },
-  { icon: Truck, label: 'Regras de Frete', path: '/admin/shipping-rules' },
-  { icon: Settings, label: 'Configurações', path: '/admin/settings' },
-  { icon: CreditCard, label: 'Pagamentos', path: '/admin/payments' },
-  { icon: Ticket, label: 'Cupons', path: '/admin/coupons' },
-  { icon: Wallet, label: 'Cashback', path: '/admin/cashback-rules' },
-  { icon: MessageSquare, label: 'Avaliações', path: '/admin/reviews' },
-  { icon: MessageSquare, label: 'Perguntas', path: '/admin/qa' },
-  { icon: Mail, label: 'Fale Conosco', path: '/admin/contact-messages' },
-  { icon: Mail, label: 'Newsletter', path: '/admin/newsletter' },
-  { icon: FileText, label: 'Auditoria', path: '/admin/audit-logs' },
+  { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log' },
+  { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products' },
+  { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator' },
+  { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders' },
+  { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules' },
+  { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings' },
+  { icon: CreditCard, label: 'Pagamentos', path: '/entrar-99x-log/payments' },
+  { icon: Ticket, label: 'Cupons', path: '/entrar-99x-log/coupons' },
+  { icon: Wallet, label: 'Cashback', path: '/entrar-99x-log/cashback-rules' },
+  { icon: MessageSquare, label: 'Avaliações', path: '/entrar-99x-log/reviews' },
+  { icon: MessageSquare, label: 'Perguntas', path: '/entrar-99x-log/qa' },
+  { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages' },
+  { icon: Mail, label: 'Newsletter', path: '/entrar-99x-log/newsletter' },
+  { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs' },
 ];
 
 const AdminLayout = () => {
@@ -86,7 +86,7 @@ const AdminLayout = () => {
 
   const handleLogout = () => {
     logout();
-    navigate('/admin/login');
+    navigate('/entrar-99x-log/login');
   };
 
   return (

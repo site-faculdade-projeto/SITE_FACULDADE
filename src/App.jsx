@@ -41,7 +41,7 @@ import GlobalStyles from '@/components/GlobalStyles';
 const RequireAuth = ({ children }) => {
   const { isAdmin } = useAuth();
   if (!isAdmin) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to="/entrar-99x-log/login" replace />;
   }
   return children;
 };
@@ -71,9 +71,9 @@ const App = () => {
             <Route path="/checkout" element={<Checkout />} />
 
             {/* Admin Routes */}
-            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/entrar-99x-log/login" element={<AdminLogin />} />
             
-            <Route path="/admin" element={
+            <Route path="/entrar-99x-log" element={
               <RequireAuth>
                 <AdminLayout />
               </RequireAuth>

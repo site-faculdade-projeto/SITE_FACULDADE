@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt } = require('../jwt');
+const { verifyAdminJwt } = require('../jwt');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -11,7 +11,7 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
@@ -54,7 +54,9 @@ const authenticateAdmin = (req, res, next) => {
 // Listar todas as regras
 router.get('/', async (req, res) => {
   try {
-    const [rules] = await db.query('SELECT * FROM cashback_rules ORDER BY created_at DESC');
+    const [rules] = await db.query(
+      'SELECT id, name, type, value, min_order_value, start_at, end_at, status FROM cashback_rules ORDER BY created_at DESC'
+    );
     res.json(rules);
   } catch (error) {
     console.error('Error fetching cashback rules:', error);
@@ -73,7 +75,10 @@ router.post('/', authenticateAdmin, async (req, res) => {
     );
     
     const newRuleId = result.insertId;
-    const [newRule] = await db.query('SELECT * FROM cashback_rules WHERE id = ?', [newRuleId]);
+    const [newRule] = await db.query(
+      'SELECT id, name, type, value, min_order_value, start_at, end_at, status FROM cashback_rules WHERE id = ?',
+      [newRuleId]
+    );
     
     res.status(201).json(newRule[0]);
   } catch (error) {
@@ -93,7 +98,10 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       [name, type, value, min_order_value, start_at, end_at, status, id]
     );
     
-    const [updatedRule] = await db.query('SELECT * FROM cashback_rules WHERE id = ?', [id]);
+    const [updatedRule] = await db.query(
+      'SELECT id, name, type, value, min_order_value, start_at, end_at, status FROM cashback_rules WHERE id = ?',
+      [id]
+    );
     
     if (updatedRule.length === 0) {
       return res.status(404).json({ message: 'Rule not found' });

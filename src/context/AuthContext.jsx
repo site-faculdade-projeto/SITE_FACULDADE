@@ -151,6 +151,14 @@ export const AuthProvider = ({ children }) => {
         sessionStorage.setItem('bibiMixAdminToken', response.data.token);
         return { success: true };
       }
+      if (response.data.requiresTwoFactor) {
+        return {
+          success: false,
+          requiresTwoFactor: true,
+          twoFactorRequestId: response.data.twoFactorRequestId,
+          message: response.data.message || 'Codigo de verificacao enviado.'
+        };
+      }
       return { success: false, message: response.data.message || 'Erro ao entrar.' };
     } catch (error) {
       console.error("Admin login error:", error);
@@ -159,9 +167,33 @@ export const AuthProvider = ({ children }) => {
         success: false,
         message: data?.message || 'Erro ao conectar com o servidor.',
         requiresCaptcha: Boolean(data?.requiresCaptcha),
+        requiresTwoFactor: Boolean(data?.requiresTwoFactor),
+        twoFactorRequestId: data?.twoFactorRequestId,
         captchaId: data?.captchaId,
         captchaQuestion: data?.captchaQuestion
       };
+    }
+  };
+
+  const verifyAdminTwoFactor = async (twoFactorRequestId, twoFactorCode) => {
+    try {
+      if (!getStoredCsrfToken()) {
+        await fetchCsrfToken();
+      }
+      const response = await axios.post('/api/auth/admin/login/verify-2fa', {
+        twoFactorRequestId,
+        twoFactorCode
+      });
+      if (response.data.success) {
+        setIsAdmin(true);
+        sessionStorage.setItem('bibiMixAdmin', 'true');
+        sessionStorage.setItem('bibiMixAdminToken', response.data.token);
+        return { success: true };
+      }
+      return { success: false, message: response.data.message || 'Falha ao validar codigo.' };
+    } catch (error) {
+      const msg = error.response?.data?.message || 'Erro ao validar codigo de verificacao.';
+      return { success: false, message: msg };
     }
   };
 
@@ -316,6 +348,7 @@ export const AuthProvider = ({ children }) => {
       token,
       adminToken,
       login, 
+      verifyAdminTwoFactor,
       logout,
       loginUser,
       loginWithGoogle,

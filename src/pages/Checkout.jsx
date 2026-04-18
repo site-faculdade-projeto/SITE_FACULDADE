@@ -72,17 +72,33 @@ const isValidBrazilianDocument = (value) => {
 const SimpleHeader = () => {
   const { settings } = useData();
   const navigate = useNavigate();
+  const envApiBase = import.meta.env.VITE_API_URL;
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return `${apiBase}${url}`;
+  };
   
   return (
     <header className="bg-white border-b border-gray-100 py-2 sticky top-0 z-50">
       <div className="container mx-auto px-4 flex items-center justify-between relative">
         <div className="flex items-center gap-2">
           <button onClick={() => navigate('/')} className="hover:scale-105 transition-transform">
-            <img 
-              src={settings?.headerLogo || "https://assets.zyrosite.com/dbwjAn00lnF2YTgH/logo-topo-kuLaPzuQUUIYDrVG.png"}
-              alt={settings?.siteName || 'BibiMix'}
-              className="h-16 md:h-20 w-auto object-contain"
-            />
+            {resolveImageUrl(settings?.headerLogo) ? (
+              <img
+                src={resolveImageUrl(settings?.headerLogo)}
+                alt={settings?.siteName || 'BibiMix'}
+                className="h-16 md:h-20 w-auto object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : null}
           </button>
         </div>
         <div className="absolute right-4 top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-2 text-green-600 bg-green-50 px-4 py-2 rounded-full border border-green-100 shadow-sm">

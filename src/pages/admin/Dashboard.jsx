@@ -107,7 +107,7 @@ const AdminDashboard = () => {
 
                 <div className="flex items-center gap-4 relative z-10 w-full md:w-auto">
                   <Button 
-                    onClick={() => navigate('/admin/contact-messages')}
+                    onClick={() => navigate('/entrar-99x-log/contact-messages')}
                     className="bg-white text-theme-primary hover:bg-theme-primary/10 font-black px-8 py-6 rounded-xl shadow-xl transition-all hover:scale-105 active:scale-95 w-full md:w-auto text-lg dark:bg-gray-100 dark:text-theme-primary"
                   >
                     RESPONDER AGORA
@@ -158,7 +158,7 @@ const AdminDashboard = () => {
 
                 <div className="flex items-center gap-4 relative z-10 w-full md:w-auto">
                   <Button 
-                    onClick={() => navigate('/admin/qa')}
+                    onClick={() => navigate('/entrar-99x-log/qa')}
                     className="bg-white text-orange-600 hover:bg-orange-50 font-black px-8 py-6 rounded-xl shadow-xl transition-all hover:scale-105 active:scale-95 w-full md:w-auto text-lg dark:bg-gray-100 dark:text-orange-700"
                   >
                     RESPONDER AGORA

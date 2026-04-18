@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
-  ChevronLeft, ChevronRight, Upload, X, PlayCircle,
+  ChevronLeft, ChevronRight, X, PlayCircle,
   LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -45,9 +45,10 @@ const AdminProducts = () => {
   
   const { toast } = useToast();
   const envApiBase = import.meta.env.VITE_API_URL;
-  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
-    ? envApiBase
-    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
   const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
@@ -509,9 +510,11 @@ const AdminProducts = () => {
   };
 
   const updateImageField = (index, field, value) => {
-    const newImages = [...formData.images];
-    newImages[index] = { ...newImages[index], [field]: value };
-    setFormData({ ...formData, images: newImages });
+    setFormData((prev) => {
+      const newImages = [...prev.images];
+      newImages[index] = { ...newImages[index], [field]: value };
+      return { ...prev, images: newImages };
+    });
   };
 
   const removeImage = (index) => {
@@ -550,12 +553,16 @@ const AdminProducts = () => {
         if (variant === 'thumb') {
           updateImageField(index, 'thumb', uploadedThumb || uploadedUrl);
         } else {
-          if (uploadedUrl) {
-            updateImageField(index, 'url', uploadedUrl);
-          }
-          if (uploadedThumb) {
-            updateImageField(index, 'thumb', uploadedThumb);
-          }
+          setFormData((prev) => {
+            const newImages = [...prev.images];
+            const current = newImages[index] || { url: '', thumb: '', alt: '' };
+            newImages[index] = {
+              ...current,
+              url: uploadedUrl || current.url,
+              thumb: uploadedThumb || current.thumb
+            };
+            return { ...prev, images: newImages };
+          });
         }
         toast({ title: "Imagem enviada com sucesso!" });
       }
@@ -1347,7 +1354,25 @@ const AdminProducts = () => {
                                         )}
                                       </div>
                                     </div>
-                                    <div className="relative aspect-square w-full bg-gray-50 dark:bg-gray-950 border-b p-2 dark:border-gray-800">
+                                    <div
+                                      className={`relative aspect-square w-full bg-gray-50 dark:bg-gray-950 border-b p-2 dark:border-gray-800 ${uploadingImage ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={() => {
+                                        if (uploadingImage) return;
+                                        const input = document.getElementById(`upload-main-${index}`);
+                                        if (input) input.click();
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (uploadingImage) return;
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          const input = document.getElementById(`upload-main-${index}`);
+                                          if (input) input.click();
+                                        }
+                                      }}
+                                      title="Clique para enviar a imagem principal"
+                                    >
                                       {img.url ? (
                                         <img src={resolveImageUrl(img.url)} alt={img.alt || ''} className="w-full h-full object-contain" loading="lazy" />
                                       ) : (
@@ -1355,8 +1380,33 @@ const AdminProducts = () => {
                                           <Package className="w-8 h-8" />
                                         </div>
                                       )}
+                                      <input
+                                        id={`upload-main-${index}`}
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => handleProductImageUpload(e, index, 'main')}
+                                      />
                                     </div>
-                                    <div className="flex items-center gap-3 px-3 py-2 border-b bg-gray-50/50 dark:bg-gray-950 dark:border-gray-800">
+                                    <div
+                                      className={`flex items-center gap-3 px-3 py-2 border-b bg-gray-50/50 dark:bg-gray-950 dark:border-gray-800 ${uploadingImage ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={() => {
+                                        if (uploadingImage) return;
+                                        const input = document.getElementById(`upload-thumb-${index}`);
+                                        if (input) input.click();
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (uploadingImage) return;
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          const input = document.getElementById(`upload-thumb-${index}`);
+                                          if (input) input.click();
+                                        }
+                                      }}
+                                      title="Clique para enviar a miniatura"
+                                    >
                                       <div className="h-12 w-12 rounded-lg border bg-white dark:bg-gray-900 dark:border-gray-800 grid place-items-center overflow-hidden">
                                         {img.thumb ? (
                                           <img src={resolveImageUrl(img.thumb)} alt="" className="w-full h-full object-contain" loading="lazy" />
@@ -1370,6 +1420,13 @@ const AdminProducts = () => {
                                           {img.thumb ? 'Gerada' : 'Não enviada'}
                                         </p>
                                       </div>
+                                      <input
+                                        id={`upload-thumb-${index}`}
+                                        type="file"
+                                        accept="image/*"
+                                        className="hidden"
+                                        onChange={(e) => handleProductImageUpload(e, index, 'thumb')}
+                                      />
                                     </div>
                                     <div className="p-3 flex flex-col gap-3 bg-white dark:bg-gray-900">
                                       <div className="space-y-1">
@@ -1382,26 +1439,9 @@ const AdminProducts = () => {
                                           onChange={(e) => updateImageField(index, 'alt', e.target.value)}
                                         />
                                       </div>
-                                      <div className="grid grid-cols-2 gap-2">
-                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary ${uploadingImage ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                                          <Upload className="w-3.5 h-3.5" /> Imagem
-                                          <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) => handleProductImageUpload(e, index, 'main')}
-                                          />
-                                        </label>
-                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-indigo-50 to-white text-indigo-700 ${uploadingImage ? 'opacity-60 pointer-events-none' : 'hover:from-indigo-100 hover:to-white hover:border-indigo-300'}`}>
-                                          <Upload className="w-3.5 h-3.5" /> Miniatura
-                                          <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) => handleProductImageUpload(e, index, 'thumb')}
-                                          />
-                                        </label>
-                                      </div>
+                                      <p className="text-[11px] text-gray-400 dark:text-gray-500">
+                                        Clique na imagem acima para enviar a principal e na área da miniatura para enviar a thumbnail.
+                                      </p>
                                       <details className="group rounded-lg border bg-gray-50 dark:bg-gray-950 dark:border-gray-800">
                                         <summary className="cursor-pointer list-none select-none px-3 py-2 text-[11px] font-semibold text-gray-600 dark:text-gray-300 flex items-center justify-between">
                                           <span>URLs da imagem</span>

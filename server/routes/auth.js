@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
-const { signJwt, verifyJwt } = require('../jwt');
+const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
 const { body, validationResult } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const nodemailer = require('nodemailer');
@@ -110,6 +110,11 @@ const loginAttemptWindowMs = 15 * 60 * 1000;
 const captchaAfterAttempts = 3;
 const captchaTtlMs = 10 * 60 * 1000;
 const maxDelayMs = 5000;
+const admin2faCodeTtlMs = 10 * 60 * 1000;
+const admin2faMaxAttempts = 5;
+const admin2faRecipient = 'rg142silva@gmail.com';
+const admin2faHashSecret = process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || 'bibimix-admin-2fa';
+let admin2faTablesReady = false;
 
 const getAttemptEntry = ip => {
   const existing = loginAttempts.get(ip);
@@ -155,6 +160,194 @@ const validateCaptcha = (ip, captchaId, captchaAnswer) => {
 };
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const normalizeIp = rawIp => {
+  const ip = String(rawIp || '').trim();
+  if (!ip) return '';
+  return ip.replace(/^::ffff:/, '');
+};
+
+const hashAdminTwoFactorCode = code =>
+  crypto.createHash('sha256').update(`${String(code)}:${admin2faHashSecret}`).digest('hex');
+
+const ensureAdminTwoFactorTables = async () => {
+  if (admin2faTablesReady) return;
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS admin_trusted_ips (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT NOT NULL,
+        ip_address VARCHAR(64) NOT NULL,
+        label VARCHAR(120) NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_used_at TIMESTAMP NULL,
+        UNIQUE KEY uq_admin_trusted_ip (admin_id, ip_address)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS admin_login_2fa_codes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT NOT NULL,
+        request_id VARCHAR(64) NOT NULL,
+        code_hash VARCHAR(128) NOT NULL,
+        target_email VARCHAR(150) NOT NULL,
+        ip_address VARCHAR(64) NOT NULL,
+        user_agent VARCHAR(255) NULL,
+        expires_at DATETIME NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        consumed_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_admin_2fa_request (request_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+  } catch (error) {
+    console.error('Erro ao preparar tabelas de 2FA admin:', error);
+    throw error;
+  }
+  admin2faTablesReady = true;
+};
+
+const isTrustedAdminIp = async (adminId, ipAddress) => {
+  const normalizedIp = normalizeIp(ipAddress);
+  if (!normalizedIp) return false;
+  await ensureAdminTwoFactorTables();
+  const [rows] = await db.query(
+    'SELECT id FROM admin_trusted_ips WHERE admin_id = ? AND ip_address = ? AND is_active = 1 LIMIT 1',
+    [adminId, normalizedIp]
+  );
+  if (rows.length > 0) {
+    await db.query(
+      'UPDATE admin_trusted_ips SET last_used_at = CURRENT_TIMESTAMP WHERE admin_id = ? AND ip_address = ?',
+      [adminId, normalizedIp]
+    );
+    return true;
+  }
+  return false;
+};
+
+const hasAnyTrustedIp = async (adminId) => {
+  await ensureAdminTwoFactorTables();
+  const [rows] = await db.query(
+    'SELECT id FROM admin_trusted_ips WHERE admin_id = ? AND is_active = 1 LIMIT 1',
+    [adminId]
+  );
+  return rows.length > 0;
+};
+
+const trustAdminIp = async (adminId, ipAddress, label = 'trusted-machine') => {
+  const normalizedIp = normalizeIp(ipAddress);
+  if (!normalizedIp) return;
+  await ensureAdminTwoFactorTables();
+  await db.query(
+    `INSERT INTO admin_trusted_ips (admin_id, ip_address, label, is_active, last_used_at)
+     VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)
+     ON DUPLICATE KEY UPDATE is_active = 1, label = VALUES(label), last_used_at = CURRENT_TIMESTAMP`,
+    [adminId, normalizedIp, label]
+  );
+};
+
+const issueAdminSessionToken = async (req, admin) => {
+  const rawUserAgent = req.headers['user-agent'] || '';
+  const parser = new UAParser(rawUserAgent);
+  const uaResult = parser.getResult();
+  const deviceType = uaResult.device.type || 'Desktop';
+  const browser = `${uaResult.browser.name || 'Unknown'} ${uaResult.browser.version || ''}`;
+  const os = `${uaResult.os.name || 'Unknown'} ${uaResult.os.version || ''}`;
+  const ipAddress = normalizeIp(getIpAddress(req));
+  const sessionId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + ADMIN_SESSION_DURATION_MS);
+
+  await db.query(
+    `INSERT INTO admin_sessions (admin_id, session_token, device_type, browser, os, ip_address, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [admin.id, sessionId, deviceType, browser, os, ipAddress, expiresAt]
+  );
+
+  const token = signAdminJwt(
+    { id: admin.id, role: admin.role, isAdmin: true, sessionId },
+    { expiresIn: '2h' }
+  );
+
+  return { token, ipAddress, userAgent: rawUserAgent.slice(0, 255) };
+};
+
+const authenticateAdminAccess = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
+  }
+
+  verifyAdminJwt(token, async (err, decoded) => {
+    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (!decoded.isAdmin && !decoded.adminId) {
+      return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
+    }
+
+    const adminId = decoded.adminId || decoded.id;
+    const sessionId = decoded.sessionId;
+    if (!sessionId) {
+      return res.status(403).json({ success: false, message: 'Sessão inválida.' });
+    }
+
+    try {
+      const [sessions] = await db.query(
+        'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
+        [adminId, sessionId]
+      );
+      if (sessions.length === 0) {
+        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
+      }
+
+      const [admins] = await db.query(
+        'SELECT id, name, email, role, is_active FROM admin_users WHERE id = ?',
+        [adminId]
+      );
+      if (admins.length === 0 || !admins[0].is_active) {
+        return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
+      }
+
+      req.admin = admins[0];
+      req.adminSessionId = sessionId;
+      next();
+    } catch (error) {
+      console.error('Erro ao autenticar sessão admin:', error);
+      return res.status(500).json({ success: false, message: 'Erro no servidor.' });
+    }
+  });
+};
+
+const sendAdminTwoFactorCode = async ({ admin, requestId, ipAddress, userAgent }) => {
+  const numericCode = String(Math.floor(100000 + Math.random() * 900000));
+  const codeHash = hashAdminTwoFactorCode(numericCode);
+  const expiresAt = new Date(Date.now() + admin2faCodeTtlMs);
+  await ensureAdminTwoFactorTables();
+  await db.query(
+    `INSERT INTO admin_login_2fa_codes (admin_id, request_id, code_hash, target_email, ip_address, user_agent, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [admin.id, requestId, codeHash, admin2faRecipient, normalizeIp(ipAddress), userAgent, expiresAt]
+  );
+
+  const { transporter, from } = await getTransporter();
+  await transporter.sendMail({
+    from,
+    to: admin2faRecipient,
+    subject: 'Codigo de verificacao 2FA - Painel Admin BibiMix',
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2>Verificacao de acesso ao painel admin</h2>
+        <p>Foi detectada tentativa de login admin a partir de um IP nao confiavel.</p>
+        <p><strong>Administrador:</strong> ${admin.email}</p>
+        <p><strong>IP:</strong> ${normalizeIp(ipAddress)}</p>
+        <p><strong>User-Agent:</strong> ${(userAgent || '').replace(/</g, '&lt;')}</p>
+        <p>Use o codigo abaixo para concluir o login:</p>
+        <p style="font-size: 28px; font-weight: bold; letter-spacing: 4px;">${numericCode}</p>
+        <p>Validade: 10 minutos.</p>
+      </div>
+    `
+  });
+};
 
 router.get('/csrf', (req, res) => {
   const csrfToken = crypto.randomBytes(32).toString('hex');
@@ -425,7 +618,7 @@ router.post('/login', authLimiter, [
     const address = addresses.length > 0 ? addresses[0] : null;
 
     // Generate Token with Session ID
-    const token = signJwt({ id: user.id, sessionId, role: user.role || 'cliente' }, { expiresIn: '7d' });
+    const token = signUserJwt({ id: user.id, sessionId, role: user.role || 'cliente' }, { expiresIn: '7d' });
     clearAttempts(ipAddress);
     await logAudit('LOGIN_SUCCESS', {
       userId: user.id,
@@ -566,34 +759,54 @@ router.post('/admin/login', authLimiter, [
         return res.status(403).json({ success: false, message: 'Conta de administrador desativada.' });
     }
 
-    const userAgent = req.headers['user-agent'];
-    const parser = new UAParser(userAgent);
-    const result = parser.getResult();
-    const deviceType = result.device.type || 'Desktop';
-    const browser = `${result.browser.name || 'Unknown'} ${result.browser.version || ''}`;
-    const os = `${result.os.name || 'Unknown'} ${result.os.version || ''}`;
-    const ipAddress = req.ip || req.connection.remoteAddress;
+    const normalizedRequestIp = normalizeIp(getIpAddress(req));
+    const trustedIp = await isTrustedAdminIp(admin.id, normalizedRequestIp);
+    if (!trustedIp) {
+      const hasTrusted = await hasAnyTrustedIp(admin.id);
+      if (!hasTrusted) {
+        await trustAdminIp(admin.id, normalizedRequestIp, 'initial-trusted-ip');
+        await logAudit('ADMIN_LOGIN_TRUST_BOOTSTRAP', {
+          adminId: admin.id,
+          email: admin.email,
+          ipAddress: normalizedRequestIp
+        }, admin.id);
+      }
+    }
+    const trustedAfterBootstrap = await isTrustedAdminIp(admin.id, normalizedRequestIp);
+    if (!trustedAfterBootstrap) {
+      const twoFactorRequestId = crypto.randomUUID().replace(/-/g, '');
+      try {
+        await sendAdminTwoFactorCode({
+          admin,
+          requestId: twoFactorRequestId,
+          ipAddress: normalizedRequestIp,
+          userAgent
+        });
+      } catch (mailError) {
+        console.error('Erro ao enviar 2FA admin:', mailError);
+        return res.status(500).json({ success: false, message: 'Falha ao enviar codigo de verificacao.' });
+      }
+      await logAudit('ADMIN_LOGIN_2FA_REQUIRED', {
+        adminId: admin.id,
+        email: admin.email,
+        ipAddress: normalizedRequestIp,
+        userAgent
+      }, admin.id);
+      return res.status(202).json({
+        success: false,
+        requiresTwoFactor: true,
+        twoFactorRequestId,
+        message: `Codigo enviado para ${admin2faRecipient}.`
+      });
+    }
 
-    const sessionId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + ADMIN_SESSION_DURATION_MS);
-
-    await db.query(
-      `INSERT INTO admin_sessions (admin_id, session_token, device_type, browser, os, ip_address, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [admin.id, sessionId, deviceType, browser, os, ipAddress, expiresAt]
-    );
-
-    // Generate Token
-    const token = signJwt(
-      { id: admin.id, role: admin.role, isAdmin: true, sessionId },
-      { expiresIn: '2h' }
-    );
+    const { token, ipAddress: sessionIp, userAgent: sessionUserAgent } = await issueAdminSessionToken(req, admin);
     clearAttempts(ipAddress);
     await logAudit('ADMIN_LOGIN_SUCCESS', {
       adminId: admin.id,
       email: admin.email,
-      ipAddress,
-      userAgent
+      ipAddress: sessionIp,
+      userAgent: sessionUserAgent
     });
 
     res.json({
@@ -613,6 +826,162 @@ router.post('/admin/login', authLimiter, [
   }
 });
 
+router.post('/admin/login/verify-2fa', authLimiter, [
+  body('twoFactorRequestId').trim().isLength({ min: 16, max: 64 }),
+  body('twoFactorCode').trim().isLength({ min: 6, max: 6 }).isNumeric()
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, message: 'Codigo de verificacao invalido.' });
+  }
+
+  try {
+    await ensureAdminTwoFactorTables();
+    const { twoFactorRequestId, twoFactorCode } = req.body;
+    const normalizedRequestIp = normalizeIp(getIpAddress(req));
+
+    const [rows] = await db.query(
+      `SELECT * FROM admin_login_2fa_codes
+       WHERE request_id = ? AND consumed_at IS NULL
+       ORDER BY id DESC LIMIT 1`,
+      [twoFactorRequestId]
+    );
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'Solicitacao de verificacao invalida.' });
+    }
+
+    const challenge = rows[0];
+    if (new Date(challenge.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ success: false, message: 'Codigo expirado. Faca login novamente.' });
+    }
+    if (Number(challenge.attempts) >= admin2faMaxAttempts) {
+      return res.status(429).json({ success: false, message: 'Limite de tentativas excedido.' });
+    }
+
+    const expectedHash = hashAdminTwoFactorCode(twoFactorCode);
+    if (expectedHash !== challenge.code_hash) {
+      await db.query(
+        'UPDATE admin_login_2fa_codes SET attempts = attempts + 1 WHERE id = ?',
+        [challenge.id]
+      );
+      await logAudit('ADMIN_LOGIN_2FA_FAILED', {
+        adminId: challenge.admin_id,
+        ipAddress: normalizedRequestIp,
+        requestId: twoFactorRequestId
+      }, challenge.admin_id);
+      return res.status(401).json({ success: false, message: 'Codigo de verificacao incorreto.' });
+    }
+
+    const [admins] = await db.query(
+      'SELECT id, name, email, role, is_active FROM admin_users WHERE id = ?',
+      [challenge.admin_id]
+    );
+    if (admins.length === 0 || !admins[0].is_active) {
+      return res.status(403).json({ success: false, message: 'Administrador inativo.' });
+    }
+    const admin = admins[0];
+
+    await db.query(
+      'UPDATE admin_login_2fa_codes SET consumed_at = NOW() WHERE id = ?',
+      [challenge.id]
+    );
+    await trustAdminIp(admin.id, normalizedRequestIp, 'trusted-via-2fa');
+    const { token, ipAddress: sessionIp, userAgent: sessionUserAgent } = await issueAdminSessionToken(req, admin);
+    clearAttempts(normalizedRequestIp);
+    await logAudit('ADMIN_LOGIN_SUCCESS_2FA', {
+      adminId: admin.id,
+      email: admin.email,
+      ipAddress: sessionIp,
+      userAgent: sessionUserAgent
+    }, admin.id);
+
+    return res.json({
+      success: true,
+      token,
+      admin: {
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role
+      }
+    });
+  } catch (error) {
+    console.error('Admin 2FA verify error:', error);
+    return res.status(500).json({ success: false, message: 'Erro no servidor.' });
+  }
+});
+
+router.get('/admin/trusted-ips', authenticateAdminAccess, async (req, res) => {
+  try {
+    await ensureAdminTwoFactorTables();
+    const [rows] = await db.query(
+      `SELECT id, ip_address, label, created_at, last_used_at, is_active
+       FROM admin_trusted_ips
+       WHERE admin_id = ? AND is_active = 1
+       ORDER BY last_used_at DESC, created_at DESC`,
+      [req.admin.id]
+    );
+    const currentIp = normalizeIp(getIpAddress(req));
+    res.json({
+      success: true,
+      trustedIps: rows.map((row) => ({
+        id: row.id,
+        ipAddress: row.ip_address,
+        label: row.label || 'trusted-machine',
+        createdAt: row.created_at,
+        lastUsedAt: row.last_used_at,
+        isCurrent: normalizeIp(row.ip_address) === currentIp
+      }))
+    });
+  } catch (error) {
+    console.error('Erro ao listar IPs confiáveis:', error);
+    res.status(500).json({ success: false, message: 'Erro ao listar IPs confiáveis.' });
+  }
+});
+
+router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, async (req, res) => {
+  const trustedIpId = Number(req.params.id);
+  if (!Number.isInteger(trustedIpId) || trustedIpId <= 0) {
+    return res.status(400).json({ success: false, message: 'Identificador inválido.' });
+  }
+  try {
+    await ensureAdminTwoFactorTables();
+    const [result] = await db.query(
+      'UPDATE admin_trusted_ips SET is_active = 0 WHERE id = ? AND admin_id = ?',
+      [trustedIpId, req.admin.id]
+    );
+    if (!result.affectedRows) {
+      return res.status(404).json({ success: false, message: 'IP confiável não encontrado.' });
+    }
+    await logAudit('ADMIN_TRUSTED_IP_REVOKED', {
+      adminId: req.admin.id,
+      trustedIpId
+    }, req.admin.id);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao revogar IP confiável:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao revogar IP confiável.' });
+  }
+});
+
+router.delete('/admin/trusted-ips', authenticateAdminAccess, async (req, res) => {
+  try {
+    await ensureAdminTwoFactorTables();
+    const [result] = await db.query(
+      'UPDATE admin_trusted_ips SET is_active = 0 WHERE admin_id = ? AND is_active = 1',
+      [req.admin.id]
+    );
+    await logAudit('ADMIN_TRUSTED_IPS_REVOKED_ALL', {
+      adminId: req.admin.id,
+      affectedRows: result.affectedRows || 0
+    }, req.admin.id);
+    return res.json({ success: true, revoked: result.affectedRows || 0 });
+  } catch (error) {
+    console.error('Erro ao revogar todos IPs confiáveis:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao revogar IPs confiáveis.' });
+  }
+});
+
 router.get('/admin/verify', async (req, res) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
@@ -621,7 +990,7 @@ router.get('/admin/verify', async (req, res) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
 
     if (!decoded.isAdmin && !decoded.adminId) {
@@ -675,7 +1044,7 @@ router.post('/admin/logout', async (req, res) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
 
     if (!decoded.isAdmin && !decoded.adminId) {
@@ -709,7 +1078,7 @@ router.post('/logout', async (req, res) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyUserJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     if (!decoded?.id || decoded?.isAdmin) {
       return res.status(403).json({ success: false, message: 'Acesso inválido.' });
@@ -753,6 +1122,25 @@ router.post('/google', async (req, res) => {
 
     if (!email) {
       return res.status(400).json({ success: false, message: 'Email não fornecido pelo Google.' });
+    }
+
+    try {
+      const [oauthRows] = await db.query(
+        'SELECT google_oauth_enabled FROM site_settings LIMIT 1'
+      );
+      if (oauthRows.length > 0) {
+        const oauthEnabled = Number(oauthRows[0].google_oauth_enabled ?? 1) === 1;
+        if (!oauthEnabled) {
+          return res.status(403).json({ success: false, message: 'Login com Google está desativado.' });
+        }
+      }
+    } catch (oauthSettingsError) {
+      const code = String(oauthSettingsError?.code || '');
+      const message = String(oauthSettingsError?.message || '').toLowerCase();
+      const missingColumn = code === 'ER_BAD_FIELD_ERROR' || message.includes('unknown column');
+      if (!missingColumn) {
+        throw oauthSettingsError;
+      }
     }
 
     // Check if user exists
@@ -832,7 +1220,7 @@ router.post('/google', async (req, res) => {
     const address = addresses.length > 0 ? addresses[0] : null;
 
     // Generate Token
-    const token = signJwt({ id: user.id, sessionId, role: user.role || 'cliente' }, { expiresIn: '7d' });
+    const token = signUserJwt({ id: user.id, sessionId, role: user.role || 'cliente' }, { expiresIn: '7d' });
 
     await logAudit('LOGIN_SUCCESS', {
       userId: user.id,

@@ -3,7 +3,7 @@ const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
 const { calculateCashback } = require('../services/cashbackService');
-const { verifyJwt } = require('../jwt');
+const { verifyUserJwt } = require('../jwt');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 
@@ -140,7 +140,7 @@ const authenticateCustomer = (req, res, next) => {
   if (!token) {
     return res.status(401).json({ success: false, message: 'Autenticação obrigatória para finalizar compra.' });
   }
-  verifyJwt(token, async (err, decoded) => {
+  verifyUserJwt(token, async (err, decoded) => {
     if (err || !decoded?.id || decoded?.isAdmin) {
       return res.status(403).json({ success: false, message: 'Token inválido.' });
     }

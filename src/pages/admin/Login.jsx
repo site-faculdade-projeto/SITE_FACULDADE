@@ -12,7 +12,10 @@ const AdminLogin = () => {
   const [captchaId, setCaptchaId] = useState('');
   const [captchaQuestion, setCaptchaQuestion] = useState('');
   const [captchaAnswer, setCaptchaAnswer] = useState('');
-  const { login } = useAuth();
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
+  const [twoFactorRequestId, setTwoFactorRequestId] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const { login, verifyAdminTwoFactor } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -33,14 +36,41 @@ const AdminLogin = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (requiresTwoFactor) {
+      const verifyResult = await verifyAdminTwoFactor(twoFactorRequestId, twoFactorCode);
+      if (verifyResult.success) {
+        toast({
+          title: "Login realizado",
+          description: "Acesso administrativo autorizado.",
+        });
+        navigate('/entrar-99x-log');
+      } else {
+        toast({
+          title: "Código inválido",
+          description: verifyResult.message || "Não foi possível validar o código.",
+          variant: "destructive"
+        });
+      }
+      return;
+    }
     const result = await login(username, password, { captchaId, captchaAnswer });
     if (result.success) {
       toast({
         title: "Login realizado",
         description: "Bem-vindo ao painel administrativo.",
       });
-      navigate('/admin');
+      navigate('/entrar-99x-log');
     } else {
+      if (result.requiresTwoFactor) {
+        setRequiresTwoFactor(true);
+        setTwoFactorRequestId(result.twoFactorRequestId || '');
+        setRequiresCaptcha(false);
+        toast({
+          title: "Verificação adicional necessária",
+          description: result.message || "Enviamos um código para o e-mail de segurança.",
+        });
+        return;
+      }
       if (result.requiresCaptcha) {
         setRequiresCaptcha(true);
         setCaptchaId(result.captchaId || '');
@@ -72,6 +102,7 @@ const AdminLogin = () => {
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full pl-12 pr-4 py-3 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:border-theme-primary focus:outline-none transition-colors bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                 placeholder="Nome de usuário"
+                disabled={requiresTwoFactor}
                 required
               />
             </div>
@@ -87,12 +118,13 @@ const AdminLogin = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full pl-12 pr-4 py-3 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:border-theme-primary focus:outline-none transition-colors bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                 placeholder="••••••••"
+                disabled={requiresTwoFactor}
                 required
               />
             </div>
           </div>
 
-          {requiresCaptcha && (
+          {requiresCaptcha && !requiresTwoFactor && (
             <div>
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">CAPTCHA</label>
               <div className="text-sm text-gray-600 dark:text-gray-300 mb-2">
@@ -111,11 +143,28 @@ const AdminLogin = () => {
             </div>
           )}
 
+          {requiresTwoFactor && (
+            <div>
+              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Código de Verificação (2FA)</label>
+              <div className="text-sm text-gray-600 dark:text-gray-300 mb-2">
+                Digite o código enviado para rg142silva@gmail.com
+              </div>
+              <input
+                type="text"
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="w-full pl-4 pr-4 py-3 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:border-theme-primary focus:outline-none transition-colors bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 tracking-widest"
+                placeholder="000000"
+                required
+              />
+            </div>
+          )}
+
           <Button 
             type="submit" 
             className="w-full h-12 bg-theme-primary hover:bg-theme-primary/90 text-white font-bold rounded-xl"
           >
-            Entrar
+            {requiresTwoFactor ? 'Validar Código' : 'Entrar'}
           </Button>
         </form>
       </div>

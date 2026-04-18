@@ -2,7 +2,31 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
-const { verifyJwt } = require('../jwt');
+const { verifyAdminJwt } = require('../jwt');
+let oauthColumnsReady = false;
+
+const ensureOAuthColumns = async () => {
+  if (oauthColumnsReady) return;
+  const columns = [
+    { name: 'google_oauth_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'google_client_id', ddl: "VARCHAR(255) NULL" },
+    { name: 'google_support_email', ddl: "VARCHAR(255) NULL" },
+    { name: 'google_allowed_domain', ddl: "VARCHAR(255) NULL" }
+  ];
+  for (const column of columns) {
+    try {
+      await db.query(`ALTER TABLE site_settings ADD COLUMN ${column.name} ${column.ddl}`);
+    } catch (error) {
+      const code = String(error?.code || '');
+      const msg = String(error?.message || '').toLowerCase();
+      const alreadyExists = code === 'ER_DUP_FIELDNAME' || msg.includes('duplicate column name');
+      if (!alreadyExists) {
+        throw error;
+      }
+    }
+  }
+  oauthColumnsReady = true;
+};
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -12,7 +36,7 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
@@ -33,10 +57,19 @@ const authenticateAdmin = (req, res, next) => {
         return res.status(403).json({ success: false, message: 'Sessão expirada.' });
       }
 
-      await db.query(
-        'UPDATE admin_sessions SET last_active = CURRENT_TIMESTAMP WHERE admin_id = ? AND session_token = ?',
-        [adminId, sessionId]
-      );
+      try {
+        await db.query(
+          'UPDATE admin_sessions SET last_active = CURRENT_TIMESTAMP WHERE admin_id = ? AND session_token = ?',
+          [adminId, sessionId]
+        );
+      } catch (touchError) {
+        const code = String(touchError?.code || '');
+        const message = String(touchError?.message || '').toLowerCase();
+        const missingLastActive = code === 'ER_BAD_FIELD_ERROR' || message.includes('unknown column') || message.includes('last_active');
+        if (!missingLastActive) {
+          throw touchError;
+        }
+      }
 
       const [admins] = await db.query('SELECT id FROM admin_users WHERE id = ? AND is_active = 1', [adminId]);
       if (admins.length === 0) {
@@ -136,6 +169,7 @@ router.post('/test-email', authenticateAdmin, async (req, res) => {
 // GET public settings (for frontend checkout/layout)
 router.get('/public', async (req, res) => {
   try {
+    await ensureOAuthColumns();
     const [rows] = await db.query(`
       SELECT
         mp_public_key,
@@ -158,6 +192,10 @@ router.get('/public', async (req, res) => {
         home_button_effects AS homeButtonsEffects,
         search_bar_style AS searchBarStyle,
         header_stars_effect AS headerStarsEffect,
+        google_oauth_enabled AS googleOauthEnabled,
+        google_client_id AS googleClientId,
+        google_support_email AS googleSupportEmail,
+        google_allowed_domain AS googleAllowedDomain,
         main_background AS mainBackground,
         titles_style AS titlesStyle,
         theme_colors AS themeColors,
@@ -170,6 +208,7 @@ router.get('/public', async (req, res) => {
 `);
 if (rows.length > 0) {
   const settings = rows[0];
+  settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
   settings.topBarItems = parseJsonField(settings.topBarItems, []);
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
@@ -227,6 +266,7 @@ const parseMixedField = (value) => {
 // GET settings (admin only - should add middleware ideally)
 router.get('/', authenticateAdmin, async (req, res) => {
   try {
+    await ensureOAuthColumns();
     const [rows] = await db.query(`
       SELECT
         id,
@@ -269,6 +309,10 @@ router.get('/', authenticateAdmin, async (req, res) => {
         home_button_effects AS homeButtonsEffects,
         search_bar_style AS searchBarStyle,
         header_stars_effect AS headerStarsEffect,
+        google_oauth_enabled AS googleOauthEnabled,
+        google_client_id AS googleClientId,
+        google_support_email AS googleSupportEmail,
+        google_allowed_domain AS googleAllowedDomain,
         main_background AS mainBackground,
         titles_style AS titlesStyle,
         theme_colors AS themeColors,
@@ -283,6 +327,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
     `);
     if (rows.length > 0) {
       const settings = rows[0];
+      settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
       settings.topBarItems = parseJsonField(settings.topBarItems, []);
       settings.navItems = parseJsonField(settings.navItems, []);
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
@@ -324,34 +369,56 @@ router.put('/', authenticateAdmin, async (req, res) => {
     mainBackground,
     titlesStyle,
     themeColors
+    , googleOauthEnabled, googleClientId, googleSupportEmail, googleAllowedDomain
   } = req.body;
+  const hasField = (field) => Object.prototype.hasOwnProperty.call(req.body, field);
+  const pickPayload = (field, fallbackValue) => (hasField(field) ? req.body[field] : fallbackValue);
 
   try {
-    const [rows] = await db.query('SELECT id FROM site_settings LIMIT 1');
-    const topBarItemsJson = serializeJsonField(topBarItems, []);
-    const navItemsJson = serializeJsonField(navItems, []);
-    const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
-    const navBackgroundJson = serializeJsonField(navBackground, '');
-    const headerBackgroundJson = serializeJsonField(headerBackground, '');
-    const mainBackgroundJson = serializeJsonField(mainBackground, null);
-    const titlesStyleJson = serializeJsonField(titlesStyle, null);
-    const themeColorsJson = serializeJsonField(themeColors, null);
-    const footerBackgroundJson = serializeJsonField(footerBackground, '');
-    const headerFriezeJson = serializeJsonField(headerFrieze, null);
-    const scrollbarJson = serializeJsonField(scrollbar, null);
-    const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
-    const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
-    const headerStarsEffectJson = serializeJsonField(headerStarsEffect, null);
+    await ensureOAuthColumns();
+    const [rows] = await db.query('SELECT * FROM site_settings LIMIT 1');
     
     if (rows.length > 0) {
+      const current = rows[0];
+      const topBarItemsJson = serializeJsonField(pickPayload('topBarItems', current.top_bar_items), []);
+      const navItemsJson = serializeJsonField(pickPayload('navItems', current.nav_items), []);
+      const navHiddenIdsJson = serializeJsonField(pickPayload('navHiddenIds', current.nav_hidden_ids), []);
+      const navBackgroundJson = serializeJsonField(pickPayload('navBackground', current.nav_background), '');
+      const headerBackgroundJson = serializeJsonField(pickPayload('headerBackground', current.header_background), '');
+      const mainBackgroundJson = serializeJsonField(pickPayload('mainBackground', current.main_background), null);
+      const titlesStyleJson = serializeJsonField(pickPayload('titlesStyle', current.titles_style), null);
+      const themeColorsJson = serializeJsonField(pickPayload('themeColors', current.theme_colors), null);
+      const footerBackgroundJson = serializeJsonField(pickPayload('footerBackground', current.footer_background), '');
+      const headerFriezeJson = serializeJsonField(pickPayload('headerFrieze', current.header_frieze), null);
+      const scrollbarJson = serializeJsonField(pickPayload('scrollbar', current.scrollbar), null);
+      const homeButtonsEffectsJson = serializeJsonField(pickPayload('homeButtonsEffects', current.home_button_effects), null);
+      const searchBarStyleJson = serializeJsonField(pickPayload('searchBarStyle', current.search_bar_style), null);
+      const headerStarsEffectJson = serializeJsonField(pickPayload('headerStarsEffect', current.header_stars_effect), null);
       const params = [
-        smtp_host, smtp_port, smtp_user, smtp_secure, email_from,
-        newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_secure, newsletter_email_from,
-        orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_secure, orders_email_from, orders_notification_email,
-        mp_public_key,
-        siteName || 'BibiMix',
-        contactEmail || 'contato@bibimix.com.br',
-        headerLogo ?? '',
+        pickPayload('smtp_host', current.smtp_host),
+        pickPayload('smtp_port', current.smtp_port),
+        pickPayload('smtp_user', current.smtp_user),
+        pickPayload('smtp_secure', current.smtp_secure),
+        pickPayload('email_from', current.email_from),
+        pickPayload('newsletter_smtp_host', current.newsletter_smtp_host),
+        pickPayload('newsletter_smtp_port', current.newsletter_smtp_port),
+        pickPayload('newsletter_smtp_user', current.newsletter_smtp_user),
+        pickPayload('newsletter_smtp_secure', current.newsletter_smtp_secure),
+        pickPayload('newsletter_email_from', current.newsletter_email_from),
+        pickPayload('orders_smtp_host', current.orders_smtp_host),
+        pickPayload('orders_smtp_port', current.orders_smtp_port),
+        pickPayload('orders_smtp_user', current.orders_smtp_user),
+        pickPayload('orders_smtp_secure', current.orders_smtp_secure),
+        pickPayload('orders_email_from', current.orders_email_from),
+        pickPayload('orders_notification_email', current.orders_notification_email),
+        pickPayload('mp_public_key', current.mp_public_key),
+        Number(Boolean(pickPayload('googleOauthEnabled', current.google_oauth_enabled ?? 1))),
+        pickPayload('googleClientId', current.google_client_id ?? null),
+        pickPayload('googleSupportEmail', current.google_support_email ?? null),
+        pickPayload('googleAllowedDomain', current.google_allowed_domain ?? null),
+        pickPayload('siteName', current.site_name || 'BibiMix') || 'BibiMix',
+        pickPayload('contactEmail', current.contact_email || 'contato@bibimix.com.br') || 'contato@bibimix.com.br',
+        pickPayload('headerLogo', current.header_logo ?? '') ?? '',
         headerBackgroundJson,
         navBackgroundJson,
         headerFriezeJson,
@@ -362,23 +429,23 @@ router.put('/', authenticateAdmin, async (req, res) => {
         mainBackgroundJson,
         titlesStyleJson,
         themeColorsJson,
-        footerLogo ?? '',
+        pickPayload('footerLogo', current.footer_logo ?? '') ?? '',
         footerBackgroundJson,
-        footerTextColor ?? '#ffffff',
+        pickPayload('footerTextColor', current.footer_text_color ?? '#ffffff') ?? '#ffffff',
         topBarItemsJson,
         navItemsJson,
         navHiddenIdsJson,
-        instagramIcon ?? '',
-        tiktokIcon ?? '',
-        youtubeIcon ?? '',
-        shopeeIcon ?? '',
-        mercadolivreIcon ?? '',
-        amazonIcon ?? '',
-        smtp_pass || null,
-        newsletter_smtp_pass || null,
-        orders_smtp_pass || null,
-        mp_access_token || null,
-        rows[0].id
+        pickPayload('instagramIcon', current.instagram_icon ?? '') ?? '',
+        pickPayload('tiktokIcon', current.tiktok_icon ?? '') ?? '',
+        pickPayload('youtubeIcon', current.youtube_icon ?? '') ?? '',
+        pickPayload('shopeeIcon', current.shopee_icon ?? '') ?? '',
+        pickPayload('mercadolivreIcon', current.mercadolivre_icon ?? '') ?? '',
+        pickPayload('amazonIcon', current.amazon_icon ?? '') ?? '',
+        hasField('smtp_pass') && smtp_pass ? smtp_pass : null,
+        hasField('newsletter_smtp_pass') && newsletter_smtp_pass ? newsletter_smtp_pass : null,
+        hasField('orders_smtp_pass') && orders_smtp_pass ? orders_smtp_pass : null,
+        hasField('mp_access_token') && mp_access_token ? mp_access_token : null,
+        current.id
       ];
 
       await db.query(
@@ -387,6 +454,10 @@ router.put('/', authenticateAdmin, async (req, res) => {
           newsletter_smtp_host=?, newsletter_smtp_port=?, newsletter_smtp_user=?, newsletter_smtp_secure=?, newsletter_email_from=?,
           orders_smtp_host=?, orders_smtp_port=?, orders_smtp_user=?, orders_smtp_secure=?, orders_email_from=?, orders_notification_email=?,
           mp_public_key=?,
+          google_oauth_enabled=?,
+          google_client_id=?,
+          google_support_email=?,
+          google_allowed_domain=?,
           site_name=?,
           contact_email=?,
           header_logo=?,
@@ -421,13 +492,30 @@ router.put('/', authenticateAdmin, async (req, res) => {
         params
       );
     } else {
+      const topBarItemsJson = serializeJsonField(topBarItems, []);
+      const navItemsJson = serializeJsonField(navItems, []);
+      const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
+      const navBackgroundJson = serializeJsonField(navBackground, '');
+      const headerBackgroundJson = serializeJsonField(headerBackground, '');
+      const mainBackgroundJson = serializeJsonField(mainBackground, null);
+      const titlesStyleJson = serializeJsonField(titlesStyle, null);
+      const themeColorsJson = serializeJsonField(themeColors, null);
+      const footerBackgroundJson = serializeJsonField(footerBackground, '');
+      const headerFriezeJson = serializeJsonField(headerFrieze, null);
+      const scrollbarJson = serializeJsonField(scrollbar, null);
+      const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
+      const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
           orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email,
           mp_public_key, mp_access_token,
+          Number(Boolean(googleOauthEnabled ?? true)),
+          googleClientId || null,
+          googleSupportEmail || null,
+          googleAllowedDomain || null,
           headerLogo ?? '',
           headerBackgroundJson,
           navBackgroundJson,

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt } = require('../jwt');
+const { verifyUserJwt } = require('../jwt');
 
 const sanitizeText = value => {
     if (value === undefined || value === null) return value;
@@ -32,7 +32,7 @@ const authenticateToken = (req, res, next) => {
 
   if (!token) return res.status(401).json({ success: false, message: 'Acesso negado.' });
 
-  verifyJwt(token, (err, user) => {
+  verifyUserJwt(token, (err, user) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     req.user = user;
     next();
@@ -78,12 +78,17 @@ const updateProductRating = async (productId, connection) => {
     `, [stats[0].avg || 0, stats[0].count || 0, productId]);
 };
 
+const maskAuthorName = (firstName) => {
+    const first = (firstName || '').trim();
+    return first || 'Cliente';
+};
+
 // GET /api/reviews/product/:id - Get approved reviews for a product
 router.get('/product/:id', async (req, res) => {
     const productId = req.params.id;
     try {
         const [reviews] = await db.query(`
-            SELECT r.*, u.first_name, 
+            SELECT r.id, r.product_id, r.rating, r.title, r.comment, r.created_at, u.first_name,
                    (SELECT JSON_ARRAYAGG(JSON_OBJECT('type', type, 'url', url)) 
                     FROM review_media WHERE review_id = r.id) as media
             FROM product_reviews r
@@ -91,8 +96,11 @@ router.get('/product/:id', async (req, res) => {
             WHERE r.product_id = ? AND r.status = 'APPROVED'
             ORDER BY r.created_at DESC
         `, [productId]);
-
-        res.json({ success: true, reviews });
+        const safeReviews = reviews.map(({ first_name, user_id, order_id, ...review }) => ({
+            ...review,
+            author_name: maskAuthorName(first_name)
+        }));
+        res.json({ success: true, reviews: safeReviews });
     } catch (error) {
         console.error('Error fetching reviews:', error);
         res.status(500).json({ success: false, message: 'Erro ao buscar avaliações.' });

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyJwt } = require('../jwt');
+const { verifyAdminJwt } = require('../jwt');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -11,7 +11,7 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });

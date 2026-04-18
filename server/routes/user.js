@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { verifyJwt } = require('../jwt');
+const { verifyUserJwt, verifyUserJwtSync } = require('../jwt');
 const rateLimit = require('express-rate-limit');
 const db = require('../database');
 const bcrypt = require('bcrypt');
@@ -70,7 +70,7 @@ const authenticateToken = (req, res, next) => {
 
   if (!token) return res.status(401).json({ success: false, message: 'Acesso negado.' });
 
-  verifyJwt(token, (err, user) => {
+  verifyUserJwt(token, (err, user) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     req.user = user;
     next();
@@ -124,7 +124,7 @@ router.post('/contact', contactLimiter, [
   const token = authHeader && authHeader.split(' ')[1];
   if (token) {
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = verifyUserJwtSync(token);
       if (decoded?.id) userId = decoded.id;
     } catch (error) {
       userId = null;

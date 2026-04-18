@@ -12,9 +12,10 @@ const ReviewModal = ({ isOpen, onClose, product, orderId, onSuccess }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const envApiBase = import.meta.env.VITE_API_URL;
-    const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
-        ? envApiBase
-        : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+    const browserFallbackApiBase = typeof window !== 'undefined'
+        ? `${window.location.protocol}//${window.location.hostname}:5000`
+        : 'http://localhost:5000';
+    const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 
     const resolveImageUrl = (url) => {
         if (!url) return '';

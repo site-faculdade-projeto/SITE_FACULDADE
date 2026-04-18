@@ -4,8 +4,8 @@ import { mockCommonApi } from './helpers/apiMocks';
 test.describe('Seguranca de acesso', () => {
   test('redireciona para login ao acessar area admin sem autenticacao', async ({ page }) => {
     await mockCommonApi(page);
-    await page.goto('/admin');
-    await expect(page).toHaveURL(/\/admin\/login$/);
+    await page.goto('/entrar-99x-log');
+    await expect(page).toHaveURL(/\/entrar-99x-log\/login$/);
   });
 
   test('token admin invalido perde acesso apos validacao', async ({ page }) => {
@@ -23,7 +23,7 @@ test.describe('Seguranca de acesso', () => {
       sessionStorage.setItem('bibiMixAdminToken', 'token-invalido');
     });
 
-    await page.goto('/admin');
-    await expect(page).toHaveURL(/\/admin\/login$/);
+    await page.goto('/entrar-99x-log');
+    await expect(page).toHaveURL(/\/entrar-99x-log\/login$/);
   });
 });

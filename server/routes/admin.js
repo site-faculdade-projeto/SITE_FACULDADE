@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const bcrypt = require('bcrypt');
-const { verifyJwt } = require('../jwt');
+const { verifyAdminJwt } = require('../jwt');
 
 const sanitizeText = value => {
   if (value === undefined || value === null) return value;
@@ -39,7 +39,7 @@ const authenticateAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
   }
 
-  verifyJwt(token, async (err, decoded) => {
+  verifyAdminJwt(token, async (err, decoded) => {
     if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
     
     // Check if it's an admin token (either isAdmin flag or from admin_users table)

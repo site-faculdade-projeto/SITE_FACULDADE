@@ -10,9 +10,10 @@ const Footer = ({ onSelectCategory }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const envApiBase = import.meta.env.VITE_API_URL;
-  const apiBase = envApiBase && !/localhost|127\.0\.0\.1/.test(envApiBase)
-    ? envApiBase
-    : (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
   const resolveImageUrl = (url) => {
     if (!url) return '';
     if (url.startsWith('data:')) return url;
@@ -25,7 +26,7 @@ const Footer = ({ onSelectCategory }) => {
   };
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
   const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
-  const footerLogoSrc = resolveImageUrl(settings?.footerLogo) || "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNTAiIGhlaWdodD0iNTAiIHZpZXdCb3g9IjAgMCAxNTAgNTAiPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbGw9IiNmMGYwZjAiLz48dGV4dCB4PSI1MCUiIHk9IjUwJSIgZG9taW5hbnQtYmFzZWxpbmU9Im1pZGRsZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjIwIiBmaWxsPSIjODg4Ij5CaWJpTWl4PC90ZXh0Pjwvc3ZnPg==";
+  const footerLogoSrc = resolveImageUrl(settings?.footerLogo);
 
   // Background Logic
   const footerBackground = settings?.footerBackground || { type: 'gradient', solid: '#111827', gradientFrom: '#111827', gradientTo: '#581c87' };
@@ -264,11 +265,16 @@ const Footer = ({ onSelectCategory }) => {
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
               >
-                <img 
-                  src={footerLogoSrc}
-                  alt={settings?.siteName || 'BibiMix'}
-                  className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
-                />
+                {footerLogoSrc ? (
+                  <img
+                    src={footerLogoSrc}
+                    alt={settings?.siteName || 'BibiMix'}
+                    className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : null}
               </Link>
             </div>
             <div className="flex flex-wrap gap-4 mb-6">
