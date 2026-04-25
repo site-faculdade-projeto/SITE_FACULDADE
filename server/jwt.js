@@ -1,7 +1,7 @@
-const jwt = require('jsonwebtoken');
-const jwtIssuer = process.env.JWT_ISSUER || 'bibimix-api';
-const JWT_AUDIENCE_USER = 'bibimix:user';
-const JWT_AUDIENCE_ADMIN = 'bibimix:admin';
+﻿const jwt = require('jsonwebtoken');
+const jwtIssuer = process.env.JWT_ISSUER || 'Bela Amori-api';
+const JWT_AUDIENCE_USER = 'Bela Amori:user';
+const JWT_AUDIENCE_ADMIN = 'Bela Amori:admin';
 
 const parseKeyMap = () => {
   const raw = process.env.JWT_KEYS || '';

@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('./database');
+const { verifyAdminJwtSync } = require('./jwt');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const productRoutes = require('./routes/products');
@@ -34,12 +35,166 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
-const csrfCookieName = 'bibiMixCsrf';
+const csrfCookieName = 'belaAmoriCsrf';
 const csrfHeaderName = 'x-csrf-token';
 
 const getIpAddress = req => {
   const forwarded = req.headers['x-forwarded-for'];
   return (forwarded ? forwarded.split(',')[0] : '').trim() || req.ip || req.connection.remoteAddress || '';
+};
+
+const normalizeIp = (value) => String(value || '').trim().replace(/^::ffff:/, '');
+
+const parseTimestamp = (value) => {
+  if (!value) return null;
+  const ts = new Date(value).getTime();
+  return Number.isFinite(ts) ? ts : null;
+};
+
+const computeMaintenanceActive = (cfg) => {
+  const manualEnabled = Boolean(cfg.maintenanceEnabled);
+  const scheduleEnabled = Boolean(cfg.maintenanceScheduleEnabled);
+  const startTs = parseTimestamp(cfg.maintenanceWindowStart);
+  const endTs = parseTimestamp(cfg.maintenanceWindowEnd);
+  const now = Date.now();
+  const scheduleActive = scheduleEnabled && startTs !== null && now >= startTs && (endTs === null || now <= endTs);
+  return manualEnabled || scheduleActive;
+};
+
+const ipv4ToInt = (ip) => {
+  const parts = String(ip).split('.').map(v => Number(v));
+  if (parts.length !== 4 || parts.some(v => !Number.isInteger(v) || v < 0 || v > 255)) return null;
+  return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+};
+
+const ipMatchesEntry = (ipAddress, rawEntry) => {
+  const ip = normalizeIp(ipAddress);
+  const entry = normalizeIp(rawEntry);
+  if (!ip || !entry) return false;
+  if (entry === '*' || entry === ip) return true;
+  if (!entry.includes('/')) return false;
+  const [baseIp, prefixRaw] = entry.split('/');
+  const prefix = Number(prefixRaw);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  const ipInt = ipv4ToInt(ip);
+  const baseInt = ipv4ToInt(baseIp);
+  if (ipInt === null || baseInt === null) return false;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return ((ipInt & mask) >>> 0) === ((baseInt & mask) >>> 0);
+};
+
+const parseWhitelist = (rawValue) =>
+  String(rawValue || '')
+    .split(/[\n,;\r\t ]+/)
+    .map(v => v.trim())
+    .filter(Boolean);
+
+const isUnknownColumnError = (error) => {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return code === 'ER_BAD_FIELD_ERROR' || msg.includes('unknown column');
+};
+
+let maintenanceConfigCache = {
+  loadedAt: 0,
+  config: {
+    maintenanceEnabled: false,
+    maintenanceScheduleEnabled: false,
+    maintenanceWindowStart: null,
+    maintenanceWindowEnd: null,
+    maintenanceIpWhitelist: null,
+    maintenanceTitle: null,
+    maintenanceMessage: null,
+    maintenanceEstimatedEnd: null,
+    maintenanceShowContact: true,
+    maintenanceContactEmail: null,
+    maintenanceContactPhone: null,
+    maintenanceCtaLabel: null,
+    maintenanceCtaUrl: null
+  }
+};
+const MAINTENANCE_CACHE_TTL_MS = 15000;
+
+const loadMaintenanceConfig = async () => {
+  const now = Date.now();
+  if ((now - maintenanceConfigCache.loadedAt) < MAINTENANCE_CACHE_TTL_MS) {
+    return maintenanceConfigCache.config;
+  }
+  try {
+    const [rows] = await db.query(`
+      SELECT
+        maintenance_enabled AS maintenanceEnabled,
+        maintenance_schedule_enabled AS maintenanceScheduleEnabled,
+        maintenance_window_start AS maintenanceWindowStart,
+        maintenance_window_end AS maintenanceWindowEnd,
+        maintenance_ip_whitelist AS maintenanceIpWhitelist,
+        maintenance_title AS maintenanceTitle,
+        maintenance_message AS maintenanceMessage,
+        maintenance_estimated_end AS maintenanceEstimatedEnd,
+        maintenance_show_contact AS maintenanceShowContact,
+        maintenance_contact_email AS maintenanceContactEmail,
+        maintenance_contact_phone AS maintenanceContactPhone,
+        maintenance_cta_label AS maintenanceCtaLabel,
+        maintenance_cta_url AS maintenanceCtaUrl
+      FROM site_settings
+      LIMIT 1
+    `);
+    const row = rows[0] || {};
+    maintenanceConfigCache = {
+      loadedAt: now,
+      config: {
+        maintenanceEnabled: Boolean(Number(row.maintenanceEnabled ?? 0)),
+        maintenanceScheduleEnabled: Boolean(Number(row.maintenanceScheduleEnabled ?? 0)),
+        maintenanceWindowStart: row.maintenanceWindowStart || null,
+        maintenanceWindowEnd: row.maintenanceWindowEnd || null,
+        maintenanceIpWhitelist: row.maintenanceIpWhitelist || null,
+        maintenanceTitle: row.maintenanceTitle || null,
+        maintenanceMessage: row.maintenanceMessage || null,
+        maintenanceEstimatedEnd: row.maintenanceEstimatedEnd || null,
+        maintenanceShowContact: Boolean(Number(row.maintenanceShowContact ?? 1)),
+        maintenanceContactEmail: row.maintenanceContactEmail || null,
+        maintenanceContactPhone: row.maintenanceContactPhone || null,
+        maintenanceCtaLabel: row.maintenanceCtaLabel || null,
+        maintenanceCtaUrl: row.maintenanceCtaUrl || null
+      }
+    };
+    return maintenanceConfigCache.config;
+  } catch (error) {
+    if (!isUnknownColumnError(error)) {
+      console.error('Erro ao carregar configuração de manutenção:', error);
+    }
+    maintenanceConfigCache = {
+      loadedAt: now,
+      config: {
+        maintenanceEnabled: false,
+        maintenanceScheduleEnabled: false,
+        maintenanceWindowStart: null,
+        maintenanceWindowEnd: null,
+        maintenanceIpWhitelist: null,
+        maintenanceTitle: null,
+        maintenanceMessage: null,
+        maintenanceEstimatedEnd: null,
+        maintenanceShowContact: true,
+        maintenanceContactEmail: null,
+        maintenanceContactPhone: null,
+        maintenanceCtaLabel: null,
+        maintenanceCtaUrl: null
+      }
+    };
+    return maintenanceConfigCache.config;
+  }
+};
+
+const isAdminRequest = req => {
+  const authHeader = req.headers['authorization'] || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!token) return false;
+  try {
+    const decoded = verifyAdminJwtSync(token);
+    return Boolean(decoded?.isAdmin || decoded?.adminId || decoded?.role === 'admin');
+  } catch {
+    return false;
+  }
 };
 
 let auditReady = false;
@@ -163,6 +318,45 @@ app.use((req, res, next) => {
   }
   return next();
 });
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  if (['OPTIONS', 'HEAD'].includes(req.method?.toUpperCase())) return next();
+
+  const maintenanceConfig = await loadMaintenanceConfig();
+  const maintenanceActive = computeMaintenanceActive(maintenanceConfig);
+  if (!maintenanceActive) return next();
+
+  const requestIp = normalizeIp(getIpAddress(req));
+  const whitelistEntries = parseWhitelist(maintenanceConfig.maintenanceIpWhitelist);
+  const whitelistedIp = whitelistEntries.some(entry => ipMatchesEntry(requestIp, entry));
+  if (whitelistedIp) return next();
+
+  const bypassPaths = [
+    '/api/settings/public',
+    '/api/auth/csrf',
+    '/api/auth/admin/login',
+    '/api/auth/admin/login/verify-2fa',
+    '/api/auth/admin/trusted-ips',
+    '/api/auth/admin/trusted-ips/'
+  ];
+  const pathAllowed = bypassPaths.some(p => req.path === p || req.path.startsWith(p));
+  if (pathAllowed) return next();
+  if (req.path.startsWith('/api/admin') || req.path.startsWith('/api/settings') || req.path.startsWith('/api/upload')) return next();
+  if (isAdminRequest(req)) return next();
+
+  if (maintenanceConfig.maintenanceEstimatedEnd) {
+    const retryAt = new Date(maintenanceConfig.maintenanceEstimatedEnd).getTime();
+    if (Number.isFinite(retryAt) && retryAt > Date.now()) {
+      res.set('Retry-After', String(Math.ceil((retryAt - Date.now()) / 1000)));
+    }
+  }
+  return res.status(503).json({
+    success: false,
+    maintenance: true,
+    message: maintenanceConfig.maintenanceMessage || 'Estamos em manutenção no momento.',
+    maintenanceConfig: { ...maintenanceConfig, maintenanceActive }
+  });
+});
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -190,7 +384,7 @@ app.use('/api/banners', bannerRoutes);
 
 // Basic Health Check
 app.get('/', (req, res) => {
-  res.send('BibiMix API Running');
+  res.send('Bela Amori API Running');
 });
 
 // Error Handling Middleware

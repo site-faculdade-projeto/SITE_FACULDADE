@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -34,7 +34,7 @@ async function getTransporter() {
           rejectUnauthorized: false
         }
       }),
-      from: settings.email_from || '"BibiMix" <noreply@bibimix.com.br>'
+      from: settings.email_from || '"Bela Amori" <noreply@belaamori.com.br>'
     };
   }
 
@@ -48,7 +48,7 @@ async function getTransporter() {
         pass: process.env.SMTP_PASS || 'ethereal_pass'
       }
     }),
-    from: '"BibiMix" <noreply@bibimix.com.br>'
+    from: '"Bela Amori" <noreply@belaamori.com.br>'
   };
 }
 
@@ -102,7 +102,7 @@ const authLimiter = rateLimit({
     res.status(429).json({ success: false, message: 'Muitas tentativas. Tente novamente em 15 minutos.' });
   }
 });
-const csrfCookieName = 'bibiMixCsrf';
+const csrfCookieName = 'belaAmoriCsrf';
 const csrfCookieMaxAge = 2 * 60 * 60 * 1000;
 const captchaChallenges = new Map();
 const loginAttempts = new Map();
@@ -113,7 +113,7 @@ const maxDelayMs = 5000;
 const admin2faCodeTtlMs = 10 * 60 * 1000;
 const admin2faMaxAttempts = 5;
 const admin2faRecipient = 'rg142silva@gmail.com';
-const admin2faHashSecret = process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || 'bibimix-admin-2fa';
+const admin2faHashSecret = process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || 'Bela Amori-admin-2fa';
 let admin2faTablesReady = false;
 
 const getAttemptEntry = ip => {
@@ -333,7 +333,7 @@ const sendAdminTwoFactorCode = async ({ admin, requestId, ipAddress, userAgent }
   await transporter.sendMail({
     from,
     to: admin2faRecipient,
-    subject: 'Codigo de verificacao 2FA - Painel Admin BibiMix',
+    subject: 'Codigo de verificacao 2FA - Painel Admin Bela Amori',
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <h2>Verificacao de acesso ao painel admin</h2>
@@ -424,9 +424,9 @@ router.post('/register', registerValidation, async (req, res) => {
       await transporter.sendMail({
         from: from,
         to: email,
-        subject: 'Confirme seu email - BibiMix',
+        subject: 'Confirme seu email - Bela Amori',
         html: `
-          <h1>Bem-vindo à BibiMix!</h1>
+          <h1>Bem-vindo à Bela Amori!</h1>
           <p>Olá ${firstName},</p>
           <p>Para ativar sua conta, por favor clique no link abaixo:</p>
           <a href="${verificationLink}" style="background-color: #7c3aed; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Confirmar Email</a>
@@ -1296,12 +1296,12 @@ router.post('/forgot-password', [
       await transporter.sendMail({
         from: from,
         to: email,
-        subject: 'Recuperação de Senha - BibiMix',
+        subject: 'Recuperação de Senha - Bela Amori',
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h1 style="color: #5c3c92;">Recuperação de Senha</h1>
             <p>Olá <strong>${user.first_name}</strong>,</p>
-            <p>Recebemos uma solicitação para redefinir sua senha na BibiMix.</p>
+            <p>Recebemos uma solicitação para redefinir sua senha na Bela Amori.</p>
             <p>Clique no botão abaixo para criar uma nova senha:</p>
             <div style="text-align: center; margin: 30px 0;">
               <a href="${resetLink}" style="background-color: #5c3c92; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold;">Redefinir Minha Senha</a>

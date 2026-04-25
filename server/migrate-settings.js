@@ -1,4 +1,4 @@
-const db = require('./database');
+﻿const db = require('./database');
 
 async function migrate() {
   try {
@@ -64,6 +64,7 @@ async function migrate() {
       { name: 'top_bar_items', definition: 'TEXT' },
       { name: 'nav_items', definition: 'TEXT' },
       { name: 'nav_hidden_ids', definition: 'TEXT' },
+      { name: 'category_showcases', definition: 'TEXT' },
         { name: 'instagram_icon', definition: 'VARCHAR(500)' },
         { name: 'tiktok_icon', definition: 'VARCHAR(500)' },
         { name: 'youtube_icon', definition: 'VARCHAR(500)' },
@@ -90,7 +91,7 @@ async function migrate() {
     if (rows.length === 0) {
       await connection.query(`
         INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, email_from, top_bar_items, nav_items, nav_hidden_ids)
-        VALUES ('smtp.gmail.com', 587, '', '', 'noreply@bibimix.com', '[]', '[]', '[]')
+        VALUES ('smtp.gmail.com', 587, '', '', 'noreply@Bela Amori.com', '[]', '[]', '[]')
       `);
       console.log('Default settings inserted.');
     }

@@ -1,5 +1,5 @@
-const mysql = require('mysql2/promise');
-require('dotenv').config({ path: 'j:/SITEBIBIMIX/SITEBIBIMIX/server/.env' });
+﻿const mysql = require('mysql2/promise');
+require('dotenv').config({ path: 'j:/SITEBela Amori/SITEBela Amori/server/.env' });
 
 async function checkImages() {
   try {

@@ -1,17 +1,56 @@
-const express = require('express');
+﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
 const { verifyAdminJwt } = require('../jwt');
-let oauthColumnsReady = false;
+let settingsColumnsReady = false;
 
-const ensureOAuthColumns = async () => {
-  if (oauthColumnsReady) return;
+const parseTimestamp = (value) => {
+  if (!value) return null;
+  const ts = new Date(value).getTime();
+  return Number.isFinite(ts) ? ts : null;
+};
+
+const computeMaintenanceActive = (settings) => {
+  const manualEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
+  const scheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
+  const startTs = parseTimestamp(settings.maintenanceWindowStart);
+  const endTs = parseTimestamp(settings.maintenanceWindowEnd);
+  const now = Date.now();
+  const scheduleActive = scheduleEnabled && startTs !== null && now >= startTs && (endTs === null || now <= endTs);
+  return manualEnabled || scheduleActive;
+};
+
+const ensureSettingsColumns = async () => {
+  if (settingsColumnsReady) return;
   const columns = [
     { name: 'google_oauth_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
     { name: 'google_client_id', ddl: "VARCHAR(255) NULL" },
     { name: 'google_support_email', ddl: "VARCHAR(255) NULL" },
-    { name: 'google_allowed_domain', ddl: "VARCHAR(255) NULL" }
+    { name: 'google_allowed_domain', ddl: "VARCHAR(255) NULL" },
+    { name: 'maintenance_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 0" },
+    { name: 'maintenance_title', ddl: "VARCHAR(180) NULL" },
+    { name: 'maintenance_message', ddl: "TEXT NULL" },
+    { name: 'maintenance_estimated_end', ddl: "DATETIME NULL" },
+    { name: 'maintenance_show_contact', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'maintenance_contact_email', ddl: "VARCHAR(255) NULL" },
+    { name: 'maintenance_contact_phone', ddl: "VARCHAR(60) NULL" },
+    { name: 'maintenance_cta_label', ddl: "VARCHAR(120) NULL" },
+    { name: 'maintenance_cta_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'maintenance_schedule_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 0" },
+    { name: 'maintenance_window_start', ddl: "DATETIME NULL" },
+    { name: 'maintenance_window_end', ddl: "DATETIME NULL" },
+    { name: 'maintenance_ip_whitelist', ddl: "TEXT NULL" },
+    { name: 'instagram_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'tiktok_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'youtube_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'shopee_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'mercadolivre_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'amazon_url', ddl: "VARCHAR(500) NULL" },
+    { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'browser_tab_text', ddl: "VARCHAR(255) NULL" },
+    { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" },
+    { name: 'category_showcases', ddl: "TEXT NULL" }
   ];
   for (const column of columns) {
     try {
@@ -25,7 +64,7 @@ const ensureOAuthColumns = async () => {
       }
     }
   }
-  oauthColumnsReady = true;
+  settingsColumnsReady = true;
 };
 
 const authenticateAdmin = (req, res, next) => {
@@ -154,7 +193,7 @@ router.post('/test-email', authenticateAdmin, async (req, res) => {
     await transporter.sendMail({
         from: from || user,
         to: user, // Send to self (the account being tested)
-        subject: `Teste de Configuração SMTP (${type}) - BIBIMIX`,
+        subject: `Teste de Configuração SMTP (${type}) - Bela Amori`,
         text: 'Se você recebeu este e-mail, suas configurações SMTP estão corretas e funcionando!'
     });
 
@@ -169,7 +208,7 @@ router.post('/test-email', authenticateAdmin, async (req, res) => {
 // GET public settings (for frontend checkout/layout)
 router.get('/public', async (req, res) => {
   try {
-    await ensureOAuthColumns();
+    await ensureSettingsColumns();
     const [rows] = await db.query(`
       SELECT
         mp_public_key,
@@ -189,35 +228,64 @@ router.get('/public', async (req, res) => {
         shopee_icon AS shopeeIcon,
         mercadolivre_icon AS mercadolivreIcon,
         amazon_icon AS amazonIcon,
+        instagram_url AS instagramUrl,
+        tiktok_url AS tiktokUrl,
+        youtube_url AS youtubeUrl,
+        shopee_url AS shopeeUrl,
+        mercadolivre_url AS mercadolivreUrl,
+        amazon_url AS amazonUrl,
         home_button_effects AS homeButtonsEffects,
+        home_loose_cards_enabled AS homeLooseCardsEnabled,
+        browser_tab_text AS browserTabText,
+        product_add_button_mode AS productAddButtonMode,
         search_bar_style AS searchBarStyle,
         header_stars_effect AS headerStarsEffect,
         google_oauth_enabled AS googleOauthEnabled,
         google_client_id AS googleClientId,
         google_support_email AS googleSupportEmail,
         google_allowed_domain AS googleAllowedDomain,
+        maintenance_enabled AS maintenanceEnabled,
+        maintenance_title AS maintenanceTitle,
+        maintenance_message AS maintenanceMessage,
+        maintenance_estimated_end AS maintenanceEstimatedEnd,
+        maintenance_show_contact AS maintenanceShowContact,
+        maintenance_contact_email AS maintenanceContactEmail,
+        maintenance_contact_phone AS maintenanceContactPhone,
+        maintenance_cta_label AS maintenanceCtaLabel,
+        maintenance_cta_url AS maintenanceCtaUrl,
+        maintenance_schedule_enabled AS maintenanceScheduleEnabled,
+        maintenance_window_start AS maintenanceWindowStart,
+        maintenance_window_end AS maintenanceWindowEnd,
+        maintenance_ip_whitelist AS maintenanceIpWhitelist,
         main_background AS mainBackground,
         titles_style AS titlesStyle,
         theme_colors AS themeColors,
         scrollbar,
         top_bar_items AS topBarItems,
         nav_items AS navItems,
-        nav_hidden_ids AS navHiddenIds
+        nav_hidden_ids AS navHiddenIds,
+        category_showcases AS categoryShowcases
   FROM site_settings
   LIMIT 1
 `);
 if (rows.length > 0) {
   const settings = rows[0];
   settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
+  settings.maintenanceEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
+  settings.maintenanceShowContact = Boolean(Number(settings.maintenanceShowContact ?? 1));
+  settings.maintenanceScheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
+  settings.maintenanceActive = computeMaintenanceActive(settings);
   settings.topBarItems = parseJsonField(settings.topBarItems, []);
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
+  settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
   settings.navBackground = parseMixedField(settings.navBackground);
   settings.headerBackground = parseMixedField(settings.headerBackground);
   settings.footerBackground = parseMixedField(settings.footerBackground);
   settings.headerFrieze = parseJsonField(settings.headerFrieze, null);
   settings.scrollbar = parseJsonField(settings.scrollbar, null);
   settings.homeButtonsEffects = parseJsonField(settings.homeButtonsEffects, null);
+  settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
   settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
       settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
       settings.mainBackground = parseJsonField(settings.mainBackground, null);
@@ -266,7 +334,7 @@ const parseMixedField = (value) => {
 // GET settings (admin only - should add middleware ideally)
 router.get('/', authenticateAdmin, async (req, res) => {
   try {
-    await ensureOAuthColumns();
+    await ensureSettingsColumns();
     const [rows] = await db.query(`
       SELECT
         id,
@@ -306,13 +374,35 @@ router.get('/', authenticateAdmin, async (req, res) => {
         shopee_icon AS shopeeIcon,
         mercadolivre_icon AS mercadolivreIcon,
         amazon_icon AS amazonIcon,
+        instagram_url AS instagramUrl,
+        tiktok_url AS tiktokUrl,
+        youtube_url AS youtubeUrl,
+        shopee_url AS shopeeUrl,
+        mercadolivre_url AS mercadolivreUrl,
+        amazon_url AS amazonUrl,
         home_button_effects AS homeButtonsEffects,
+        home_loose_cards_enabled AS homeLooseCardsEnabled,
+        browser_tab_text AS browserTabText,
+        product_add_button_mode AS productAddButtonMode,
         search_bar_style AS searchBarStyle,
         header_stars_effect AS headerStarsEffect,
         google_oauth_enabled AS googleOauthEnabled,
         google_client_id AS googleClientId,
         google_support_email AS googleSupportEmail,
         google_allowed_domain AS googleAllowedDomain,
+        maintenance_enabled AS maintenanceEnabled,
+        maintenance_title AS maintenanceTitle,
+        maintenance_message AS maintenanceMessage,
+        maintenance_estimated_end AS maintenanceEstimatedEnd,
+        maintenance_show_contact AS maintenanceShowContact,
+        maintenance_contact_email AS maintenanceContactEmail,
+        maintenance_contact_phone AS maintenanceContactPhone,
+        maintenance_cta_label AS maintenanceCtaLabel,
+        maintenance_cta_url AS maintenanceCtaUrl,
+        maintenance_schedule_enabled AS maintenanceScheduleEnabled,
+        maintenance_window_start AS maintenanceWindowStart,
+        maintenance_window_end AS maintenanceWindowEnd,
+        maintenance_ip_whitelist AS maintenanceIpWhitelist,
         main_background AS mainBackground,
         titles_style AS titlesStyle,
         theme_colors AS themeColors,
@@ -320,6 +410,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
         top_bar_items AS topBarItems,
         nav_items AS navItems,
         nav_hidden_ids AS navHiddenIds,
+        category_showcases AS categoryShowcases,
         created_at,
         updated_at
       FROM site_settings
@@ -328,15 +419,21 @@ router.get('/', authenticateAdmin, async (req, res) => {
     if (rows.length > 0) {
       const settings = rows[0];
       settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
+      settings.maintenanceEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
+      settings.maintenanceShowContact = Boolean(Number(settings.maintenanceShowContact ?? 1));
+      settings.maintenanceScheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
+      settings.maintenanceActive = computeMaintenanceActive(settings);
       settings.topBarItems = parseJsonField(settings.topBarItems, []);
       settings.navItems = parseJsonField(settings.navItems, []);
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
+      settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
       settings.navBackground = parseMixedField(settings.navBackground);
       settings.headerBackground = parseMixedField(settings.headerBackground);
       settings.footerBackground = parseMixedField(settings.footerBackground);
       settings.headerFrieze = parseJsonField(settings.headerFrieze, null);
       settings.scrollbar = parseJsonField(settings.scrollbar, null);
       settings.homeButtonsEffects = parseJsonField(settings.homeButtonsEffects, null);
+      settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
       settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
       settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
       settings.mainBackground = parseJsonField(settings.mainBackground, null);
@@ -361,21 +458,26 @@ router.put('/', authenticateAdmin, async (req, res) => {
     mp_public_key, mp_access_token,
     siteName, contactEmail,
     headerLogo, headerBackground, navBackground, headerFrieze, footerLogo, footerBackground, footerTextColor, scrollbar,
-    topBarItems, navItems, navHiddenIds,
+    topBarItems, navItems, navHiddenIds, categoryShowcases,
     instagramIcon, tiktokIcon, youtubeIcon, shopeeIcon, mercadolivreIcon, amazonIcon,
+    instagramUrl, tiktokUrl, youtubeUrl, shopeeUrl, mercadolivreUrl, amazonUrl,
     homeButtonsEffects,
+    homeLooseCardsEnabled,
+    browserTabText,
+    productAddButtonMode,
     searchBarStyle,
     headerStarsEffect,
     mainBackground,
     titlesStyle,
-    themeColors
+    themeColors,
+    maintenanceEnabled, maintenanceTitle, maintenanceMessage, maintenanceEstimatedEnd, maintenanceShowContact, maintenanceContactEmail, maintenanceContactPhone, maintenanceCtaLabel, maintenanceCtaUrl, maintenanceScheduleEnabled, maintenanceWindowStart, maintenanceWindowEnd, maintenanceIpWhitelist
     , googleOauthEnabled, googleClientId, googleSupportEmail, googleAllowedDomain
   } = req.body;
   const hasField = (field) => Object.prototype.hasOwnProperty.call(req.body, field);
   const pickPayload = (field, fallbackValue) => (hasField(field) ? req.body[field] : fallbackValue);
 
   try {
-    await ensureOAuthColumns();
+    await ensureSettingsColumns();
     const [rows] = await db.query('SELECT * FROM site_settings LIMIT 1');
     
     if (rows.length > 0) {
@@ -383,6 +485,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const topBarItemsJson = serializeJsonField(pickPayload('topBarItems', current.top_bar_items), []);
       const navItemsJson = serializeJsonField(pickPayload('navItems', current.nav_items), []);
       const navHiddenIdsJson = serializeJsonField(pickPayload('navHiddenIds', current.nav_hidden_ids), []);
+      const categoryShowcasesJson = serializeJsonField(pickPayload('categoryShowcases', current.category_showcases), []);
       const navBackgroundJson = serializeJsonField(pickPayload('navBackground', current.nav_background), '');
       const headerBackgroundJson = serializeJsonField(pickPayload('headerBackground', current.header_background), '');
       const mainBackgroundJson = serializeJsonField(pickPayload('mainBackground', current.main_background), null);
@@ -412,18 +515,34 @@ router.put('/', authenticateAdmin, async (req, res) => {
         pickPayload('orders_email_from', current.orders_email_from),
         pickPayload('orders_notification_email', current.orders_notification_email),
         pickPayload('mp_public_key', current.mp_public_key),
+        Number(Boolean(pickPayload('maintenanceEnabled', current.maintenance_enabled ?? 0))),
+        pickPayload('maintenanceTitle', current.maintenance_title ?? null),
+        pickPayload('maintenanceMessage', current.maintenance_message ?? null),
+        pickPayload('maintenanceEstimatedEnd', current.maintenance_estimated_end ?? null),
+        Number(Boolean(pickPayload('maintenanceShowContact', current.maintenance_show_contact ?? 1))),
+        pickPayload('maintenanceContactEmail', current.maintenance_contact_email ?? null),
+        pickPayload('maintenanceContactPhone', current.maintenance_contact_phone ?? null),
+        pickPayload('maintenanceCtaLabel', current.maintenance_cta_label ?? null),
+        pickPayload('maintenanceCtaUrl', current.maintenance_cta_url ?? null),
+        Number(Boolean(pickPayload('maintenanceScheduleEnabled', current.maintenance_schedule_enabled ?? 0))),
+        pickPayload('maintenanceWindowStart', current.maintenance_window_start ?? null),
+        pickPayload('maintenanceWindowEnd', current.maintenance_window_end ?? null),
+        pickPayload('maintenanceIpWhitelist', current.maintenance_ip_whitelist ?? null),
         Number(Boolean(pickPayload('googleOauthEnabled', current.google_oauth_enabled ?? 1))),
         pickPayload('googleClientId', current.google_client_id ?? null),
         pickPayload('googleSupportEmail', current.google_support_email ?? null),
         pickPayload('googleAllowedDomain', current.google_allowed_domain ?? null),
-        pickPayload('siteName', current.site_name || 'BibiMix') || 'BibiMix',
-        pickPayload('contactEmail', current.contact_email || 'contato@bibimix.com.br') || 'contato@bibimix.com.br',
+        pickPayload('siteName', current.site_name || 'Bela Amori') || 'Bela Amori',
+        pickPayload('contactEmail', current.contact_email || 'contato@belaamori.com.br') || 'contato@belaamori.com.br',
         pickPayload('headerLogo', current.header_logo ?? '') ?? '',
         headerBackgroundJson,
         navBackgroundJson,
         headerFriezeJson,
         scrollbarJson,
         homeButtonsEffectsJson,
+        Number(Boolean(pickPayload('homeLooseCardsEnabled', current.home_loose_cards_enabled ?? 1))),
+        pickPayload('browserTabText', current.browser_tab_text ?? null),
+        pickPayload('productAddButtonMode', current.product_add_button_mode ?? 'text_icon'),
         searchBarStyleJson,
         headerStarsEffectJson,
         mainBackgroundJson,
@@ -441,6 +560,13 @@ router.put('/', authenticateAdmin, async (req, res) => {
         pickPayload('shopeeIcon', current.shopee_icon ?? '') ?? '',
         pickPayload('mercadolivreIcon', current.mercadolivre_icon ?? '') ?? '',
         pickPayload('amazonIcon', current.amazon_icon ?? '') ?? '',
+        pickPayload('instagramUrl', current.instagram_url ?? null),
+        pickPayload('tiktokUrl', current.tiktok_url ?? null),
+        pickPayload('youtubeUrl', current.youtube_url ?? null),
+        pickPayload('shopeeUrl', current.shopee_url ?? null),
+        pickPayload('mercadolivreUrl', current.mercadolivre_url ?? null),
+        pickPayload('amazonUrl', current.amazon_url ?? null),
+        categoryShowcasesJson,
         hasField('smtp_pass') && smtp_pass ? smtp_pass : null,
         hasField('newsletter_smtp_pass') && newsletter_smtp_pass ? newsletter_smtp_pass : null,
         hasField('orders_smtp_pass') && orders_smtp_pass ? orders_smtp_pass : null,
@@ -454,6 +580,19 @@ router.put('/', authenticateAdmin, async (req, res) => {
           newsletter_smtp_host=?, newsletter_smtp_port=?, newsletter_smtp_user=?, newsletter_smtp_secure=?, newsletter_email_from=?,
           orders_smtp_host=?, orders_smtp_port=?, orders_smtp_user=?, orders_smtp_secure=?, orders_email_from=?, orders_notification_email=?,
           mp_public_key=?,
+          maintenance_enabled=?,
+          maintenance_title=?,
+          maintenance_message=?,
+          maintenance_estimated_end=?,
+          maintenance_show_contact=?,
+          maintenance_contact_email=?,
+          maintenance_contact_phone=?,
+          maintenance_cta_label=?,
+          maintenance_cta_url=?,
+          maintenance_schedule_enabled=?,
+          maintenance_window_start=?,
+          maintenance_window_end=?,
+          maintenance_ip_whitelist=?,
           google_oauth_enabled=?,
           google_client_id=?,
           google_support_email=?,
@@ -466,6 +605,9 @@ router.put('/', authenticateAdmin, async (req, res) => {
           header_frieze=?,
           scrollbar=?,
           home_button_effects=?,
+          home_loose_cards_enabled=?,
+          browser_tab_text=?,
+          product_add_button_mode=?,
           search_bar_style=?,
           header_stars_effect=?,
           main_background=?,
@@ -483,6 +625,13 @@ router.put('/', authenticateAdmin, async (req, res) => {
           shopee_icon=?,
           mercadolivre_icon=?,
           amazon_icon=?,
+          instagram_url=?,
+          tiktok_url=?,
+          youtube_url=?,
+          shopee_url=?,
+          mercadolivre_url=?,
+          amazon_url=?,
+          category_showcases=?,
           smtp_pass=COALESCE(?, smtp_pass),
           newsletter_smtp_pass=COALESCE(?, newsletter_smtp_pass),
           orders_smtp_pass=COALESCE(?, orders_smtp_pass),
@@ -495,6 +644,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const topBarItemsJson = serializeJsonField(topBarItems, []);
       const navItemsJson = serializeJsonField(navItems, []);
       const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
+      const categoryShowcasesJson = serializeJsonField(categoryShowcases, []);
       const navBackgroundJson = serializeJsonField(navBackground, '');
       const headerBackgroundJson = serializeJsonField(headerBackground, '');
       const mainBackgroundJson = serializeJsonField(mainBackground, null);
@@ -506,12 +656,25 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
           orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email,
           mp_public_key, mp_access_token,
+          Number(Boolean(maintenanceEnabled ?? false)),
+          maintenanceTitle || null,
+          maintenanceMessage || null,
+          maintenanceEstimatedEnd || null,
+          Number(Boolean(maintenanceShowContact ?? true)),
+          maintenanceContactEmail || null,
+          maintenanceContactPhone || null,
+          maintenanceCtaLabel || null,
+          maintenanceCtaUrl || null,
+          Number(Boolean(maintenanceScheduleEnabled ?? false)),
+          maintenanceWindowStart || null,
+          maintenanceWindowEnd || null,
+          maintenanceIpWhitelist || null,
           Number(Boolean(googleOauthEnabled ?? true)),
           googleClientId || null,
           googleSupportEmail || null,
@@ -522,6 +685,9 @@ router.put('/', authenticateAdmin, async (req, res) => {
           headerFriezeJson,
           scrollbarJson,
           homeButtonsEffectsJson,
+          Number(Boolean(homeLooseCardsEnabled ?? true)),
+          browserTabText || null,
+          productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
           searchBarStyleJson,
           mainBackgroundJson,
           titlesStyleJson,
@@ -531,7 +697,20 @@ router.put('/', authenticateAdmin, async (req, res) => {
           footerTextColor ?? '#ffffff',
           topBarItemsJson,
           navItemsJson,
-          navHiddenIdsJson
+          navHiddenIdsJson,
+          instagramIcon ?? '',
+          tiktokIcon ?? '',
+          youtubeIcon ?? '',
+          shopeeIcon ?? '',
+          mercadolivreIcon ?? '',
+          amazonIcon ?? '',
+          instagramUrl || null,
+          tiktokUrl || null,
+          youtubeUrl || null,
+          shopeeUrl || null,
+          mercadolivreUrl || null,
+          amazonUrl || null,
+          categoryShowcasesJson
         ]
       );
     }

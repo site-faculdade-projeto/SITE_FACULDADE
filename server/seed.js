@@ -1,4 +1,4 @@
-const db = require('./database');
+﻿const db = require('./database');
 const bcrypt = require('bcrypt');
 
 const productsData = [
@@ -337,7 +337,7 @@ async function seed() {
     await db.query(
       `INSERT IGNORE INTO admin_users (name, email, password_hash, role) 
        VALUES (?, ?, ?, ?)`,
-      ['Admin BibiMix', 'admin@bibimix.com', hash, 'superadmin']
+      ['Admin Bela Amori', 'admin@Bela Amori.com', hash, 'superadmin']
     );
     console.log('Admin user seeded.');
 

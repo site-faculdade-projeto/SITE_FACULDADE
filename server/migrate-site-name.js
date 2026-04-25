@@ -1,4 +1,4 @@
-const db = require('./database');
+﻿const db = require('./database');
 
 async function migrate() {
   try {
@@ -10,7 +10,7 @@ async function migrate() {
     );
 
     if (rows[0].count === 0) {
-      await connection.query(`ALTER TABLE site_settings ADD COLUMN site_name VARCHAR(255) DEFAULT 'BibiMix'`);
+      await connection.query(`ALTER TABLE site_settings ADD COLUMN site_name VARCHAR(255) DEFAULT 'Bela Amori'`);
       console.log('Column site_name added to site_settings.');
     } else {
       console.log('Column site_name already exists in site_settings.');

@@ -1,4 +1,4 @@
-const nodemailer = require('nodemailer');
+﻿const nodemailer = require('nodemailer');
 const db = require('./database');
 
 async function getEmailSettings() {
@@ -54,7 +54,7 @@ async function sendVerificationEmail(to, username, code) {
     <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto;">
       <!-- Header with Yellow Background and Logo -->
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">BIBIMIX</h1>
+        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">Bela Amori</h1>
       </div>
 
       <div style="padding: 40px 20px; text-align: center; background-color: #fff; border: 1px solid #e0e0e0; border-top: none;">
@@ -81,7 +81,7 @@ async function sendVerificationEmail(to, username, code) {
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 0 0 8px 8px;">
         <h3 style="color: #5c3c92; margin: 0 0 10px 0;">Aqui a brincadeira não acaba!</h3>
         <p style="font-size: 12px; color: #333; margin: 0;">
-          www.bibimix.com.br
+          www.Bela Amori.com.br
         </p>
       </div>
     </div>
@@ -112,7 +112,7 @@ async function sendUpdateConfirmationEmail(to, username, code, type) {
   const htmlContent = `
     <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto;">
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">BIBIMIX</h1>
+        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">Bela Amori</h1>
       </div>
 
       <div style="padding: 40px 20px; text-align: center; background-color: #fff; border: 1px solid #e0e0e0; border-top: none;">
@@ -137,7 +137,7 @@ async function sendUpdateConfirmationEmail(to, username, code, type) {
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 0 0 8px 8px;">
         <h3 style="color: #5c3c92; margin: 0 0 10px 0;">Aqui a brincadeira não acaba!</h3>
         <p style="font-size: 12px; color: #333; margin: 0;">
-          www.bibimix.com.br
+          www.Bela Amori.com.br
         </p>
       </div>
     </div>
@@ -146,7 +146,7 @@ async function sendUpdateConfirmationEmail(to, username, code, type) {
   const info = await transporter.sendMail({
     from: settings.email_from || settings.smtp_user,
     to: to,
-    subject: `BIBIMIX - ${subjectText}`,
+    subject: `Bela Amori - ${subjectText}`,
     html: htmlContent,
   });
 
@@ -169,7 +169,7 @@ async function sendCampaignEmail(to, subject, content) {
     <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto;">
       <!-- Header with Yellow Background and Logo -->
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">BIBIMIX</h1>
+        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">Bela Amori</h1>
       </div>
 
       <div style="padding: 40px 20px; background-color: #fff; border: 1px solid #e0e0e0; border-top: none;">
@@ -180,7 +180,7 @@ async function sendCampaignEmail(to, subject, content) {
       <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 0 0 8px 8px;">
         <h3 style="color: #5c3c92; margin: 0 0 10px 0;">Aqui a brincadeira não acaba!</h3>
         <p style="font-size: 12px; color: #333; margin: 0;">
-          www.bibimix.com.br
+          www.Bela Amori.com.br
         </p>
         <p style="font-size: 10px; color: #666; margin-top: 10px;">
           Você está recebendo este e-mail porque se cadastrou em nossa newsletter.
