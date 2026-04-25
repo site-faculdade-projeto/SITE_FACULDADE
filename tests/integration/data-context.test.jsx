@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,7 +45,7 @@ describe('DataContext integration', () => {
         return Promise.resolve({ data: [{ id: '1', title: 'Banner local' }] });
       }
       if (url === '/api/settings/public') {
-        return Promise.resolve({ data: { siteName: 'BibiMix' } });
+        return Promise.resolve({ data: { siteName: 'Bela Amori' } });
       }
       if (url === '/api/products') {
         return Promise.resolve({ data: [] });
@@ -60,7 +60,7 @@ describe('DataContext integration', () => {
     });
   });
 
-  it('faz fallback de banners para fonte local quando API principal falha', async () => {
+  it('nao usa fallback local de banners quando flag nao esta habilitada', async () => {
     render(
       <DataProvider>
         <DataProbe />
@@ -68,11 +68,11 @@ describe('DataContext integration', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('banners-count')).toHaveTextContent('1');
+      expect(screen.getByTestId('banners-count')).toHaveTextContent('0');
     });
 
     expect(axiosMock.get).toHaveBeenCalledWith(expect.stringContaining('/api/banners'));
-    expect(axiosMock.get).toHaveBeenCalledWith(expect.stringContaining(':3001/banners'));
+    expect(axiosMock.get).not.toHaveBeenCalledWith(expect.stringContaining(':3001/banners'));
   });
 
   it('mostra erro especifico de sessao expirada ao salvar settings sem autorizacao', async () => {

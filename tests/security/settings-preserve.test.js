@@ -1,4 +1,4 @@
-// @vitest-environment node
+﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +28,7 @@ describe('Seguranca de configuracoes', () => {
       orders_email_from: 'orders@site.com',
       orders_notification_email: 'notify@site.com',
       mp_public_key: 'mp-old',
-      site_name: 'BibiMix',
+      site_name: 'Bela Amori',
       contact_email: 'contato@site.com',
       header_logo: '/uploads/visual/header-logo-old.webp',
       header_background: '{"type":"solid","solid":"#111111"}',
@@ -47,6 +47,7 @@ describe('Seguranca de configuracoes', () => {
       top_bar_items: '[]',
       nav_items: '[]',
       nav_hidden_ids: '[]',
+      category_showcases: '[{"id":"show-1","categoryId":"cabelos","title":"Hero Old"}]',
       instagram_icon: '/uploads/visual/ig-old.webp',
       tiktok_icon: '/uploads/visual/tk-old.webp',
       youtube_icon: '/uploads/visual/yt-old.webp',
@@ -95,11 +96,12 @@ describe('Seguranca de configuracoes', () => {
     expect(capturedUpdateParams[0]).toBe('smtp.novo.com');
 
     // header_logo e footer_logo devem ser preservados mesmo sem vir no payload
-    expect(capturedUpdateParams[23]).toBe('/uploads/visual/header-logo-old.webp');
-    expect(capturedUpdateParams[34]).toBe('/uploads/visual/footer-logo-old.webp');
+    expect(capturedUpdateParams).toContain('/uploads/visual/header-logo-old.webp');
+    expect(capturedUpdateParams).toContain('/uploads/visual/footer-logo-old.webp');
 
     // outros visuais importantes tambem devem permanecer
-    expect(capturedUpdateParams[25]).toContain('#222222'); // nav_background
-    expect(capturedUpdateParams[40]).toBe('/uploads/visual/ig-old.webp'); // instagram_icon
+    expect(capturedUpdateParams.some((value) => String(value).includes('#222222'))).toBe(true); // nav_background
+    expect(capturedUpdateParams).toContain('/uploads/visual/ig-old.webp'); // instagram_icon
+    expect(capturedUpdateParams.some((value) => String(value).includes('"Hero Old"'))).toBe(true);
   });
 });

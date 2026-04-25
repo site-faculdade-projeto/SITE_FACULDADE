@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import { mockCommonApi } from './helpers/apiMocks';
 
 test.describe('Seguranca de acesso', () => {
@@ -19,8 +19,8 @@ test.describe('Seguranca de acesso', () => {
     });
 
     await page.addInitScript(() => {
-      sessionStorage.setItem('bibiMixAdmin', 'true');
-      sessionStorage.setItem('bibiMixAdminToken', 'token-invalido');
+      sessionStorage.setItem('Bela AmoriAdmin', 'true');
+      sessionStorage.setItem('Bela AmoriAdminToken', 'token-invalido');
     });
 
     await page.goto('/entrar-99x-log');

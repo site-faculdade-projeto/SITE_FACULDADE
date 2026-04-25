@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -77,8 +77,8 @@ describe('AuthContext integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Login Usuario' }));
 
     await waitFor(() => {
-      expect(localStorage.getItem('bibiMixToken')).toBe('jwt-token-123');
-      expect(localStorage.getItem('bibiMixUser')).toContain('user@email.com');
+      expect(localStorage.getItem('Bela AmoriToken')).toBe('jwt-token-123');
+      expect(localStorage.getItem('Bela AmoriUser')).toContain('user@email.com');
       expect(screen.getByTestId('user-email')).toHaveTextContent('user@email.com');
     });
 

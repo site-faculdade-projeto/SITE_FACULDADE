@@ -1,4 +1,4 @@
-// @vitest-environment node
+﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,7 +85,7 @@ const dbMock = {
       return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos' }]];
     }
     if (normalized.includes('select id, name from brands order by name')) {
-      return [[{ id: 1, name: 'BibiMix' }]];
+      return [[{ id: 1, name: 'Bela Amori' }]];
     }
     if (normalized.includes('select id, name, type, value, min_order_value, start_at, end_at, status from cashback_rules order by created_at desc')) {
       return [[{

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import { mockCommonApi } from './helpers/apiMocks';
 
 test.describe('Fluxo de compra', () => {
@@ -15,7 +15,7 @@ test.describe('Fluxo de compra', () => {
             name: 'Brinquedo Teste',
             description: 'Produto para E2E',
             category: 'brinquedos',
-            brand: 'BibiMix',
+            brand: 'Bela Amori',
             price: 99.9,
             promotionalPrice: 79.9,
             discount: 20,

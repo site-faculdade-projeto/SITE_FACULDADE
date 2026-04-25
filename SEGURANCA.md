@@ -1,4 +1,4 @@
-# SEGURANCA.md
+﻿# SEGURANCA.md
 
 Guia de seguranca para manutencao e evolucao do sistema.
 
@@ -53,8 +53,8 @@ Objetivo: evitar regressao de seguranca em novas features, garantir consistencia
 
 Foi implementado hardening para separar dominio de token:
 
-- `bibimix:user` para usuario final.
-- `bibimix:admin` para administracao.
+- `Bela Amori:user` para usuario final.
+- `Bela Amori:admin` para administracao.
 - `issuer` centralizado no JWT.
 
 Funcoes adicionadas:
