@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Mail, Phone, MessageCircle, Clock, Send, MapPin, CheckCircle } from 'lucide-react';
@@ -53,7 +53,7 @@ const ContactPage = () => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
       await axios.post('/api/user/contact', formData, config);
@@ -96,7 +96,7 @@ const ContactPage = () => {
       title: 'E-mail',
       description: 'Para dúvidas detalhadas ou parcerias',
       action: 'Enviar E-mail',
-      link: 'mailto:contato@bibimix.com',
+      link: 'mailto:contato@Bela Amori.com',
       color: 'bg-theme-primary/10 text-theme-primary',
       btnColor: 'bg-theme-primary hover:bg-theme-primary/90'
     }

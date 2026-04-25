@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -27,6 +27,13 @@ const Footer = ({ onSelectCategory }) => {
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
   const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
   const footerLogoSrc = resolveImageUrl(settings?.footerLogo);
+  const resolveExternalUrl = (url, fallback) => {
+    const raw = String(url || '').trim();
+    if (!raw) return fallback;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(raw)) return `https://${raw}`;
+    return fallback;
+  };
 
   // Background Logic
   const footerBackground = settings?.footerBackground || { type: 'gradient', solid: '#111827', gradientFrom: '#111827', gradientTo: '#581c87' };
@@ -160,7 +167,7 @@ const Footer = ({ onSelectCategory }) => {
       }, 
       color: 'bg-gradient-to-tr from-[#f09433] via-[#bc1888] to-[#cc2366]', 
       label: 'Instagram', 
-      url: 'https://www.instagram.com/bibimixshop/' 
+      url: resolveExternalUrl(settings?.instagramUrl, 'https://www.instagram.com/Bela Amorishop/')
     },
     { 
       icon: ({ className }) => {
@@ -181,7 +188,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-black', 
       label: 'TikTok', 
-      url: 'https://www.tiktok.com/@bibimixshop' 
+      url: resolveExternalUrl(settings?.tiktokUrl, 'https://www.tiktok.com/@Bela Amorishop')
     },
     { 
       icon: ({ className }) => {
@@ -198,7 +205,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white', 
       label: 'Youtube', 
-      url: 'https://www.youtube.com/@BibiMixShop' 
+      url: resolveExternalUrl(settings?.youtubeUrl, 'https://www.youtube.com/@Bela AmoriShop')
     },
     {
       icon: ({ className }) => {
@@ -213,7 +220,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white',
       label: 'Shopee',
-      url: 'https://shopee.com.br/bibimix3'
+      url: resolveExternalUrl(settings?.shopeeUrl, 'https://shopee.com.br/Bela Amori3')
     },
     {
       icon: ({ className }) => {
@@ -228,7 +235,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-transparent',
       label: 'Mercado Livre',
-      url: 'https://lista.mercadolivre.com.br/_CustId_12345678'
+      url: resolveExternalUrl(settings?.mercadolivreUrl, 'https://lista.mercadolivre.com.br/_CustId_12345678')
     },
     {
       icon: ({ className }) => {
@@ -245,7 +252,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white',
       label: 'Amazon',
-      url: 'https://www.amazon.com.br/s?me=YOUR_SELLER_ID'
+      url: resolveExternalUrl(settings?.amazonUrl, 'https://www.amazon.com.br/s?me=YOUR_SELLER_ID')
     },
   ];
 
@@ -268,7 +275,7 @@ const Footer = ({ onSelectCategory }) => {
                 {footerLogoSrc ? (
                   <img
                     src={footerLogoSrc}
-                    alt={settings?.siteName || 'BibiMix'}
+                    alt={settings?.siteName || 'Bela Amori'}
                     className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
                     onError={(e) => {
                       e.currentTarget.style.display = 'none';
@@ -397,7 +404,7 @@ const Footer = ({ onSelectCategory }) => {
 
         <div className="text-center text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
           <p className="flex items-center justify-center gap-2 flex-wrap">
-            <span>© {new Date().getFullYear()} {settings?.siteName || 'BibiMix'}. Todos os direitos reservados.</span>
+            <span>© {new Date().getFullYear()} {settings?.siteName || 'Bela Amori'}. Todos os direitos reservados.</span>
           </p>
         </div>
       </div>

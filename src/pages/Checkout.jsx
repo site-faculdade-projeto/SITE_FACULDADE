@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -92,7 +92,7 @@ const SimpleHeader = () => {
             {resolveImageUrl(settings?.headerLogo) ? (
               <img
                 src={resolveImageUrl(settings?.headerLogo)}
-                alt={settings?.siteName || 'BibiMix'}
+                alt={settings?.siteName || 'Bela Amori'}
                 className="h-16 md:h-20 w-auto object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
@@ -386,8 +386,8 @@ const Checkout = () => {
     };
 
     return new Promise((resolve, reject) => {
-      const csrfToken = sessionStorage.getItem('bibiMixCsrfToken');
-      const userToken = localStorage.getItem('bibiMixToken');
+      const csrfToken = sessionStorage.getItem('Bela AmoriCsrfToken');
+      const userToken = localStorage.getItem('Bela AmoriToken');
       fetch("/api/payment/process", {
         method: "POST",
         headers: {
@@ -1112,7 +1112,7 @@ const Checkout = () => {
       {/* Simplified Footer */}
       <footer className="bg-white border-t border-gray-100 py-8 mt-auto">
          <div className="container mx-auto px-4 text-center">
-            <p className="text-sm text-gray-400">© {new Date().getFullYear()} {settings?.siteName || 'BibiMix'}. Todos os direitos reservados.</p>
+            <p className="text-sm text-gray-400">© {new Date().getFullYear()} {settings?.siteName || 'Bela Amori'}. Todos os direitos reservados.</p>
          </div>
       </footer>
       <BackToTop />

@@ -1,14 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ShoppingCart, Heart, Eye, Star, Plus, ImageOff } from 'lucide-react';
+import { ShoppingCart, Package, Gift, Heart, Eye, Star, ImageOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import { useWishlist } from '@/context/WishlistContext';
+import { useData } from '@/context/DataContext';
 
 const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }) => {
+  const BagPlusIcon = ({ className, style }) => (
+    <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 9h10l-.8 9.5a1.5 1.5 0 0 1-1.5 1.3h-5.4a1.5 1.5 0 0 1-1.5-1.3L7 9z" />
+      <path d="M9.2 9a2.8 2.8 0 0 1 5.6 0" />
+      <path d="M17.8 6.6v3.2" />
+      <path d="M16.2 8.2H19.4" />
+    </svg>
+  );
   const { toast } = useToast();
   const { toggleWishlist, isInWishlist } = useWishlist();
+  const { settings } = useData();
   const [imageError, setImageError] = useState(false);
   const [usingFallback, setUsingFallback] = useState(false);
   const envApiBase = import.meta.env.VITE_API_URL;
@@ -61,6 +71,46 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
 
   const currentPrice = product.promotionalPrice || product.price;
   const discount = product.discount || 0;
+  const isIconOnlyAddButton = settings?.productAddButtonMode === 'icon_only';
+  const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
+  const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
+  const addButtonIconSize = Math.max(12, Math.min(30, Number(settings?.homeButtonsEffects?.addIconSize) || 20));
+  const addButtonIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: BagPlusIcon,
+    package: Package,
+    gift: Gift
+  };
+  const isCustomAddButtonIcon = addButtonIconType === 'custom' && Boolean(addButtonIconUrl);
+  const AddButtonIcon = addButtonIconMap[addButtonIconType] || ShoppingCart;
+  const renderAddButtonIcon = (className) => {
+    const iconStyle = { width: `${addButtonIconSize}px`, height: `${addButtonIconSize}px` };
+    if (isCustomAddButtonIcon) {
+      return (
+        <img
+          src={resolveImageUrl(addButtonIconUrl)}
+          alt=""
+          className={`${className} object-contain`}
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFillIcon = addButtonIconType === 'shopping_cart';
+    return <AddButtonIcon className={`${className} ${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
+  };
+  const addToCartIconButton = (
+    <Button
+      onClick={handleAddToCart}
+      size="icon"
+      className="w-10 h-10 sm:w-11 sm:h-11 btn-primary rounded-xl shadow-sm transition-all shrink-0"
+      aria-label="Adicionar ao carrinho"
+    >
+      <div>
+        {renderAddButtonIcon('w-4 h-4 sm:w-5 sm:h-5')}
+      </div>
+    </Button>
+  );
 
   if (viewMode === 'list') {
     return (
@@ -150,7 +200,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       transition={{ delay: index * 0.1 }}
       whileHover={{ y: -5 }}
       onClick={onClick}
-      className="group relative bg-white rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100"
+      className="group relative bg-white rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100 h-full flex flex-col"
     >
       <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10">
         <Button
@@ -180,7 +230,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         )}
       </div>
 
-      <div className="p-3 sm:p-4 pt-0">
+      <div className="p-3 sm:p-4 pt-0 flex-1 flex flex-col">
         <div className="flex items-center gap-1.5 mb-1">
            <div className="flex text-yellow-400">
              {[...Array(5)].map((_, i) => (
@@ -193,46 +243,63 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           {product.name}
         </h3>
 
-        <div className="flex flex-col gap-0">
+        <div className="flex flex-col gap-0 flex-1">
           {discount > 0 ? (
             <>
               <span className="text-[11px] sm:text-[13px] text-gray-400 line-through">
                 {formatCurrency(product.price)}
               </span>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-base sm:text-lg font-black text-gray-900">
                   {formatCurrency(currentPrice)}
                 </span>
-                <div className="bg-[#ff4433] text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
+                {isIconOnlyAddButton ? addToCartIconButton : (
+                  <div className="bg-[#ff4433] text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
+                    {discount}% OFF
+                  </div>
+                )}
+              </div>
+              {isIconOnlyAddButton ? (
+                <div className="mt-1 self-end bg-[#ff4433] text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
                   {discount}% OFF
                 </div>
-              </div>
+              ) : null}
             </>
           ) : (
-            <span className="text-base sm:text-lg font-black text-gray-900">
-              {formatCurrency(product.price)}
-            </span>
+            isIconOnlyAddButton ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-base sm:text-lg font-black text-gray-900">
+                  {formatCurrency(product.price)}
+                </span>
+                {addToCartIconButton}
+              </div>
+            ) : (
+              <span className="text-base sm:text-lg font-black text-gray-900">
+                {formatCurrency(product.price)}
+              </span>
+            )
           )}
           
           <p className="text-[11px] sm:text-[13px] text-gray-600">
             ou 2x de {formatCurrency(currentPrice / 2)} s/ juros
           </p>
 
-          <div className="mt-2 sm:mt-3">
-            <Button
-              onClick={handleAddToCart}
-              className="w-full h-9 sm:h-11 btn-primary font-black rounded-xl shadow-sm transition-all lowercase text-sm sm:text-lg flex items-center justify-center gap-1.5 sm:gap-3"
-            >
-              <div className="relative hidden sm:block">
-                <ShoppingCart className="w-5 h-5 fill-white" />
-                <div className="absolute -right-0.5 -top-0.5 bg-black/20 rounded-full p-0.5">
-                  <Plus className="w-2 h-2 text-white stroke-[4px]" />
+          {!isIconOnlyAddButton ? (
+            <div className="mt-auto pt-2 sm:pt-3">
+              <Button
+                onClick={handleAddToCart}
+                className="w-full h-9 sm:h-11 btn-primary font-black rounded-xl shadow-sm transition-all lowercase text-sm sm:text-lg flex items-center justify-center gap-1.5 sm:gap-3"
+              >
+                <div className="hidden sm:block">
+                  {renderAddButtonIcon('w-5 h-5')}
                 </div>
-              </div>
-              <ShoppingCart className="w-4 h-4 fill-white sm:hidden" />
-              adicionar
-            </Button>
-          </div>
+                <span className="sm:hidden">
+                  {renderAddButtonIcon('w-4 h-4')}
+                </span>
+                adicionar
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
     </motion.div>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 
 const AuthContext = createContext();
@@ -8,24 +8,24 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return sessionStorage.getItem('bibiMixAdmin') === 'true';
+    return sessionStorage.getItem('Bela AmoriAdmin') === 'true';
   });
   
   const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('bibiMixUser');
+    const savedUser = localStorage.getItem('Bela AmoriUser');
     try {
       return savedUser ? JSON.parse(savedUser) : null;
     } catch (e) {
       console.error('Error parsing user from localStorage', e);
-      localStorage.removeItem('bibiMixUser');
+      localStorage.removeItem('Bela AmoriUser');
       return null;
     }
   });
 
   // Synchronously set the token to avoid race conditions in child components
-  const token = localStorage.getItem('bibiMixToken');
-  const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('bibiMixAdminToken');
-  const csrfStorageKey = 'bibiMixCsrfToken';
+  const token = localStorage.getItem('Bela AmoriToken');
+  const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+  const csrfStorageKey = 'Bela AmoriCsrfToken';
 
   if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
@@ -63,14 +63,14 @@ export const AuthProvider = ({ children }) => {
         .then(response => {
              if (response.data.success) {
                  setUser(response.data.user);
-                 localStorage.setItem('bibiMixUser', JSON.stringify(response.data.user));
+                 localStorage.setItem('Bela AmoriUser', JSON.stringify(response.data.user));
              }
         }).catch(() => {
             // Invalid token
             // logoutUser is defined later, so we implement the logic directly here or move definition up
             setUser(null);
-            localStorage.removeItem('bibiMixUser');
-            localStorage.removeItem('bibiMixToken');
+            localStorage.removeItem('Bela AmoriUser');
+            localStorage.removeItem('Bela AmoriToken');
             delete axios.defaults.headers.common['Authorization'];
         });
     }
@@ -90,7 +90,7 @@ export const AuthProvider = ({ children }) => {
       '/api/banners'
     ];
     const interceptor = axios.interceptors.request.use((config) => {
-      const storedAdminToken = sessionStorage.getItem('bibiMixAdminToken');
+      const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
       const url = config.url || '';
       const needsAdminToken = adminPaths.some((path) => url.includes(path));
       if (storedAdminToken && needsAdminToken) {
@@ -122,20 +122,20 @@ export const AuthProvider = ({ children }) => {
       }).then(response => {
         if (response.data.success) {
           setIsAdmin(true);
-          sessionStorage.setItem('bibiMixAdmin', 'true');
+          sessionStorage.setItem('Bela AmoriAdmin', 'true');
         }
       }).catch(() => {
         setIsAdmin(false);
-        sessionStorage.removeItem('bibiMixAdmin');
-        sessionStorage.removeItem('bibiMixAdminToken');
-        localStorage.removeItem('bibiMixAdmin');
-        localStorage.removeItem('bibiMixAdminToken');
+        sessionStorage.removeItem('Bela AmoriAdmin');
+        sessionStorage.removeItem('Bela AmoriAdminToken');
+        localStorage.removeItem('Bela AmoriAdmin');
+        localStorage.removeItem('Bela AmoriAdminToken');
       });
     } else {
       setIsAdmin(false);
-      sessionStorage.removeItem('bibiMixAdmin');
-      sessionStorage.removeItem('bibiMixAdminToken');
-      localStorage.removeItem('bibiMixAdmin');
+      sessionStorage.removeItem('Bela AmoriAdmin');
+      sessionStorage.removeItem('Bela AmoriAdminToken');
+      localStorage.removeItem('Bela AmoriAdmin');
     }
   }, [adminToken]);
 
@@ -147,8 +147,8 @@ export const AuthProvider = ({ children }) => {
       const response = await axios.post('/api/auth/admin/login', { username, password, ...captchaPayload });
       if (response.data.success) {
         setIsAdmin(true);
-        sessionStorage.setItem('bibiMixAdmin', 'true');
-        sessionStorage.setItem('bibiMixAdminToken', response.data.token);
+        sessionStorage.setItem('Bela AmoriAdmin', 'true');
+        sessionStorage.setItem('Bela AmoriAdminToken', response.data.token);
         return { success: true };
       }
       if (response.data.requiresTwoFactor) {
@@ -186,8 +186,8 @@ export const AuthProvider = ({ children }) => {
       });
       if (response.data.success) {
         setIsAdmin(true);
-        sessionStorage.setItem('bibiMixAdmin', 'true');
-        sessionStorage.setItem('bibiMixAdminToken', response.data.token);
+        sessionStorage.setItem('Bela AmoriAdmin', 'true');
+        sessionStorage.setItem('Bela AmoriAdminToken', response.data.token);
         return { success: true };
       }
       return { success: false, message: response.data.message || 'Falha ao validar codigo.' };
@@ -207,8 +207,8 @@ export const AuthProvider = ({ children }) => {
       if (response.data.success) {
           const { token, user } = response.data;
           setUser(user);
-          localStorage.setItem('bibiMixUser', JSON.stringify(user));
-          localStorage.setItem('bibiMixToken', token);
+          localStorage.setItem('Bela AmoriUser', JSON.stringify(user));
+          localStorage.setItem('Bela AmoriToken', token);
           
           // Configure axios defaults for future requests
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
@@ -243,8 +243,8 @@ export const AuthProvider = ({ children }) => {
       if (response.data.success) {
           const { token, user } = response.data;
           setUser(user);
-          localStorage.setItem('bibiMixUser', JSON.stringify(user));
-          localStorage.setItem('bibiMixToken', token);
+          localStorage.setItem('Bela AmoriUser', JSON.stringify(user));
+          localStorage.setItem('Bela AmoriToken', token);
           
           // Configure axios defaults for future requests
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
@@ -288,7 +288,7 @@ export const AuthProvider = ({ children }) => {
       if (!getStoredCsrfToken()) {
         await fetchCsrfToken();
       }
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       const response = await axios.put('/api/user/me', updatedData, {
           headers: { Authorization: `Bearer ${token}` }
       });
@@ -299,7 +299,7 @@ export const AuthProvider = ({ children }) => {
          const updatedUser = { ...user, ...updatedData };
          // Ensure we don't accidentally write restricted fields if they weren't changed
          setUser(updatedUser);
-         localStorage.setItem('bibiMixUser', JSON.stringify(updatedUser));
+         localStorage.setItem('Bela AmoriUser', JSON.stringify(updatedUser));
          return { success: true };
       }
       return { success: false, message: 'Erro ao atualizar dados.' };
@@ -315,29 +315,29 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = () => {
-    const storedAdminToken = sessionStorage.getItem('bibiMixAdminToken');
+    const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
     if (storedAdminToken) {
       axios.post('/api/auth/admin/logout', null, {
         headers: { Authorization: `Bearer ${storedAdminToken}` }
       }).catch(() => {});
     }
     setIsAdmin(false);
-    sessionStorage.removeItem('bibiMixAdmin');
-    sessionStorage.removeItem('bibiMixAdminToken');
-    localStorage.removeItem('bibiMixAdmin');
-    localStorage.removeItem('bibiMixAdminToken');
+    sessionStorage.removeItem('Bela AmoriAdmin');
+    sessionStorage.removeItem('Bela AmoriAdminToken');
+    localStorage.removeItem('Bela AmoriAdmin');
+    localStorage.removeItem('Bela AmoriAdminToken');
   };
 
   const logoutUser = () => {
-    const currentToken = localStorage.getItem('bibiMixToken');
+    const currentToken = localStorage.getItem('Bela AmoriToken');
     if (currentToken) {
       axios.post('/api/auth/logout', null, {
         headers: { Authorization: `Bearer ${currentToken}` }
       }).catch(() => {});
     }
     setUser(null);
-    localStorage.removeItem('bibiMixUser');
-    localStorage.removeItem('bibiMixToken');
+    localStorage.removeItem('Bela AmoriUser');
+    localStorage.removeItem('Bela AmoriToken');
     delete axios.defaults.headers.common['Authorization'];
   };
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Mail, Users, Send, CheckCircle, AlertCircle, Loader2, Edit2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -239,7 +239,7 @@ const NewsletterManager = () => {
               Compor E-mail
             </h3>
             <p className="text-sm text-gray-500 mt-1 dark:text-gray-400">
-              O e-mail será enviado com o template padrão da BibiMix.
+              O e-mail será enviado com o template padrão da Bela Amori.
             </p>
           </div>
           
@@ -268,7 +268,7 @@ const NewsletterManager = () => {
                 </div>
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                Dica: O cabeçalho (Logo) e o rodapé da {settings?.siteName || 'BibiMix'} serão adicionados automaticamente.
+                Dica: O cabeçalho (Logo) e o rodapé da {settings?.siteName || 'Bela Amori'} serão adicionados automaticamente.
               </p>
             </div>
 

@@ -6,7 +6,7 @@ import { useData } from '@/context/DataContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 const HeroCarousel = ({ paused, onSelectCategory }) => {
-  const { banners } = useData();
+  const { banners, settings } = useData();
   const navigate = useNavigate();
   const location = useLocation();
   const activeSlides = banners.filter(b => b.active).sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -30,6 +30,10 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const [direction, setDirection] = useState(0);
   const dragLockRef = useRef(false);
   const videoRefs = useRef({});
+  const controlsOffsetYSource = settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY;
+  const controlsOffsetY = Number.isFinite(Number(controlsOffsetYSource))
+    ? Math.max(5, Math.min(95, Number(controlsOffsetYSource)))
+    : 50;
 
   useEffect(() => {
     if (paused || activeSlides.length === 0) return;
@@ -158,7 +162,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
 
   return (
     <section id="home" className="relative overflow-hidden w-full">
-      <div className="relative w-full aspect-[21/7] md:aspect-[24/7] min-h-[250px] md:min-h-[350px] overflow-hidden shadow-2xl">
+      <div className="relative w-full h-[clamp(180px,34vw,520px)] overflow-hidden shadow-2xl">
         <AnimatePresence initial={false} custom={direction}>
           <motion.div
             key={current}
@@ -193,18 +197,6 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
             }}
             className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing bg-gray-100 dark:bg-gray-900 select-none"
           >
-            {/* Blurred Background Layer - Fills the space */}
-            <div className="absolute inset-0 overflow-hidden bg-black/5 dark:bg-black/20">
-              <img 
-                src={resolveImageUrl(currentSlide.type === 'video' ? currentSlide.posterUrl : currentSlide.image)}
-                alt=""
-                className="w-full h-full object-cover blur-xl opacity-50 scale-110 select-none"
-                draggable={false}
-                onDragStart={(e) => e.preventDefault()}
-                loading="lazy"
-              />
-            </div>
-
             {/* Main Content - Centered */}
             <div className="relative w-full h-full flex items-center justify-center z-10">
               {currentSlide.type === 'video' ? (
@@ -212,7 +204,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                   ref={(el) => (videoRefs.current[current] = el)}
                   src={resolveImageUrl(currentSlide.videoUrl)}
                   poster={resolveImageUrl(currentSlide.posterUrl)}
-                  className="w-full h-full object-contain drop-shadow-xl select-none bg-black/10"
+                  className="w-full h-full object-cover select-none"
                   autoPlay
                   muted
                   loop
@@ -224,7 +216,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                 <img 
                   src={resolveImageUrl(currentSlide.image)}
                   alt={currentSlide.title}
-                  className="w-full h-full object-contain drop-shadow-xl select-none"
+                  className="w-full h-full object-cover select-none"
                   draggable={false}
                   onDragStart={(e) => e.preventDefault()}
                   loading="lazy"
@@ -235,7 +227,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
         </AnimatePresence>
 
         {/* Navigation Buttons */}
-        <div className="absolute top-1/2 -translate-y-1/2 left-2 md:left-4 z-20">
+        <div className="absolute left-2 md:left-4 z-20" style={{ top: `${controlsOffsetY}%`, transform: 'translateY(-50%)' }}>
           <Button
             variant="ghost"
             size="icon"
@@ -246,7 +238,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
           </Button>
         </div>
         
-        <div className="absolute top-1/2 -translate-y-1/2 right-2 md:right-4 z-20">
+        <div className="absolute right-2 md:right-4 z-20" style={{ top: `${controlsOffsetY}%`, transform: 'translateY(-50%)' }}>
           <Button
             variant="ghost"
             size="icon"

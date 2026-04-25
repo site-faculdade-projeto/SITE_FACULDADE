@@ -4,10 +4,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
+import { useData } from '@/context/DataContext';
 import { formatCurrency } from '@/lib/utils';
 const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { settings } = useData();
+  const cartPanelTitle = String(settings?.homeButtonsEffects?.cartPanelTitle || 'Carrinho de Compras').trim() || 'Carrinho de Compras';
+  const cartClearButtonLabel = String(settings?.homeButtonsEffects?.cartClearButtonLabel || 'Limpar carrinho').trim() || 'Limpar carrinho';
 
   const subtotal = items.reduce((sum, item) => {
     const currentPrice = item.promotionalPrice || item.price;
@@ -53,7 +57,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
       }} className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl z-50 flex flex-col">
             <div className="p-6 border-b border-gray-200">
               <div className="flex items-center justify-between mb-2">
-                <h2 className="text-2xl font-black text-gray-800">Carrinho de Compras</h2>
+                <h2 className="text-2xl font-black text-gray-800">{cartPanelTitle}</h2>
                 <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full hover:bg-gray-100">
                   <X className="w-5 h-5" />
                 </Button>
@@ -151,7 +155,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                   Finalizar Compra
                 </Button>
 
-                <Button variant="outline" onClick={onClearCart} className="w-full border-2 border-gray-300 text-gray-600 hover:bg-gray-100 font-bold rounded-full">Limpar carrinho</Button>
+                <Button variant="outline" onClick={onClearCart} className="w-full border-2 border-gray-300 text-gray-600 hover:bg-gray-100 font-bold rounded-full">{cartClearButtonLabel}</Button>
               </div>}
           </motion.div>
         </>}

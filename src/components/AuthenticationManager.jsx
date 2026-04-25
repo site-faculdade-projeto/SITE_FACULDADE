@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { ChevronLeft, Eye, EyeOff, CheckCircle2, XCircle } from 'lucide-react';
 import SessionManager from './SessionManager';
@@ -26,7 +26,7 @@ const AuthenticationManager = ({ onBack }) => {
   useEffect(() => {
     const fetchSessionCount = async () => {
       try {
-        const token = localStorage.getItem('bibiMixToken');
+        const token = localStorage.getItem('Bela AmoriToken');
         if (token) {
           const response = await axios.get('/api/user/sessions', {
              headers: { Authorization: `Bearer ${token}` }
@@ -55,7 +55,7 @@ const AuthenticationManager = ({ onBack }) => {
 
     try {
       setSaving(true);
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       if (!token) return;
 
       const response = await axios.post('/api/user/set-password', {

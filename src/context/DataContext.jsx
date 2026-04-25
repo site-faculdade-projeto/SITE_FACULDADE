@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 
@@ -7,6 +7,8 @@ const DataContext = createContext({
   products: [],
   banners: [],
   cashbackRules: [],
+  criticalServiceDown: false,
+  isBootstrapping: true,
   fetchSettings: () => {},
   fetchProducts: () => {},
   fetchCashbackRules: () => {},
@@ -27,6 +29,7 @@ const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 const hostName = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const BANNERS_API_URL = `${apiBase}/api/banners`;
 const BANNERS_LOCAL_URL = `http://${hostName}:3001/banners`;
+const ENABLE_LOCAL_BANNERS_FALLBACK = import.meta.env.VITE_ENABLE_BANNERS_LOCAL_FALLBACK === 'true';
 const SETTINGS_PUBLIC_URL = '/api/settings/public';
 const SETTINGS_ADMIN_URL = '/api/settings';
 const PRODUCTS_API_URL = '/api/products';
@@ -37,7 +40,19 @@ export const DataProvider = ({ children }) => {
   const [categories, setCategories] = useState([]);
   const [cashbackRules, setCashbackRules] = useState([]);
   const [settings, setSettings] = useState({});
+  const [criticalServiceDown, setCriticalServiceDown] = useState(false);
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
   const { toast } = useToast();
+  const isCriticalBackendFailure = (error) => {
+    const status = error?.response?.status;
+    if (!error?.response) return true;
+    return Number(status) >= 500;
+  };
+  const flagCriticalServiceDown = (error) => {
+    if (isCriticalBackendFailure(error)) {
+      setCriticalServiceDown(true);
+    }
+  };
 
   const fetchProducts = async () => {
     try {
@@ -48,6 +63,7 @@ export const DataProvider = ({ children }) => {
           setProducts([]);
       }
     } catch (error) {
+      flagCriticalServiceDown(error);
       console.warn('Backend indisponível ou erro na conexão. Lista de produtos vazia.');
       setProducts([]);
     }
@@ -58,26 +74,32 @@ export const DataProvider = ({ children }) => {
       const response = await axios.get(BANNERS_API_URL);
       setBanners(response.data || []);
     } catch (error) {
-      try {
-        const localResponse = await axios.get(BANNERS_LOCAL_URL);
-        setBanners(localResponse.data || []);
-      } catch (localError) {
+      flagCriticalServiceDown(error);
+      if (ENABLE_LOCAL_BANNERS_FALLBACK) {
+        try {
+          const localResponse = await axios.get(BANNERS_LOCAL_URL);
+          setBanners(localResponse.data || []);
+          return;
+        } catch (localError) {
+          console.error('Erro ao buscar banners na API principal e fallback local:', localError);
+        }
+      } else {
         console.error('Erro ao buscar banners:', error);
-        const saved = localStorage.getItem('bibiMixBanners');
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed)) {
-              setBanners(parsed);
-            } else {
-              setBanners([]);
-              localStorage.removeItem('bibiMixBanners');
-            }
-          } catch (e) {
-            console.error('Error parsing banners from localStorage', e);
+      }
+      const saved = localStorage.getItem('Bela AmoriBanners');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setBanners(parsed);
+          } else {
             setBanners([]);
-            localStorage.removeItem('bibiMixBanners');
+            localStorage.removeItem('Bela AmoriBanners');
           }
+        } catch (e) {
+          console.error('Error parsing banners from localStorage', e);
+          setBanners([]);
+          localStorage.removeItem('Bela AmoriBanners');
         }
       }
     }
@@ -90,6 +112,7 @@ export const DataProvider = ({ children }) => {
         setSettings(response.data);
       }
     } catch (error) {
+      flagCriticalServiceDown(error);
       console.error('Erro ao buscar configurações:', error);
     }
   };
@@ -99,6 +122,7 @@ export const DataProvider = ({ children }) => {
       const response = await axios.get('/api/cashback-rules');
       setCashbackRules(response.data || []);
     } catch (error) {
+      flagCriticalServiceDown(error);
       console.error('Erro ao buscar regras de cashback:', error);
       setCashbackRules([]);
     }
@@ -109,17 +133,24 @@ export const DataProvider = ({ children }) => {
       const response = await axios.get('/api/products/categories/all');
       setCategories(response.data || []);
     } catch (error) {
+      flagCriticalServiceDown(error);
       console.error('Erro ao buscar categorias:', error);
       setCategories([]);
     }
   };
 
   useEffect(() => {
-    fetchBanners();
-    fetchSettings();
-    fetchProducts();
-    fetchCashbackRules();
-    fetchCategories();
+    const bootstrap = async () => {
+      await Promise.allSettled([
+        fetchBanners(),
+        fetchSettings(),
+        fetchProducts(),
+        fetchCashbackRules(),
+        fetchCategories()
+      ]);
+      setIsBootstrapping(false);
+    };
+    bootstrap();
   }, []);
 
   const addBanner = async (banner) => {
@@ -127,13 +158,18 @@ export const DataProvider = ({ children }) => {
       const response = await axios.post(BANNERS_API_URL, { ...banner, id: String(Date.now()) });
       setBanners([...banners, response.data]);
     } catch (error) {
-      try {
-        const response = await axios.post(BANNERS_LOCAL_URL, { ...banner, id: String(Date.now()) });
-        setBanners([...banners, response.data]);
-      } catch (localError) {
+      if (ENABLE_LOCAL_BANNERS_FALLBACK) {
+        try {
+          const response = await axios.post(BANNERS_LOCAL_URL, { ...banner, id: String(Date.now()) });
+          setBanners([...banners, response.data]);
+          return;
+        } catch (localError) {
+          console.error('Erro ao adicionar banner na API principal e fallback local:', localError);
+        }
+      } else {
         console.error('Erro ao adicionar banner:', error);
-        toast({ title: "Erro ao salvar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
       }
+      toast({ title: "Erro ao salvar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
     }
   };
 
@@ -142,13 +178,18 @@ export const DataProvider = ({ children }) => {
       await axios.put(`${BANNERS_API_URL}/${id}`, updatedBanner);
       setBanners(banners.map(b => b.id === id ? updatedBanner : b));
     } catch (error) {
-      try {
-        await axios.put(`${BANNERS_LOCAL_URL}/${id}`, updatedBanner);
-        setBanners(banners.map(b => b.id === id ? updatedBanner : b));
-      } catch (localError) {
+      if (ENABLE_LOCAL_BANNERS_FALLBACK) {
+        try {
+          await axios.put(`${BANNERS_LOCAL_URL}/${id}`, updatedBanner);
+          setBanners(banners.map(b => b.id === id ? updatedBanner : b));
+          return;
+        } catch (localError) {
+          console.error('Erro ao atualizar banner na API principal e fallback local:', localError);
+        }
+      } else {
         console.error('Erro ao atualizar banner:', error);
-        toast({ title: "Erro ao atualizar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
       }
+      toast({ title: "Erro ao atualizar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
     }
   };
 
@@ -157,13 +198,18 @@ export const DataProvider = ({ children }) => {
       await axios.delete(`${BANNERS_API_URL}/${id}`);
       setBanners(banners.filter(b => b.id !== id));
     } catch (error) {
-      try {
-        await axios.delete(`${BANNERS_LOCAL_URL}/${id}`);
-        setBanners(banners.filter(b => b.id !== id));
-      } catch (localError) {
+      if (ENABLE_LOCAL_BANNERS_FALLBACK) {
+        try {
+          await axios.delete(`${BANNERS_LOCAL_URL}/${id}`);
+          setBanners(banners.filter(b => b.id !== id));
+          return;
+        } catch (localError) {
+          console.error('Erro ao deletar banner na API principal e fallback local:', localError);
+        }
+      } else {
         console.error('Erro ao deletar banner:', error);
-        toast({ title: "Erro ao deletar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
       }
+      toast({ title: "Erro ao deletar", description: "Verifique se o servidor está rodando.", variant: "destructive" });
     }
   };
 
@@ -176,7 +222,7 @@ export const DataProvider = ({ children }) => {
 
   const updateSettings = async (newSettings) => {
     try {
-      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('bibiMixAdminToken');
+      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
       const config = adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
       await axios.put(SETTINGS_ADMIN_URL, newSettings, config);
       setSettings(newSettings);
@@ -202,6 +248,8 @@ export const DataProvider = ({ children }) => {
       categories,
       cashbackRules,
       settings,
+      criticalServiceDown,
+      isBootstrapping,
       addBanner, 
       updateBanner, 
       deleteBanner,

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const CartContext = createContext();
 
@@ -16,7 +16,7 @@ export const CartProvider = ({ children }) => {
 
   // Load from localStorage on mount
   useEffect(() => {
-    const savedCart = localStorage.getItem('bibiMixCart');
+    const savedCart = localStorage.getItem('Bela AmoriCart');
     if (savedCart) {
       try {
         const parsed = JSON.parse(savedCart);
@@ -24,19 +24,19 @@ export const CartProvider = ({ children }) => {
           setCartItems(parsed);
         } else {
           setCartItems([]);
-          localStorage.removeItem('bibiMixCart');
+          localStorage.removeItem('Bela AmoriCart');
         }
       } catch (e) {
         console.error('Error parsing cart from localStorage', e);
         setCartItems([]);
-        localStorage.removeItem('bibiMixCart');
+        localStorage.removeItem('Bela AmoriCart');
       }
     }
   }, []);
 
   // Save to localStorage whenever cartItems changes
   useEffect(() => {
-    localStorage.setItem('bibiMixCart', JSON.stringify(cartItems));
+    localStorage.setItem('Bela AmoriCart', JSON.stringify(cartItems));
   }, [cartItems]);
 
   const addToCart = (product, quantity = 1) => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { ChevronLeft, Loader, Monitor, Smartphone, Globe, LogOut } from 'lucide-react';
@@ -16,7 +16,7 @@ const SessionManager = ({ onBack }) => {
 
   const fetchSessions = async () => {
     try {
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       const response = await axios.get('/api/user/sessions', {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -37,7 +37,7 @@ const SessionManager = ({ onBack }) => {
     const { sessionId, isCurrent } = confirmModal;
     
     try {
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       await axios.delete(`/api/user/sessions/${sessionId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });

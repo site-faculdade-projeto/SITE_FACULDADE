@@ -1,0 +1,1391 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
+import { AlertTriangle, Package, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
+import { useData } from '@/context/DataContext';
+
+const BRAND_SCROLL_MIN = 10;
+const BRAND_SCROLL_MAX = 1200;
+const BRAND_SCROLL_FALLBACK = 40;
+const BRAND_LOGO_MIN = 28;
+const BRAND_LOGO_MAX = 260;
+const BRAND_LOGO_FALLBACK = 56;
+const BRAND_GAP_MIN = 0;
+const BRAND_GAP_MAX = 80;
+const BRAND_GAP_FALLBACK = 12;
+const BANNER_HEIGHT_MIN = 120;
+const BANNER_HEIGHT_MAX = 700;
+const BANNER_HEIGHT_FALLBACK = 320;
+
+const createDefaultBrandSlide = () => ({
+  id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+  image: '',
+  alt: '',
+  productIds: []
+});
+
+const normalizeBrandSlide = (value) => {
+  const source = value || {};
+  return {
+    id: String(source.id || `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
+    image: String(source.image || ''),
+    alt: String(source.alt || '').slice(0, 120),
+    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : []
+  };
+};
+
+const normalizeBrandCarousel = (value) => {
+  const source = value || {};
+  const slides = Array.isArray(source.slides) ? source.slides.map(normalizeBrandSlide) : [];
+  const scrollDurationFallback = clampInt(source.autoplaySeconds, BRAND_SCROLL_MIN, BRAND_SCROLL_MAX, BRAND_SCROLL_FALLBACK);
+  return {
+    enabled: Boolean(source.enabled),
+    scrollDuration: clampInt(source.scrollDuration, BRAND_SCROLL_MIN, BRAND_SCROLL_MAX, scrollDurationFallback),
+    logoHeight: clampInt(source.logoHeight, BRAND_LOGO_MIN, BRAND_LOGO_MAX, BRAND_LOGO_FALLBACK),
+    logoGap: clampInt(source.logoGap, BRAND_GAP_MIN, BRAND_GAP_MAX, BRAND_GAP_FALLBACK),
+    slides
+  };
+};
+
+const createDefaultShowcase = () => ({
+  id: `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+  active: true,
+  name: '',
+  productIds: [],
+  bannerImage: '',
+  bannerAlt: '',
+  bannerHeight: BANNER_HEIGHT_FALLBACK,
+  showBannerOnHome: true,
+  showProductsOnHome: true,
+  titleImage: '',
+  titleImageAlt: '',
+  bannerLayout: 'top',
+  showTitleWithBanner: false,
+  brandCarousel: normalizeBrandCarousel(),
+  titleStyle: {
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 36,
+    color: '#6b21a8',
+    fontWeight: 700,
+    italic: false,
+    letterSpacing: 0,
+    uppercase: true,
+    align: 'center',
+    spacingAboveTitle: 0,
+    spacingToBanner: 8,
+    spacingToCards: 16
+  },
+  insertAfter: 8,
+  productsPerView: 4,
+  order: 0
+});
+
+const toVisualPath = (value) => {
+  if (!value || typeof value !== 'string') return '';
+  if (value.startsWith('/uploads/visual/')) return value;
+  if (value.includes('/uploads/visual/')) {
+    return value.substring(value.indexOf('/uploads/visual/'));
+  }
+  return '';
+};
+
+const clampInt = (value, min, max, fallback) => {
+  const num = Number.parseInt(value, 10);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+};
+
+const clampFloat = (value, min, max, fallback) => {
+  const num = Number.parseFloat(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+};
+
+const normalizeTitleStyle = (value) => {
+  const source = value || {};
+  const fontWeight = clampInt(source.fontWeight, 400, 900, 700);
+  return {
+    fontFamily: String(source.fontFamily || '"DM Sans", sans-serif'),
+    fontSize: clampInt(source.fontSize, 16, 72, 36),
+    color: String(source.color || '#6b21a8'),
+    fontWeight: Math.round(fontWeight / 100) * 100,
+    italic: Boolean(source.italic),
+    letterSpacing: clampFloat(source.letterSpacing, -1, 8, 0),
+    uppercase: source.uppercase !== false,
+    align: ['left', 'center', 'right'].includes(source.align) ? source.align : 'center',
+    spacingAboveTitle: clampInt(source.spacingAboveTitle, 0, 80, 0),
+    spacingToBanner: clampInt(source.spacingToBanner, 0, 80, 8),
+    spacingToCards: clampInt(source.spacingToCards, 0, 80, 16)
+  };
+};
+
+const normalizeShowcase = (item, fallbackOrder = 0) => {
+  const source = item || {};
+  const bannerLayout = source.bannerLayout === 'side' ? 'side' : 'top';
+  return {
+    id: String(source.id || `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
+    active: source.active !== false,
+    name: String(source.name || '').slice(0, 120),
+    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
+    bannerImage: String(source.bannerImage || ''),
+    bannerAlt: String(source.bannerAlt || '').slice(0, 120),
+    bannerHeight: clampInt(source.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK),
+    showBannerOnHome: source.showBannerOnHome !== false,
+    showProductsOnHome: source.showProductsOnHome !== false,
+    titleImage: String(source.titleImage || ''),
+    titleImageAlt: String(source.titleImageAlt || '').slice(0, 120),
+    bannerLayout,
+    showTitleWithBanner: Boolean(source.showTitleWithBanner),
+    brandCarousel: normalizeBrandCarousel(source.brandCarousel),
+    titleStyle: normalizeTitleStyle(source.titleStyle),
+    insertAfter: clampInt(source.insertAfter, 0, 120, 8),
+    productsPerView: clampInt(source.productsPerView, 1, 6, 4),
+    order: clampInt(source.order, 0, 999, fallbackOrder)
+  };
+};
+
+const normalizeOrders = (list) => {
+  const sortedByOrder = [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const orderMap = new Map(sortedByOrder.map((item, index) => [item.id, index]));
+  return list.map((item) => ({
+    ...item,
+    order: orderMap.get(item.id) ?? 0
+  }));
+};
+
+const applyDisplayPosition = (list, targetId, nextOrder) => {
+  if (!Array.isArray(list) || list.length <= 1) return list;
+  const clampedNextOrder = Math.max(0, Math.min(list.length - 1, nextOrder));
+  const orderedIds = [...list]
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((item) => item.id);
+
+  const targetIndex = orderedIds.indexOf(targetId);
+  if (targetIndex === -1) return list;
+  if (targetIndex === clampedNextOrder) return list;
+
+  const withoutTarget = orderedIds.filter((id) => id !== targetId);
+  const conflictId = withoutTarget[clampedNextOrder];
+  if (conflictId) {
+    const withoutConflict = withoutTarget.filter((id) => id !== conflictId);
+    withoutConflict.splice(clampedNextOrder, 0, targetId);
+    withoutConflict.push(conflictId);
+    const orderMap = new Map(withoutConflict.map((id, index) => [id, index]));
+    return list.map((item) => ({ ...item, order: orderMap.get(item.id) ?? item.order ?? 0 }));
+  }
+
+  withoutTarget.splice(clampedNextOrder, 0, targetId);
+  const orderMap = new Map(withoutTarget.map((id, index) => [id, index]));
+  return list.map((item) => ({ ...item, order: orderMap.get(item.id) ?? item.order ?? 0 }));
+};
+
+const CategoryShowcaseManager = () => {
+  const { settings, updateSettings, products } = useData();
+  const { toast } = useToast();
+  const envApiBase = import.meta.env.VITE_API_URL;
+  const browserFallbackApiBase = typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    : 'http://localhost:5000';
+  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+
+  const [items, setItems] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [uploadingId, setUploadingId] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [searchByShowcase, setSearchByShowcase] = useState({});
+  const [categoryFilterByShowcase, setCategoryFilterByShowcase] = useState({});
+  const [expandedProductsByShowcase, setExpandedProductsByShowcase] = useState({});
+  const [searchByBrandSlide, setSearchByBrandSlide] = useState({});
+  const [categoryFilterByBrandSlide, setCategoryFilterByBrandSlide] = useState({});
+  const [expandedBrandProducts, setExpandedBrandProducts] = useState({});
+  const [numericInputDrafts, setNumericInputDrafts] = useState({});
+
+  useEffect(() => {
+    const source = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
+    const normalized = normalizeOrders(
+      source.map((item, index) => normalizeShowcase(item, index))
+    );
+    setItems(normalized);
+  }, [settings]);
+
+  const productOptions = useMemo(
+    () => (products || []).map((product) => ({
+      id: String(product.id),
+      name: String(product.name || ''),
+      sku: String(product.sku || ''),
+      category: String(product.categoryName || product.category || ''),
+      imageThumb: String(product.imageThumb || product.image || ''),
+      isActive: product.isActive !== false
+    })),
+    [products]
+  );
+
+  const categoryOptions = useMemo(
+    () => Array.from(new Set(productOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
+    if (normalizedUrl !== url) return normalizedUrl;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return `${apiBase}${url}`;
+  };
+
+  const updateItem = (id, patch) => {
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  };
+
+  const setNumericDraft = (key, value) => {
+    setNumericInputDrafts((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const clearNumericDraft = (key) => {
+    setNumericInputDrafts((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, key)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const commitNumericDraft = ({ key, rawValue, min, max, fallback, onCommit }) => {
+    const normalized = clampInt(rawValue, min, max, fallback);
+    onCommit(normalized);
+    clearNumericDraft(key);
+  };
+
+  const updateDisplayPosition = (id, uiPosition) => {
+    const nextOrder = clampInt(uiPosition, 1, Math.max(1, items.length), 1) - 1;
+    setItems((prev) => applyDisplayPosition(prev, id, nextOrder));
+  };
+
+  const getFilteredProducts = (showcaseId) => {
+    const term = String(searchByShowcase[showcaseId] || '').toLowerCase().trim();
+    const category = String(categoryFilterByShowcase[showcaseId] || '');
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term);
+      return matchesCategory && matchesTerm;
+    });
+  };
+
+  const toggleProductSelection = (showcaseId, productId, checked) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const set = new Set((item.productIds || []).map(String));
+      if (checked) set.add(String(productId));
+      else set.delete(String(productId));
+      return { ...item, productIds: Array.from(set) };
+    }));
+  };
+
+  const toggleAllFilteredProducts = (showcaseId, checked) => {
+    const filtered = getFilteredProducts(showcaseId);
+    const filteredIds = filtered.map((product) => String(product.id));
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const set = new Set((item.productIds || []).map(String));
+      if (checked) filteredIds.forEach((id) => set.add(id));
+      else filteredIds.forEach((id) => set.delete(id));
+      return { ...item, productIds: Array.from(set) };
+    }));
+  };
+
+  const toggleProductsPanel = (showcaseId) => {
+    setExpandedProductsByShowcase((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
+  };
+
+  const getFilteredProductsForBrandSlide = (slideId) => {
+    const term = String(searchByBrandSlide[slideId] || '').toLowerCase().trim();
+    const category = String(categoryFilterByBrandSlide[slideId] || '');
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term);
+      return matchesCategory && matchesTerm;
+    });
+  };
+
+  const toggleBrandProductsPanel = (slideId) => {
+    setExpandedBrandProducts((prev) => ({ ...prev, [slideId]: !prev[slideId] }));
+  };
+
+  const addBrandSlide = (showcaseId) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...current,
+          slides: [...current.slides, createDefaultBrandSlide()]
+        }
+      };
+    }));
+  };
+
+  const updateBrandSlide = (showcaseId, slideId, patch) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...current,
+          slides: current.slides.map((slide) => (slide.id === slideId ? { ...slide, ...patch } : slide))
+        }
+      };
+    }));
+  };
+
+  const toggleBrandSlideProductSelection = (showcaseId, slideId, productId, checked) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...current,
+          slides: current.slides.map((slide) => {
+            if (slide.id !== slideId) return slide;
+            const set = new Set((slide.productIds || []).map(String));
+            if (checked) set.add(String(productId));
+            else set.delete(String(productId));
+            return { ...slide, productIds: Array.from(set) };
+          })
+        }
+      };
+    }));
+  };
+
+  const toggleAllFilteredBrandSlideProducts = (showcaseId, slideId, checked) => {
+    const filtered = getFilteredProductsForBrandSlide(slideId);
+    const filteredIds = filtered.map((product) => String(product.id));
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...current,
+          slides: current.slides.map((slide) => {
+            if (slide.id !== slideId) return slide;
+            const set = new Set((slide.productIds || []).map(String));
+            if (checked) filteredIds.forEach((id) => set.add(id));
+            else filteredIds.forEach((id) => set.delete(id));
+            return { ...slide, productIds: Array.from(set) };
+          })
+        }
+      };
+    }));
+  };
+
+  const addItem = () => {
+    setItems((prev) => [{ ...createDefaultShowcase(), order: prev.length }, ...prev]);
+  };
+
+  const removeItem = async (id) => {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    const previousBannerPath = toVisualPath(target.bannerImage);
+    const previousTitlePath = toVisualPath(target.titleImage);
+    const slidePaths = normalizeBrandCarousel(target.brandCarousel).slides
+      .map((slide) => toVisualPath(slide.image))
+      .filter(Boolean);
+    setItems((prev) => normalizeOrders(prev.filter((item) => item.id !== id)));
+    setConfirmDeleteId('');
+    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths].filter(Boolean);
+    for (const path of toDelete) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path } });
+      } catch (error) {
+        console.error('Erro ao remover imagem da vitrine:', error);
+      }
+    }
+  };
+
+  const uploadImage = async (id, file, field) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === id);
+    const previousPath = toVisualPath(target?.[field]);
+    setUploadingId(id);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('type', 'category-showcase');
+      const response = await axios.post('/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (!response.data?.success || !response.data.imageUrl) {
+        throw new Error('Falha no upload');
+      }
+      updateItem(id, { [field]: response.data.imageUrl });
+      if (previousPath && previousPath !== response.data.imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar banner da vitrine.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const removeImage = async (id, field) => {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    const previousPath = toVisualPath(target[field]);
+    updateItem(id, { [field]: '' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover banner da vitrine:', error);
+      }
+    }
+  };
+
+  const uploadBrandSlideImage = async (showcaseId, slideId, file) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === showcaseId);
+    const targetSlide = normalizeBrandCarousel(target?.brandCarousel).slides.find((slide) => slide.id === slideId);
+    const previousPath = toVisualPath(targetSlide?.image);
+    setUploadingId(`${showcaseId}:${slideId}`);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('type', 'category-showcase-brand');
+      const response = await axios.post('/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (!response.data?.success || !response.data.imageUrl) {
+        throw new Error('Falha no upload');
+      }
+      updateBrandSlide(showcaseId, slideId, { image: response.data.imageUrl });
+      if (previousPath && previousPath !== response.data.imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar imagem da marca.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const removeBrandSlide = async (showcaseId, slideId) => {
+    const target = items.find((item) => item.id === showcaseId);
+    const current = normalizeBrandCarousel(target?.brandCarousel);
+    const slide = current.slides.find((entry) => entry.id === slideId);
+    const previousPath = toVisualPath(slide?.image);
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const carousel = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...carousel,
+          slides: carousel.slides.filter((entry) => entry.id !== slideId)
+        }
+      };
+    }));
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem da marca:', error);
+      }
+    }
+  };
+
+  const saveShowcases = async () => {
+    setSaving(true);
+    try {
+      const sanitized = items.map((item, index) => normalizeShowcase(item, index));
+      await updateSettings({
+        ...settings,
+        categoryShowcases: sanitized
+      });
+      setItems(sanitized);
+    } catch (error) {
+      console.error('Erro ao salvar vitrines de categoria:', error);
+      toast({
+        title: 'Erro ao salvar vitrines',
+        description: 'Tente novamente em instantes.',
+        variant: 'destructive'
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b pb-4 dark:border-gray-800">
+          <div>
+            <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Vitrine de Produtos</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              onClick={addItem}
+              variant="outline"
+              className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Adicionar Vitrine
+            </Button>
+            <Button
+              onClick={saveShowcases}
+              size="lg"
+              disabled={saving}
+              className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
+            >
+              <Save className="w-5 h-5 mr-2" />
+              {saving ? 'Salvando...' : 'Salvar Vitrines'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-5">
+          {items.map((item) => {
+            const brandCarousel = normalizeBrandCarousel(item.brandCarousel);
+            const bannerCaptionPreview = String(item.bannerAlt || '').trim() || String(item.titleImageAlt || '').trim();
+            const scrollDurationInputKey = `${item.id}:brand-scroll-duration`;
+            const logoHeightInputKey = `${item.id}:brand-logo-height`;
+            const logoGapInputKey = `${item.id}:brand-logo-gap`;
+            const bannerHeightInputKey = `${item.id}:banner-height`;
+            return (
+            <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  <input
+                    type="checkbox"
+                    checked={item.active !== false}
+                    onChange={(e) => updateItem(item.id, { active: e.target.checked })}
+                    className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                  />
+                  Vitrine ativa
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setConfirmDeleteId(item.id)}
+                  className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Nome Interno da Vitrine</label>
+                  <input
+                    type="text"
+                    value={item.name}
+                    onChange={(e) => updateItem(item.id, { name: e.target.value })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex.: Vitrine de Perfumes Premium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Texto Alternativo da Imagem</label>
+                  <input
+                    type="text"
+                    value={item.bannerAlt}
+                    onChange={(e) => updateItem(item.id, { bannerAlt: e.target.value })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex.: Banner Kérastase Paris"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Posição (após quantos produtos)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="120"
+                    value={item.insertAfter}
+                    onChange={(e) => updateItem(item.id, { insertAfter: clampInt(e.target.value, 0, 120, 8) })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Posição de exibição na Home</label>
+                  <select
+                    value={Math.min(items.length, Math.max(1, (item.order ?? 0) + 1))}
+                    onChange={(e) => updateDisplayPosition(item.id, Number(e.target.value))}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    {Array.from({ length: Math.max(1, items.length) }).map((_, index) => (
+                      <option key={`pos-${item.id}-${index + 1}`} value={index + 1}>
+                        {index + 1}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Produtos visíveis por vez</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="6"
+                    value={item.productsPerView}
+                    onChange={(e) => updateItem(item.id, { productsPerView: clampInt(e.target.value, 1, 6, 4) })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Posição do Banner</label>
+                  <select
+                    value={item.bannerLayout || 'top'}
+                    onChange={(e) => updateItem(item.id, { bannerLayout: e.target.value === 'side' ? 'side' : 'top' })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    <option value="top">Padrão (Acima dos Cards)</option>
+                    <option value="side">Lateral (Ao Lado dos Cards)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Tamanho do banner (altura máxima em px)</label>
+                  <input
+                    type="number"
+                    min={BANNER_HEIGHT_MIN}
+                    max={BANNER_HEIGHT_MAX}
+                    value={Object.prototype.hasOwnProperty.call(numericInputDrafts, bannerHeightInputKey) ? numericInputDrafts[bannerHeightInputKey] : (item.bannerHeight ?? BANNER_HEIGHT_FALLBACK)}
+                    onChange={(e) => setNumericDraft(bannerHeightInputKey, e.target.value)}
+                    onBlur={(e) => commitNumericDraft({
+                      key: bannerHeightInputKey,
+                      rawValue: e.target.value,
+                      min: BANNER_HEIGHT_MIN,
+                      max: BANNER_HEIGHT_MAX,
+                      fallback: BANNER_HEIGHT_FALLBACK,
+                      onCommit: (value) => updateItem(item.id, { bannerHeight: value })
+                    })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+                <div className="lg:col-span-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={item.showBannerOnHome !== false}
+                      onChange={(e) => updateItem(item.id, { showBannerOnHome: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                    />
+                    Exibir imagem do banner desta vitrine na home
+                  </label>
+                </div>
+                <div className="lg:col-span-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={item.showProductsOnHome !== false}
+                      onChange={(e) => updateItem(item.id, { showProductsOnHome: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                    />
+                    Exibir produtos desta vitrine na home
+                  </label>
+                </div>
+                <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <p className="text-xs font-bold text-gray-500 mb-3 dark:text-gray-400">Título da Vitrine</p>
+                  <div className="mb-3 flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.showTitleWithBanner)}
+                        onChange={(e) => updateItem(item.id, { showTitleWithBanner: e.target.checked })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Mostrar título também quando houver imagem de banner
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Alinhamento</label>
+                      <select
+                        value={item.titleStyle?.align || 'center'}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, align: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value="left">Esquerda</option>
+                        <option value="center">Centro</option>
+                        <option value="right">Direita</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento acima do título (px)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="80"
+                        value={item.titleStyle?.spacingAboveTitle ?? 0}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingAboveTitle: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Distância título ↔ imagem (lateral) (px)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="80"
+                        value={item.titleStyle?.spacingToBanner ?? 8}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingToBanner: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento até os cards (px)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="80"
+                        value={item.titleStyle?.spacingToCards ?? 16}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingToCards: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={item.titleStyle?.fontFamily || '"DM Sans", sans-serif'}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontFamily: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value={'"DM Sans", sans-serif'}>DM Sans</option>
+                        <option value={'"Arial", sans-serif'}>Arial</option>
+                        <option value={'"Georgia", serif'}>Georgia</option>
+                        <option value={'"Times New Roman", serif'}>Times New Roman</option>
+                        <option value={'"Montserrat", sans-serif'}>Montserrat</option>
+                        <option value={'"Poppins", sans-serif'}>Poppins</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                      <input
+                        type="number"
+                        min="16"
+                        max="72"
+                        value={item.titleStyle?.fontSize ?? 36}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontSize: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                      <input
+                        type="color"
+                        value={item.titleStyle?.color || '#6b21a8'}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, color: e.target.value }) })}
+                        className="w-full h-[36px] p-1 border rounded-lg bg-white cursor-pointer dark:bg-gray-900 dark:border-gray-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento entre letras</label>
+                      <input
+                        type="number"
+                        step="0.2"
+                        min="-1"
+                        max="8"
+                        value={item.titleStyle?.letterSpacing ?? 0}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, letterSpacing: e.target.value }) })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={(item.titleStyle?.fontWeight ?? 700) >= 700}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontWeight: e.target.checked ? 700 : 500 }) })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Negrito
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.titleStyle?.italic)}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, italic: e.target.checked }) })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Itálico
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={item.titleStyle?.uppercase !== false}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, uppercase: e.target.checked }) })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Maiúsculas
+                    </label>
+                  </div>
+                </div>
+                <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Carrossel de Marcas da Vitrine</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addBrandSlide(item.id)}
+                      className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" />
+                      Adicionar Imagem
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={brandCarousel.enabled}
+                        onChange={(e) => updateItem(item.id, { brandCarousel: { ...brandCarousel, enabled: e.target.checked } })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir carrossel de marcas
+                    </label>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tempo base de rolagem (segundos)</label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400">Rápido</span>
+                        <input
+                          type="range"
+                          min={BRAND_SCROLL_MIN}
+                          max={BRAND_SCROLL_MAX}
+                          step="10"
+                          value={brandCarousel.scrollDuration}
+                          onChange={(e) => updateItem(item.id, { brandCarousel: { ...brandCarousel, scrollDuration: clampInt(e.target.value, BRAND_SCROLL_MIN, BRAND_SCROLL_MAX, BRAND_SCROLL_FALLBACK) } })}
+                          className="flex-1 accent-theme-primary"
+                        />
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400">Lento</span>
+                      </div>
+                      <input
+                        type="number"
+                        min={BRAND_SCROLL_MIN}
+                        max={BRAND_SCROLL_MAX}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, scrollDurationInputKey) ? numericInputDrafts[scrollDurationInputKey] : brandCarousel.scrollDuration}
+                        onChange={(e) => setNumericDraft(scrollDurationInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: scrollDurationInputKey,
+                          rawValue: e.target.value,
+                          min: BRAND_SCROLL_MIN,
+                          max: BRAND_SCROLL_MAX,
+                          fallback: BRAND_SCROLL_FALLBACK,
+                          onCommit: (value) => updateItem(item.id, { brandCarousel: { ...brandCarousel, scrollDuration: value } })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                      <p className="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
+                        A velocidade final ajusta automaticamente conforme a largura total da faixa.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho da imagem da marca (px)</label>
+                      <input
+                        type="number"
+                        min={BRAND_LOGO_MIN}
+                        max={BRAND_LOGO_MAX}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, logoHeightInputKey) ? numericInputDrafts[logoHeightInputKey] : brandCarousel.logoHeight}
+                        onChange={(e) => setNumericDraft(logoHeightInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: logoHeightInputKey,
+                          rawValue: e.target.value,
+                          min: BRAND_LOGO_MIN,
+                          max: BRAND_LOGO_MAX,
+                          fallback: BRAND_LOGO_FALLBACK,
+                          onCommit: (value) => updateItem(item.id, { brandCarousel: { ...brandCarousel, logoHeight: value } })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento entre imagens (px)</label>
+                      <input
+                        type="number"
+                        min={BRAND_GAP_MIN}
+                        max={BRAND_GAP_MAX}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, logoGapInputKey) ? numericInputDrafts[logoGapInputKey] : brandCarousel.logoGap}
+                        onChange={(e) => setNumericDraft(logoGapInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: logoGapInputKey,
+                          rawValue: e.target.value,
+                          min: BRAND_GAP_MIN,
+                          max: BRAND_GAP_MAX,
+                          fallback: BRAND_GAP_FALLBACK,
+                          onCommit: (value) => updateItem(item.id, { brandCarousel: { ...brandCarousel, logoGap: value } })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    {brandCarousel.slides.map((slide, slideIndex) => (
+                      <div key={slide.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Texto alternativo da imagem</label>
+                            <input
+                              type="text"
+                              value={slide.alt || ''}
+                              onChange={(e) => updateBrandSlide(item.id, slide.id, { alt: e.target.value })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              placeholder={`Marca ${slideIndex + 1}`}
+                            />
+                          </div>
+                          <div className="flex items-end justify-between gap-2">
+                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `${item.id}:${slide.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                              <Upload className="w-3.5 h-3.5" />
+                              {uploadingId === `${item.id}:${slide.id}` ? 'Enviando...' : 'Selecionar imagem'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  uploadBrandSlideImage(item.id, slide.id, file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeBrandSlide(item.id, slide.id)}
+                              className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        {slide.image ? (
+                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                            <img
+                              src={resolveImageUrl(slide.image)}
+                              alt={slide.alt || `Marca ${slideIndex + 1}`}
+                              className="w-full object-contain"
+                              style={{ height: `${brandCarousel.logoHeight}px` }}
+                            />
+                          </div>
+                        ) : null}
+                        <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
+                          <button
+                            type="button"
+                            onClick={() => toggleBrandProductsPanel(slide.id)}
+                            className="w-full flex items-center justify-between px-3 py-2 text-left"
+                          >
+                            <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
+                              Produtos da imagem ({(slide.productIds || []).length} selecionados)
+                            </span>
+                            <span className="text-xs font-semibold text-theme-primary">
+                              {expandedBrandProducts[slide.id] ? 'Ocultar' : 'Mostrar'}
+                            </span>
+                          </button>
+                          {expandedBrandProducts[slide.id] ? (
+                            <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                                <input
+                                  type="text"
+                                  value={searchByBrandSlide[slide.id] || ''}
+                                  onChange={(e) => setSearchByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
+                                  placeholder="Buscar por nome ou SKU..."
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                />
+                                <select
+                                  value={categoryFilterByBrandSlide[slide.id] || ''}
+                                  onChange={(e) => setCategoryFilterByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                >
+                                  <option value="">Todas as categorias</option>
+                                  {categoryOptions.map((category) => (
+                                    <option key={`${slide.id}-${category}`} value={category}>{category}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              {(() => {
+                                const filteredProducts = getFilteredProductsForBrandSlide(slide.id);
+                                const selectedSet = new Set((slide.productIds || []).map(String));
+                                const filteredIds = filteredProducts.map((product) => String(product.id));
+                                const allFilteredSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedSet.has(id));
+                                return (
+                                  <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
+                                    <table className="w-full">
+                                      <thead className="bg-gray-50 text-left dark:bg-gray-950">
+                                        <tr>
+                                          <th className="p-4 w-10">
+                                            <input
+                                              type="checkbox"
+                                              checked={allFilteredSelected}
+                                              onChange={(e) => toggleAllFilteredBrandSlideProducts(item.id, slide.id, e.target.checked)}
+                                              className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                            />
+                                          </th>
+                                          <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
+                                          <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                                        {filteredProducts.map((product) => {
+                                          const checked = selectedSet.has(String(product.id));
+                                          return (
+                                            <tr key={`${slide.id}-${product.id}`} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                              <td className="p-4 w-10">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={checked}
+                                                  onChange={(e) => toggleBrandSlideProductSelection(item.id, slide.id, product.id, e.target.checked)}
+                                                  className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                                />
+                                              </td>
+                                              <td className="p-4">
+                                                <div className="flex items-center gap-3">
+                                                  <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                                    {product.imageThumb ? (
+                                                      <img
+                                                        src={resolveImageUrl(product.imageThumb)}
+                                                        alt={product.name}
+                                                        className="w-full h-full object-cover"
+                                                        loading="lazy"
+                                                      />
+                                                    ) : (
+                                                      <Package className="w-5 h-5 text-gray-400" />
+                                                    )}
+                                                  </div>
+                                                  <div>
+                                                    <div className="flex items-center gap-2">
+                                                      <p className="font-bold text-gray-800 dark:text-gray-100">{product.name}</p>
+                                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border uppercase ${product.isActive ? 'bg-green-100 text-green-700 border-green-200' : 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+                                                        {product.isActive ? 'ATIVO' : 'INATIVO'}
+                                                      </span>
+                                                    </div>
+                                                    {product.sku ? (
+                                                      <p className="text-xs text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
+                                                    ) : null}
+                                                  </div>
+                                                </div>
+                                              </td>
+                                              <td className="p-4 text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                            </tr>
+                                          );
+                                        })}
+                                        {filteredProducts.length === 0 ? (
+                                          <tr>
+                                            <td colSpan={3} className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                              Nenhum produto encontrado com os filtros atuais.
+                                            </td>
+                                          </tr>
+                                        ) : null}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                    {brandCarousel.slides.length === 0 ? (
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Nenhuma imagem de marca adicionada.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                {!brandCarousel.enabled ? (
+                  <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
+                    <button
+                      type="button"
+                      onClick={() => toggleProductsPanel(item.id)}
+                      className="w-full flex items-center justify-between px-3 py-2 text-left"
+                    >
+                      <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
+                        Produtos da Vitrine ({(item.productIds || []).length} selecionados)
+                      </span>
+                      <span className="text-xs font-semibold text-theme-primary">
+                        {expandedProductsByShowcase[item.id] ? 'Ocultar' : 'Mostrar'}
+                      </span>
+                    </button>
+                    {expandedProductsByShowcase[item.id] ? (
+                    <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                        <input
+                          type="text"
+                          value={searchByShowcase[item.id] || ''}
+                          onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                          placeholder="Buscar por nome ou SKU..."
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                        <select
+                          value={categoryFilterByShowcase[item.id] || ''}
+                          onChange={(e) => setCategoryFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="">Todas as categorias</option>
+                          {categoryOptions.map((category) => (
+                            <option key={category} value={category}>{category}</option>
+                          ))}
+                        </select>
+                      </div>
+                      {(() => {
+                        const filteredProducts = getFilteredProducts(item.id);
+                        const selectedSet = new Set((item.productIds || []).map(String));
+                        const filteredIds = filteredProducts.map((product) => String(product.id));
+                        const allFilteredSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedSet.has(id));
+                        return (
+                          <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
+                            <table className="w-full">
+                              <thead className="bg-gray-50 text-left dark:bg-gray-950">
+                                <tr>
+                                  <th className="p-4 w-10">
+                                    <input
+                                      type="checkbox"
+                                      checked={allFilteredSelected}
+                                      onChange={(e) => toggleAllFilteredProducts(item.id, e.target.checked)}
+                                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                    />
+                                  </th>
+                                  <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
+                                  <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                                {filteredProducts.map((product) => {
+                                  const checked = selectedSet.has(String(product.id));
+                                  return (
+                                    <tr key={`${item.id}-${product.id}`} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                      <td className="p-4 w-10">
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={(e) => toggleProductSelection(item.id, product.id, e.target.checked)}
+                                          className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                        />
+                                      </td>
+                                      <td className="p-4">
+                                        <div className="flex items-center gap-3">
+                                          <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                            {product.imageThumb ? (
+                                              <img
+                                                src={resolveImageUrl(product.imageThumb)}
+                                                alt={product.name}
+                                                className="w-full h-full object-cover"
+                                                loading="lazy"
+                                              />
+                                            ) : (
+                                              <Package className="w-5 h-5 text-gray-400" />
+                                            )}
+                                          </div>
+                                          <div>
+                                            <div className="flex items-center gap-2">
+                                              <p className="font-bold text-gray-800 dark:text-gray-100">{product.name}</p>
+                                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border uppercase ${product.isActive ? 'bg-green-100 text-green-700 border-green-200' : 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+                                                {product.isActive ? 'ATIVO' : 'INATIVO'}
+                                              </span>
+                                            </div>
+                                            {product.sku ? (
+                                              <p className="text-xs text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
+                                            ) : null}
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td className="p-4 text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                    </tr>
+                                  );
+                                })}
+                                {filteredProducts.length === 0 ? (
+                                  <tr>
+                                    <td colSpan={3} className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                      Nenhum produto encontrado com os filtros atuais.
+                                    </td>
+                                  </tr>
+                                ) : null}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mt-4">
+                <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Banner da Vitrine</label>
+                <div className="flex items-center gap-3">
+                  <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        uploadImage(item.id, file, 'bannerImage');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {item.bannerImage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeImage(item.id, 'bannerImage')}
+                      className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+                {item.bannerImage ? (
+                  <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
+                    <img
+                      src={resolveImageUrl(item.bannerImage)}
+                      alt={item.bannerAlt || item.name || 'Banner da vitrine'}
+                      className="w-full object-contain rounded-md"
+                      style={{ maxHeight: `${clampInt(item.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK)}px` }}
+                    />
+                    {bannerCaptionPreview ? (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 text-center">{bannerCaptionPreview}</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="mt-4">
+                <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Imagem de Título da Página da Vitrine</label>
+                <input
+                  type="text"
+                  value={item.titleImageAlt}
+                  onChange={(e) => updateItem(item.id, { titleImageAlt: e.target.value })}
+                  className="w-full p-2 mb-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  placeholder="Texto alternativo da imagem de título"
+                />
+                <div className="flex items-center gap-3">
+                  <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        uploadImage(item.id, file, 'titleImage');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {item.titleImage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeImage(item.id, 'titleImage')}
+                      className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+                {item.titleImage ? (
+                  <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
+                    <img
+                      src={resolveImageUrl(item.titleImage)}
+                      alt={item.titleImageAlt || item.name || 'Título da vitrine'}
+                      className="w-full max-h-56 object-contain rounded-md"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          );
+          })}
+          {items.length === 0 ? (
+            <p className="text-center text-gray-400 py-4 italic dark:text-gray-500">Nenhuma vitrine configurada.</p>
+          ) : null}
+        </div>
+
+      </div>
+
+      {confirmDeleteId ? (
+        <div className="fixed inset-0 z-[120] bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl dark:bg-gray-900 dark:border-red-900/40">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
+              <AlertTriangle className="h-6 w-6 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-center text-lg font-bold text-gray-900 dark:text-gray-100">Confirmar exclusão</h4>
+            <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-300">
+              Esta vitrine de produtos será removida permanentemente.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => setConfirmDeleteId('')}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={() => removeItem(confirmDeleteId)}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                Confirmar Exclusão
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export default CategoryShowcaseManager;

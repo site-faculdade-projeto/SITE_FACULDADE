@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -77,9 +77,9 @@ const TermsPage = () => {
       icon: Info,
       content: (
         <div className="space-y-4">
-          <p>A {settings?.siteName || 'BibiMix'} existe para oferecer uma experiência de compra prática, segura e transparente.</p>
+          <p>A {settings?.siteName || 'Bela Amori'} existe para oferecer uma experiência de compra prática, segura e transparente.</p>
           <p>Aqui explicamos, de forma simples, como nosso site funciona, quais são seus direitos e responsabilidades e como cuidamos das suas informações.</p>
-          <p className="font-semibold text-purple-600 italic">Ao navegar, se cadastrar ou comprar na {settings?.siteName || 'BibiMix'}, você concorda com estes Termos de Serviço.</p>
+          <p className="font-semibold text-purple-600 italic">Ao navegar, se cadastrar ou comprar na {settings?.siteName || 'Bela Amori'}, você concorda com estes Termos de Serviço.</p>
           <p>Se ficar com qualquer dúvida, é só entrar em contato com a gente 😊</p>
         </div>
       )
@@ -90,12 +90,12 @@ const TermsPage = () => {
       icon: Building2,
       content: (
         <div className="space-y-4">
-          <p>A {settings?.siteName || 'BibiMix'} é o nome fantasia da empresa:</p>
+          <p>A {settings?.siteName || 'Bela Amori'} é o nome fantasia da empresa:</p>
           <div className="bg-purple-50 p-6 rounded-2xl border border-purple-100">
             <p className="font-bold text-gray-800 text-lg">64.502.775 RICARDO GOMES DA SILVA</p>
             <p className="text-gray-600">CNPJ: 64.502.775/0001-48</p>
             <p className="text-gray-600">Sede: Jaú – SP</p>
-            <p className="text-purple-600 font-medium mt-2">📧 E-mail de contato: {settings?.contactEmail || 'contato@bibimix.com.br'}</p>
+            <p className="text-purple-600 font-medium mt-2">📧 E-mail de contato: {settings?.contactEmail || 'contato@Bela Amori.com.br'}</p>
           </div>
         </div>
       )
@@ -106,7 +106,7 @@ const TermsPage = () => {
       icon: Store,
       content: (
         <div className="space-y-4">
-          <p>A {settings?.siteName || 'BibiMix'} atua como:</p>
+          <p>A {settings?.siteName || 'Bela Amori'} atua como:</p>
           <ul className="list-disc list-inside space-y-2 text-gray-600 ml-4">
             <li>Loja com produtos próprios</li>
             <li>Marketplace, vendendo produtos de parceiros</li>
@@ -123,7 +123,7 @@ const TermsPage = () => {
       icon: UserCircle,
       content: (
         <div className="space-y-4">
-          <p>Para comprar na {settings?.siteName || 'BibiMix'}, é necessário criar uma conta. Ao se cadastrar, você concorda em:</p>
+          <p>Para comprar na {settings?.siteName || 'Bela Amori'}, é necessário criar uma conta. Ao se cadastrar, você concorda em:</p>
           <ul className="space-y-3">
             {[
               'Informar dados verdadeiros e atualizados',
@@ -153,7 +153,7 @@ const TermsPage = () => {
             <li className="flex items-center gap-2">• Podem ocorrer pequenas variações de cor, tamanho ou acabamento</li>
             <li className="flex items-center gap-2">• A disponibilidade de estoque pode mudar sem aviso prévio</li>
           </ul>
-          <p className="text-gray-700">A {settings?.siteName || 'BibiMix'} pode limitar a quantidade de produtos por pedido, quando necessário.</p>
+          <p className="text-gray-700">A {settings?.siteName || 'Bela Amori'} pode limitar a quantidade de produtos por pedido, quando necessário.</p>
         </div>
       )
     },
@@ -186,7 +186,7 @@ const TermsPage = () => {
             ))}
           </div>
           <p className="text-gray-600">Os pagamentos são processados por plataformas terceirizadas e seguras.</p>
-          <p className="font-bold text-gray-800">A {settings?.siteName || 'BibiMix'} não tem acesso aos dados completos do seu cartão ou conta bancária.</p>
+          <p className="font-bold text-gray-800">A {settings?.siteName || 'Bela Amori'} não tem acesso aos dados completos do seu cartão ou conta bancária.</p>
         </div>
       )
     },
@@ -242,7 +242,7 @@ const TermsPage = () => {
             </ul>
           </div>
           <div>
-            <p className="font-bold text-gray-800 mb-3">Se isso acontecer, a {settings?.siteName || 'BibiMix'} pode:</p>
+            <p className="font-bold text-gray-800 mb-3">Se isso acontecer, a {settings?.siteName || 'Bela Amori'} pode:</p>
             <ul className="list-disc list-inside space-y-1 text-gray-600 ml-4">
               <li>Cancelar pedidos</li>
               <li>Bloquear usuários</li>
@@ -259,7 +259,7 @@ const TermsPage = () => {
       icon: ShieldCheck,
       content: (
         <div className="space-y-4">
-          <p>Tudo que está no site (marca, textos, imagens, vídeos e identidade visual) pertence à {settings?.siteName || 'BibiMix'} ou aos seus parceiros.</p>
+          <p>Tudo que está no site (marca, textos, imagens, vídeos e identidade visual) pertence à {settings?.siteName || 'Bela Amori'} ou aos seus parceiros.</p>
           <p className="font-bold text-red-600 bg-red-50 p-4 rounded-xl border border-red-100 inline-block">
             Não é permitido usar esse conteúdo sem autorização.
           </p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { MapPin, Loader, ChevronLeft, Home } from 'lucide-react';
 
@@ -30,7 +30,7 @@ const AddressManager = () => {
 
   // Add auth token to requests
   api.interceptors.request.use(config => {
-    const token = localStorage.getItem('bibiMixToken');
+    const token = localStorage.getItem('Bela AmoriToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

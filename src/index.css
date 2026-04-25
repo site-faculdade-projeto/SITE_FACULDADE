@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;900&display=swap');
+@import "@fontsource/dm-sans/400.css";
+@import "@fontsource/dm-sans/500.css";
+@import "@fontsource/dm-sans/700.css";
+@import "@fontsource/dm-sans/900.css";
 
 @tailwind base;
 @tailwind components;
@@ -142,5 +145,14 @@ html {
   :is(button, a)[class~="bg-theme-accent"]:hover {
     background-color: var(--color-accent-hover-bg, var(--color-accent-bg, #facc15)) !important;
     color: var(--color-accent-hover-text, var(--color-accent-text, #000000)) !important;
+  }
+}
+
+@keyframes brand-marquee-loop {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
   }
 }

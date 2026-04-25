@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Mail, Search, Clock, CheckCircle, XCircle, AlertCircle, Phone } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
@@ -26,7 +26,7 @@ const ContactMessages = () => {
       if (status && status !== 'ALL') {
         params.status = status;
       }
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.get('/api/admin/contact/messages', { params, ...config });
       if (response.data.success) {
@@ -39,10 +39,10 @@ const ContactMessages = () => {
           description: "Por favor, faça login novamente.",
           variant: "destructive"
         });
-        sessionStorage.removeItem('bibiMixAdminToken');
-        sessionStorage.removeItem('bibiMixAdminUser');
-        localStorage.removeItem('bibiMixAdminToken');
-        localStorage.removeItem('bibiMixAdminUser');
+        sessionStorage.removeItem('Bela AmoriAdminToken');
+        sessionStorage.removeItem('Bela AmoriAdminUser');
+        localStorage.removeItem('Bela AmoriAdminToken');
+        localStorage.removeItem('Bela AmoriAdminUser');
         setTimeout(() => {
           window.location.href = '/entrar-99x-log/login';
         }, 1500);
@@ -77,7 +77,7 @@ const ContactMessages = () => {
     if (!selectedMessage) return;
     try {
       setUpdating(true);
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.put(
         `/api/admin/contact/messages/${selectedMessage.id}/status`,
@@ -108,7 +108,7 @@ const ContactMessages = () => {
     if (!selectedMessage) return;
     try {
       setDeleting(true);
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.delete(`/api/admin/contact/messages/${selectedMessage.id}`, config);
       if (response.data.success) {

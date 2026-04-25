@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useData } from '@/context/DataContext';
 import { Plus, Trash2, Edit2, Check, X, Move, Save, AlertTriangle, Upload, Loader2, Video, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/use-toast';
 import axios from 'axios';
 
 const BannersManager = () => {
-  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories } = useData();
+  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories, settings, updateSettings } = useData();
   const { toast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [currentBanner, setCurrentBanner] = useState(null);
@@ -14,6 +14,11 @@ const BannersManager = () => {
   const [uploading, setUploading] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [savingCarouselControlsPosition, setSavingCarouselControlsPosition] = useState(false);
+  const [carouselControlsOffsetYDraft, setCarouselControlsOffsetYDraft] = useState(() => {
+    const numeric = Number(settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY);
+    return Number.isFinite(numeric) ? Math.max(5, Math.min(95, numeric)) : 50;
+  });
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:5000`
@@ -29,6 +34,34 @@ const BannersManager = () => {
     }
     return `${apiBase}${url}`;
   };
+  useEffect(() => {
+    const numeric = Number(settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY);
+    const nextValue = Number.isFinite(numeric) ? Math.max(5, Math.min(95, numeric)) : 50;
+    setCarouselControlsOffsetYDraft(nextValue);
+  }, [settings?.homeButtonsEffects, settings?.heroCarouselControlsOffsetY]);
+
+  const handleSaveCarouselControlsPosition = async () => {
+    const nextValue = Math.max(5, Math.min(95, Number(carouselControlsOffsetYDraft) || 50));
+    setSavingCarouselControlsPosition(true);
+    try {
+      const nextHomeButtonsEffects = {
+        ...(settings?.homeButtonsEffects || {}),
+        heroCarouselControlsOffsetY: nextValue
+      };
+      await updateSettings({
+        ...settings,
+        homeButtonsEffects: nextHomeButtonsEffects,
+        heroCarouselControlsOffsetY: nextValue
+      });
+      setCarouselControlsOffsetYDraft(nextValue);
+    } finally {
+      setSavingCarouselControlsPosition(false);
+    }
+  };
+  const previewBanner = (banners || []).find((item) => item?.active) || banners?.[0] || null;
+  const previewImage = previewBanner
+    ? resolveImageUrl(previewBanner.type === 'video' ? (previewBanner.posterUrl || previewBanner.image) : previewBanner.image)
+    : '';
 
   const emptyBanner = {
     title: '',
@@ -537,6 +570,68 @@ const BannersManager = () => {
           <Plus className="w-4 h-4 mr-2" />
           Novo Banner
         </Button>
+      </div>
+
+      <div className="mb-6 rounded-xl border bg-white p-4 space-y-3 dark:bg-gray-900 dark:border-gray-800">
+        <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Posição dos botões do carrossel</h3>
+        <div className="relative h-32 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 dark:bg-gray-950 dark:border-gray-800">
+          {previewImage ? (
+            <img
+              src={previewImage}
+              alt="Preview do carrossel"
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-r from-gray-300 via-gray-200 to-gray-300 dark:from-gray-800 dark:via-gray-700 dark:to-gray-800" />
+          )}
+          <div
+            className="absolute left-2 w-8 h-8 rounded-full bg-white/80 text-gray-800 shadow flex items-center justify-center border border-white/60"
+            style={{ top: `${carouselControlsOffsetYDraft}%`, transform: 'translateY(-50%)' }}
+          >
+            &#8249;
+          </div>
+          <div
+            className="absolute right-2 w-8 h-8 rounded-full bg-white/80 text-gray-800 shadow flex items-center justify-center border border-white/60"
+            style={{ top: `${carouselControlsOffsetYDraft}%`, transform: 'translateY(-50%)' }}
+          >
+            &#8250;
+          </div>
+          <div className="absolute left-2 bottom-2 text-[11px] px-2 py-1 rounded bg-black/50 text-white">
+            Preview: {carouselControlsOffsetYDraft}%
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Altura dos botões (em relação ao banner)</label>
+          <div className="w-full sm:w-72">
+            <input
+              type="range"
+              min="5"
+              max="95"
+              step="1"
+              value={carouselControlsOffsetYDraft}
+              onChange={(e) => setCarouselControlsOffsetYDraft(Math.max(5, Math.min(95, Number(e.target.value) || 50)))}
+              className="w-full accent-theme-primary"
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{carouselControlsOffsetYDraft}%</p>
+          </div>
+          <input
+            type="number"
+            min="5"
+            max="95"
+            step="1"
+            value={carouselControlsOffsetYDraft}
+            onChange={(e) => setCarouselControlsOffsetYDraft(Math.max(5, Math.min(95, Number(e.target.value) || 50)))}
+            className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+          />
+          <Button
+            type="button"
+            onClick={handleSaveCarouselControlsPosition}
+            disabled={savingCarouselControlsPosition}
+            className="bg-theme-primary hover:bg-theme-primary/90 text-white"
+          >
+            {savingCarouselControlsPosition ? 'Salvando...' : 'Salvar posição'}
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4">

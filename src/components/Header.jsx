@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShoppingCart, 
+  Package,
   User, 
   Menu, 
   X, 
@@ -41,13 +42,23 @@ const NAV_ITEMS = [
   { label: 'POR IDADE', id: 'age', icon: Baby },
 ];
 
+const BagPlusIcon = ({ className, style }) => (
+  <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M7 9h10l-.8 9.5a1.5 1.5 0 0 1-1.5 1.3h-5.4a1.5 1.5 0 0 1-1.5-1.3L7 9z" />
+    <path d="M9.2 9a2.8 2.8 0 0 1 5.6 0" />
+    <path d="M17.8 6.6v3.2" />
+    <path d="M16.2 8.2H19.4" />
+  </svg>
+);
+
 const Header = ({
   cartItemsCount,
   onCartClick,
   onAuthClick,
   user,
   onLogout,
-  onSelectCategory
+  onSelectCategory,
+  overlayOnHeroEnabled = false
 }) => {
   const { settings, categories, products } = useData();
   const navigate = useNavigate();
@@ -69,8 +80,23 @@ const Header = ({
   const [isSearchButtonActive, setIsSearchButtonActive] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
   const [trendingSearches, setTrendingSearches] = useState([]);
+  const [isHeaderPinned, setIsHeaderPinned] = useState(false);
+  const [isHeaderCompact, setIsHeaderCompact] = useState(false);
+  const [isHeaderOverlayHovered, setIsHeaderOverlayHovered] = useState(false);
+  const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(0);
+  const [pinnedNavHeight, setPinnedNavHeight] = useState(0);
+  const [isCompactHeaderLayout, setIsCompactHeaderLayout] = useState(() => (
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 767px), ((max-width: 1023px) and (orientation: landscape))').matches
+      : false
+  ));
+  const [isNarrowViewport, setIsNarrowViewport] = useState(() => (
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  ));
   const searchContainerRef = useRef(null);
   const mobileSearchRef = useRef(null);
+  const pinnedHeaderRef = useRef(null);
+  const pinnedNavRef = useRef(null);
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:5000`
@@ -99,8 +125,49 @@ const Header = ({
     borderColor: settings?.themeColors?.accent?.background || '#facc15',
     glowColor: settings?.themeColors?.accent?.background || '#f59e0b',
     disableBorder: false,
-    intensity: 70
+    intensity: 70,
+    cartIcon: 'shopping_cart',
+    cartIconUrl: '',
+    cartIconSize: 36,
+    cartLabel: 'Meu Carrinho',
+    transparentHeaderOverCarousel: false,
+    transparentHeaderOpacity: 24,
+    transparentSearchOpacity: 45,
+    transparentHeaderBlur: 3
   };
+  const navBackgroundConfig = settings?.navBackground;
+  const navIconSize = Math.max(20, Math.min(64, Number(
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.iconSize
+      : 40
+  ) || 40));
+  const navTextSize = Math.max(9, Math.min(24, Number(
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.textSize
+      : 11
+  ) || 11));
+  const navHeightPx = Math.max(40, Math.min(180, Number(
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.heightPx
+      : 96
+  ) || 96));
+  const mainMenuHeightPx = Math.max(72, Math.min(260, Number(
+    typeof settings?.headerBackground === 'object' && settings?.headerBackground !== null
+      ? settings.headerBackground.menuHeightPx
+      : 132
+  ) || 132));
+  const logoHeightPx = Math.max(72, mainMenuHeightPx + navHeightPx);
+  const logoRenderHeightPx = isCompactHeaderLayout ? mainMenuHeightPx : logoHeightPx;
+  const logoReservedWidthPx = Math.max(120, Math.min(360, Math.round(logoHeightPx * 0.66)));
+  const navContentMode = (
+    typeof navBackgroundConfig === 'object'
+    && navBackgroundConfig !== null
+    && ['both', 'text_only', 'icon_only'].includes(navBackgroundConfig.contentMode)
+  ) ? navBackgroundConfig.contentMode : 'both';
+  const showNavIcons = navContentMode !== 'text_only';
+  const showNavText = navContentMode !== 'icon_only';
+  const navIconStyle = { width: `${navIconSize}px`, height: `${navIconSize}px` };
+  const navTextStyle = { fontSize: `${navTextSize}px` };
   const defaultSearchBarStyle = {
     variant: 'classic',
     backgroundColor: '#ffffff',
@@ -157,9 +224,15 @@ const Header = ({
     const intensity = Number.isFinite(Number(next.intensity))
       ? Number(next.intensity)
       : defaultHomeButtonsEffects.intensity;
+    const transparentHeaderOpacity = clampNumber(next.transparentHeaderOpacity, 0, 100, defaultHomeButtonsEffects.transparentHeaderOpacity);
+    const transparentSearchOpacity = clampNumber(next.transparentSearchOpacity, 0, 100, defaultHomeButtonsEffects.transparentSearchOpacity);
+    const transparentHeaderBlur = clampNumber(next.transparentHeaderBlur, 0, 20, defaultHomeButtonsEffects.transparentHeaderBlur);
     return {
       ...next,
-      intensity: Math.max(0, Math.min(100, intensity))
+      intensity: Math.max(0, Math.min(100, intensity)),
+      transparentHeaderOpacity,
+      transparentSearchOpacity,
+      transparentHeaderBlur
     };
   };
   const normalizeSearchBarStyle = (value) => {
@@ -211,6 +284,10 @@ const Header = ({
   };
 
   const homeButtonsEffects = normalizeHomeButtonsEffects(settings?.homeButtonsEffects);
+  const transparentHeaderOverCarouselEnabled = Boolean(homeButtonsEffects.transparentHeaderOverCarousel);
+  const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled;
+  const isHeroHeaderTransparentState = shouldUseTransparentHeroHeader && !isHeaderOverlayHovered;
+  const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
 
@@ -262,6 +339,52 @@ const Header = ({
   const searchButtonShadow = searchBarStyle.glowStrength > 0
     ? `0 0 ${8 + searchBarStyle.glowStrength * 0.25}px ${hexToRgba(searchBarStyle.buttonTo, 0.3 * searchBarGlowIntensity)}`
     : '';
+  const isTransparentSearchMode = isHeroHeaderTransparentState;
+  const transparentHeaderAlpha = Math.max(0, Math.min(1, Number(homeButtonsEffects.transparentHeaderOpacity) / 100));
+  const transparentSearchAlpha = Math.max(0, Math.min(1, Number(homeButtonsEffects.transparentSearchOpacity) / 100));
+  const transparentHeaderBlurPx = clampNumber(
+    homeButtonsEffects.transparentHeaderBlur,
+    0,
+    20,
+    defaultHomeButtonsEffects.transparentHeaderBlur
+  );
+  const effectiveSearchTextColor = isTransparentSearchMode ? '#ffffff' : searchBarStyle.textColor;
+  const effectiveSearchPlaceholderColor = isTransparentSearchMode ? 'rgba(255,255,255,0.85)' : searchBarStyle.placeholderColor;
+  const effectiveSearchContainerStyle = isTransparentSearchMode ? {
+    backgroundColor: `rgba(31, 41, 55, ${transparentSearchAlpha})`,
+    borderColor: `rgba(255, 255, 255, ${Math.min(0.35, 0.12 + transparentSearchAlpha * 0.25)})`,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderRadius: `${searchBarStyle.radius}px`,
+    boxShadow: `inset 0 1px 4px rgba(255,255,255,${Math.min(0.2, 0.05 + transparentSearchAlpha * 0.15)})`
+  } : {
+    backgroundColor: searchBarStyle.backgroundColor,
+    borderColor: searchBarStyle.borderColor,
+    borderWidth: searchBarStyle.borderWidth,
+    borderStyle: 'solid',
+    borderRadius: `${searchBarStyle.radius}px`,
+    boxShadow: searchBarBoxShadow || undefined
+  };
+  const effectiveSearchButtonStyle = isTransparentSearchMode ? {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    boxShadow: 'none',
+    transform: `scale(${searchButtonScale})`
+  } : {
+    backgroundImage: `linear-gradient(135deg, ${searchBarStyle.buttonFrom}, ${searchBarStyle.buttonTo})`,
+    borderColor: searchButtonBorderColor,
+    boxShadow: searchButtonShadow || undefined,
+    transform: `scale(${searchButtonScale})`
+  };
+  const mobileSearchButtonStyle = {
+    ...effectiveSearchButtonStyle,
+    transform: `translateY(-50%) scale(${searchButtonScale})`
+  };
+  const mobileSearchContainerStyle = {
+    ...effectiveSearchContainerStyle,
+    borderRadius: '0px'
+  };
+  const effectiveSearchIconColor = isTransparentSearchMode ? '#ffffff' : searchBarStyle.buttonIconColor;
   const homeButtonEffectsNodes = homeEffectsEnabled ? (
     <>
       <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] group-active:animate-[shimmer_1.5s_infinite] z-0" style={homeShimmerStyle}></div>
@@ -274,6 +397,38 @@ const Header = ({
       <div className="absolute bottom-0 left-0 right-0 h-1/2 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 z-0" style={homeGlowStyle}></div>
     </>
   ) : null;
+  const cartButtonLabel = String(homeButtonsEffects.cartLabel || 'Meu Carrinho').trim() || 'Meu Carrinho';
+  const [cartLabelTop, ...cartLabelRest] = cartButtonLabel.split(/\s+/);
+  const cartLabelBottom = cartLabelRest.join(' ').trim();
+  const cartTopText = cartLabelTop || 'Meu';
+  const cartBottomText = cartLabelBottom || '';
+  const cartIconType = String(homeButtonsEffects.cartIcon || 'shopping_cart');
+  const cartIconUrl = String(homeButtonsEffects.cartIconUrl || '').trim();
+  const cartIconSize = Math.max(16, Math.min(56, Number(homeButtonsEffects.cartIconSize) || 36));
+  const isCustomCartIcon = cartIconType === 'custom' && Boolean(cartIconUrl);
+  const cartIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: BagPlusIcon,
+    package: Package,
+    gift: Gift
+  };
+  const CartIconComponent = cartIconMap[cartIconType] || ShoppingCart;
+  const renderCartButtonIcon = (className) => {
+    const iconStyle = { width: `${cartIconSize}px`, height: `${cartIconSize}px` };
+    if (isCustomCartIcon) {
+      return (
+        <img
+          src={resolveImageUrl(cartIconUrl)}
+          alt=""
+          className={`${className} object-contain`}
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFill = cartIconType === 'shopping_cart';
+    return <CartIconComponent className={`${className} ${shouldFill ? 'fill-white text-white' : 'text-white'} drop-shadow-sm`} style={iconStyle} />;
+  };
 
   React.useEffect(() => {
     if (suppressQuerySyncRef.current) {
@@ -318,6 +473,64 @@ const Header = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isUserMenuOpen, isSearchFocused]);
+
+  React.useEffect(() => {
+    const handleScroll = () => {
+      const scrollY = window.scrollY || 0;
+      setIsHeaderCompact(scrollY > 40);
+      setIsHeaderPinned(scrollY > 0);
+    };
+    const handleResize = () => {
+      if (pinnedHeaderRef.current) {
+        setPinnedHeaderHeight(pinnedHeaderRef.current.offsetHeight);
+      }
+      if (pinnedNavRef.current) {
+        setPinnedNavHeight(pinnedNavRef.current.offsetHeight);
+      }
+    };
+    handleScroll();
+    handleResize();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const syncViewport = () => setIsNarrowViewport(mediaQuery.matches);
+    syncViewport();
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', syncViewport);
+      return () => mediaQuery.removeEventListener('change', syncViewport);
+    }
+    mediaQuery.addListener(syncViewport);
+    return () => mediaQuery.removeListener(syncViewport);
+  }, []);
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const compactQuery = window.matchMedia('(max-width: 767px), ((max-width: 1023px) and (orientation: landscape))');
+    const syncCompact = () => setIsCompactHeaderLayout(compactQuery.matches);
+    syncCompact();
+    if (typeof compactQuery.addEventListener === 'function') {
+      compactQuery.addEventListener('change', syncCompact);
+      return () => compactQuery.removeEventListener('change', syncCompact);
+    }
+    compactQuery.addListener(syncCompact);
+    return () => compactQuery.removeListener(syncCompact);
+  }, []);
+
+  React.useEffect(() => {
+    if (pinnedHeaderRef.current) {
+      setPinnedHeaderHeight(pinnedHeaderRef.current.offsetHeight);
+    }
+    if (pinnedNavRef.current) {
+      setPinnedNavHeight(pinnedNavRef.current.offsetHeight);
+    }
+  }, [isHeaderCompact, settings?.headerLogo, searchBarStyle.radius, searchBarStyle.borderWidth, settings?.navBackground, categories]);
 
   const productSuggestions = React.useMemo(() => {
     const normalizedTerm = searchTerm.trim().toLowerCase();
@@ -531,6 +744,53 @@ const Header = ({
     return style;
   };
   const friezeStyle = getFriezeStyle();
+  const transparentHeaderLayerStyle = {
+    backgroundColor: `rgba(17, 24, 39, ${transparentHeaderAlpha})`,
+    backdropFilter: `blur(${transparentHeaderBlurPx}px)`,
+    WebkitBackdropFilter: `blur(${transparentHeaderBlurPx}px)`
+  };
+
+  const getMainHeaderBackgroundStyle = () => {
+    if (isHeroHeaderTransparentState) return transparentHeaderLayerStyle;
+    const bg = settings?.headerBackground;
+    if (!bg) {
+      return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
+    }
+    if (typeof bg === 'string') {
+      return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+    }
+    if (bg.type === 'solid') {
+      return { backgroundColor: bg.solid || '#f97316' };
+    }
+    if (bg.type === 'gradient') {
+      return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#ec4899'}, ${bg.gradientTo || '#eab308'})` };
+    }
+    if (bg.type === 'image' && bg.image) {
+      return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+    }
+    return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
+  };
+
+  const getNavHeaderBackgroundStyle = () => {
+    if (isHeroHeaderTransparentState) return transparentHeaderLayerStyle;
+    const bg = settings?.navBackground;
+    if (!bg) {
+      return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
+    }
+    if (typeof bg === 'string') {
+      return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+    }
+    if (bg.type === 'solid') {
+      return { backgroundColor: bg.solid || '#dc2626' };
+    }
+    if (bg.type === 'gradient') {
+      return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#dc2626'}, ${bg.gradientTo || '#f97316'})` };
+    }
+    if (bg.type === 'image' && bg.image) {
+      return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+    }
+    return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
+  };
 
   return (
     <>
@@ -540,36 +800,36 @@ const Header = ({
         onSelectCategory={handleNavClick}
       />
       
-      <header id="main-header" className="relative z-50 flex flex-col shadow-xl">
-        
-        <TopBar />
+      <header
+        id="main-header"
+        className={`${shouldOverlayHeaderPosition ? 'absolute top-0 left-0 right-0' : 'relative'} z-50 flex flex-col transition-shadow duration-300 ${isHeroHeaderTransparentState ? 'shadow-none' : 'shadow-xl'}`}
+        onMouseEnter={() => setIsHeaderOverlayHovered(true)}
+        onMouseLeave={() => setIsHeaderOverlayHovered(false)}
+        onFocusCapture={() => setIsHeaderOverlayHovered(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setIsHeaderOverlayHovered(false);
+          }
+        }}
+      >
+        {isHeaderPinned ? (
+          <div aria-hidden="true" style={{ height: `${pinnedHeaderHeight}px` }} />
+        ) : null}
+        {isHeaderPinned ? (
+          <div aria-hidden="true" style={{ height: `${pinnedNavHeight}px` }} />
+        ) : null}
 
-        {/* Golden Divider Line (Top) */}
-        <div className="w-full shadow-md relative z-[60] border-y border-black/10 -mt-[1px]" style={friezeStyle}></div>
-
-        {/* 2. Main Header (Gradient Background) */}
-        <div 
-          className="relative pt-2 shadow-md z-[70] overflow-visible"
-          style={(() => {
-            const bg = settings?.headerBackground;
-            if (!bg) {
-              return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
-            }
-            if (typeof bg === 'string') {
-              return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
-            }
-            if (bg.type === 'solid') {
-              return { backgroundColor: bg.solid || '#f97316' };
-            }
-            if (bg.type === 'gradient') {
-              return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#ec4899'}, ${bg.gradientTo || '#eab308'})` };
-            }
-            if (bg.type === 'image' && bg.image) {
-              return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
-            }
-            return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
-          })()}
+        <div
+          ref={pinnedHeaderRef}
+          className={`${isHeaderPinned ? 'fixed top-0 left-0 right-0 z-[95]' : 'relative z-[90]'} transition-all duration-300`}
         >
+          <TopBar />
+
+          {/* 2. Main Header (Gradient Background) */}
+          <div 
+            className="relative pt-0 shadow-md z-[70] overflow-visible transition-all duration-300"
+            style={getMainHeaderBackgroundStyle()}
+          >
           {/* Sparkles Effect Overlay */}
           {headerStarsEffect.enabled && (
              <div 
@@ -583,11 +843,11 @@ const Header = ({
           )}
           
           <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="flex items-center justify-between gap-2 md:gap-6">
+            <div className="flex items-center justify-between gap-2 md:gap-6" style={{ height: `${mainMenuHeightPx}px` }}>
               
               {/* Logo */}
               <motion.div 
-                className="flex-shrink-0 z-30 relative"
+                className="flex-shrink-0 z-30 relative h-full flex items-start"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
               >
@@ -597,8 +857,9 @@ const Header = ({
                   {settings?.headerLogo && (
                     <img 
                       src={resolveImageUrl(settings.headerLogo)}
-                      alt={settings?.siteName || 'BibiMix'}
-                      className="h-20 md:h-44 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110"
+                      alt={settings?.siteName || 'Bela Amori'}
+                      className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
+                      style={{ height: `${logoRenderHeightPx}px` }}
                     />
                   )}
                 </button>
@@ -619,14 +880,7 @@ const Header = ({
                   ></div>
                   <div
                     className="relative flex items-center p-1 h-14 z-20 transition-shadow duration-300"
-                    style={{
-                      backgroundColor: searchBarStyle.backgroundColor,
-                      borderColor: searchBarStyle.borderColor,
-                      borderWidth: searchBarStyle.borderWidth,
-                      borderStyle: 'solid',
-                      borderRadius: `${searchBarStyle.radius}px`,
-                      boxShadow: searchBarBoxShadow || undefined
-                    }}
+                    style={effectiveSearchContainerStyle}
                   >
                     {searchTerm && (
                       <button
@@ -646,8 +900,8 @@ const Header = ({
                       placeholder={searchBarStyle.placeholderText}
                       className={`flex-1 w-full min-w-0 h-full ${searchTerm ? 'pl-12' : 'pl-6'} pr-16 bg-transparent focus:outline-none placeholder:text-[color:var(--search-placeholder)] font-medium text-lg transition-all duration-200`}
                       style={{
-                        color: searchBarStyle.textColor,
-                        '--search-placeholder': searchBarStyle.placeholderColor
+                        color: effectiveSearchTextColor,
+                        '--search-placeholder': effectiveSearchPlaceholderColor
                       }}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
@@ -666,12 +920,7 @@ const Header = ({
                         onMouseDown={() => setIsSearchButtonActive(true)}
                         onMouseUp={() => setIsSearchButtonActive(false)}
                         className="relative p-2 rounded-full text-white transition-all duration-300 border-2 group/search overflow-hidden shrink-0"
-                        style={{
-                          backgroundImage: `linear-gradient(135deg, ${searchBarStyle.buttonFrom}, ${searchBarStyle.buttonTo})`,
-                          borderColor: searchButtonBorderColor,
-                          boxShadow: searchButtonShadow || undefined,
-                          transform: `scale(${searchButtonScale})`
-                        }}
+                        style={effectiveSearchButtonStyle}
                       >
                         {/* Modern Futuristic Hover Effect for Search */}
                         {searchBarStyle.buttonShimmer && (
@@ -681,7 +930,7 @@ const Header = ({
                         
                         <div className="relative z-10 flex items-center justify-center">
                           <div className="absolute inset-0 blur-lg rounded-full scale-0 group-hover/search:scale-150 transition-transform duration-300" style={{ backgroundColor: hexToRgba(searchBarStyle.buttonTo, 0.2) }}></div>
-                          <Search className="w-6 h-6 drop-shadow-sm group-hover/search:scale-110 transition-transform duration-300" style={{ color: searchBarStyle.buttonIconColor }} />
+                          <Search className="w-6 h-6 drop-shadow-sm group-hover/search:scale-110 transition-transform duration-300" style={{ color: effectiveSearchIconColor }} />
                         </div>
                       </button>
                     </div>
@@ -893,7 +1142,7 @@ const Header = ({
                 <Button variant="ghost" onClick={onCartClick} className="relative group flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-hidden transition-all duration-300">
                   {homeButtonEffectsNodes}
                   <div className="relative">
-                    <ShoppingCart className="w-7 h-7 text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
+                    {renderCartButtonIcon('group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300')}
                     {cartItemsCount > 0 && (
                       <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white">
                         {cartItemsCount}
@@ -901,8 +1150,8 @@ const Header = ({
                     )}
                   </div>
                   <div className="flex flex-col items-start text-white leading-tight group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300">
-                    <span className="text-[10px] font-normal">Meu</span>
-                    <span className="text-xs font-bold">Carrinho</span>
+                    <span className="text-[10px] font-normal">{cartTopText}</span>
+                    {cartBottomText ? <span className="text-xs font-bold">{cartBottomText}</span> : null}
                   </div>
                 </Button>
               </div>
@@ -993,7 +1242,7 @@ const Header = ({
                   <div className="relative z-10 group-hover:-translate-y-1 transition-transform duration-300">
                     <div className="relative">
                       <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
-                      <ShoppingCart className="w-9 h-9 text-white drop-shadow-sm group-hover:text-yellow-100 transition-colors duration-300" />
+                      {renderCartButtonIcon('group-hover:text-yellow-100 transition-colors duration-300')}
                       {cartItemsCount > 0 && (
                         <motion.span
                           initial={{ scale: 0 }}
@@ -1006,32 +1255,33 @@ const Header = ({
                     </div>
                   </div>
                   <div className="flex flex-col items-start text-white leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300">
-                    <span className="text-xs font-normal">Meu</span>
-                    <span className="text-base font-bold">Carrinho</span>
+                    <span className="text-xs font-normal">{cartTopText}</span>
+                    {cartBottomText ? <span className="text-base font-bold">{cartBottomText}</span> : null}
                   </div>
                 </Button>
               </div>
             </div>
 
           </div>
+        </div>
+        </div>
 
-          <div className="flex flex-col">
-            <div className="md:hidden [@media(max-width:1023px)_and_(orientation:landscape)]:!block pt-4 pb-2 order-1 [@media(max-width:767px)_and_(orientation:landscape)]:order-2">
-              <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div
+          ref={pinnedNavRef}
+          className={`flex flex-col ${isHeaderPinned ? 'fixed left-0 right-0 z-[94]' : 'relative'}`}
+          style={isHeaderPinned ? { top: `${pinnedHeaderHeight}px` } : undefined}
+        >
+            <div className="md:hidden [@media(max-width:1023px)_and_(orientation:landscape)]:!block pt-0 pb-0 order-1 [@media(max-width:767px)_and_(orientation:landscape)]:order-2">
+              <div className="w-full">
                   <div ref={mobileSearchRef} className="relative z-50">
                     <input
                       type="text"
                       placeholder={searchBarStyle.placeholderText}
                       className="w-full h-10 pl-4 pr-10 bg-transparent focus:outline-none placeholder:text-[color:var(--search-placeholder)]"
                       style={{
-                        color: searchBarStyle.textColor,
-                        '--search-placeholder': searchBarStyle.placeholderColor,
-                        backgroundColor: searchBarStyle.backgroundColor,
-                        borderColor: searchBarStyle.borderColor,
-                        borderWidth: searchBarStyle.borderWidth,
-                        borderStyle: 'solid',
-                        borderRadius: `${searchBarStyle.radius}px`,
-                        boxShadow: searchBarBoxShadow || undefined
+                        color: effectiveSearchTextColor,
+                        '--search-placeholder': effectiveSearchPlaceholderColor,
+                        ...mobileSearchContainerStyle
                       }}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
@@ -1041,18 +1291,14 @@ const Header = ({
                     />
                     <button 
                       onClick={handleSearch}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full text-white border-2 group/search overflow-hidden transition-transform duration-200"
-                      style={{
-                        backgroundImage: `linear-gradient(135deg, ${searchBarStyle.buttonFrom}, ${searchBarStyle.buttonTo})`,
-                        borderColor: searchButtonBorderColor,
-                        boxShadow: searchButtonShadow || undefined
-                      }}
+                      className="absolute right-3 top-1/2 p-2 rounded-md text-white border-2 group/search overflow-hidden transition-transform duration-200"
+                      style={mobileSearchButtonStyle}
                     >
                       {searchBarStyle.buttonShimmer && (
                         <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover/search:animate-[shimmer_1.5s_infinite] z-0"></div>
                       )}
                       <div className="relative z-10 flex items-center justify-center">
-                        <Search className="w-5 h-5" style={{ color: searchBarStyle.buttonIconColor }} />
+                        <Search className="w-5 h-5" style={{ color: effectiveSearchIconColor }} />
                       </div>
                     </button>
 
@@ -1199,47 +1445,34 @@ const Header = ({
                 </div>
               </div>
             <div className="order-2 [@media(max-width:767px)_and_(orientation:landscape)]:order-1">
-        <div className="h-1 w-full shadow-md relative z-0 border-y border-black/10" style={friezeStyle}></div>
+            <div className="h-1 w-full shadow-md relative z-0 border-y border-black/10" style={friezeStyle}></div>
 
         <div 
-          className="text-white shadow-lg block border-t border-white/10 z-0 relative overflow-hidden"
-          style={(() => {
-            const bg = settings?.navBackground;
-            if (!bg) {
-              return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
-            }
-            if (typeof bg === 'string') {
-              return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
-            }
-            if (bg.type === 'solid') {
-              return { backgroundColor: bg.solid || '#dc2626' };
-            }
-            if (bg.type === 'gradient') {
-              return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#dc2626'}, ${bg.gradientTo || '#f97316'})` };
-            }
-            if (bg.type === 'image' && bg.image) {
-              return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
-            }
-            return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
-          })()}
+          className="text-white shadow-lg block z-0 relative overflow-hidden"
+          style={getNavHeaderBackgroundStyle()}
         >
           {!settings?.navBackground && (
             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
           )}
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="flex items-center justify-between h-24">
+            <div className="flex items-center justify-between" style={{ height: `${navHeightPx}px` }}>
+              <div className="hidden md:block flex-shrink-0" style={{ width: `${logoReservedWidthPx}px` }} />
               
               <div
-                className="hidden md:flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden"
+                className={`hidden md:flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-1' : 'gap-0'} cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden`}
                 onClick={() => setIsSidebarOpen(true)}
               >
                 {homeButtonEffectsNodes}
 
-                <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-                  <Menu className="w-6 h-6 text-white drop-shadow-sm group-hover:text-yellow-100" />
-                </div>
-                <span className="relative z-10 text-xs font-bold text-center leading-tight drop-shadow-sm uppercase tracking-wide mt-1 group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">Todos os<br/>Departamentos</span>
+                {showNavIcons ? (
+                  <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                    <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100" style={navIconStyle} />
+                  </div>
+                ) : null}
+                {showNavText ? (
+                  <span className={`relative z-10 font-bold text-center leading-tight drop-shadow-sm uppercase tracking-wide ${showNavIcons ? 'mt-1' : ''} group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300`} style={navTextStyle}>Todos os<br/>Departamentos</span>
+                ) : null}
               </div>
 
               <nav className="flex items-center flex-1 justify-start md:justify-center px-4 h-full overflow-x-auto">
@@ -1248,41 +1481,49 @@ const Header = ({
                     <button
                       type="button"
                       onClick={() => setIsSidebarOpen(true)}
-                      className="flex flex-col items-center justify-center gap-2 w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden"
+                      className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
                     >
                       {homeButtonEffectsNodes}
 
-                      <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 group-active:bg-white/20 transition-all duration-300 group-hover:scale-110 group-active:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-                        <Menu className="w-6 h-6 text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
-                      </div>
-                      <span className="relative z-10 text-[11px] leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-active:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">
-                        Todos os<br />Departamentos
-                      </span>
+                      {showNavIcons ? (
+                        <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 group-active:bg-white/20 transition-all duration-300 group-hover:scale-110 group-active:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                          <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" style={navIconStyle} />
+                        </div>
+                      ) : null}
+                      {showNavText ? (
+                        <span className="relative z-10 leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-active:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
+                          Todos os<br />Departamentos
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                   {navigationItems.map((item) => (
                     <li key={item.id} className="flex-1 h-full flex items-center">
                       <button
                         onClick={() => handleNavClick(item.id)}
-                        className="flex flex-col items-center justify-center gap-2 w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden"
+                        className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
                       >
                         {homeButtonEffectsNodes}
 
-                        <div className="relative z-10 group-hover:-translate-y-2 transition-transform duration-300">
-                          {/* Icon Circle Background with Pulse */}
-                          <div className="relative">
-                            <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
-                            {item.isUrl ? (
-                              <img src={item.icon} alt={item.label} className="w-10 h-10 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] filter brightness-110 group-hover:scale-110 transition-transform duration-300" />
-                            ) : (
-                              item.IconComponent && <item.IconComponent className="w-10 h-10 text-yellow-300 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] group-hover:text-yellow-100 group-hover:drop-shadow-[0_0_8px_rgba(253,224,71,0.8)] transition-all duration-300" />
-                            )}
+                        {showNavIcons ? (
+                          <div className={`relative z-10 transition-transform duration-300 ${showNavText ? 'group-hover:-translate-y-2' : ''}`}>
+                            {/* Icon Circle Background with Pulse */}
+                            <div className="relative">
+                              <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
+                              {item.isUrl ? (
+                                <img src={item.icon} alt={item.label} className="object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] filter brightness-110 group-hover:scale-110 transition-transform duration-300" style={navIconStyle} />
+                              ) : (
+                                item.IconComponent && <item.IconComponent className="text-yellow-300 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] group-hover:text-yellow-100 group-hover:drop-shadow-[0_0_8px_rgba(253,224,71,0.8)] transition-all duration-300" style={navIconStyle} />
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        ) : null}
                         
-                        <span className="relative z-10 text-[11px] leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300">
-                          {item.label}
-                        </span>
+                        {showNavText ? (
+                          <span className="relative z-10 leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
+                            {item.label}
+                          </span>
+                        ) : null}
                       </button>
                     </li>
                   ))}
@@ -1291,9 +1532,8 @@ const Header = ({
 
             </div>
           </div>
-        </div>
-            </div>
           </div>
+        </div>
         </div>
 
           {/* Mobile Menu Overlay */}

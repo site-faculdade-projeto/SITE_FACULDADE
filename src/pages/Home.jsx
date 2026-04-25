@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
@@ -14,6 +14,17 @@ import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
+
+const toBooleanSetting = (value, fallback = true) => {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['0', 'false', 'off', 'no'].includes(normalized)) return false;
+    if (['1', 'true', 'on', 'yes'].includes(normalized)) return true;
+  }
+  if (typeof value === 'number') return value !== 0;
+  return Boolean(value);
+};
 
 function Home() {
   const { user, logoutUser } = useAuth();
@@ -237,11 +248,107 @@ function Home() {
     return settings?.titlesStyle?.text || "Ofertas em Destaque";
   }, [selectedCategory, filters.categories, filterOptions.categories, searchQuery, settings]);
 
+  const inlineCategoryShowcases = useMemo(() => {
+    const canRenderShowcases = selectedCategory === 'all'
+      && !searchQuery
+      && filters.categories.length === 0
+      && filters.brands.length === 0
+      && !filters.priceRange;
+
+    if (!canRenderShowcases) return [];
+
+    const rawShowcases = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
+    const normalized = rawShowcases
+      .map((item, index) => ({
+        id: String(item?.id || `showcase-${index}`),
+        active: item?.active !== false,
+        productIds: Array.isArray(item?.productIds) ? item.productIds.map((id) => String(id)) : [],
+        name: String(item?.name || ''),
+        bannerImage: String(item?.bannerImage || ''),
+        bannerAlt: String(item?.bannerAlt || ''),
+        bannerHeight: Number.isFinite(Number(item?.bannerHeight)) ? Number(item.bannerHeight) : 320,
+        showBannerOnHome: item?.showBannerOnHome !== false,
+        showProductsOnHome: item?.showProductsOnHome !== false,
+        bannerLayout: item?.bannerLayout === 'side' ? 'side' : 'top',
+        showTitleWithBanner: Boolean(item?.showTitleWithBanner),
+        brandCarousel: {
+          enabled: Boolean(item?.brandCarousel?.enabled),
+          scrollDuration: Number.isFinite(Number(item?.brandCarousel?.scrollDuration))
+            ? Number(item.brandCarousel.scrollDuration)
+            : (Number.isFinite(Number(item?.brandCarousel?.autoplaySeconds)) ? Number(item.brandCarousel.autoplaySeconds) : 40),
+          logoHeight: Number.isFinite(Number(item?.brandCarousel?.logoHeight)) ? Number(item.brandCarousel.logoHeight) : 56,
+          logoGap: Number.isFinite(Number(item?.brandCarousel?.logoGap)) ? Number(item.brandCarousel.logoGap) : 12,
+          slides: Array.isArray(item?.brandCarousel?.slides)
+            ? item.brandCarousel.slides.map((slide, slideIndex) => ({
+              id: String(slide?.id || `brand-slide-${index}-${slideIndex}`),
+              image: String(slide?.image || ''),
+              alt: String(slide?.alt || ''),
+              productIds: Array.isArray(slide?.productIds) ? slide.productIds.map((id) => String(id)) : []
+            }))
+            : []
+        },
+        titleStyle: item?.titleStyle || null,
+        titleImage: String(item?.titleImage || ''),
+        titleImageAlt: String(item?.titleImageAlt || ''),
+        insertAfter: Number.isFinite(Number(item?.insertAfter)) ? Number(item.insertAfter) : 8,
+        productsPerView: Number.isFinite(Number(item?.productsPerView)) ? Number(item.productsPerView) : 4,
+        order: Number.isFinite(Number(item?.order)) ? Number(item.order) : index
+      }))
+      .filter((item) => item.active);
+
+    const productsById = new Map((products || []).map((product) => [String(product.id), product]));
+
+    const showcasesWithProducts = normalized
+      .map((item) => {
+        const showcaseProducts = item.productIds
+          .map((productId) => productsById.get(String(productId)))
+          .filter(Boolean);
+        return {
+          ...item,
+          products: item.showProductsOnHome === false ? [] : showcaseProducts,
+          brandCarousel: {
+            ...item.brandCarousel,
+            slides: (item.brandCarousel?.slides || [])
+              .map((slide) => ({
+                ...slide,
+                products: (slide.productIds || [])
+                  .map((productId) => productsById.get(String(productId)))
+                  .filter(Boolean)
+              }))
+              .filter((slide) => slide.image)
+          }
+        };
+      })
+      .sort((a, b) => a.order - b.order);
+
+    return showcasesWithProducts;
+  }, [
+    selectedCategory,
+    searchQuery,
+    filters.categories,
+    filters.brands,
+    filters.priceRange,
+    settings,
+    products
+  ]);
+
+  const showLooseCardsOnHome = toBooleanSetting(settings?.homeLooseCardsEnabled, true);
+  const canUseHomeShowcasesOnly = selectedCategory === 'all'
+    && !searchQuery
+    && filters.categories.length === 0
+    && filters.brands.length === 0
+    && !filters.priceRange;
+  const productsForGrid = canUseHomeShowcasesOnly && !showLooseCardsOnHome
+    ? []
+    : sortedAndFilteredProducts;
+  const defaultHomeTabTitle = `${settings?.siteName || 'Bela Amori'} - Produtos Divertidos e Educativos para Crianças | Brinquedos, Roupas e Mais`;
+  const homeTabTitle = String(settings?.browserTabText || '').trim() || defaultHomeTabTitle;
+
   return (
     <>
       <Helmet>
-        <title>{settings?.siteName || 'BibiMix'} - Produtos Divertidos e Educativos para Crianças | Brinquedos, Roupas e Mais</title>
-        <meta name="description" content={`Descubra a coleção vibrante de brinquedos, roupas, acessórios e produtos educativos da ${settings?.siteName || 'BibiMix'}. Seguro, divertido e projetado para mentes jovens e curiosas.`} />
+        <title>{homeTabTitle}</title>
+        <meta name="description" content={`Descubra a coleção vibrante de brinquedos, roupas, acessórios e produtos educativos da ${settings?.siteName || 'Bela Amori'}. Seguro, divertido e projetado para mentes jovens e curiosas.`} />
       </Helmet>
       
       <div className="min-h-screen">
@@ -252,6 +359,7 @@ function Home() {
           user={user}
           onLogout={logoutUser}
           onSelectCategory={handleCategorySelect}
+          overlayOnHeroEnabled={selectedCategory === 'all'}
         />
         
         <div>
@@ -305,13 +413,21 @@ function Home() {
 
                   <div className="flex-1 min-w-0">
                     <ProductGrid 
-                      products={sortedAndFilteredProducts}
+                      products={productsForGrid}
                       onAddToCart={addToCart}
                       title={gridTitle}
                       sortBy={sortBy}
                       onSortChange={setSortBy}
                       showCount={selectedCategory !== 'all'}
+                      showCatalogControls={selectedCategory !== 'all'}
+                      suppressEmptyState={canUseHomeShowcasesOnly && !showLooseCardsOnHome}
                       onOpenFilters={selectedCategory !== 'all' ? () => setIsMobileFilterOpen(true) : undefined}
+                      inlineShowcases={inlineCategoryShowcases}
+                      onOpenShowcase={(showcaseId, options) => {
+                        const brandSlideId = options?.brandSlideId ? String(options.brandSlideId) : '';
+                        const query = brandSlideId ? `?brandSlide=${encodeURIComponent(brandSlideId)}` : '';
+                        navigate(`/vitrine/${encodeURIComponent(showcaseId)}${query}`);
+                      }}
                     />
                   </div>
                 </div>

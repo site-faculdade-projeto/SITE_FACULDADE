@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from './AuthContext';
 import { useToast } from '@/components/ui/use-toast';
@@ -19,7 +19,7 @@ export const WishlistProvider = ({ children }) => {
       if (user) {
         // Logged in: Fetch from API
         try {
-          const token = localStorage.getItem('bibiMixToken');
+          const token = localStorage.getItem('Bela AmoriToken');
           const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
           
           const response = await axios.get('/api/wishlist', config);
@@ -37,7 +37,7 @@ export const WishlistProvider = ({ children }) => {
         }
       } else {
         // Guest: Fetch from localStorage
-        const saved = localStorage.getItem('bibiMixWishlist');
+        const saved = localStorage.getItem('Bela AmoriWishlist');
         if (saved) {
           try {
             const parsed = JSON.parse(saved);
@@ -45,12 +45,12 @@ export const WishlistProvider = ({ children }) => {
               setWishlistItems(parsed);
             } else {
               setWishlistItems([]);
-              localStorage.removeItem('bibiMixWishlist');
+              localStorage.removeItem('Bela AmoriWishlist');
             }
           } catch (e) {
             console.error('Error parsing wishlist from localStorage', e);
             setWishlistItems([]);
-            localStorage.removeItem('bibiMixWishlist');
+            localStorage.removeItem('Bela AmoriWishlist');
           }
         } else {
             setWishlistItems([]);
@@ -64,7 +64,7 @@ export const WishlistProvider = ({ children }) => {
   // Sync localStorage to state when user logs out
   useEffect(() => {
       if (!user) {
-          localStorage.setItem('bibiMixWishlist', JSON.stringify(wishlistItems));
+          localStorage.setItem('Bela AmoriWishlist', JSON.stringify(wishlistItems));
       }
   }, [wishlistItems, user]);
 
@@ -99,7 +99,7 @@ export const WishlistProvider = ({ children }) => {
       }
     } else {
       // Local Storage Update
-      localStorage.setItem('bibiMixWishlist', JSON.stringify(newItems));
+      localStorage.setItem('Bela AmoriWishlist', JSON.stringify(newItems));
     }
   };
 

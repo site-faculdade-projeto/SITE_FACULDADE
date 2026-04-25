@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   MessageSquare,
@@ -35,7 +35,7 @@ const QAManager = () => {
       if (status && status !== 'ALL') {
         params.status = status;
       }
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       
       const response = await axios.get('/api/admin/qa/questions', { params, ...config });
@@ -91,7 +91,7 @@ const QAManager = () => {
     }
     try {
       setSavingAnswer(true);
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
       const response = await axios.post(`/api/admin/qa/questions/${selectedQuestion.id}/answer`, {
@@ -118,10 +118,10 @@ const QAManager = () => {
             description: "Por favor, faça login novamente.",
             variant: "destructive"
           });
-          sessionStorage.removeItem('bibiMixAdminToken');
-          sessionStorage.removeItem('bibiMixAdminUser');
-          localStorage.removeItem('bibiMixAdminToken');
-          localStorage.removeItem('bibiMixAdminUser');
+          sessionStorage.removeItem('Bela AmoriAdminToken');
+          sessionStorage.removeItem('Bela AmoriAdminUser');
+          localStorage.removeItem('Bela AmoriAdminToken');
+          localStorage.removeItem('Bela AmoriAdminUser');
           setTimeout(() => {
             window.location.href = '/entrar-99x-log/login';
           }, 1500);
@@ -141,7 +141,7 @@ const QAManager = () => {
   const handleModerate = async (question, newStatus) => {
     try {
       setModerating(true);
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
       const response = await axios.post(`/api/admin/qa/questions/${question.id}/moderate`, {
@@ -172,7 +172,7 @@ const QAManager = () => {
   const confirmDelete = async (question) => {
     try {
       setDeleting(true);
-      const token = sessionStorage.getItem('bibiMixAdminToken');
+      const token = sessionStorage.getItem('Bela AmoriAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
       const response = await axios.delete(`/api/admin/qa/questions/${question.id}`, config);

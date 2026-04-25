@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
 import { useAuth } from '@/context/AuthContext';
@@ -18,7 +18,7 @@ const AdminDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = adminToken || sessionStorage.getItem('bibiMixAdminToken');
+        const token = adminToken || sessionStorage.getItem('Bela AmoriAdminToken');
         if (!token) {
           return;
         }

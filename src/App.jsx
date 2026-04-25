@@ -1,6 +1,7 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { DataProvider } from '@/context/DataContext';
+import { useData } from '@/context/DataContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { CartProvider } from '@/context/CartContext';
 import { WishlistProvider } from '@/context/WishlistContext';
@@ -30,11 +31,13 @@ import ResetPassword from '@/pages/ResetPassword';
 import VerifyEmail from '@/pages/VerifyEmail';
 import Dashboard from '@/pages/Dashboard';
 import ProductPage from '@/pages/ProductPage';
+import ShowcasePage from '@/pages/ShowcasePage';
 import Terms from '@/pages/Terms';
 import Privacy from '@/pages/Privacy';
 import HelpCenter from '@/pages/HelpCenter';
 import Contact from '@/pages/Contact';
 import Checkout from '@/pages/Checkout';
+import Maintenance from '@/pages/Maintenance';
 import { Toaster } from '@/components/ui/toaster';
 import GlobalStyles from '@/components/GlobalStyles';
 
@@ -46,6 +49,36 @@ const RequireAuth = ({ children }) => {
   return children;
 };
 
+const MaintenanceGate = ({ children }) => {
+  const { settings, criticalServiceDown, isBootstrapping } = useData();
+  const { isAdmin } = useAuth();
+  const location = useLocation();
+
+  const maintenanceEnabled = Boolean(settings?.maintenanceActive ?? settings?.maintenanceEnabled);
+  const isAdminPath = location.pathname.startsWith('/entrar-99x-log');
+
+  if (isBootstrapping) {
+    return null;
+  }
+
+  if (criticalServiceDown && !isAdminPath) {
+    return (
+      <Maintenance
+        config={{
+          ...settings,
+          maintenanceTitle: settings?.maintenanceTitle || 'Sistema temporariamente indisponível',
+          maintenanceMessage: settings?.maintenanceMessage || 'Estamos com instabilidade no servidor. Nossa equipe já está atuando para normalizar.'
+        }}
+      />
+    );
+  }
+
+  if (!maintenanceEnabled || isAdmin || isAdminPath) {
+    return children;
+  }
+  return <Maintenance config={settings} />;
+};
+
 const App = () => {
   return (
     <DataProvider>
@@ -54,52 +87,55 @@ const App = () => {
         <CartProvider>
           <WishlistProvider>
             <Router>
-              <Routes>
-              {/* Public Routes */}
-            <Route path="/" element={<Home />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/recuperar-senha" element={<ForgotPassword />} />
-            <Route path="/redefinir-senha" element={<ResetPassword />} />
-            <Route path="/cadastro" element={<Register />} />
-            <Route path="/verificar-email" element={<VerifyEmail />} />
-            <Route path="/minha-conta" element={<Dashboard />} />
-            <Route path="/produto/:id" element={<ProductPage />} />
-            <Route path="/termos" element={<Terms />} />
-            <Route path="/privacidade" element={<Privacy />} />
-            <Route path="/central-de-ajuda" element={<HelpCenter />} />
-            <Route path="/fale-conosco" element={<Contact />} />
-            <Route path="/checkout" element={<Checkout />} />
+              <MaintenanceGate>
+                <Routes>
+                {/* Public Routes */}
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/recuperar-senha" element={<ForgotPassword />} />
+              <Route path="/redefinir-senha" element={<ResetPassword />} />
+              <Route path="/cadastro" element={<Register />} />
+              <Route path="/verificar-email" element={<VerifyEmail />} />
+              <Route path="/minha-conta" element={<Dashboard />} />
+              <Route path="/produto/:id" element={<ProductPage />} />
+              <Route path="/vitrine/:showcaseId" element={<ShowcasePage />} />
+              <Route path="/termos" element={<Terms />} />
+              <Route path="/privacidade" element={<Privacy />} />
+              <Route path="/central-de-ajuda" element={<HelpCenter />} />
+              <Route path="/fale-conosco" element={<Contact />} />
+              <Route path="/checkout" element={<Checkout />} />
 
-            {/* Admin Routes */}
-            <Route path="/entrar-99x-log/login" element={<AdminLogin />} />
-            
-            <Route path="/entrar-99x-log" element={
-              <RequireAuth>
-                <AdminLayout />
-              </RequireAuth>
-            }>
-              <Route index element={<AdminDashboard />} />
-              <Route path="banners" element={<BannersManager />} />
-              <Route path="settings" element={<SettingsManager />} />
-              <Route path="payments" element={<PaymentSettings />} />
-              <Route path="cashback-rules" element={<CashbackRules />} />
-              <Route path="coupons" element={<CouponsManager />} />
-              <Route path="shipping-rules" element={<ShippingRules />} />
-              <Route path="products" element={<ProductsManager />} />
-              <Route path="orders" element={<AdminOrders />} />
-              <Route path="reviews" element={<ReviewsManager />} />
-              <Route path="qa" element={<QAManager />} />
-              <Route path="calculator" element={<SalesCalculator />} />
-              <Route path="newsletter" element={<NewsletterManager />} />
-              <Route path="contact-messages" element={<ContactMessages />} />
-              <Route path="search-trends" element={<SearchTrendsManager />} />
-              <Route path="audit-logs" element={<AuditLogs />} />
-            </Route>
+              {/* Admin Routes */}
+              <Route path="/entrar-99x-log/login" element={<AdminLogin />} />
+              
+              <Route path="/entrar-99x-log" element={
+                <RequireAuth>
+                  <AdminLayout />
+                </RequireAuth>
+              }>
+                <Route index element={<AdminDashboard />} />
+                <Route path="banners" element={<BannersManager />} />
+                <Route path="settings" element={<SettingsManager />} />
+                <Route path="payments" element={<PaymentSettings />} />
+                <Route path="cashback-rules" element={<CashbackRules />} />
+                <Route path="coupons" element={<CouponsManager />} />
+                <Route path="shipping-rules" element={<ShippingRules />} />
+                <Route path="products" element={<ProductsManager />} />
+                <Route path="orders" element={<AdminOrders />} />
+                <Route path="reviews" element={<ReviewsManager />} />
+                <Route path="qa" element={<QAManager />} />
+                <Route path="calculator" element={<SalesCalculator />} />
+                <Route path="newsletter" element={<NewsletterManager />} />
+                <Route path="contact-messages" element={<ContactMessages />} />
+                <Route path="search-trends" element={<SearchTrendsManager />} />
+                <Route path="audit-logs" element={<AuditLogs />} />
+              </Route>
 
-            {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          <Toaster />
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+              </MaintenanceGate>
+              <Toaster />
             </Router>
           </WishlistProvider>
         </CartProvider>

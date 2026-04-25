@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -65,10 +65,10 @@ const PrivacyPage = () => {
       icon: Shield,
       content: (
         <div className="space-y-4">
-          <p>A sua privacidade é muito importante para nós. Na {settings?.siteName || 'BibiMix'}, tratamos seus dados pessoais com transparência, segurança e respeito.</p>
+          <p>A sua privacidade é muito importante para nós. Na {settings?.siteName || 'Bela Amori'}, tratamos seus dados pessoais com transparência, segurança e respeito.</p>
           <p>Esta Política de Privacidade descreve como coletamos, usamos, armazenamos e protegemos suas informações quando você utiliza nosso site e serviços.</p>
           <div className="bg-purple-50 p-6 rounded-2xl border border-purple-100">
-            <p className="font-semibold text-purple-800">Compromisso {settings?.siteName || 'BibiMix'}:</p>
+            <p className="font-semibold text-purple-800">Compromisso {settings?.siteName || 'Bela Amori'}:</p>
             <p className="text-gray-600 mt-2">Seguimos rigorosamente a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018) e as melhores práticas de segurança da informação.</p>
           </div>
         </div>
@@ -274,7 +274,7 @@ const PrivacyPage = () => {
           <p>Se tiver dúvidas sobre como tratamos seus dados ou quiser exercer seus direitos, entre em contato com nosso Encarregado de Proteção de Dados (DPO):</p>
           <div className="bg-purple-600 text-white p-6 rounded-2xl shadow-lg shadow-purple-200">
             <p className="text-purple-200 text-sm mb-1">E-mail para contato</p>
-            <p className="text-xl font-bold">{settings?.contactEmail || 'contato@bibimix.com.br'}</p>
+            <p className="text-xl font-bold">{settings?.contactEmail || 'contato@Bela Amori.com.br'}</p>
             <div className="mt-4 pt-4 border-t border-purple-500/50">
               <p className="text-sm">Prazo de resposta: até 15 dias úteis, conforme previsto na LGPD.</p>
             </div>

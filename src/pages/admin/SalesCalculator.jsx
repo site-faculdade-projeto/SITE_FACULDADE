@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -1758,7 +1758,7 @@ const SalesCalculator = () => {
             ${dataToPrint.map(item => `
               <div class="card">
                 <h2>
-                  ${item.platform === 'site' ? (settings?.siteName || 'BibiMix') : 
+                  ${item.platform === 'site' ? (settings?.siteName || 'Bela Amori') : 
                     item.platform === 'mercadolivre' ? 'Mercado Livre' : 
                     item.platform.charAt(0).toUpperCase() + item.platform.slice(1)}
                 </h2>
@@ -2423,7 +2423,7 @@ const SalesCalculator = () => {
           <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm">
             <div className="flex overflow-x-auto gap-2 border-b border-gray-100 dark:border-gray-800 pb-2 mb-6 scrollbar-hide">
               {[
-                { id: 'site', label: settings?.siteName || 'BibiMix', icon: ShoppingBag },
+                { id: 'site', label: settings?.siteName || 'Bela Amori', icon: ShoppingBag },
                 { id: 'shopee', label: 'Shopee', icon: ShoppingBag },
                 { id: 'mercadolivre', label: 'Mercado Livre', icon: Truck },
                 { id: 'amazon', label: 'Amazon', icon: ShoppingBag },

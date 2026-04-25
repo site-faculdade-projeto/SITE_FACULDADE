@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { LayoutGrid, List, ChevronDown, Filter } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import CategoryShowcaseBlock from '@/components/CategoryShowcaseBlock';
 import { useData } from '@/context/DataContext';
 
 const ProductGrid = ({ 
@@ -12,7 +13,11 @@ const ProductGrid = ({
   sortBy,
   onSortChange,
   showCount = false,
-  onOpenFilters
+  onOpenFilters,
+  inlineShowcases = [],
+  onOpenShowcase,
+  showCatalogControls = true,
+  suppressEmptyState = false
 }) => {
   const navigate = useNavigate();
   const { settings } = useData();
@@ -33,6 +38,84 @@ const ProductGrid = ({
     { value: 'rating', label: 'Melhor Avaliados' },
   ];
 
+  const sortedShowcases = [...(inlineShowcases || [])].sort((a, b) => {
+    const byOrder = (a.order ?? 0) - (b.order ?? 0);
+    if (byOrder !== 0) return byOrder;
+    return (a.insertAfter ?? 8) - (b.insertAfter ?? 8);
+  });
+
+  const buildGridContent = () => {
+    if (!sortedShowcases.length || viewMode !== 'grid') {
+      return products.map((product, index) => (
+        <ProductCard
+          key={product.id}
+          product={product}
+          index={index}
+          viewMode={viewMode}
+          onClick={() => navigate(`/produto/${product.id}`)}
+          onAddToCart={onAddToCart}
+        />
+      ));
+    }
+
+    const entries = [];
+    let cursor = 0;
+
+    sortedShowcases.forEach((showcase) => {
+      const target = Math.min(
+        products.length,
+        Math.max(cursor, Number.isFinite(Number(showcase.insertAfter)) ? Number(showcase.insertAfter) : 8)
+      );
+
+      for (let index = cursor; index < target; index += 1) {
+        const product = products[index];
+        entries.push(
+          <ProductCard
+            key={product.id}
+            product={product}
+            index={index}
+            viewMode={viewMode}
+            onClick={() => navigate(`/produto/${product.id}`)}
+            onAddToCart={onAddToCart}
+          />
+        );
+      }
+
+      entries.push(
+        <div key={`showcase-${showcase.id}`} className="w-full" style={{ gridColumn: '1 / -1' }}>
+          <CategoryShowcaseBlock
+            showcase={showcase}
+            onAddToCart={onAddToCart}
+            onOpenShowcase={onOpenShowcase}
+          />
+        </div>
+      );
+
+      cursor = target;
+    });
+
+    for (let index = cursor; index < products.length; index += 1) {
+      const product = products[index];
+      entries.push(
+        <ProductCard
+          key={product.id}
+          product={product}
+          index={index}
+          viewMode={viewMode}
+          onClick={() => navigate(`/produto/${product.id}`)}
+          onAddToCart={onAddToCart}
+        />
+      );
+    }
+
+    return entries;
+  };
+
+  const gridEntries = viewMode === 'grid' ? buildGridContent() : [];
+  const hasGridEntries = viewMode === 'grid' && gridEntries.length > 0;
+  const hasListEntries = viewMode === 'list' && products.length > 0;
+  const hasAnyEntries = hasGridEntries || hasListEntries;
+
   return (
     <section id="products" className="py-8 px-0 bg-transparent">
       <div className="w-full">
@@ -44,34 +127,34 @@ const ProductGrid = ({
             transition={{ duration: 0.6 }}
             className="text-left"
           >
-          <h2 
-            className="text-3xl md:text-4xl font-black mb-2"
-            style={{ color: titlesStyle.baseColor || '#1f2937' }}
-          >
-              {title.split(' ').map((word, i) => {
-                if (i === title.split(' ').length - 1) {
-                  const isGradient = titlesStyle.type === 'gradient';
-                  return (
-                    <span 
-                      key={i} 
-                      className={isGradient ? "bg-clip-text text-transparent" : ""}
-                      style={{
-                        backgroundImage: isGradient ? `linear-gradient(to right, ${titlesStyle.gradientFrom}, ${titlesStyle.gradientTo})` : 'none',
-                        color: isGradient ? 'transparent' : titlesStyle.solid
-                      }}
-                    >
-                      {word}
-                    </span>
-                  );
-                }
-                return <span key={i}>{word} </span>;
-              })}
-            </h2>
+          {String(title || '').trim() ? (
+            <h2 
+              className="text-3xl md:text-4xl font-black mb-2"
+              style={{ color: titlesStyle.baseColor || '#1f2937' }}
+            >
+                {title.split(' ').map((word, i) => {
+                  if (i === title.split(' ').length - 1) {
+                    const isGradient = titlesStyle.type === 'gradient';
+                    return (
+                      <span 
+                        key={i} 
+                        className={isGradient ? "bg-clip-text text-transparent" : ""}
+                        style={{
+                          backgroundImage: isGradient ? `linear-gradient(to right, ${titlesStyle.gradientFrom}, ${titlesStyle.gradientTo})` : 'none',
+                          color: isGradient ? 'transparent' : titlesStyle.solid
+                        }}
+                      >
+                        {word}
+                      </span>
+                    );
+                  }
+                  return <span key={i}>{word} </span>;
+                })}
+              </h2>
+          ) : null}
             {showCount && (
               <p className="text-base text-gray-500 font-medium mt-4">
-                {products.length === 0
-                  ? 'Nenhum produto encontrado.'
-                  : `Encontramos ${products.length} ${products.length === 1 ? 'produto' : 'produtos'} !`}
+                {`${products.length} ${products.length === 1 ? 'Produto Encontrado' : 'Produtos Encontrados'}`}
               </p>
             )}
           </motion.div>
@@ -88,59 +171,65 @@ const ProductGrid = ({
               </button>
             )}
 
-            {/* View Mode Toggle */}
-            <div className="hidden sm:flex items-center bg-white rounded-xl p-1 shadow-sm border border-gray-100">
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-              >
-                <LayoutGrid className="w-5 h-5" />
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
-              >
-                <List className="w-5 h-5" />
-              </button>
-            </div>
+            {showCatalogControls ? (
+              <>
+                {/* View Mode Toggle */}
+                <div className="hidden sm:flex items-center bg-white rounded-xl p-1 shadow-sm border border-gray-100">
+                  <button
+                    onClick={() => setViewMode('grid')}
+                    className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                  >
+                    <LayoutGrid className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={() => setViewMode('list')}
+                    className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-theme-primary/10 text-theme-primary shadow-sm' : 'text-gray-400 hover:text-gray-600'}`}
+                  >
+                    <List className="w-5 h-5" />
+                  </button>
+                </div>
 
-            {/* Sort Dropdown */}
-            <div className="relative group min-w-[180px]">
-              <div className="absolute inset-0 bg-theme-primary/10 rounded-xl blur opacity-50 group-hover:opacity-100 transition-opacity"></div>
-              <div className="relative flex items-center bg-white border border-gray-100 rounded-xl px-4 py-2.5 cursor-pointer">
-                <select
-                  value={sortBy}
-                  onChange={(e) => onSortChange(e.target.value)}
-                  className="w-full bg-transparent appearance-none outline-none text-sm font-bold text-gray-700 pr-8 cursor-pointer"
-                >
-                  {sortOptions.map(option => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none group-hover:text-primary transition-colors" />
-              </div>
-            </div>
+                {/* Sort Dropdown */}
+                <div className="relative group min-w-[180px]">
+                  <div className="absolute inset-0 bg-theme-primary/10 rounded-xl blur opacity-50 group-hover:opacity-100 transition-opacity"></div>
+                  <div className="relative flex items-center bg-white border border-gray-100 rounded-xl px-4 py-2.5 cursor-pointer">
+                    <select
+                      value={sortBy}
+                      onChange={(e) => onSortChange(e.target.value)}
+                      className="w-full bg-transparent appearance-none outline-none text-sm font-bold text-gray-700 pr-8 cursor-pointer"
+                    >
+                      {sortOptions.map(option => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none group-hover:text-primary transition-colors" />
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
 
-        {products.length > 0 ? (
+        {hasAnyEntries ? (
           <div className={
             viewMode === 'grid' 
-              ? "grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6"
+              ? "grid [grid-template-columns:repeat(auto-fit,minmax(220px,320px))] justify-center gap-3 sm:gap-6"
               : "flex flex-col gap-4"
           }>
-            {products.map((product, index) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                index={index}
-                viewMode={viewMode}
-                onClick={() => navigate(`/produto/${product.id}`)}
-                onAddToCart={onAddToCart}
-              />
-            ))}
+            {viewMode === 'grid'
+              ? gridEntries
+              : products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={index}
+                  viewMode={viewMode}
+                  onClick={() => navigate(`/produto/${product.id}`)}
+                  onAddToCart={onAddToCart}
+                />
+              ))}
           </div>
-        ) : (
+        ) : suppressEmptyState ? null : (
           <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-gray-100">
             <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
               <span className="text-4xl">🔍</span>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mail, Lock, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -22,7 +22,7 @@ const AuthModal = ({ isOpen, onClose, onLogin }) => {
       email: formData.email,
     };
     onLogin(user);
-    localStorage.setItem('bibiMixUser', JSON.stringify(user));
+    localStorage.setItem('Bela AmoriUser', JSON.stringify(user));
     toast({
       title: isSignUp ? "Bem-vindo a bordo! 🎉" : "Bem-vindo de volta! 👋",
       description: `Sucesso ao ${isSignUp ? 'cadastrar' : 'entrar'} como ${user.name}`,
@@ -64,7 +64,7 @@ const AuthModal = ({ isOpen, onClose, onLogin }) => {
                     <User className="w-8 h-8 text-white" />
                   </div>
                   <h2 className="text-3xl font-black text-gray-800 mb-2">
-                    {isSignUp ? `Junte-se a ${settings?.siteName || 'BibiMix'}` : 'Bem-vindo de volta'}
+                    {isSignUp ? `Junte-se a ${settings?.siteName || 'Bela Amori'}` : 'Bem-vindo de volta'}
                   </h2>
                   <p className="text-gray-600">
                     {isSignUp ? 'Crie sua conta para começar a comprar' : 'Faça login para continuar comprando'}

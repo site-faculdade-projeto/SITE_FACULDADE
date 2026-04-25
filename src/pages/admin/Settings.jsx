@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import CustomerManagement from '@/components/admin/CustomerManagement';
 import AdminUserManagement from '@/components/admin/AdminUserManagement';
 import CategoryManager from '@/components/admin/CategoryManager';
+import CategoryShowcaseManager from '@/components/admin/CategoryShowcaseManager';
 import BannersManager from './Banners';
 import SearchTrendsManager from './SearchTrends';
 
@@ -28,17 +29,30 @@ const ICON_OPTIONS = [
 
 const SECTIONS = [
   { id: 'categories', label: 'Gerenciar Categorias', icon: Tag },
+  { id: 'category_showcases', label: 'Vitrine de Produtos', icon: LayoutTemplate },
   { id: 'banners', label: 'Gerenciar Banners', icon: Image },
   { id: 'search_trends', label: 'Tendências de Busca', icon: TrendingUp },
   { id: 'nav', label: 'Barra de Navegação', icon: LayoutTemplate },
   { id: 'topbar', label: 'Barra de Avisos', icon: Megaphone },
   { id: 'visual', label: 'Personalização Visual', icon: Palette },
   { id: 'email', label: 'Configurações de E-mail', icon: Mail },
+  { id: 'maintenance', label: 'Modo Manutenção', icon: AlertTriangle },
   { id: 'oauth_google', label: 'OAuth Google', icon: Shield },
   { id: 'security', label: 'Segurança Admin', icon: Shield },
   { id: 'customers', label: 'Gerenciar Clientes', icon: Users },
   { id: 'admin_users', label: 'Gerenciar Administradores', icon: Shield },
 ];
+
+const toBooleanSetting = (value, fallback = true) => {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['0', 'false', 'off', 'no'].includes(normalized)) return false;
+    if (['1', 'true', 'on', 'yes'].includes(normalized)) return true;
+  }
+  if (typeof value === 'number') return value !== 0;
+  return Boolean(value);
+};
 
 const SettingsManager = () => {
   const { settings, updateSettings, categories } = useData();
@@ -102,23 +116,47 @@ const SettingsManager = () => {
     solid: '#dc2626',
     gradientFrom: '#dc2626',
     gradientTo: '#f97316',
-    image: ''
+    backgroundFit: 'cover',
+    backgroundScale: 100,
+    scaleByViewport: false,
+    scaleViewportBreakpoint: 1023,
+    image: '',
+    mobileImage: '',
+    mobileBreakpoint: 1023,
+    slides: [],
+    slideInterval: 6,
+    showWhenEmpty: false
   });
   const getDefaultTopBarTextColor = () => '#ffffff';
   const getDefaultTopBarSpeed = () => 25;
+  const getDefaultTopBarHeight = () => 40;
+  const getDefaultTopBarItemSize = () => 16;
+  const getDefaultTopBarTextStyle = () => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 12,
+    color: '#ffffff',
+    fontWeight: 700,
+    italic: false,
+    uppercase: true
+  });
   const getDefaultNavBackground = () => ({
     type: 'gradient',
     solid: '#dc2626',
     gradientFrom: '#dc2626',
     gradientTo: '#f97316',
-    image: ''
+    image: '',
+    iconSize: 40,
+    textSize: 11,
+    heightPx: 96,
+    contentMode: 'both'
   });
   const getDefaultHeaderBackground = () => ({
     type: 'gradient',
     solid: '#f97316',
     gradientFrom: '#ec4899',
     gradientTo: '#eab308',
-    image: ''
+    image: '',
+    menuHeightPx: 132
   });
   const getDefaultHeaderFrieze = () => ({
     enabled: true,
@@ -140,7 +178,20 @@ const SettingsManager = () => {
     borderColor: '#facc15',
     glowColor: '#f59e0b',
     disableBorder: false,
-    intensity: 70
+    intensity: 70,
+    addIcon: 'shopping_cart',
+    addIconUrl: '',
+    addIconSize: 20,
+    cartIcon: 'shopping_cart',
+    cartIconUrl: '',
+    cartIconSize: 36,
+    cartLabel: 'Meu Carrinho',
+    cartPanelTitle: 'Carrinho de Compras',
+    cartClearButtonLabel: 'Limpar carrinho',
+    transparentHeaderOverCarousel: false,
+    transparentHeaderOpacity: 24,
+    transparentSearchOpacity: 45,
+    transparentHeaderBlur: 3
   });
   const getDefaultSearchBarStyle = () => ({
     variant: 'classic',
@@ -241,6 +292,10 @@ const SettingsManager = () => {
   });
 
   const [formData, setFormData] = useState({
+    siteName: 'Bela Amori',
+    contactEmail: 'contato@Bela Amori.com.br',
+    browserTabText: '',
+    productAddButtonMode: 'text_icon',
     headerLogo: '',
     headerBackground: getDefaultHeaderBackground(),
     headerFrieze: getDefaultHeaderFrieze(),
@@ -256,9 +311,19 @@ const SettingsManager = () => {
     topBarBackground: getDefaultTopBarBackground(),
     topBarTextColor: getDefaultTopBarTextColor(),
     topBarSpeed: getDefaultTopBarSpeed(),
+    topBarHeight: getDefaultTopBarHeight(),
+    topBarItemSize: getDefaultTopBarItemSize(),
+    topBarTextStyle: getDefaultTopBarTextStyle(),
     navItems: [],
     navHiddenIds: [],
+    instagramUrl: '',
+    tiktokUrl: '',
+    youtubeUrl: '',
+    shopeeUrl: '',
+    mercadolivreUrl: '',
+    amazonUrl: '',
     homeButtonsEffects: getDefaultHomeButtonsEffects(),
+    homeLooseCardsEnabled: true,
     searchBarStyle: getDefaultSearchBarStyle(),
     headerStarsEffect: getDefaultHeaderStarsEffect()
   });
@@ -267,12 +332,28 @@ const SettingsManager = () => {
     googleClientId: '',
     googleSupportEmail: ''
   });
+  const [maintenanceSettings, setMaintenanceSettings] = useState({
+    maintenanceEnabled: false,
+    maintenanceScheduleEnabled: false,
+    maintenanceWindowStart: '',
+    maintenanceWindowEnd: '',
+    maintenanceIpWhitelist: '',
+    maintenanceTitle: 'Estamos em manutenção',
+    maintenanceMessage: 'Estamos realizando melhorias para oferecer uma experiência melhor. Tente novamente em alguns instantes.',
+    maintenanceEstimatedEnd: '',
+    maintenanceShowContact: true,
+    maintenanceContactEmail: '',
+    maintenanceContactPhone: '',
+    maintenanceCtaLabel: '',
+    maintenanceCtaUrl: ''
+  });
   const [themePreviewHover, setThemePreviewHover] = useState({
     primary: false,
     secondary: false,
     accent: false
   });
   const [topBarBackgroundUploading, setTopBarBackgroundUploading] = useState(false);
+  const [topBarBackgroundMobileUploading, setTopBarBackgroundMobileUploading] = useState(false);
   const [navBackgroundUploading, setNavBackgroundUploading] = useState(false);
   const [visualUploading, setVisualUploading] = useState({
     headerLogo: false,
@@ -286,12 +367,25 @@ const SettingsManager = () => {
     youtubeIcon: false,
     shopeeIcon: false,
     mercadolivreIcon: false,
-    amazonIcon: false
+    amazonIcon: false,
+    addButtonIcon: false,
+    cartButtonIcon: false
   });
   const [navIconUploading, setNavIconUploading] = useState({});
   const [topBarIconUploading, setTopBarIconUploading] = useState({});
+  const [topBarSlideUploading, setTopBarSlideUploading] = useState({});
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [blockedDeletion, setBlockedDeletion] = useState(null); // { count, name }
+  const [topBarScaleDraft, setTopBarScaleDraft] = useState('100');
+  const [topBarBreakpointDraft, setTopBarBreakpointDraft] = useState('1023');
+  const [topBarScaleViewportDraft, setTopBarScaleViewportDraft] = useState('1023');
+  const [navIconSizeDraft, setNavIconSizeDraft] = useState('40');
+  const [navTextSizeDraft, setNavTextSizeDraft] = useState('11');
+  const [navHeightDraft, setNavHeightDraft] = useState('96');
+  const [headerMenuHeightDraft, setHeaderMenuHeightDraft] = useState('132');
+  const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
+    typeof window !== 'undefined' ? window.innerWidth : 1920
+  ));
   const normalizeThemeColors = (themeColors) => {
     const defaults = getDefaultThemeColors();
     const source = themeColors || {};
@@ -358,8 +452,22 @@ const SettingsManager = () => {
   const updateTopBarIconUploading = (index, value) => {
     setTopBarIconUploading((prev) => ({ ...prev, [index]: value }));
   };
+  const updateTopBarSlideUploading = (index, value) => {
+    setTopBarSlideUploading((prev) => ({ ...prev, [index]: value }));
+  };
   const normalizeTopBarConfig = (value) => {
-    if (Array.isArray(value)) return { enabled: true, items: value };
+    if (Array.isArray(value)) {
+      return {
+        enabled: true,
+        items: value,
+        background: getDefaultTopBarBackground(),
+        textColor: getDefaultTopBarTextColor(),
+        textStyle: getDefaultTopBarTextStyle(),
+        speed: getDefaultTopBarSpeed(),
+        heightPx: getDefaultTopBarHeight(),
+        itemSizePx: getDefaultTopBarItemSize()
+      };
+    }
     if (value && typeof value === 'object') {
       const background = value.background && typeof value.background === 'object'
         ? value.background
@@ -386,13 +494,49 @@ const SettingsManager = () => {
           solid: background.solid || '#dc2626',
           gradientFrom: background.gradientFrom || '#dc2626',
           gradientTo: background.gradientTo || '#f97316',
-          image: background.image || ''
+          backgroundFit: ['cover', 'contain', 'auto'].includes(background.backgroundFit) ? background.backgroundFit : 'cover',
+          backgroundScale: Number.isFinite(Number(background.backgroundScale))
+            ? Math.max(50, Math.min(200, Number(background.backgroundScale)))
+            : 100,
+          scaleByViewport: Boolean(background.scaleByViewport),
+          scaleViewportBreakpoint: Number.isFinite(Number(background.scaleViewportBreakpoint))
+            ? Math.max(360, Math.min(3840, Number(background.scaleViewportBreakpoint)))
+            : 1023,
+          image: background.image || '',
+          mobileImage: background.mobileImage || '',
+          mobileBreakpoint: Number.isFinite(Number(background.mobileBreakpoint)) ? Number(background.mobileBreakpoint) : 1023,
+          slides: Array.isArray(background.slides)
+            ? background.slides
+              .map((slide) => ({
+                image: String(slide?.image || ''),
+                link: String(slide?.link || '')
+              }))
+              .filter((slide) => slide.image)
+            : [],
+          slideInterval: Number.isFinite(Number(background.slideInterval)) ? Number(background.slideInterval) : 6,
+          showWhenEmpty: Boolean(background.showWhenEmpty)
         },
         textColor: value.textColor || getDefaultTopBarTextColor(),
-        speed: Number.isFinite(Number(value.speed)) ? Number(value.speed) : getDefaultTopBarSpeed()
+        textStyle: {
+          ...getDefaultTopBarTextStyle(),
+          ...(value.textStyle || {}),
+          color: value?.textStyle?.color || value.textColor || getDefaultTopBarTextColor()
+        },
+        speed: Number.isFinite(Number(value.speed)) ? Number(value.speed) : getDefaultTopBarSpeed(),
+        heightPx: Number.isFinite(Number(value.heightPx)) ? Number(value.heightPx) : getDefaultTopBarHeight(),
+        itemSizePx: Number.isFinite(Number(value.itemSizePx)) ? Number(value.itemSizePx) : getDefaultTopBarItemSize()
       };
     }
-    return { enabled: true, items: [], background: getDefaultTopBarBackground(), textColor: getDefaultTopBarTextColor(), speed: getDefaultTopBarSpeed() };
+    return {
+      enabled: true,
+      items: [],
+      background: getDefaultTopBarBackground(),
+      textColor: getDefaultTopBarTextColor(),
+      textStyle: getDefaultTopBarTextStyle(),
+      speed: getDefaultTopBarSpeed(),
+      heightPx: getDefaultTopBarHeight(),
+      itemSizePx: getDefaultTopBarItemSize()
+    };
   };
   const normalizeNavBackground = (value) => {
     if (value && typeof value === 'object') {
@@ -401,7 +545,11 @@ const SettingsManager = () => {
         solid: value.solid || '#dc2626',
         gradientFrom: value.gradientFrom || '#dc2626',
         gradientTo: value.gradientTo || '#f97316',
-        image: value.image || ''
+        image: value.image || '',
+        iconSize: Math.max(20, Math.min(64, Number(value.iconSize) || 40)),
+        textSize: Math.max(9, Math.min(24, Number(value.textSize) || 11)),
+        heightPx: Math.max(40, Math.min(180, Number(value.heightPx) || 96)),
+        contentMode: ['both', 'text_only', 'icon_only'].includes(value.contentMode) ? value.contentMode : 'both'
       };
     }
     if (typeof value === 'string' && value) {
@@ -460,6 +608,27 @@ const SettingsManager = () => {
             googleClientId: response.data.googleClientId || '',
             googleSupportEmail: response.data.googleSupportEmail || ''
           });
+          setMaintenanceSettings({
+            maintenanceEnabled: response.data.maintenanceEnabled === true,
+            maintenanceScheduleEnabled: response.data.maintenanceScheduleEnabled === true,
+            maintenanceWindowStart: response.data.maintenanceWindowStart
+              ? new Date(response.data.maintenanceWindowStart).toISOString().slice(0, 16)
+              : '',
+            maintenanceWindowEnd: response.data.maintenanceWindowEnd
+              ? new Date(response.data.maintenanceWindowEnd).toISOString().slice(0, 16)
+              : '',
+            maintenanceIpWhitelist: response.data.maintenanceIpWhitelist || '',
+            maintenanceTitle: response.data.maintenanceTitle || 'Estamos em manutenção',
+            maintenanceMessage: response.data.maintenanceMessage || 'Estamos realizando melhorias para oferecer uma experiência melhor. Tente novamente em alguns instantes.',
+            maintenanceEstimatedEnd: response.data.maintenanceEstimatedEnd
+              ? new Date(response.data.maintenanceEstimatedEnd).toISOString().slice(0, 16)
+              : '',
+            maintenanceShowContact: response.data.maintenanceShowContact !== false,
+            maintenanceContactEmail: response.data.maintenanceContactEmail || '',
+            maintenanceContactPhone: response.data.maintenanceContactPhone || '',
+            maintenanceCtaLabel: response.data.maintenanceCtaLabel || '',
+            maintenanceCtaUrl: response.data.maintenanceCtaUrl || ''
+          });
           if (response.data.smtp_host) {
             setEmailSettings({
                 ...response.data,
@@ -485,9 +654,10 @@ const SettingsManager = () => {
       const topBarConfig = normalizeTopBarConfig(settings.topBarItems);
       setFormData({
         ...settings,
-        siteName: settings.siteName || 'BibiMix',
-    contactEmail: settings.contactEmail || 'contato@bibimix.com.br',
-    headerLogo: settings.headerLogo || '',
+        siteName: settings.siteName || 'Bela Amori',
+        contactEmail: settings.contactEmail || 'contato@Bela Amori.com.br',
+        browserTabText: settings.browserTabText || '',
+        headerLogo: settings.headerLogo || '',
         headerBackground: settings.headerBackground || getDefaultHeaderBackground(),
         headerFrieze: settings.headerFrieze || getDefaultHeaderFrieze(),
         mainBackground: settings.mainBackground || getDefaultMainBackground(),
@@ -500,15 +670,26 @@ const SettingsManager = () => {
         youtubeIcon: settings.youtubeIcon || '',
         shopeeIcon: settings.shopeeIcon || '',
         mercadolivreIcon: settings.mercadolivreIcon || '',
-        amazonIcon: settings.amazonIcon || '',
+    amazonIcon: settings.amazonIcon || '',
+    instagramUrl: settings.instagramUrl || '',
+    tiktokUrl: settings.tiktokUrl || '',
+    youtubeUrl: settings.youtubeUrl || '',
+    shopeeUrl: settings.shopeeUrl || '',
+    mercadolivreUrl: settings.mercadolivreUrl || '',
+    amazonUrl: settings.amazonUrl || '',
         topBarItems: topBarConfig.items,
         topBarEnabled: topBarConfig.enabled,
         topBarBackground: topBarConfig.background || getDefaultTopBarBackground(),
         topBarTextColor: topBarConfig.textColor || getDefaultTopBarTextColor(),
         topBarSpeed: Number.isFinite(Number(topBarConfig.speed)) ? Number(topBarConfig.speed) : getDefaultTopBarSpeed(),
+        topBarHeight: Number.isFinite(Number(topBarConfig.heightPx)) ? Number(topBarConfig.heightPx) : getDefaultTopBarHeight(),
+        topBarItemSize: Number.isFinite(Number(topBarConfig.itemSizePx)) ? Number(topBarConfig.itemSizePx) : getDefaultTopBarItemSize(),
+        topBarTextStyle: { ...getDefaultTopBarTextStyle(), ...(topBarConfig.textStyle || {}) },
         navItems: mergeNavItemsWithCategories(settings.navItems || [], categories, settings.navHiddenIds || []),
         navHiddenIds: settings.navHiddenIds || [],
         homeButtonsEffects: settings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
+        homeLooseCardsEnabled: toBooleanSetting(settings.homeLooseCardsEnabled, true),
+        productAddButtonMode: settings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
         searchBarStyle: settings.searchBarStyle || getDefaultSearchBarStyle(),
         headerStarsEffect: settings.headerStarsEffect || getDefaultHeaderStarsEffect(),
         titlesStyle: settings.titlesStyle || getDefaultTitlesStyle(),
@@ -938,6 +1119,92 @@ const SettingsManager = () => {
       }
     }
   };
+  const handleTopBarBackgroundMobileUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const previousPath = getVisualPath(formData.topBarBackground?.mobileImage);
+    setTopBarBackgroundMobileUploading(true);
+    try {
+      const imageUrl = await uploadVisualFile('topbar-background-mobile', file);
+      updateTopBarBackground({ mobileImage: imageUrl });
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem mobile.');
+    } finally {
+      setTopBarBackgroundMobileUploading(false);
+      event.target.value = '';
+    }
+  };
+  const handleTopBarBackgroundMobileRemove = async () => {
+    const previousPath = getVisualPath(formData.topBarBackground?.mobileImage);
+    updateTopBarBackground({ mobileImage: '' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem mobile:', error);
+      }
+    }
+  };
+  const getTopBarSlides = () => {
+    const slides = formData.topBarBackground?.slides;
+    return Array.isArray(slides) ? slides : [];
+  };
+  const handleAddTopBarSlide = () => {
+    const nextSlides = [...getTopBarSlides(), { image: '', link: '' }];
+    updateTopBarBackground({ slides: nextSlides });
+  };
+  const handleTopBarSlideChange = (index, field, value) => {
+    const nextSlides = [...getTopBarSlides()];
+    nextSlides[index] = { ...nextSlides[index], [field]: value };
+    updateTopBarBackground({ slides: nextSlides });
+  };
+  const handleTopBarSlideUpload = async (index, event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const slides = getTopBarSlides();
+    const previousPath = getVisualPath(slides[index]?.image);
+    updateTopBarSlideUploading(index, true);
+    try {
+      const imageUrl = await uploadVisualFile('topbar-slide', file);
+      const nextSlides = [...slides];
+      nextSlides[index] = { ...nextSlides[index], image: imageUrl };
+      updateTopBarBackground({ slides: nextSlides });
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem.');
+    } finally {
+      updateTopBarSlideUploading(index, false);
+      event.target.value = '';
+    }
+  };
+  const handleRemoveTopBarSlide = async (index) => {
+    const slides = getTopBarSlides();
+    const previousPath = getVisualPath(slides[index]?.image);
+    const nextSlides = slides.filter((_, idx) => idx !== index);
+    updateTopBarBackground({ slides: nextSlides });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem do slide:', error);
+      }
+    }
+  };
   const updateNavBackground = (value) => {
     setFormData((prev) => {
       const currentBg = prev.navBackground;
@@ -1015,6 +1282,74 @@ const SettingsManager = () => {
       }
     }));
   };
+  const handleAddButtonIconUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const previousPath = getVisualPath(formData.homeButtonsEffects?.addIconUrl);
+    updateVisualUploading('addButtonIcon', true);
+    try {
+      const imageUrl = await uploadVisualFile('add-button-icon', file);
+      updateHomeButtonsEffects({ addIcon: 'custom', addIconUrl: imageUrl });
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem.');
+    } finally {
+      updateVisualUploading('addButtonIcon', false);
+      event.target.value = '';
+    }
+  };
+  const handleAddButtonIconRemove = async () => {
+    const previousPath = getVisualPath(formData.homeButtonsEffects?.addIconUrl);
+    updateHomeButtonsEffects({ addIconUrl: '', addIcon: 'shopping_cart' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover ícone do botão:', error);
+      }
+    }
+  };
+  const handleCartButtonIconUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const previousPath = getVisualPath(formData.homeButtonsEffects?.cartIconUrl);
+    updateVisualUploading('cartButtonIcon', true);
+    try {
+      const imageUrl = await uploadVisualFile('cart-button-icon', file);
+      updateHomeButtonsEffects({ cartIcon: 'custom', cartIconUrl: imageUrl });
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem.');
+    } finally {
+      updateVisualUploading('cartButtonIcon', false);
+      event.target.value = '';
+    }
+  };
+  const handleCartButtonIconRemove = async () => {
+    const previousPath = getVisualPath(formData.homeButtonsEffects?.cartIconUrl);
+    updateHomeButtonsEffects({ cartIconUrl: '', cartIcon: 'shopping_cart' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover ícone do carrinho:', error);
+      }
+    }
+  };
   const updateSearchBarStyle = (value) => {
     setFormData((prev) => ({
       ...prev,
@@ -1091,8 +1426,11 @@ const SettingsManager = () => {
         enabled: formData.topBarEnabled !== false, 
         items: formData.topBarItems,
         background: formData.topBarBackground || getDefaultTopBarBackground(),
-        textColor: formData.topBarTextColor || getDefaultTopBarTextColor(),
-        speed: Number.isFinite(Number(formData.topBarSpeed)) ? Number(formData.topBarSpeed) : getDefaultTopBarSpeed()
+        textColor: formData.topBarTextColor || formData.topBarTextStyle?.color || getDefaultTopBarTextColor(),
+        textStyle: { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) },
+        speed: Number.isFinite(Number(formData.topBarSpeed)) ? Number(formData.topBarSpeed) : getDefaultTopBarSpeed(),
+        heightPx: Number.isFinite(Number(formData.topBarHeight)) ? Number(formData.topBarHeight) : getDefaultTopBarHeight(),
+        itemSizePx: Number.isFinite(Number(formData.topBarItemSize)) ? Number(formData.topBarItemSize) : getDefaultTopBarItemSize()
       } 
     });
   };
@@ -1163,6 +1501,7 @@ const SettingsManager = () => {
       ...settings,
       siteName: formData.siteName,
       contactEmail: formData.contactEmail,
+      browserTabText: formData.browserTabText,
       headerLogo: formData.headerLogo,
       headerBackground: formData.headerBackground,
       headerFrieze: formData.headerFrieze,
@@ -1173,6 +1512,8 @@ const SettingsManager = () => {
       footerTextColor: formData.footerTextColor,
       scrollbar: formData.scrollbar,
       homeButtonsEffects: formData.homeButtonsEffects,
+      homeLooseCardsEnabled: toBooleanSetting(formData.homeLooseCardsEnabled, true),
+      productAddButtonMode: formData.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: formData.searchBarStyle,
       headerStarsEffect: formData.headerStarsEffect,
       titlesStyle: formData.titlesStyle,
@@ -1182,12 +1523,21 @@ const SettingsManager = () => {
       youtubeIcon: formData.youtubeIcon,
       shopeeIcon: formData.shopeeIcon,
       mercadolivreIcon: formData.mercadolivreIcon,
-      amazonIcon: formData.amazonIcon
+      amazonIcon: formData.amazonIcon,
+      instagramUrl: formData.instagramUrl,
+      tiktokUrl: formData.tiktokUrl,
+      youtubeUrl: formData.youtubeUrl,
+      shopeeUrl: formData.shopeeUrl,
+      mercadolivreUrl: formData.mercadolivreUrl,
+      amazonUrl: formData.amazonUrl
     };
     await updateSettings(nextSettings);
     // await cleanupVisualFiles(nextSettings); // Desabilitado para evitar remoção acidental de arquivos que ainda podem estar em uso ou referenciados de outra forma
     setFormData((prev) => ({
       ...prev,
+        siteName: nextSettings.siteName || 'Bela Amori',
+        contactEmail: nextSettings.contactEmail || 'contato@Bela Amori.com.br',
+        browserTabText: nextSettings.browserTabText || '',
       headerLogo: nextSettings.headerLogo || '',
       headerBackground: nextSettings.headerBackground || getDefaultHeaderBackground(),
       headerFrieze: nextSettings.headerFrieze || getDefaultHeaderFrieze(),
@@ -1197,6 +1547,8 @@ const SettingsManager = () => {
       footerBackground: nextSettings.footerBackground || getDefaultFooterBackground(),
       footerTextColor: nextSettings.footerTextColor || '#ffffff',
       homeButtonsEffects: nextSettings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
+      homeLooseCardsEnabled: toBooleanSetting(nextSettings.homeLooseCardsEnabled, true),
+      productAddButtonMode: nextSettings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: nextSettings.searchBarStyle || getDefaultSearchBarStyle(),
       headerStarsEffect: nextSettings.headerStarsEffect || getDefaultHeaderStarsEffect(),
       instagramIcon: nextSettings.instagramIcon || '',
@@ -1204,7 +1556,13 @@ const SettingsManager = () => {
       youtubeIcon: nextSettings.youtubeIcon || '',
       shopeeIcon: nextSettings.shopeeIcon || '',
       mercadolivreIcon: nextSettings.mercadolivreIcon || '',
-      amazonIcon: nextSettings.amazonIcon || ''
+      amazonIcon: nextSettings.amazonIcon || '',
+      instagramUrl: nextSettings.instagramUrl || '',
+      tiktokUrl: nextSettings.tiktokUrl || '',
+      youtubeUrl: nextSettings.youtubeUrl || '',
+      shopeeUrl: nextSettings.shopeeUrl || '',
+      mercadolivreUrl: nextSettings.mercadolivreUrl || '',
+      amazonUrl: nextSettings.amazonUrl || ''
     }));
   };
 
@@ -1235,8 +1593,8 @@ const SettingsManager = () => {
           ...formData,
           ...emailSettings,
           ...paymentSettings,
-          siteName: settings?.siteName || 'BibiMix',
-          contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+          siteName: formData.siteName || settings?.siteName || 'Bela Amori',
+          contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
         };
         await axios.put('/api/settings', fullPayload);
         alert(`Configurações de ${sectionName} salvas com sucesso!`);
@@ -1253,8 +1611,8 @@ const SettingsManager = () => {
         ...formData,
         ...emailSettings,
         ...paymentSettings,
-        siteName: settings?.siteName || 'BibiMix',
-        contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
       };
       await axios.put('/api/settings', fullPayload);
       alert('Configurações de pagamento salvas com sucesso!');
@@ -1273,8 +1631,8 @@ const SettingsManager = () => {
         ...emailSettings,
         ...paymentSettings,
         ...googleOauthSettings,
-        siteName: settings?.siteName || 'BibiMix',
-        contactEmail: settings?.contactEmail || 'contato@bibimix.com.br'
+        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
       };
       await axios.put('/api/settings', fullPayload);
       alert('Configurações do Google OAuth salvas com sucesso!');
@@ -1286,8 +1644,32 @@ const SettingsManager = () => {
     }
   };
 
+  const saveMaintenanceSettings = async () => {
+    try {
+      const fullPayload = {
+        ...settings,
+        ...formData,
+        ...emailSettings,
+        ...paymentSettings,
+        ...googleOauthSettings,
+        ...maintenanceSettings,
+        maintenanceWindowStart: maintenanceSettings.maintenanceWindowStart || null,
+        maintenanceWindowEnd: maintenanceSettings.maintenanceWindowEnd || null,
+        maintenanceIpWhitelist: maintenanceSettings.maintenanceIpWhitelist || null,
+        maintenanceEstimatedEnd: maintenanceSettings.maintenanceEstimatedEnd || null,
+        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
+      };
+      await axios.put('/api/settings', fullPayload);
+      alert('Configurações de manutenção salvas com sucesso!');
+    } catch (error) {
+      console.error('Erro ao salvar manutenção:', error);
+      alert(error.response?.data?.message || 'Erro ao salvar configurações de manutenção.');
+    }
+  };
+
   const adminAuthConfig = () => {
-    const token = sessionStorage.getItem('bibiMixAdminToken');
+    const token = sessionStorage.getItem('Bela AmoriAdminToken');
     return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
   };
 
@@ -1344,27 +1726,148 @@ const SettingsManager = () => {
 
   const topBarBackground = formData.topBarBackground || getDefaultTopBarBackground();
   const topBarBackgroundType = topBarBackground.type || 'gradient';
-  const topBarTextColor = formData.topBarTextColor || getDefaultTopBarTextColor();
+  const topBarBackgroundFit = ['cover', 'contain', 'auto'].includes(topBarBackground.backgroundFit)
+    ? topBarBackground.backgroundFit
+    : 'cover';
+  const topBarBackgroundScale = Number.isFinite(Number(topBarBackground.backgroundScale))
+    ? Math.max(50, Math.min(200, Number(topBarBackground.backgroundScale)))
+    : 100;
+  const topBarScaleByViewport = Boolean(topBarBackground.scaleByViewport);
+  const topBarScaleViewportBreakpoint = Number.isFinite(Number(topBarBackground.scaleViewportBreakpoint))
+    ? Math.max(360, Math.min(3840, Number(topBarBackground.scaleViewportBreakpoint)))
+    : 1023;
+  const topBarMobileBreakpoint = Number.isFinite(Number(topBarBackground.mobileBreakpoint))
+    ? Math.max(360, Math.min(1920, Number(topBarBackground.mobileBreakpoint)))
+    : 1023;
+  const navBackgroundForDraft = normalizeNavBackground(formData.navBackground);
+  const normalizedHeaderBackgroundForDraft = (() => {
+    const bg = formData.headerBackground;
+    return typeof bg === 'string'
+      ? { ...getDefaultHeaderBackground(), image: bg, type: bg ? 'image' : 'gradient' }
+      : { ...getDefaultHeaderBackground(), ...(bg || {}) };
+  })();
+  const headerMenuHeightPx = Math.max(72, Math.min(260, Number(normalizedHeaderBackgroundForDraft.menuHeightPx) || 132));
+  useEffect(() => {
+    setTopBarScaleDraft(String(topBarBackgroundScale));
+  }, [topBarBackgroundScale]);
+  useEffect(() => {
+    setTopBarBreakpointDraft(String(topBarMobileBreakpoint));
+  }, [topBarMobileBreakpoint]);
+  useEffect(() => {
+    setTopBarScaleViewportDraft(String(topBarScaleViewportBreakpoint));
+  }, [topBarScaleViewportBreakpoint]);
+  useEffect(() => {
+    setNavIconSizeDraft(String(Math.max(20, Math.min(64, Number(navBackgroundForDraft.iconSize) || 40))));
+    setNavTextSizeDraft(String(Math.max(9, Math.min(24, Number(navBackgroundForDraft.textSize) || 11))));
+    setNavHeightDraft(String(Math.max(40, Math.min(180, Number(navBackgroundForDraft.heightPx) || 96))));
+  }, [navBackgroundForDraft.iconSize, navBackgroundForDraft.textSize, navBackgroundForDraft.heightPx]);
+  useEffect(() => {
+    setHeaderMenuHeightDraft(String(headerMenuHeightPx));
+  }, [headerMenuHeightPx]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncViewportWidth = () => setSettingsViewportWidth(window.innerWidth || 1920);
+    syncViewportWidth();
+    window.addEventListener('resize', syncViewportWidth);
+    return () => window.removeEventListener('resize', syncViewportWidth);
+  }, []);
+  const commitTopBarScaleDraft = () => {
+    const numeric = Number(topBarScaleDraft);
+    const nextScale = Number.isFinite(numeric) ? Math.max(50, Math.min(200, numeric)) : topBarBackgroundScale;
+    updateTopBarBackground({ backgroundScale: nextScale });
+    setTopBarScaleDraft(String(nextScale));
+  };
+  const commitTopBarBreakpointDraft = () => {
+    const numeric = Number(topBarBreakpointDraft);
+    const nextBreakpoint = Number.isFinite(numeric) ? Math.max(360, Math.min(1920, numeric)) : topBarMobileBreakpoint;
+    updateTopBarBackground({ mobileBreakpoint: nextBreakpoint });
+    setTopBarBreakpointDraft(String(nextBreakpoint));
+  };
+  const commitTopBarScaleViewportDraft = () => {
+    const numeric = Number(topBarScaleViewportDraft);
+    const nextBreakpoint = Number.isFinite(numeric)
+      ? Math.max(360, Math.min(3840, numeric))
+      : topBarScaleViewportBreakpoint;
+    updateTopBarBackground({ scaleViewportBreakpoint: nextBreakpoint });
+    setTopBarScaleViewportDraft(String(nextBreakpoint));
+  };
+  const commitNavIconSizeDraft = () => {
+    const numeric = Number(navIconSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(20, Math.min(64, numeric)) : Math.max(20, Math.min(64, Number(navBackgroundForDraft.iconSize) || 40));
+    updateNavBackground({ iconSize: nextValue });
+    setNavIconSizeDraft(String(nextValue));
+  };
+  const commitNavTextSizeDraft = () => {
+    const numeric = Number(navTextSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(9, Math.min(24, numeric)) : Math.max(9, Math.min(24, Number(navBackgroundForDraft.textSize) || 11));
+    updateNavBackground({ textSize: nextValue });
+    setNavTextSizeDraft(String(nextValue));
+  };
+  const commitNavHeightDraft = () => {
+    const numeric = Number(navHeightDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(40, Math.min(180, numeric)) : Math.max(40, Math.min(180, Number(navBackgroundForDraft.heightPx) || 96));
+    updateNavBackground({ heightPx: nextValue });
+    setNavHeightDraft(String(nextValue));
+  };
+  const commitHeaderMenuHeightDraft = () => {
+    const numeric = Number(headerMenuHeightDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(72, Math.min(260, numeric)) : headerMenuHeightPx;
+    updateHeaderBackground({ menuHeightPx: nextValue });
+    setHeaderMenuHeightDraft(String(nextValue));
+  };
+  const topBarTextStyle = { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) };
+  const topBarTextColor = topBarTextStyle.color || formData.topBarTextColor || getDefaultTopBarTextColor();
   const topBarSpeed = Number.isFinite(Number(formData.topBarSpeed))
     ? Number(formData.topBarSpeed)
     : getDefaultTopBarSpeed();
+  const topBarHeight = Number.isFinite(Number(formData.topBarHeight))
+    ? Number(formData.topBarHeight)
+    : getDefaultTopBarHeight();
+  const topBarItemSize = Number.isFinite(Number(formData.topBarItemSize))
+    ? Number(formData.topBarItemSize)
+    : getDefaultTopBarItemSize();
+  const topBarSlides = Array.isArray(topBarBackground.slides) ? topBarBackground.slides : [];
+  const topBarPreviewImage = topBarSlides.find((slide) => slide?.image)?.image || topBarBackground.image;
   const homeButtonsEffects = formData.homeButtonsEffects || getDefaultHomeButtonsEffects();
+  const clampControlValue = (value, min, max, fallback) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return fallback;
+    return Math.max(min, Math.min(max, numeric));
+  };
+  const transparentHeaderOpacityValue = clampControlValue(homeButtonsEffects.transparentHeaderOpacity, 0, 100, 24);
+  const transparentSearchOpacityValue = clampControlValue(homeButtonsEffects.transparentSearchOpacity, 0, 100, 45);
+  const transparentHeaderBlurValue = clampControlValue(homeButtonsEffects.transparentHeaderBlur, 0, 20, 3);
+  const addIconSizeValue = clampControlValue(homeButtonsEffects.addIconSize, 12, 30, 20);
+  const cartIconSizeValue = clampControlValue(homeButtonsEffects.cartIconSize, 16, 56, 36);
   const homeButtonsEffectsIntensity = Number.isFinite(Number(homeButtonsEffects.intensity))
     ? Number(homeButtonsEffects.intensity)
     : getDefaultHomeButtonsEffects().intensity;
   const searchBarStyle = formData.searchBarStyle || getDefaultSearchBarStyle();
   const headerStarsEffect = formData.headerStarsEffect || getDefaultHeaderStarsEffect();
-  const topBarBackgroundPreviewStyle = topBarBackgroundType === 'image'
+  const topBarBackgroundPreviewStyle = topBarBackgroundType === 'solid'
+    ? { backgroundColor: topBarBackground.solid || '#dc2626' }
+    : topBarBackgroundType === 'gradient'
+      ? { backgroundImage: `linear-gradient(90deg, ${topBarBackground.gradientFrom || '#dc2626'}, ${topBarBackground.gradientTo || '#f97316'})` }
+      : { backgroundColor: '#111827' };
+  const topBarPreviewShouldLockWidth = topBarScaleByViewport && settingsViewportWidth > topBarScaleViewportBreakpoint;
+  const topBarPreviewScale = (!topBarScaleByViewport || settingsViewportWidth <= topBarScaleViewportBreakpoint)
+    ? topBarBackgroundScale
+    : 100;
+  const topBarBackgroundPreviewLayerStyle = (topBarBackgroundType === 'image' || topBarBackgroundType === 'avif')
     ? {
-        backgroundImage: topBarBackground.image
-          ? `url(${resolveImageUrl(topBarBackground.image)})`
+        backgroundImage: topBarPreviewImage
+          ? `url(${resolveImageUrl(topBarPreviewImage)})`
           : `linear-gradient(90deg, ${getDefaultTopBarBackground().gradientFrom}, ${getDefaultTopBarBackground().gradientTo})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center'
+        backgroundSize: topBarBackgroundFit,
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+        left: topBarPreviewShouldLockWidth ? '50%' : 0,
+        right: topBarPreviewShouldLockWidth ? 'auto' : 0,
+        width: topBarPreviewShouldLockWidth ? `${topBarScaleViewportBreakpoint}px` : 'auto',
+        transform: `${topBarPreviewShouldLockWidth ? 'translateX(-50%) ' : ''}scale(${topBarPreviewScale / 100})`,
+        transformOrigin: 'center'
       }
-    : topBarBackgroundType === 'solid'
-      ? { backgroundColor: topBarBackground.solid || '#dc2626' }
-      : { backgroundImage: `linear-gradient(90deg, ${topBarBackground.gradientFrom || '#dc2626'}, ${topBarBackground.gradientTo || '#f97316'})` };
+    : null;
 
   const renderContent = () => {
     switch (activeSection) {
@@ -1440,6 +1943,18 @@ const SettingsManager = () => {
           </motion.div>
         );
 
+      case 'category_showcases':
+        return (
+          <motion.div
+            key="category_showcases"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+          >
+            <CategoryShowcaseManager />
+          </motion.div>
+        );
+
       case 'banners':
         return (
           <motion.div
@@ -1473,6 +1988,13 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
+            <div className="flex justify-end">
+              <Button onClick={saveNavSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary-dark text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
+                <Save className="w-5 h-5 mr-2" />
+                Salvar Navegação
+              </Button>
+            </div>
+
             {/* Card 1: Aparência */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
               <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Aparência da Barra</h3>
@@ -1483,6 +2005,10 @@ const SettingsManager = () => {
                   ? { ...getDefaultNavBackground(), image: bg, type: bg ? 'image' : 'gradient' }
                   : { ...getDefaultNavBackground(), ...(bg || {}) };
                 const bgType = normalizedBg.type || 'gradient';
+                const navIconSize = Math.max(20, Math.min(64, Number(normalizedBg.iconSize) || 40));
+                const navTextSize = Math.max(9, Math.min(24, Number(normalizedBg.textSize) || 11));
+                const navHeightPx = Math.max(40, Math.min(180, Number(normalizedBg.heightPx) || 96));
+                const navContentMode = ['both', 'text_only', 'icon_only'].includes(normalizedBg.contentMode) ? normalizedBg.contentMode : 'both';
 
                 return (
                   <div className="space-y-4">
@@ -1566,6 +2092,120 @@ const SettingsManager = () => {
                         </div>
                       </div>
                     )}
+
+                    <div className="space-y-3 rounded-lg border border-gray-200 p-3 bg-gray-50/60 dark:bg-gray-900/40 dark:border-gray-800">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Conteúdo dos botões da navegação</label>
+                        <select
+                          value={navContentMode}
+                          onChange={(e) => updateNavBackground({ contentMode: e.target.value })}
+                          className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="both">Ícone + texto</option>
+                          <option value="text_only">Somente texto</option>
+                          <option value="icon_only">Somente ícone</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Tamanho do ícone dos botões (px)</label>
+                        <div className="w-full sm:w-72">
+                          <input
+                            type="range"
+                            min="20"
+                            max="64"
+                            step="1"
+                            value={navIconSize}
+                            onChange={(e) => {
+                              const nextValue = Math.max(20, Math.min(64, Number(e.target.value) || 40));
+                              updateNavBackground({ iconSize: nextValue });
+                              setNavIconSizeDraft(String(nextValue));
+                            }}
+                            className="w-full accent-theme-primary"
+                          />
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{navIconSize}px</p>
+                        </div>
+                        <input
+                          type="number"
+                          min="20"
+                          max="64"
+                          step="1"
+                          value={navIconSizeDraft}
+                          onChange={(e) => setNavIconSizeDraft(e.target.value)}
+                          onBlur={commitNavIconSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Tamanho do texto dos botões (px)</label>
+                        <div className="w-full sm:w-72">
+                          <input
+                            type="range"
+                            min="9"
+                            max="24"
+                            step="1"
+                            value={navTextSize}
+                            onChange={(e) => {
+                              const nextValue = Math.max(9, Math.min(24, Number(e.target.value) || 11));
+                              updateNavBackground({ textSize: nextValue });
+                              setNavTextSizeDraft(String(nextValue));
+                            }}
+                            className="w-full accent-theme-primary"
+                          />
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{navTextSize}px</p>
+                        </div>
+                        <input
+                          type="number"
+                          min="9"
+                          max="24"
+                          step="1"
+                          value={navTextSizeDraft}
+                          onChange={(e) => setNavTextSizeDraft(e.target.value)}
+                          onBlur={commitNavTextSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Altura da barra de navegação (px)</label>
+                        <div className="w-full sm:w-72">
+                          <input
+                            type="range"
+                            min="40"
+                            max="180"
+                            step="1"
+                            value={navHeightPx}
+                            onChange={(e) => {
+                              const nextValue = Math.max(40, Math.min(180, Number(e.target.value) || 96));
+                              updateNavBackground({ heightPx: nextValue });
+                              setNavHeightDraft(String(nextValue));
+                            }}
+                            className="w-full accent-theme-primary"
+                          />
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{navHeightPx}px</p>
+                        </div>
+                        <input
+                          type="number"
+                          min="40"
+                          max="180"
+                          step="1"
+                          value={navHeightDraft}
+                          onChange={(e) => setNavHeightDraft(e.target.value)}
+                          onBlur={commitNavHeightDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                    </div>
                   </div>
                 );
               })()}
@@ -1748,12 +2388,6 @@ const SettingsManager = () => {
             </div>
 
 
-            <div className="flex justify-end pt-4 border-t dark:border-gray-800">
-              <Button onClick={saveNavSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary-dark text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
-                <Save className="w-5 h-5 mr-2" />
-                Salvar Navegação
-              </Button>
-            </div>
           </motion.div>
         );
 
@@ -1766,6 +2400,13 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
+            <div className="flex justify-end">
+              <Button onClick={saveTopBarSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary-dark text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
+                <Save className="w-5 h-5 mr-2" />
+                Salvar Barra de Avisos
+              </Button>
+            </div>
+
             {/* Card 1: Configurações Gerais */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
               <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Configurações Gerais</h3>
@@ -1780,6 +2421,66 @@ const SettingsManager = () => {
                 Exibir barra de avisos no site
               </label>
 
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(topBarBackground.showWhenEmpty)}
+                    onChange={(e) => updateTopBarBackground({ showWhenEmpty: e.target.checked })}
+                    className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary dark:border-gray-700"
+                  />
+                  Exibir imagem mesmo sem itens
+                </label>
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-600 dark:text-gray-300">Altura da barra (px)</label>
+                  <input
+                    type="number"
+                    min="24"
+                    max="180"
+                    step="1"
+                    value={topBarHeight}
+                    onChange={(e) => setFormData({ ...formData, topBarHeight: Number(e.target.value) })}
+                    className="w-28 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-600 dark:text-gray-300">Tamanho dos itens (px)</label>
+                    <input
+                      type="number"
+                      min="10"
+                      max="40"
+                      step="1"
+                      value={topBarItemSize}
+                      onChange={(e) => setFormData({ ...formData, topBarItemSize: Number(e.target.value) })}
+                      className="w-28 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-600 dark:text-gray-300">Velocidade (segundos)</label>
+                    <input
+                      type="range"
+                      min="5"
+                      max="60"
+                      step="1"
+                      value={topBarSpeed}
+                      onChange={(e) => setFormData({ ...formData, topBarSpeed: Number(e.target.value) })}
+                      className="w-40 accent-theme-primary"
+                    />
+                    <input
+                      type="number"
+                      min="5"
+                      max="60"
+                      step="1"
+                      value={topBarSpeed}
+                      onChange={(e) => setFormData({ ...formData, topBarSpeed: Number(e.target.value) })}
+                      className="w-24 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="rounded-xl border border-gray-100 p-4 space-y-4 dark:border-gray-800">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Fundo da barra de avisos</label>
@@ -1789,20 +2490,21 @@ const SettingsManager = () => {
                     className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                   >
                     <option value="image">Imagem</option>
+                    <option value="avif">Arquivo AVIF</option>
                     <option value="solid">Cor sólida</option>
                     <option value="gradient">Gradiente</option>
                   </select>
                 </div>
 
-                {topBarBackgroundType === 'image' && (
-                  <div className="space-y-2">
+                {(topBarBackgroundType === 'image' || topBarBackgroundType === 'avif') && (
+                  <div className="space-y-4">
                     <div className="flex items-center gap-3">
                       <label className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900">
                         <Upload className="w-3.5 h-3.5" />
                         {topBarBackgroundUploading ? 'Enviando...' : 'Selecionar'}
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,.avif,image/avif"
                           className="hidden"
                           onChange={handleTopBarBackgroundUpload}
                           disabled={topBarBackgroundUploading}
@@ -1820,12 +2522,206 @@ const SettingsManager = () => {
                         </Button>
                       )}
                     </div>
-                    {topBarBackground.image && (
+                    {topBarBackground.image ? (
                       <div
-                        className="mt-2 p-4 rounded-lg flex justify-center h-24 items-center bg-cover bg-center"
-                        style={{ backgroundImage: `url(${resolveImageUrl(topBarBackground.image)})` }}
+                        className="mt-2 p-4 rounded-lg flex justify-center h-24 items-center bg-center"
+                        style={{
+                          backgroundImage: `url(${resolveImageUrl(topBarBackground.image)})`,
+                          backgroundSize: topBarBackgroundFit,
+                          backgroundRepeat: 'no-repeat'
+                        }}
                       />
+                    ) : (
+                      <p className="text-xs text-gray-500 dark:text-gray-400">Sem imagem principal. Você pode usar apenas os slides abaixo.</p>
                     )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs text-gray-600 dark:text-gray-300">Enquadramento da imagem (proporção)</label>
+                      <select
+                        value={topBarBackgroundFit}
+                        onChange={(e) => updateTopBarBackground({ backgroundFit: e.target.value })}
+                        className="w-full sm:w-64 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value="cover">Preencher (pode cortar)</option>
+                        <option value="contain">Enquadrar (sem cortar)</option>
+                        <option value="auto">Original (automático)</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="text-xs text-gray-600 dark:text-gray-300">Escala fina da imagem (%)</label>
+                      <input
+                        type="range"
+                        min="50"
+                        max="200"
+                        step="1"
+                        value={topBarBackgroundScale}
+                        onChange={(e) => {
+                          const nextScale = Number(e.target.value);
+                          updateTopBarBackground({ backgroundScale: nextScale });
+                          setTopBarScaleDraft(String(nextScale));
+                        }}
+                        className="w-full sm:w-56"
+                      />
+                      <input
+                        type="number"
+                        min="50"
+                        max="200"
+                        step="1"
+                        value={topBarScaleDraft}
+                        onChange={(e) => setTopBarScaleDraft(e.target.value)}
+                        onBlur={commitTopBarScaleDraft}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div className="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={topBarScaleByViewport}
+                          onChange={(e) => updateTopBarBackground({ scaleByViewport: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Escalar somente at&eacute; determinada largura da tela
+                      </label>
+                      {topBarScaleByViewport ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label className="text-xs text-gray-600 dark:text-gray-300">Escalar at&eacute; (max-width px)</label>
+                          <input
+                            type="number"
+                            min="360"
+                            max="3840"
+                            step="1"
+                            value={topBarScaleViewportDraft}
+                            onChange={(e) => setTopBarScaleViewportDraft(e.target.value)}
+                            onBlur={commitTopBarScaleViewportDraft}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="pt-1 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                      <p className="text-xs font-semibold text-gray-600 dark:text-gray-300">Arquivo para telas menores (opcional)</p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="text-xs text-gray-600 dark:text-gray-300">Aplicar em telas at&eacute; (max-width px)</label>
+                        <input
+                          type="number"
+                          min="360"
+                          max="1920"
+                          step="1"
+                          value={topBarBreakpointDraft}
+                          onChange={(e) => setTopBarBreakpointDraft(e.target.value)}
+                          onBlur={commitTopBarBreakpointDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900">
+                          <Upload className="w-3.5 h-3.5" />
+                          {topBarBackgroundMobileUploading ? 'Enviando...' : 'Selecionar'}
+                          <input
+                            type="file"
+                            accept="image/*,.avif,image/avif"
+                            className="hidden"
+                            onChange={handleTopBarBackgroundMobileUpload}
+                            disabled={topBarBackgroundMobileUploading}
+                          />
+                        </label>
+                        {topBarBackground.mobileImage ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={handleTopBarBackgroundMobileRemove}
+                            className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </Button>
+                        ) : null}
+                      </div>
+                      {topBarBackground.mobileImage ? (
+                        <div
+                          className="mt-2 p-4 rounded-lg flex justify-center h-24 items-center bg-center"
+                          style={{
+                            backgroundImage: `url(${resolveImageUrl(topBarBackground.mobileImage)})`,
+                            backgroundSize: topBarBackgroundFit,
+                            backgroundRepeat: 'no-repeat'
+                          }}
+                        />
+                      ) : (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">Se vazio, usa o arquivo principal automaticamente.</p>
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-gray-200 p-3 space-y-3 dark:border-gray-800">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Carrossel de imagens da barra</p>
+                        <Button type="button" onClick={handleAddTopBarSlide} variant="outline" size="sm" className="text-theme-primary border-theme-primary/20 hover:bg-theme-primary/5">
+                          <Plus className="w-3.5 h-3.5 mr-1" />
+                          Adicionar imagem
+                        </Button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="text-xs text-gray-600 dark:text-gray-300">Tempo entre imagens (segundos)</label>
+                        <input
+                          type="number"
+                          min="2"
+                          max="60"
+                          step="1"
+                          value={Number.isFinite(Number(topBarBackground.slideInterval)) ? Number(topBarBackground.slideInterval) : 6}
+                          onChange={(e) => updateTopBarBackground({ slideInterval: Number(e.target.value) })}
+                          className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div className="space-y-3">
+                        {topBarSlides.map((slide, slideIndex) => (
+                          <div key={`topbar-slide-${slideIndex}`} className="rounded-lg border border-gray-200 p-3 bg-white dark:bg-gray-950 dark:border-gray-800">
+                            <div className="flex items-center gap-2 mb-2">
+                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[11px] font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${topBarSlideUploading[slideIndex] ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900'}`}>
+                                <Upload className="w-3.5 h-3.5" />
+                                {topBarSlideUploading[slideIndex] ? 'Enviando...' : 'Selecionar imagem'}
+                                <input
+                                  type="file"
+                                  accept="image/*,.avif,image/avif"
+                                  className="hidden"
+                                  onChange={(e) => handleTopBarSlideUpload(slideIndex, e)}
+                                />
+                              </label>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleRemoveTopBarSlide(slideIndex)}
+                                className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                            {slide?.image ? (
+                              <div className="mb-2 h-20 rounded-md bg-cover bg-center border border-gray-100 dark:border-gray-800" style={{ backgroundImage: `url(${resolveImageUrl(slide.image)})` }} />
+                            ) : null}
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Link da imagem (opcional)</label>
+                            <input
+                              type="text"
+                              value={slide?.link || ''}
+                              onChange={(e) => handleTopBarSlideChange(slideIndex, 'link', e.target.value)}
+                              placeholder="/vitrine/seu-slug ou https://..."
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            />
+                          </div>
+                        ))}
+                        {topBarSlides.length === 0 ? (
+                          <p className="text-xs text-gray-500 dark:text-gray-400">Nenhum slide adicionado. A barra usará a imagem principal.</p>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -1864,42 +2760,96 @@ const SettingsManager = () => {
                   </div>
                 )}
 
-                <div className="flex items-center gap-4">
-                  <label className="text-sm text-gray-600 dark:text-gray-300">Cor do texto</label>
-                  <input
-                    type="color"
-                    value={topBarTextColor}
-                    onChange={(e) => setFormData({ ...formData, topBarTextColor: e.target.value })}
-                    className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="text-sm text-gray-600 dark:text-gray-300">Velocidade (segundos)</label>
-                  <input
-                    type="range"
-                    min="5"
-                    max="60"
-                    step="1"
-                    value={topBarSpeed}
-                    onChange={(e) => setFormData({ ...formData, topBarSpeed: Number(e.target.value) })}
-                    className="w-40 accent-theme-primary"
-                  />
-                  <input
-                    type="number"
-                    min="5"
-                    max="60"
-                    step="1"
-                    value={topBarSpeed}
-                    onChange={(e) => setFormData({ ...formData, topBarSpeed: Number(e.target.value) })}
-                    className="w-24 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                  />
+                <div className="rounded-lg border border-gray-200 p-3 space-y-3 dark:border-gray-800">
+                  <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Texto da barra de avisos</p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={topBarTextStyle.fontFamily}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, fontFamily: e.target.value } })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                        <option value='"Arial", sans-serif'>Arial</option>
+                        <option value='"Georgia", serif'>Georgia</option>
+                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                        <option value='"Poppins", sans-serif'>Poppins</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho da fonte (px)</label>
+                      <input
+                        type="number"
+                        min="10"
+                        max="30"
+                        step="1"
+                        value={topBarTextStyle.fontSize}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, fontSize: Number(e.target.value) } })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor da fonte</label>
+                      <input
+                        type="color"
+                        value={topBarTextColor}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, color: e.target.value }, topBarTextColor: e.target.value })}
+                        className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={Number(topBarTextStyle.fontWeight) >= 700}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, fontWeight: e.target.checked ? 700 : 400 } })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Negrito
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(topBarTextStyle.italic)}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, italic: e.target.checked } })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Itálico
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={topBarTextStyle.uppercase !== false}
+                        onChange={(e) => setFormData({ ...formData, topBarTextStyle: { ...topBarTextStyle, uppercase: e.target.checked } })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Maiúsculas
+                    </label>
+                  </div>
                 </div>
 
                 <div
-                  className="h-12 rounded-lg border border-gray-200 dark:border-gray-800 flex items-center justify-center text-xs font-bold uppercase"
-                  style={{ ...topBarBackgroundPreviewStyle, color: topBarTextColor }}
+                  className="rounded-lg border border-gray-200 dark:border-gray-800 flex items-center justify-center relative overflow-hidden"
+                  style={{
+                    ...topBarBackgroundPreviewStyle,
+                    color: topBarTextColor,
+                    minHeight: `${topBarHeight}px`,
+                    fontFamily: topBarTextStyle.fontFamily,
+                    fontSize: `${Math.max(10, Math.min(30, Number(topBarTextStyle.fontSize) || 12))}px`,
+                    fontWeight: Number(topBarTextStyle.fontWeight) >= 700 ? 700 : 400,
+                    fontStyle: topBarTextStyle.italic ? 'italic' : 'normal',
+                    textTransform: topBarTextStyle.uppercase !== false ? 'uppercase' : 'none'
+                  }}
                 >
+                  {topBarBackgroundPreviewLayerStyle ? (
+                    <div
+                      className="absolute top-0 bottom-0 pointer-events-none"
+                      style={topBarBackgroundPreviewLayerStyle}
+                    />
+                  ) : null}
                   Texto da barra
                 </div>
               </div>
@@ -1962,7 +2912,7 @@ const SettingsManager = () => {
                                                       {topBarIconUploading[index] ? 'Enviando...' : 'Selecionar'}
                                                       <input
                                                           type="file"
-                                                          accept="image/*"
+                                                          accept="image/*,.avif,image/avif"
                                                           className="hidden"
                                                           onChange={(e) => handleTopBarIconUpload(index, e)}
                                                       />
@@ -2033,12 +2983,6 @@ const SettingsManager = () => {
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 border-t dark:border-gray-800">
-              <Button onClick={saveTopBarSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary-dark text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
-                <Save className="w-5 h-5 mr-2" />
-                Salvar Barra de Avisos
-              </Button>
-            </div>
           </motion.div>
         );
 
@@ -2082,6 +3026,17 @@ const SettingsManager = () => {
                     onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                     placeholder="Ex: contato@minhaloja.com.br"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Texto da Aba do Navegador (Home)</label>
+                  <p className="text-xs text-gray-500 mb-2 dark:text-gray-400">Define o texto exibido na aba do navegador para a página inicial.</p>
+                  <input
+                    type="text"
+                    value={formData.browserTabText || ''}
+                    onChange={(e) => setFormData({ ...formData, browserTabText: e.target.value })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex: Bela Amori - Produtos Divertidos e Educativos"
                   />
                 </div>
               </div>
@@ -2219,6 +3174,41 @@ const SettingsManager = () => {
                             </div>
                           </div>
                         )}
+
+                        <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-2">
+                          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Altura do menu principal (px)</label>
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                            <div className="w-full sm:w-64">
+                              <input
+                                type="range"
+                                min="72"
+                                max="260"
+                                step="1"
+                                value={headerMenuHeightPx}
+                                onChange={(e) => {
+                                  const nextValue = Math.max(72, Math.min(260, Number(e.target.value) || 132));
+                                  updateHeaderBackground({ menuHeightPx: nextValue });
+                                  setHeaderMenuHeightDraft(String(nextValue));
+                                }}
+                                className="w-full accent-theme-primary"
+                              />
+                              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{headerMenuHeightPx}px</p>
+                            </div>
+                            <input
+                              type="number"
+                              min="72"
+                              max="260"
+                              step="1"
+                              value={headerMenuHeightDraft}
+                              onChange={(e) => setHeaderMenuHeightDraft(e.target.value)}
+                              onBlur={commitHeaderMenuHeightDraft}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.currentTarget.blur();
+                              }}
+                              className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            />
+                          </div>
+                        </div>
                       </div>
                     );
                   })()}
@@ -3276,13 +4266,13 @@ const SettingsManager = () => {
               <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Ícones de Redes Sociais</h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
                 {[
-                  { key: 'instagramIcon', label: 'Instagram' },
-                  { key: 'tiktokIcon', label: 'TikTok' },
-                  { key: 'youtubeIcon', label: 'YouTube' },
-                  { key: 'shopeeIcon', label: 'Shopee' },
-                  { key: 'mercadolivreIcon', label: 'Mercado Livre' },
-                  { key: 'amazonIcon', label: 'Amazon' }
-                ].map(({ key, label }) => (
+                  { key: 'instagramIcon', urlKey: 'instagramUrl', label: 'Instagram' },
+                  { key: 'tiktokIcon', urlKey: 'tiktokUrl', label: 'TikTok' },
+                  { key: 'youtubeIcon', urlKey: 'youtubeUrl', label: 'YouTube' },
+                  { key: 'shopeeIcon', urlKey: 'shopeeUrl', label: 'Shopee' },
+                  { key: 'mercadolivreIcon', urlKey: 'mercadolivreUrl', label: 'Mercado Livre' },
+                  { key: 'amazonIcon', urlKey: 'amazonUrl', label: 'Amazon' }
+                ].map(({ key, urlKey, label }) => (
                   <div key={key}>
                     <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">{label}</label>
                     <div className="flex items-center gap-3">
@@ -3318,6 +4308,15 @@ const SettingsManager = () => {
                         />
                       </div>
                     )}
+                    <div className="mt-2">
+                      <input
+                        type="url"
+                        value={formData[urlKey] || ''}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, [urlKey]: e.target.value }))}
+                        placeholder={`URL da ${label}`}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -3325,6 +4324,322 @@ const SettingsManager = () => {
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
               <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Botões da Home</h3>
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={toBooleanSetting(formData.homeLooseCardsEnabled, true)}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, homeLooseCardsEnabled: e.target.checked }))}
+                  className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                />
+                Exibir cards soltos na home principal
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={toBooleanSetting(homeButtonsEffects.transparentHeaderOverCarousel, false)}
+                  onChange={(e) => updateHomeButtonsEffects({ transparentHeaderOverCarousel: e.target.checked })}
+                  className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                />
+                Header transparente sobre o carrossel (fundo aparece no hover)
+              </label>
+              {toBooleanSetting(homeButtonsEffects.transparentHeaderOverCarousel, false) ? (
+                <div className="space-y-3 rounded-lg border border-gray-200 p-3 bg-gray-50/60 dark:bg-gray-900/40 dark:border-gray-800">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Transparência do header (%)</label>
+                    <div className="w-full sm:w-72 flex items-center gap-2">
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={transparentHeaderOpacityValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentHeaderOpacity: clampControlValue(e.target.value, 0, 100, 24) })}
+                        className="w-full accent-theme-primary"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={transparentHeaderOpacityValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentHeaderOpacity: clampControlValue(e.target.value, 0, 100, 24) })}
+                        className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {transparentHeaderOpacityValue}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Transparência da busca (%)</label>
+                    <div className="w-full sm:w-72 flex items-center gap-2">
+                      <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={transparentSearchOpacityValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentSearchOpacity: clampControlValue(e.target.value, 0, 100, 45) })}
+                        className="w-full accent-theme-primary"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={transparentSearchOpacityValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentSearchOpacity: clampControlValue(e.target.value, 0, 100, 45) })}
+                        className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {transparentSearchOpacityValue}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Desfoque do header (px)</label>
+                    <div className="w-full sm:w-72 flex items-center gap-2">
+                      <input
+                        type="range"
+                        min="0"
+                        max="20"
+                        step="1"
+                        value={transparentHeaderBlurValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentHeaderBlur: clampControlValue(e.target.value, 0, 20, 3) })}
+                        className="w-full accent-theme-primary"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="20"
+                        step="1"
+                        value={transparentHeaderBlurValue}
+                        onChange={(e) => updateHomeButtonsEffects({ transparentHeaderBlur: clampControlValue(e.target.value, 0, 20, 3) })}
+                        className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {transparentHeaderBlurValue}px
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Botão Adicionar no card</label>
+                <select
+                  value={formData.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon'}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, productAddButtonMode: e.target.value === 'icon_only' ? 'icon_only' : 'text_icon' }))}
+                  className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                >
+                  <option value="text_icon">Texto + icone</option>
+                  <option value="icon_only">Somente icone</option>
+                </select>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Ícone do botão Adicionar</label>
+                <select
+                  value={homeButtonsEffects.addIcon || 'shopping_cart'}
+                  onChange={(e) => updateHomeButtonsEffects({ addIcon: e.target.value })}
+                  className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                >
+                  <option value="shopping_cart">Carrinho</option>
+                  <option value="shopping_bag">Sacola</option>
+                  <option value="package">Pacote</option>
+                  <option value="gift">Presente</option>
+                  <option value="custom">Ícone personalizado</option>
+                </select>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho do ícone (px)</label>
+                <div className="w-full sm:w-72 flex items-center gap-2">
+                  <input
+                    type="range"
+                    min="12"
+                    max="30"
+                    step="1"
+                    value={addIconSizeValue}
+                    onChange={(e) => updateHomeButtonsEffects({ addIconSize: clampControlValue(e.target.value, 12, 30, 20) })}
+                    className="w-full accent-theme-primary"
+                  />
+                  <input
+                    type="number"
+                    min="12"
+                    max="30"
+                    step="1"
+                    value={addIconSizeValue}
+                    onChange={(e) => updateHomeButtonsEffects({ addIconSize: clampControlValue(e.target.value, 12, 30, 20) })}
+                    className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+                <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {addIconSizeValue}px
+                  </p>
+                </div>
+              </div>
+              {(homeButtonsEffects.addIcon || 'shopping_cart') === 'custom' ? (
+                <div className="rounded-lg border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <label className="block text-xs font-semibold text-gray-600 mb-2 dark:text-gray-300">Upload do ícone personalizado</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${visualUploading.addButtonIcon ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900'}`}>
+                      <Upload className="w-3.5 h-3.5" />
+                      {visualUploading.addButtonIcon ? 'Enviando...' : 'Selecionar'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleAddButtonIconUpload}
+                        disabled={visualUploading.addButtonIcon}
+                      />
+                    </label>
+                    {homeButtonsEffects.addIconUrl ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={handleAddButtonIconRemove}
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  {homeButtonsEffects.addIconUrl ? (
+                    <div className="mt-2 h-14 w-14 rounded-md border border-gray-200 bg-white p-1 dark:bg-gray-900 dark:border-gray-800">
+                      <img
+                        src={resolveImageUrl(homeButtonsEffects.addIconUrl)}
+                        alt="Ícone personalizado do botão adicionar"
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Envie uma imagem PNG/WebP/SVG para usar como ícone.</p>
+                  )}
+                </div>
+              ) : null}
+              <div className="rounded-lg border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800 space-y-3">
+                <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300">Botão do Carrinho (Header)</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Texto do botão carrinho</label>
+                  <input
+                    type="text"
+                    value={homeButtonsEffects.cartLabel || 'Meu Carrinho'}
+                    onChange={(e) => updateHomeButtonsEffects({ cartLabel: e.target.value })}
+                    className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex: Minha Sacola"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Título do painel do carrinho (h2)</label>
+                  <input
+                    type="text"
+                    value={homeButtonsEffects.cartPanelTitle || 'Carrinho de Compras'}
+                    onChange={(e) => updateHomeButtonsEffects({ cartPanelTitle: e.target.value })}
+                    className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex: Minha Sacola"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Texto do botão limpar carrinho</label>
+                  <input
+                    type="text"
+                    value={homeButtonsEffects.cartClearButtonLabel || 'Limpar carrinho'}
+                    onChange={(e) => updateHomeButtonsEffects({ cartClearButtonLabel: e.target.value })}
+                    className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex: Esvaziar sacola"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Ícone do botão carrinho</label>
+                  <select
+                    value={homeButtonsEffects.cartIcon || 'shopping_cart'}
+                    onChange={(e) => updateHomeButtonsEffects({ cartIcon: e.target.value })}
+                    className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    <option value="shopping_cart">Carrinho</option>
+                    <option value="shopping_bag">Sacola</option>
+                    <option value="package">Pacote</option>
+                    <option value="gift">Presente</option>
+                    <option value="custom">Ícone personalizado</option>
+                  </select>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho do ícone do carrinho (px)</label>
+                  <div className="w-full sm:w-72 flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="16"
+                      max="56"
+                      step="1"
+                      value={cartIconSizeValue}
+                      onChange={(e) => updateHomeButtonsEffects({ cartIconSize: clampControlValue(e.target.value, 16, 56, 36) })}
+                      className="w-full accent-theme-primary"
+                    />
+                    <input
+                      type="number"
+                      min="16"
+                      max="56"
+                      step="1"
+                      value={cartIconSizeValue}
+                      onChange={(e) => updateHomeButtonsEffects({ cartIconSize: clampControlValue(e.target.value, 16, 56, 36) })}
+                      className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {cartIconSizeValue}px
+                    </p>
+                  </div>
+                </div>
+                {(homeButtonsEffects.cartIcon || 'shopping_cart') === 'custom' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 mb-2 dark:text-gray-300">Upload do ícone personalizado do carrinho</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${visualUploading.cartButtonIcon ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900'}`}>
+                        <Upload className="w-3.5 h-3.5" />
+                        {visualUploading.cartButtonIcon ? 'Enviando...' : 'Selecionar'}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handleCartButtonIconUpload}
+                          disabled={visualUploading.cartButtonIcon}
+                        />
+                      </label>
+                      {homeButtonsEffects.cartIconUrl ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={handleCartButtonIconRemove}
+                          className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      ) : null}
+                    </div>
+                    {homeButtonsEffects.cartIconUrl ? (
+                      <div className="mt-2 h-14 w-14 rounded-md border border-gray-200 bg-white p-1 dark:bg-gray-900 dark:border-gray-800">
+                        <img
+                          src={resolveImageUrl(homeButtonsEffects.cartIconUrl)}
+                          alt="Ícone personalizado do carrinho"
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Envie uma imagem PNG/WebP/SVG para o botão do carrinho.</p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
               <div className="space-y-4 p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 border dark:border-gray-800">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm text-gray-600 dark:text-gray-300 w-24">Estilo</label>
@@ -3857,6 +5172,36 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
+                <Mail className="w-5 h-5 text-theme-primary" />
+                E-mail de Contato do Site
+              </h3>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">E-mail de Contato</label>
+                  <input
+                    type="email"
+                    value={formData.contactEmail || ''}
+                    onChange={(e) => setFormData({ ...formData, contactEmail: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="contato@seudominio.com"
+                  />
+                  <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">
+                    Este endereço é usado como contato principal do site (ex.: páginas de contato e comunicações institucionais).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-4 border-t gap-3 dark:border-gray-800">
+                <Button onClick={() => saveEmailSettings('Contato')} size="lg" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
+                  <Save className="w-5 h-5 mr-2" />
+                  Salvar Contato
+                </Button>
+              </div>
+            </div>
+
             {/* Transactional Email Settings */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
                 <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
@@ -3912,7 +5257,7 @@ const SettingsManager = () => {
                             value={emailSettings.email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="noreply@bibimix.com"
+                            placeholder="noreply@Bela Amori.com"
                         />
                     </div>
                     <div className="md:col-span-2 flex items-center pt-2">
@@ -3980,7 +5325,7 @@ const SettingsManager = () => {
                             value={emailSettings.newsletter_smtp_user || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, newsletter_smtp_user: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="marketing@bibimix.com"
+                            placeholder="marketing@Bela Amori.com"
                         />
                     </div>
                     <div>
@@ -4000,7 +5345,7 @@ const SettingsManager = () => {
                             value={emailSettings.newsletter_email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, newsletter_email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="news@bibimix.com"
+                            placeholder="news@Bela Amori.com"
                         />
                     </div>
                     <div className="md:col-span-2 flex items-center pt-2">
@@ -4068,7 +5413,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_smtp_user || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_smtp_user: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="pedidos@bibimix.com"
+                            placeholder="pedidos@Bela Amori.com"
                         />
                     </div>
                     <div>
@@ -4088,7 +5433,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="pedidos@bibimix.com"
+                            placeholder="pedidos@Bela Amori.com"
                         />
                     </div>
                     <div className="md:col-span-2">
@@ -4098,7 +5443,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_notification_email || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_notification_email: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="admin@bibimix.com"
+                            placeholder="admin@Bela Amori.com"
                         />
                         <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">Este endereço receberá um e-mail sempre que um novo pedido for criado.</p>
                     </div>
@@ -4278,6 +5623,184 @@ const SettingsManager = () => {
                   {savingGoogleOauth ? 'Salvando...' : 'Salvar OAuth Google'}
                 </Button>
               </div>
+            </div>
+          </motion.div>
+        );
+
+      case 'maintenance':
+        return (
+          <motion.div
+            key="maintenance"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="flex justify-end">
+              <Button
+                onClick={saveMaintenanceSettings}
+                size="lg"
+                className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
+              >
+                <Save className="w-5 h-5 mr-2" />
+                Salvar Manutenção
+              </Button>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
+                <AlertTriangle className="w-5 h-5 text-theme-primary" />
+                Modo de Manutenção
+              </h3>
+
+              <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-sm text-amber-800 dark:bg-amber-900/10 dark:border-amber-900/30 dark:text-amber-200">
+                Quando ativado, clientes verão uma tela de manutenção ao acessar a loja. O painel admin continua acessível para você.
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="md:col-span-2 flex items-center pt-1">
+                  <label className="flex items-center space-x-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(maintenanceSettings.maintenanceEnabled)}
+                      onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceEnabled: e.target.checked })}
+                      className="w-5 h-5 text-theme-primary rounded focus:ring-theme-primary border-gray-300 dark:border-gray-700 dark:bg-gray-900"
+                    />
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Ativar modo de manutenção</span>
+                  </label>
+                </div>
+
+                <div className="md:col-span-2 flex items-center pt-1">
+                  <label className="flex items-center space-x-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(maintenanceSettings.maintenanceScheduleEnabled)}
+                      onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceScheduleEnabled: e.target.checked })}
+                      className="w-5 h-5 text-theme-primary rounded focus:ring-theme-primary border-gray-300 dark:border-gray-700 dark:bg-gray-900"
+                    />
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Programar manutenção por horário</span>
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Início programado</label>
+                  <input
+                    type="datetime-local"
+                    value={maintenanceSettings.maintenanceWindowStart || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceWindowStart: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Fim programado</label>
+                  <input
+                    type="datetime-local"
+                    value={maintenanceSettings.maintenanceWindowEnd || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceWindowEnd: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Título</label>
+                  <input
+                    type="text"
+                    value={maintenanceSettings.maintenanceTitle || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceTitle: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Estamos em manutenção"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Mensagem ao cliente</label>
+                  <textarea
+                    value={maintenanceSettings.maintenanceMessage || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceMessage: e.target.value })}
+                    className="w-full min-h-[110px] p-3 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Explique rapidamente a manutenção para o cliente."
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Previsão de retorno</label>
+                  <input
+                    type="datetime-local"
+                    value={maintenanceSettings.maintenanceEstimatedEnd || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceEstimatedEnd: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <label className="flex items-center space-x-2 cursor-pointer select-none pb-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(maintenanceSettings.maintenanceShowContact)}
+                      onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceShowContact: e.target.checked })}
+                      className="w-5 h-5 text-theme-primary rounded focus:ring-theme-primary border-gray-300 dark:border-gray-700 dark:bg-gray-900"
+                    />
+                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Exibir contato na tela de manutenção</span>
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">E-mail de contato</label>
+                  <input
+                    type="email"
+                    value={maintenanceSettings.maintenanceContactEmail || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceContactEmail: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="contato@seudominio.com"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Telefone/WhatsApp</label>
+                  <input
+                    type="text"
+                    value={maintenanceSettings.maintenanceContactPhone || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceContactPhone: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="+55 11 99999-9999"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Texto do botão opcional</label>
+                  <input
+                    type="text"
+                    value={maintenanceSettings.maintenanceCtaLabel || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceCtaLabel: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Acompanhar status"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">URL do botão opcional</label>
+                  <input
+                    type="url"
+                    value={maintenanceSettings.maintenanceCtaUrl || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceCtaUrl: e.target.value })}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="https://status.seudominio.com"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Whitelist de IP (bypass)</label>
+                  <textarea
+                    value={maintenanceSettings.maintenanceIpWhitelist || ''}
+                    onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceIpWhitelist: e.target.value })}
+                    className="w-full min-h-[100px] p-3 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder={'Um IP por linha, separados por vírgula ou quebra de linha.\nExemplos:\n203.0.113.10\n203.0.113.0/24'}
+                  />
+                  <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">IPs aqui cadastrados conseguem visualizar o site normalmente durante manutenção.</p>
+                </div>
+              </div>
+
             </div>
           </motion.div>
         );

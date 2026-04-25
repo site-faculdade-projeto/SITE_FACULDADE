@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -376,7 +376,7 @@ const HelpCenter = () => {
                 Conversar no WhatsApp
               </a>
               <a 
-                href="mailto:contato@bibimix.com"
+                href="mailto:contato@Bela Amori.com"
                 onMouseEnter={() => setCtaHover('email')}
                 onMouseLeave={() => setCtaHover(null)}
                 className="flex items-center gap-2 text-white px-8 py-4 rounded-xl font-bold transition-all backdrop-blur-sm w-full sm:w-auto justify-center"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -31,7 +31,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
   const handleShare = (platform) => {
     const url = window.location.href;
-    const text = `Confira este produto na ${settings?.siteName || 'BibiMix'}: ${product.name}`;
+    const text = `Confira este produto na ${settings?.siteName || 'Bela Amori'}: ${product.name}`;
     
     let shareUrl = '';
     switch (platform) {
@@ -149,7 +149,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     const fetchQuestions = async () => {
       try {
         setIsLoadingQuestions(true);
-        const token = localStorage.getItem('bibiMixToken');
+        const token = localStorage.getItem('Bela AmoriToken');
         const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
         const res = await axios.get(`/api/qa/product/${product.id}`, config);
         if (res.data.success) {
@@ -315,7 +315,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     }
     try {
       setIsSubmittingQuestion(true);
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const res = await axios.post('/api/qa', {
         product_id: product.id,
@@ -355,7 +355,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     }
 
     try {
-      const token = localStorage.getItem('bibiMixToken');
+      const token = localStorage.getItem('Bela AmoriToken');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
       // Find the current vote for this answer
@@ -493,7 +493,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     "sku": productData.sku,
     "brand": {
       "@type": "Brand",
-      "name": settings?.siteName || "BibiMix"
+      "name": settings?.siteName || "Bela Amori"
     },
     ...(reviews.length > 0 && {
       "aggregateRating": {
@@ -1212,7 +1212,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                     
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-3 pt-3 border-t border-gray-200">
                                       <span className="text-xs font-bold text-theme-primary">
-                                        respondida por {settings?.siteName || 'BibiMix'} em {q.answer_created_at ? new Date(q.answer_created_at).toLocaleDateString('pt-BR') : ''}
+                                        respondida por {settings?.siteName || 'Bela Amori'} em {q.answer_created_at ? new Date(q.answer_created_at).toLocaleDateString('pt-BR') : ''}
                                       </span>
                                       
                                       <div className="flex items-center gap-4">
