@@ -826,7 +826,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   : 'flex items-center justify-center rounded-full border border-[#d7b18a] bg-white p-1 shadow-sm transition-transform duration-200 group-hover:scale-[1.02]'}
                 style={{ width: `${roundCardWidth}px`, height: `${roundCardHeight}px` }}
               >
-                <span className={`block h-full w-full overflow-hidden bg-white ${isRectangleCardLayout ? 'rounded-[14px]' : 'rounded-full'}`}>
+                <span className={`block h-full w-full overflow-hidden ${isRectangleCardLayout ? 'rounded-[14px] bg-transparent' : 'rounded-full bg-white'}`}>
                   {hasRectangleVideo ? (
                     <video
                       ref={(node) => setRoundVideoRef(entry.id, node)}
