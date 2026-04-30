@@ -8,6 +8,7 @@ const { verifyAdminJwt } = require('../jwt');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
 const maxUploadSize = 20 * 1024 * 1024;
+const maxVideoUploadSize = 120 * 1024 * 1024;
 const blockedExtensions = new Set(['.php', '.js', '.exe']);
 const getExtension = (value) => path.extname(value || '').toLowerCase();
 const isAvifUpload = (file) => {
@@ -31,10 +32,11 @@ const videoFileFilter = (req, file, cb) => {
     return cb(new Error('Tipo de arquivo não permitido.'), false);
   }
   const extension = getExtension(file.originalname);
-  if (file.mimetype === 'video/mp4' || extension === '.mp4') {
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (['video/mp4', 'video/webm', 'video/ogg'].includes(mime) || ['.mp4', '.webm', '.ogg'].includes(extension)) {
     return cb(null, true);
   }
-  return cb(new Error('Apenas vídeos MP4 são permitidos!'), false);
+  return cb(new Error('Apenas vídeos MP4, WEBM ou OGG são permitidos!'), false);
 };
 const uploadBanner = multer({
   storage: multer.memoryStorage(),
@@ -48,6 +50,13 @@ const uploadBannerVideo = multer({
   fileFilter: videoFileFilter,
   limits: {
     fileSize: maxUploadSize
+  }
+});
+const uploadVisualVideo = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: videoFileFilter,
+  limits: {
+    fileSize: maxVideoUploadSize
   }
 });
 
@@ -299,6 +308,34 @@ router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (
   }
 });
 
+router.post('/visual-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const videoType = slugify(req.body.type || 'visual-video');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const extension = getExtension(req.file.originalname) || '.mp4';
+    const fileName = `${videoType}-${uniqueSuffix}${extension}`;
+    const uploadDir = path.join(uploadsRoot, 'visual');
+    ensureDir(uploadDir);
+    const filePath = path.join(uploadDir, fileName);
+
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const videoUrl = `/uploads/visual/${fileName}`;
+    res.json({
+      success: true,
+      message: 'Upload de vídeo realizado com sucesso',
+      videoUrl
+    });
+  } catch (error) {
+    console.error('Video upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
 router.delete('/visual', authenticateAdmin, async (req, res) => {
   try {
     const urlPath = req.body?.path || req.query?.path;
@@ -316,7 +353,10 @@ router.delete('/visual', authenticateAdmin, async (req, res) => {
 
 router.use((err, req, res, next) => {
   if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(413).json({ success: false, message: 'Arquivo muito grande. Limite 20MB.' });
+    const fileField = String(err.field || '');
+    const isVideoUpload = fileField === 'video' || String(req.path || '').includes('video');
+    const limitMB = isVideoUpload ? Math.round(maxVideoUploadSize / (1024 * 1024)) : Math.round(maxUploadSize / (1024 * 1024));
+    return res.status(413).json({ success: false, message: `Arquivo muito grande. Limite ${limitMB}MB.` });
   }
   if (err) {
     return res.status(400).json({ success: false, message: err.message || 'Erro ao fazer upload.' });

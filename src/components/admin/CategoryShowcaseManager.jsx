@@ -17,11 +17,43 @@ const BRAND_GAP_FALLBACK = 12;
 const BANNER_HEIGHT_MIN = 120;
 const BANNER_HEIGHT_MAX = 700;
 const BANNER_HEIGHT_FALLBACK = 320;
+const BANNER_GAP_MIN = 0;
+const BANNER_GAP_MAX = 64;
+const BANNER_GAP_FALLBACK = 16;
+const ROUND_IMAGE_SIZE_MIN = 56;
+const ROUND_IMAGE_SIZE_MAX = 240;
+const ROUND_IMAGE_SIZE_FALLBACK = 100;
+const ROUND_LABEL_SIZE_MIN = 9;
+const ROUND_LABEL_SIZE_MAX = 36;
+const ROUND_LABEL_SIZE_FALLBACK = 11;
+const ROUND_RECT_WIDTH_MIN = 120;
+const ROUND_RECT_WIDTH_MAX = 480;
+const ROUND_RECT_WIDTH_FALLBACK = 180;
+const ROUND_RECT_HEIGHT_MIN = 140;
+const ROUND_RECT_HEIGHT_MAX = 560;
+const ROUND_RECT_HEIGHT_FALLBACK = 260;
+const ROUND_VIDEO_PREVIEW_START_MIN = 0;
+const ROUND_VIDEO_PREVIEW_START_MAX = 120;
+const ROUND_VIDEO_PREVIEW_START_FALLBACK = 0;
+const ROUND_VIDEO_PREVIEW_DURATION_MIN = 1;
+const ROUND_VIDEO_PREVIEW_DURATION_MAX = 15;
+const ROUND_VIDEO_PREVIEW_DURATION_FALLBACK = 3;
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
   image: '',
   alt: '',
+  label: '',
+  productIds: []
+});
+
+const createDefaultRoundImageOption = () => ({
+  id: `round-option-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+  image: '',
+  video: '',
+  youtubeUrl: '',
+  alt: '',
+  label: '',
   productIds: []
 });
 
@@ -31,6 +63,7 @@ const normalizeBrandSlide = (value) => {
     id: String(source.id || `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
     image: String(source.image || ''),
     alt: String(source.alt || '').slice(0, 120),
+    label: String(source.label || '').slice(0, 60),
     productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : []
   };
 };
@@ -41,10 +74,54 @@ const normalizeBrandCarousel = (value) => {
   const scrollDurationFallback = clampInt(source.autoplaySeconds, BRAND_SCROLL_MIN, BRAND_SCROLL_MAX, BRAND_SCROLL_FALLBACK);
   return {
     enabled: Boolean(source.enabled),
+    displayMode: 'marquee',
     scrollDuration: clampInt(source.scrollDuration, BRAND_SCROLL_MIN, BRAND_SCROLL_MAX, scrollDurationFallback),
     logoHeight: clampInt(source.logoHeight, BRAND_LOGO_MIN, BRAND_LOGO_MAX, BRAND_LOGO_FALLBACK),
     logoGap: clampInt(source.logoGap, BRAND_GAP_MIN, BRAND_GAP_MAX, BRAND_GAP_FALLBACK),
     slides
+  };
+};
+
+const normalizeRoundImageOption = (value) => {
+  const source = value || {};
+  return {
+    id: String(source.id || `round-option-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
+    image: String(source.image || ''),
+    video: String(source.video || ''),
+    youtubeUrl: String(source.youtubeUrl || '').trim(),
+    alt: String(source.alt || '').slice(0, 120),
+    label: String(source.label || '').slice(0, 80),
+    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : []
+  };
+};
+
+const normalizeRoundImageLinks = (value) => {
+  const source = value || {};
+  const items = Array.isArray(source.items) ? source.items.map(normalizeRoundImageOption) : [];
+  return {
+    enabled: Boolean(source.enabled),
+    imageSize: clampInt(source.imageSize, ROUND_IMAGE_SIZE_MIN, ROUND_IMAGE_SIZE_MAX, ROUND_IMAGE_SIZE_FALLBACK),
+    labelSize: clampInt(source.labelSize, ROUND_LABEL_SIZE_MIN, ROUND_LABEL_SIZE_MAX, ROUND_LABEL_SIZE_FALLBACK),
+    displayShape: source.displayShape === 'rectangle' ? 'rectangle' : 'circle',
+    fitImageToCircle: source.fitImageToCircle !== false,
+    rectangleWidth: clampInt(source.rectangleWidth, ROUND_RECT_WIDTH_MIN, ROUND_RECT_WIDTH_MAX, ROUND_RECT_WIDTH_FALLBACK),
+    rectangleHeight: clampInt(source.rectangleHeight, ROUND_RECT_HEIGHT_MIN, ROUND_RECT_HEIGHT_MAX, ROUND_RECT_HEIGHT_FALLBACK),
+    showLabel: source.showLabel !== false,
+    previewOnScrollEnabled: source.previewOnScrollEnabled !== false,
+    previewMuted: source.previewMuted !== false,
+    previewStartSeconds: clampInt(
+      source.previewStartSeconds,
+      ROUND_VIDEO_PREVIEW_START_MIN,
+      ROUND_VIDEO_PREVIEW_START_MAX,
+      ROUND_VIDEO_PREVIEW_START_FALLBACK
+    ),
+    previewDurationSeconds: clampInt(
+      source.previewDurationSeconds,
+      ROUND_VIDEO_PREVIEW_DURATION_MIN,
+      ROUND_VIDEO_PREVIEW_DURATION_MAX,
+      ROUND_VIDEO_PREVIEW_DURATION_FALLBACK
+    ),
+    items
   };
 };
 
@@ -56,6 +133,8 @@ const createDefaultShowcase = () => ({
   bannerImage: '',
   bannerAlt: '',
   bannerHeight: BANNER_HEIGHT_FALLBACK,
+  bannerGapToCards: BANNER_GAP_FALLBACK,
+  matchBannerHeightToCards: false,
   showBannerOnHome: true,
   showProductsOnHome: true,
   titleImage: '',
@@ -63,6 +142,7 @@ const createDefaultShowcase = () => ({
   bannerLayout: 'top',
   showTitleWithBanner: false,
   brandCarousel: normalizeBrandCarousel(),
+  roundImageLinks: normalizeRoundImageLinks(),
   titleStyle: {
     fontFamily: '"DM Sans", sans-serif',
     fontSize: 36,
@@ -88,6 +168,11 @@ const toVisualPath = (value) => {
     return value.substring(value.indexOf('/uploads/visual/'));
   }
   return '';
+};
+
+const extractUploadedFileUrl = (responseData) => {
+  if (!responseData) return '';
+  return String(responseData.imageUrl || responseData.videoUrl || responseData.fileUrl || responseData.url || '');
 };
 
 const clampInt = (value, min, max, fallback) => {
@@ -131,6 +216,8 @@ const normalizeShowcase = (item, fallbackOrder = 0) => {
     bannerImage: String(source.bannerImage || ''),
     bannerAlt: String(source.bannerAlt || '').slice(0, 120),
     bannerHeight: clampInt(source.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK),
+    bannerGapToCards: clampInt(source.bannerGapToCards, BANNER_GAP_MIN, BANNER_GAP_MAX, BANNER_GAP_FALLBACK),
+    matchBannerHeightToCards: Boolean(source.matchBannerHeightToCards),
     showBannerOnHome: source.showBannerOnHome !== false,
     showProductsOnHome: source.showProductsOnHome !== false,
     titleImage: String(source.titleImage || ''),
@@ -138,6 +225,7 @@ const normalizeShowcase = (item, fallbackOrder = 0) => {
     bannerLayout,
     showTitleWithBanner: Boolean(source.showTitleWithBanner),
     brandCarousel: normalizeBrandCarousel(source.brandCarousel),
+    roundImageLinks: normalizeRoundImageLinks(source.roundImageLinks),
     titleStyle: normalizeTitleStyle(source.titleStyle),
     insertAfter: clampInt(source.insertAfter, 0, 120, 8),
     productsPerView: clampInt(source.productsPerView, 1, 6, 4),
@@ -199,6 +287,9 @@ const CategoryShowcaseManager = () => {
   const [searchByBrandSlide, setSearchByBrandSlide] = useState({});
   const [categoryFilterByBrandSlide, setCategoryFilterByBrandSlide] = useState({});
   const [expandedBrandProducts, setExpandedBrandProducts] = useState({});
+  const [searchByRoundOption, setSearchByRoundOption] = useState({});
+  const [categoryFilterByRoundOption, setCategoryFilterByRoundOption] = useState({});
+  const [expandedRoundProducts, setExpandedRoundProducts] = useState({});
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
 
   useEffect(() => {
@@ -317,6 +408,22 @@ const CategoryShowcaseManager = () => {
     setExpandedBrandProducts((prev) => ({ ...prev, [slideId]: !prev[slideId] }));
   };
 
+  const getFilteredProductsForRoundOption = (optionId) => {
+    const term = String(searchByRoundOption[optionId] || '').toLowerCase().trim();
+    const category = String(categoryFilterByRoundOption[optionId] || '');
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term);
+      return matchesCategory && matchesTerm;
+    });
+  };
+
+  const toggleRoundProductsPanel = (optionId) => {
+    setExpandedRoundProducts((prev) => ({ ...prev, [optionId]: !prev[optionId] }));
+  };
+
   const addBrandSlide = (showcaseId) => {
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
@@ -399,14 +506,218 @@ const CategoryShowcaseManager = () => {
     const slidePaths = normalizeBrandCarousel(target.brandCarousel).slides
       .map((slide) => toVisualPath(slide.image))
       .filter(Boolean);
+    const roundImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .map((entry) => toVisualPath(entry.image))
+      .filter(Boolean);
+    const roundVideoPaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .map((entry) => toVisualPath(entry.video))
+      .filter(Boolean);
     setItems((prev) => normalizeOrders(prev.filter((item) => item.id !== id)));
     setConfirmDeleteId('');
-    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths].filter(Boolean);
+    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths, ...roundImagePaths, ...roundVideoPaths].filter(Boolean);
     for (const path of toDelete) {
       try {
         await axios.delete('/api/upload/visual', { data: { path } });
       } catch (error) {
         console.error('Erro ao remover imagem da vitrine:', error);
+      }
+    }
+  };
+
+  const addRoundImageOption = (showcaseId) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeRoundImageLinks(item.roundImageLinks);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...current,
+          items: [...current.items, createDefaultRoundImageOption()]
+        }
+      };
+    }));
+  };
+
+  const updateRoundImageOption = (showcaseId, optionId, patch) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeRoundImageLinks(item.roundImageLinks);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...current,
+          items: current.items.map((entry) => (entry.id === optionId ? { ...entry, ...patch } : entry))
+        }
+      };
+    }));
+  };
+
+  const toggleRoundImageOptionProduct = (showcaseId, optionId, productId, checked) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeRoundImageLinks(item.roundImageLinks);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...current,
+          items: current.items.map((entry) => {
+            if (entry.id !== optionId) return entry;
+            const nextSet = new Set((entry.productIds || []).map(String));
+            if (checked) nextSet.add(String(productId));
+            else nextSet.delete(String(productId));
+            return { ...entry, productIds: Array.from(nextSet) };
+          })
+        }
+      };
+    }));
+  };
+
+  const toggleAllFilteredRoundOptionProducts = (showcaseId, optionId, checked) => {
+    const filtered = getFilteredProductsForRoundOption(optionId);
+    const filteredIds = filtered.map((product) => String(product.id));
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeRoundImageLinks(item.roundImageLinks);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...current,
+          items: current.items.map((entry) => {
+            if (entry.id !== optionId) return entry;
+            const nextSet = new Set((entry.productIds || []).map(String));
+            if (checked) filteredIds.forEach((id) => nextSet.add(id));
+            else filteredIds.forEach((id) => nextSet.delete(id));
+            return { ...entry, productIds: Array.from(nextSet) };
+          })
+        }
+      };
+    }));
+  };
+
+  const uploadRoundImageOption = async (showcaseId, optionId, file) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === showcaseId);
+    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(targetOption?.image);
+    setUploadingId(`round:${showcaseId}:${optionId}`);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('type', 'category-showcase-round');
+      const response = await axios.post('/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedUrl = extractUploadedFileUrl(response.data);
+      if (!response.data?.success || !uploadedUrl) {
+        throw new Error('Falha no upload');
+      }
+      updateRoundImageOption(showcaseId, optionId, { image: uploadedUrl });
+      if (previousPath && previousPath !== uploadedUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar imagem redonda.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const uploadRoundVideoOption = async (showcaseId, optionId, file) => {
+    if (!file) return;
+    if (file.size > 120 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 120MB por vídeo.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === showcaseId);
+    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(targetOption?.video);
+    setUploadingId(`round-video:${showcaseId}:${optionId}`);
+    try {
+      const payload = new FormData();
+      payload.append('video', file);
+      payload.append('type', 'category-showcase-round-video');
+      const response = await axios.post('/api/upload/visual-video', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedUrl = extractUploadedFileUrl(response.data);
+      if (!response.data?.success || !uploadedUrl) {
+        throw new Error('Falha no upload');
+      }
+      updateRoundImageOption(showcaseId, optionId, { video: uploadedUrl });
+      if (previousPath && previousPath !== uploadedUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar vídeo do card retangular.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const removeRoundVideoOption = async (showcaseId, optionId) => {
+    const target = items.find((item) => item.id === showcaseId);
+    const current = normalizeRoundImageLinks(target?.roundImageLinks);
+    const option = current.items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(option?.video);
+    updateRoundImageOption(showcaseId, optionId, { video: '' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover vídeo do card retangular:', error);
+      }
+    }
+  };
+
+  const removeRoundImageOption = async (showcaseId, optionId) => {
+    const target = items.find((item) => item.id === showcaseId);
+    const current = normalizeRoundImageLinks(target?.roundImageLinks);
+    const option = current.items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(option?.image);
+    const previousVideoPath = toVisualPath(option?.video);
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const links = normalizeRoundImageLinks(item.roundImageLinks);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...links,
+          items: links.items.filter((entry) => entry.id !== optionId)
+        }
+      };
+    }));
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem redonda:', error);
+      }
+    }
+    if (previousVideoPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousVideoPath } });
+      } catch (error) {
+        console.error('Erro ao remover vídeo do card retangular:', error);
       }
     }
   };
@@ -580,11 +891,19 @@ const CategoryShowcaseManager = () => {
         <div className="space-y-5">
           {items.map((item) => {
             const brandCarousel = normalizeBrandCarousel(item.brandCarousel);
+            const roundImageLinks = normalizeRoundImageLinks(item.roundImageLinks);
             const bannerCaptionPreview = String(item.bannerAlt || '').trim() || String(item.titleImageAlt || '').trim();
             const scrollDurationInputKey = `${item.id}:brand-scroll-duration`;
             const logoHeightInputKey = `${item.id}:brand-logo-height`;
             const logoGapInputKey = `${item.id}:brand-logo-gap`;
             const bannerHeightInputKey = `${item.id}:banner-height`;
+            const bannerGapInputKey = `${item.id}:banner-gap`;
+            const roundImageSizeInputKey = `${item.id}:round-image-size`;
+            const roundLabelSizeInputKey = `${item.id}:round-label-size`;
+            const roundRectWidthInputKey = `${item.id}:round-rectangle-width`;
+            const roundRectHeightInputKey = `${item.id}:round-rectangle-height`;
+            const roundPreviewStartInputKey = `${item.id}:round-preview-start`;
+            const roundPreviewDurationInputKey = `${item.id}:round-preview-duration`;
             return (
             <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -698,6 +1017,28 @@ const CategoryShowcaseManager = () => {
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Distância do banner para os cards (px)</label>
+                  <input
+                    type="number"
+                    min={BANNER_GAP_MIN}
+                    max={BANNER_GAP_MAX}
+                    value={Object.prototype.hasOwnProperty.call(numericInputDrafts, bannerGapInputKey) ? numericInputDrafts[bannerGapInputKey] : (item.bannerGapToCards ?? BANNER_GAP_FALLBACK)}
+                    onChange={(e) => setNumericDraft(bannerGapInputKey, e.target.value)}
+                    onBlur={(e) => commitNumericDraft({
+                      key: bannerGapInputKey,
+                      rawValue: e.target.value,
+                      min: BANNER_GAP_MIN,
+                      max: BANNER_GAP_MAX,
+                      fallback: BANNER_GAP_FALLBACK,
+                      onCommit: (value) => updateItem(item.id, { bannerGapToCards: value })
+                    })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                </div>
                 <div className="lg:col-span-2">
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                     <input
@@ -720,6 +1061,17 @@ const CategoryShowcaseManager = () => {
                     Exibir produtos desta vitrine na home
                   </label>
                 </div>
+                <div className="lg:col-span-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.matchBannerHeightToCards)}
+                      onChange={(e) => updateItem(item.id, { matchBannerHeightToCards: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                    />
+                    Igualar altura do banner com os cards de produtos (layout lateral)
+                  </label>
+                </div>
                 <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
                   <p className="text-xs font-bold text-gray-500 mb-3 dark:text-gray-400">Título da Vitrine</p>
                   <div className="mb-3 flex flex-wrap items-center gap-4">
@@ -730,7 +1082,7 @@ const CategoryShowcaseManager = () => {
                         onChange={(e) => updateItem(item.id, { showTitleWithBanner: e.target.checked })}
                         className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                       />
-                      Mostrar título também quando houver imagem de banner
+                      Exibir título da vitrine na home
                     </label>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
@@ -861,6 +1213,525 @@ const CategoryShowcaseManager = () => {
                 </div>
                 <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Imagens Redondas de Atalho (sem carrossel)</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => addRoundImageOption(item.id)}
+                      className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" />
+                      Adicionar Opção Redonda
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Formato do card</label>
+                      <select
+                        value={roundImageLinks.displayShape === 'rectangle' ? 'rectangle' : 'circle'}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            displayShape: e.target.value === 'rectangle' ? 'rectangle' : 'circle'
+                          }
+                        })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value="circle">Redondo</option>
+                        <option value="rectangle">Retangular</option>
+                      </select>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.enabled}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            enabled: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir imagens redondas na home
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.showLabel !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            showLabel: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Mostrar texto abaixo da imagem
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                    {roundImageLinks.displayShape === 'rectangle' ? (
+                      <>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Largura do retângulo (px)</label>
+                          <input
+                            type="number"
+                            min={ROUND_RECT_WIDTH_MIN}
+                            max={ROUND_RECT_WIDTH_MAX}
+                            value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundRectWidthInputKey)
+                              ? numericInputDrafts[roundRectWidthInputKey]
+                              : (roundImageLinks.rectangleWidth ?? ROUND_RECT_WIDTH_FALLBACK)}
+                            onChange={(e) => setNumericDraft(roundRectWidthInputKey, e.target.value)}
+                            onBlur={(e) => commitNumericDraft({
+                              key: roundRectWidthInputKey,
+                              rawValue: e.target.value,
+                              min: ROUND_RECT_WIDTH_MIN,
+                              max: ROUND_RECT_WIDTH_MAX,
+                              fallback: ROUND_RECT_WIDTH_FALLBACK,
+                              onCommit: (value) => updateItem(item.id, {
+                                roundImageLinks: {
+                                  ...roundImageLinks,
+                                  rectangleWidth: value
+                                }
+                              })
+                            })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Altura do retângulo (px)</label>
+                          <input
+                            type="number"
+                            min={ROUND_RECT_HEIGHT_MIN}
+                            max={ROUND_RECT_HEIGHT_MAX}
+                            value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundRectHeightInputKey)
+                              ? numericInputDrafts[roundRectHeightInputKey]
+                              : (roundImageLinks.rectangleHeight ?? ROUND_RECT_HEIGHT_FALLBACK)}
+                            onChange={(e) => setNumericDraft(roundRectHeightInputKey, e.target.value)}
+                            onBlur={(e) => commitNumericDraft({
+                              key: roundRectHeightInputKey,
+                              rawValue: e.target.value,
+                              min: ROUND_RECT_HEIGHT_MIN,
+                              max: ROUND_RECT_HEIGHT_MAX,
+                              fallback: ROUND_RECT_HEIGHT_FALLBACK,
+                              onCommit: (value) => updateItem(item.id, {
+                                roundImageLinks: {
+                                  ...roundImageLinks,
+                                  rectangleHeight: value
+                                }
+                              })
+                            })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                        </div>
+                      </>
+                    ) : null}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho das imagens redondas (px)</label>
+                      <input
+                        type="number"
+                        min={ROUND_IMAGE_SIZE_MIN}
+                        max={ROUND_IMAGE_SIZE_MAX}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundImageSizeInputKey)
+                          ? numericInputDrafts[roundImageSizeInputKey]
+                          : (roundImageLinks.imageSize ?? ROUND_IMAGE_SIZE_FALLBACK)}
+                        onChange={(e) => setNumericDraft(roundImageSizeInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: roundImageSizeInputKey,
+                          rawValue: e.target.value,
+                          min: ROUND_IMAGE_SIZE_MIN,
+                          max: ROUND_IMAGE_SIZE_MAX,
+                          fallback: ROUND_IMAGE_SIZE_FALLBACK,
+                          onCommit: (value) => updateItem(item.id, {
+                            roundImageLinks: {
+                              ...roundImageLinks,
+                              imageSize: value
+                            }
+                          })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho do texto abaixo (px)</label>
+                      <input
+                        type="number"
+                        min={ROUND_LABEL_SIZE_MIN}
+                        max={ROUND_LABEL_SIZE_MAX}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundLabelSizeInputKey)
+                          ? numericInputDrafts[roundLabelSizeInputKey]
+                          : (roundImageLinks.labelSize ?? ROUND_LABEL_SIZE_FALLBACK)}
+                        onChange={(e) => setNumericDraft(roundLabelSizeInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: roundLabelSizeInputKey,
+                          rawValue: e.target.value,
+                          min: ROUND_LABEL_SIZE_MIN,
+                          max: ROUND_LABEL_SIZE_MAX,
+                          fallback: ROUND_LABEL_SIZE_FALLBACK,
+                          onCommit: (value) => updateItem(item.id, {
+                            roundImageLinks: {
+                              ...roundImageLinks,
+                              labelSize: value
+                            }
+                          })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      />
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.fitImageToCircle !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            fitImageToCircle: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Enquadrar imagem no card
+                    </label>
+                  </div>
+                  {roundImageLinks.displayShape === 'rectangle' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={roundImageLinks.previewOnScrollEnabled !== false}
+                          onChange={(e) => updateItem(item.id, {
+                            roundImageLinks: {
+                              ...roundImageLinks,
+                              previewOnScrollEnabled: e.target.checked
+                            }
+                          })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Prévia automática ao rolar
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={roundImageLinks.previewMuted !== false}
+                          onChange={(e) => updateItem(item.id, {
+                            roundImageLinks: {
+                              ...roundImageLinks,
+                              previewMuted: e.target.checked
+                            }
+                          })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Prévia sem áudio
+                      </label>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Início da prévia (s)</label>
+                        <input
+                          type="number"
+                          min={ROUND_VIDEO_PREVIEW_START_MIN}
+                          max={ROUND_VIDEO_PREVIEW_START_MAX}
+                          value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundPreviewStartInputKey)
+                            ? numericInputDrafts[roundPreviewStartInputKey]
+                            : (roundImageLinks.previewStartSeconds ?? ROUND_VIDEO_PREVIEW_START_FALLBACK)}
+                          onChange={(e) => setNumericDraft(roundPreviewStartInputKey, e.target.value)}
+                          onBlur={(e) => commitNumericDraft({
+                            key: roundPreviewStartInputKey,
+                            rawValue: e.target.value,
+                            min: ROUND_VIDEO_PREVIEW_START_MIN,
+                            max: ROUND_VIDEO_PREVIEW_START_MAX,
+                            fallback: ROUND_VIDEO_PREVIEW_START_FALLBACK,
+                            onCommit: (value) => updateItem(item.id, {
+                              roundImageLinks: {
+                                ...roundImageLinks,
+                                previewStartSeconds: value
+                              }
+                            })
+                          })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Duração da prévia (s)</label>
+                        <input
+                          type="number"
+                          min={ROUND_VIDEO_PREVIEW_DURATION_MIN}
+                          max={ROUND_VIDEO_PREVIEW_DURATION_MAX}
+                          value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundPreviewDurationInputKey)
+                            ? numericInputDrafts[roundPreviewDurationInputKey]
+                            : (roundImageLinks.previewDurationSeconds ?? ROUND_VIDEO_PREVIEW_DURATION_FALLBACK)}
+                          onChange={(e) => setNumericDraft(roundPreviewDurationInputKey, e.target.value)}
+                          onBlur={(e) => commitNumericDraft({
+                            key: roundPreviewDurationInputKey,
+                            rawValue: e.target.value,
+                            min: ROUND_VIDEO_PREVIEW_DURATION_MIN,
+                            max: ROUND_VIDEO_PREVIEW_DURATION_MAX,
+                            fallback: ROUND_VIDEO_PREVIEW_DURATION_FALLBACK,
+                            onCommit: (value) => updateItem(item.id, {
+                              roundImageLinks: {
+                                ...roundImageLinks,
+                                previewDurationSeconds: value
+                              }
+                            })
+                          })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="space-y-3">
+                    {roundImageLinks.items.map((entry, roundIndex) => (
+                      <div key={entry.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Título abaixo da imagem</label>
+                            <input
+                              type="text"
+                              value={entry.label || ''}
+                              onChange={(e) => updateRoundImageOption(item.id, entry.id, { label: e.target.value })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              placeholder={`Ex.: Opção ${roundIndex + 1}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Texto alternativo</label>
+                            <input
+                              type="text"
+                              value={entry.alt || ''}
+                              onChange={(e) => updateRoundImageOption(item.id, entry.id, { alt: e.target.value })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              placeholder={`Imagem ${roundIndex + 1}`}
+                            />
+                          </div>
+                          {roundImageLinks.displayShape === 'rectangle' ? (
+                            <div className="lg:col-span-2">
+                              <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Link do YouTube (opcional)</label>
+                              <input
+                                type="text"
+                                value={entry.youtubeUrl || ''}
+                                onChange={(e) => updateRoundImageOption(item.id, entry.id, { youtubeUrl: e.target.value })}
+                                className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                placeholder="Ex.: https://www.youtube.com/watch?v=..."
+                              />
+                            </div>
+                          ) : null}
+                          <div className="flex items-end justify-between gap-2">
+                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                              <Upload className="w-3.5 h-3.5" />
+                              {uploadingId === `round:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar imagem'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  uploadRoundImageOption(item.id, entry.id, file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            {roundImageLinks.displayShape === 'rectangle' ? (
+                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-video:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                                <Upload className="w-3.5 h-3.5" />
+                                {uploadingId === `round-video:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar vídeo'}
+                                <input
+                                  type="file"
+                                  accept="video/mp4,video/webm,video/ogg"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    uploadRoundVideoOption(item.id, entry.id, file);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
+                            ) : null}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeRoundImageOption(item.id, entry.id)}
+                              className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        {entry.image ? (
+                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                            <img
+                              src={resolveImageUrl(entry.image)}
+                              alt={entry.alt || entry.label || `Opção ${roundIndex + 1}`}
+                              className="mx-auto h-24 w-24 rounded-full object-cover border border-gray-200"
+                            />
+                          </div>
+                        ) : null}
+                        {roundImageLinks.displayShape === 'rectangle' && entry.video ? (
+                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                            <video
+                              src={resolveImageUrl(entry.video)}
+                              className="mx-auto h-24 w-24 rounded-lg object-cover border border-gray-200"
+                              muted
+                              playsInline
+                              preload="metadata"
+                            />
+                            <div className="mt-2 flex justify-center">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => removeRoundVideoOption(item.id, entry.id)}
+                                className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                              >
+                                Remover vídeo
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                        <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
+                          <button
+                            type="button"
+                            onClick={() => toggleRoundProductsPanel(entry.id)}
+                            className="w-full flex items-center justify-between px-3 py-2 text-left"
+                          >
+                            <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
+                              Produtos desta opção ({(entry.productIds || []).length} selecionados)
+                            </span>
+                            <span className="text-xs font-semibold text-theme-primary">
+                              {expandedRoundProducts[entry.id] ? 'Ocultar' : 'Mostrar'}
+                            </span>
+                          </button>
+                          {expandedRoundProducts[entry.id] ? (
+                            <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                                <input
+                                  type="text"
+                                  value={searchByRoundOption[entry.id] || ''}
+                                  onChange={(e) => setSearchByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                  placeholder="Buscar por nome ou SKU..."
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                />
+                                <select
+                                  value={categoryFilterByRoundOption[entry.id] || ''}
+                                  onChange={(e) => setCategoryFilterByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                >
+                                  <option value="">Todas as categorias</option>
+                                  {categoryOptions.map((category) => (
+                                    <option key={`${entry.id}-${category}`} value={category}>{category}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              {(() => {
+                                const filteredProducts = getFilteredProductsForRoundOption(entry.id);
+                                const selectedSet = new Set((entry.productIds || []).map(String));
+                                const filteredIds = filteredProducts.map((product) => String(product.id));
+                                const allFilteredSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedSet.has(id));
+                                return (
+                                  <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
+                                    <table className="w-full">
+                                      <thead className="bg-gray-50 text-left dark:bg-gray-950">
+                                        <tr>
+                                          <th className="p-4 w-10">
+                                            <input
+                                              type="checkbox"
+                                              checked={allFilteredSelected}
+                                              onChange={(e) => toggleAllFilteredRoundOptionProducts(item.id, entry.id, e.target.checked)}
+                                              className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                            />
+                                          </th>
+                                          <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
+                                          <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                                        {filteredProducts.map((product) => {
+                                          const checked = selectedSet.has(String(product.id));
+                                          return (
+                                            <tr key={`${entry.id}-${product.id}`} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                              <td className="p-4 w-10">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={checked}
+                                                  onChange={(e) => toggleRoundImageOptionProduct(item.id, entry.id, product.id, e.target.checked)}
+                                                  className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                                />
+                                              </td>
+                                              <td className="p-4">
+                                                <div className="flex items-center gap-3">
+                                                  <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                                    {product.imageThumb ? (
+                                                      <img
+                                                        src={resolveImageUrl(product.imageThumb)}
+                                                        alt={product.name}
+                                                        className="w-full h-full object-cover"
+                                                        loading="lazy"
+                                                      />
+                                                    ) : (
+                                                      <Package className="w-5 h-5 text-gray-400" />
+                                                    )}
+                                                  </div>
+                                                  <div>
+                                                    <div className="flex items-center gap-2">
+                                                      <p className="font-bold text-gray-800 dark:text-gray-100">{product.name}</p>
+                                                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border uppercase ${product.isActive ? 'bg-green-100 text-green-700 border-green-200' : 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+                                                        {product.isActive ? 'ATIVO' : 'INATIVO'}
+                                                      </span>
+                                                    </div>
+                                                    {product.sku ? (
+                                                      <p className="text-xs text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
+                                                    ) : null}
+                                                  </div>
+                                                </div>
+                                              </td>
+                                              <td className="p-4 text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                            </tr>
+                                          );
+                                        })}
+                                        {filteredProducts.length === 0 ? (
+                                          <tr>
+                                            <td colSpan={3} className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                              Nenhum produto encontrado com os filtros atuais.
+                                            </td>
+                                          </tr>
+                                        ) : null}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                    {roundImageLinks.items.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-gray-200 p-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                        Nenhuma opção redonda cadastrada. Clique em "Adicionar Opção Redonda".
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Carrossel de Marcas da Vitrine</p>
                     <Button
                       type="button"
@@ -978,6 +1849,16 @@ const CategoryShowcaseManager = () => {
                               onChange={(e) => updateBrandSlide(item.id, slide.id, { alt: e.target.value })}
                               className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                               placeholder={`Marca ${slideIndex + 1}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Título exibido abaixo da imagem</label>
+                            <input
+                              type="text"
+                              value={slide.label || ''}
+                              onChange={(e) => updateBrandSlide(item.id, slide.id, { label: e.target.value })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              placeholder={`Ex.: Categoria ${slideIndex + 1}`}
                             />
                           </div>
                           <div className="flex items-end justify-between gap-2">

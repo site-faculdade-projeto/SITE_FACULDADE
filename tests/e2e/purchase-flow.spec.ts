@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
+﻿﻿﻿﻿﻿﻿﻿import { expect, test } from '@playwright/test';
 import { mockCommonApi } from './helpers/apiMocks';
 
 test.describe('Fluxo de compra', () => {

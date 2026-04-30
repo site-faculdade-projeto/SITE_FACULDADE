@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -34,16 +34,27 @@ const ShowcasePage = () => {
   }, [showcase, products]);
 
   const filteredShowcaseProducts = useMemo(() => {
+    const roundItemId = String(searchParams.get('roundItem') || '').trim();
+    if (roundItemId && showcase) {
+      const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+      const matchedRoundItem = roundItems.find((entry) => String(entry?.id) === roundItemId);
+      if (matchedRoundItem && Array.isArray(matchedRoundItem.productIds)) {
+        const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
+        return matchedRoundItem.productIds
+          .map((id) => productsMap.get(String(id)))
+          .filter(Boolean);
+      }
+    }
     const brandSlideId = String(searchParams.get('brandSlide') || '').trim();
     if (!brandSlideId || !showcase) return showcaseProducts;
     const slides = Array.isArray(showcase?.brandCarousel?.slides) ? showcase.brandCarousel.slides : [];
     const matchedSlide = slides.find((slide) => String(slide?.id) === brandSlideId);
     if (!matchedSlide || !Array.isArray(matchedSlide.productIds)) return showcaseProducts;
-    const productsMap = new Map((showcaseProducts || []).map((product) => [String(product.id), product]));
+    const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
     return matchedSlide.productIds
       .map((id) => productsMap.get(String(id)))
       .filter(Boolean);
-  }, [searchParams, showcase, showcaseProducts]);
+  }, [searchParams, showcase, showcaseProducts, products]);
 
   const sortedShowcaseProducts = useMemo(() => {
     const list = [...filteredShowcaseProducts];

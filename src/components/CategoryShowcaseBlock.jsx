@@ -1,12 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Star, Volume2, VolumeX, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import { formatCurrency } from '@/lib/utils';
+import { useData } from '@/context/DataContext';
 
 const clamp = (value, min, max, fallback) => {
   const number = Number(value);
   if (!Number.isFinite(number)) return fallback;
   return Math.max(min, Math.min(max, number));
+};
+
+const shallowEqualMap = (a, b) => {
+  const aKeys = Object.keys(a || {});
+  const bKeys = Object.keys(b || {});
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
 };
 
 const BRAND_LOGO_MIN = 28;
@@ -18,6 +31,27 @@ const BRAND_GAP_FALLBACK = 12;
 const BANNER_HEIGHT_MIN = 120;
 const BANNER_HEIGHT_MAX = 700;
 const BANNER_HEIGHT_FALLBACK = 320;
+const BANNER_GAP_MIN = 0;
+const BANNER_GAP_MAX = 64;
+const BANNER_GAP_FALLBACK = 16;
+const ROUND_IMAGE_SIZE_MIN = 56;
+const ROUND_IMAGE_SIZE_MAX = 240;
+const ROUND_IMAGE_SIZE_FALLBACK = 100;
+const ROUND_LABEL_SIZE_MIN = 9;
+const ROUND_LABEL_SIZE_MAX = 36;
+const ROUND_LABEL_SIZE_FALLBACK = 11;
+const ROUND_RECT_WIDTH_MIN = 120;
+const ROUND_RECT_WIDTH_MAX = 480;
+const ROUND_RECT_WIDTH_FALLBACK = 180;
+const ROUND_RECT_HEIGHT_MIN = 140;
+const ROUND_RECT_HEIGHT_MAX = 560;
+const ROUND_RECT_HEIGHT_FALLBACK = 260;
+const ROUND_VIDEO_PREVIEW_START_MIN = 0;
+const ROUND_VIDEO_PREVIEW_START_MAX = 120;
+const ROUND_VIDEO_PREVIEW_START_FALLBACK = 0;
+const ROUND_VIDEO_PREVIEW_DURATION_MIN = 1;
+const ROUND_VIDEO_PREVIEW_DURATION_MAX = 15;
+const ROUND_VIDEO_PREVIEW_DURATION_FALLBACK = 3;
 
 const normalizeTitleStyle = (value) => {
   const source = value || {};
@@ -39,7 +73,9 @@ const normalizeTitleStyle = (value) => {
 
 const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const navigate = useNavigate();
+  const { products: allProducts = [], settings } = useData();
   const railRef = useRef(null);
+  const railContainerRef = useRef(null);
   const brandMarqueeViewportRef = useRef(null);
   const brandNaturalTrackRef = useRef(null);
   const brandMeasureTrackRef = useRef(null);
@@ -51,11 +87,33 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const brandResizeRafRef = useRef(null);
   const brandResizePauseTimeoutRef = useRef(null);
   const railMetaRafRef = useRef(null);
+  const roundCardObserverRef = useRef(null);
+  const roundVideoRefs = useRef({});
+  const roundCardRefs = useRef({});
+  const roundPlayerProductsRailRef = useRef(null);
+  const roundPlayerProductsDragRef = useRef({
+    isDragging: false,
+    startX: 0,
+    startScrollLeft: 0,
+    suppressClick: false
+  });
   const [carouselMeta, setCarouselMeta] = useState({ currentPage: 0, totalPages: 1 });
   const [brandDurationScale, setBrandDurationScale] = useState(1);
   const [brandTrackRepeatCount, setBrandTrackRepeatCount] = useState(1);
   const [isBrandMarqueePaused, setIsBrandMarqueePaused] = useState(false);
+  const [matchedBannerHeightPx, setMatchedBannerHeightPx] = useState(null);
+  const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1440);
+  const [activeRoundFullVideoId, setActiveRoundFullVideoId] = useState('');
+  const [isRoundPlayerMuted, setIsRoundPlayerMuted] = useState(true);
+  const [visibleRoundVideoIds, setVisibleRoundVideoIds] = useState({});
   const envApiBase = import.meta.env.VITE_API_URL;
+
+  useEffect(() => {
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   const browserFallbackApiBase = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:5000`
     : 'http://localhost:5000';
@@ -70,6 +128,70 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     return `${apiBase}${url}`;
   };
 
+  const extractYouTubeVideoId = (value) => {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw.includes('://') ? raw : `https://${raw}`);
+      const host = parsed.hostname.replace(/^www\./, '');
+      if (host === 'youtu.be') {
+        const shortId = parsed.pathname.split('/').filter(Boolean)[0];
+        return shortId || '';
+      }
+      if (host.endsWith('youtube.com') || host === 'youtube-nocookie.com') {
+        if (parsed.pathname === '/watch') {
+          return String(parsed.searchParams.get('v') || '').trim();
+        }
+        const segments = parsed.pathname.split('/').filter(Boolean);
+        const markerIndex = segments.findIndex((segment) => ['embed', 'shorts', 'live'].includes(segment));
+        if (markerIndex >= 0 && segments[markerIndex + 1]) {
+          return segments[markerIndex + 1];
+        }
+      }
+    } catch (error) {
+      // Ignore parse errors and fallback to plain id handling below.
+    }
+    const plain = raw.replace(/[^a-zA-Z0-9_-]/g, '');
+    return plain.length >= 10 ? plain : '';
+  };
+
+  const toYouTubeEmbedUrl = ({ videoId, autoplay, muted, startAt, endAt }) => {
+    if (!videoId) return '';
+    const query = new URLSearchParams({
+      rel: '0',
+      controls: autoplay ? '0' : '1',
+      modestbranding: '1',
+      playsinline: '1',
+      enablejsapi: '0'
+    });
+    if (autoplay) {
+      query.set('autoplay', '1');
+      query.set('loop', '1');
+      query.set('playlist', videoId);
+      query.set('mute', muted ? '1' : '0');
+      if (Number.isFinite(startAt) && startAt > 0) query.set('start', String(Math.floor(startAt)));
+      if (Number.isFinite(endAt) && endAt > 0) query.set('end', String(Math.floor(endAt)));
+    } else {
+      query.set('autoplay', '0');
+      query.set('mute', '1');
+      query.set('loop', '0');
+      query.set('start', '0');
+    }
+    return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${query.toString()}`;
+  };
+
+  const setRoundVideoRef = (id, node) => {
+    if (!id) return;
+    if (node) roundVideoRefs.current[id] = node;
+    else delete roundVideoRefs.current[id];
+  };
+
+  const setRoundCardRef = (id, node) => {
+    if (!id) return;
+    if (node) roundCardRefs.current[id] = node;
+    else delete roundCardRefs.current[id];
+  };
+
   const scrollRail = (direction) => {
     if (!railRef.current) return;
     const pageWidth = railRef.current.clientWidth;
@@ -81,9 +203,15 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   const goToPage = (pageIndex) => {
     if (!railRef.current) return;
-    const pageWidth = railRef.current.clientWidth;
+    const viewportWidth = railRef.current.clientWidth;
+    const maxScrollable = Math.max(0, railRef.current.scrollWidth - viewportWidth);
+    const totalPages = Math.max(1, Math.ceil(railRef.current.scrollWidth / Math.max(1, viewportWidth)));
+    const boundedIndex = Math.min(totalPages - 1, Math.max(0, pageIndex));
+    const targetLeft = totalPages <= 1
+      ? 0
+      : Math.round((boundedIndex / (totalPages - 1)) * maxScrollable);
     railRef.current.scrollTo({
-      left: pageIndex * pageWidth,
+      left: targetLeft,
       behavior: 'smooth'
     });
   };
@@ -92,21 +220,50 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     if (!railRef.current) return;
     const viewportWidth = railRef.current.clientWidth;
     const totalPages = Math.max(1, Math.ceil(railRef.current.scrollWidth / Math.max(1, viewportWidth)));
-    const currentPage = Math.min(totalPages - 1, Math.max(0, Math.round(railRef.current.scrollLeft / Math.max(1, viewportWidth))));
+    const maxScrollable = Math.max(0, railRef.current.scrollWidth - viewportWidth);
+    const scrollProgress = maxScrollable > 0 ? railRef.current.scrollLeft / maxScrollable : 0;
+    const currentPage = totalPages <= 1
+      ? 0
+      : Math.min(totalPages - 1, Math.max(0, Math.round(scrollProgress * (totalPages - 1))));
     setCarouselMeta({ currentPage, totalPages });
   };
 
   const brandCarousel = showcase?.brandCarousel || { enabled: false, scrollDuration: 24, logoHeight: 56, slides: [] };
   const brandSlides = Array.isArray(brandCarousel.slides) ? brandCarousel.slides.filter((slide) => slide?.image) : [];
+  const roundImageLinks = showcase?.roundImageLinks || {
+    enabled: false,
+    imageSize: ROUND_IMAGE_SIZE_FALLBACK,
+    labelSize: ROUND_LABEL_SIZE_FALLBACK,
+    displayShape: 'circle',
+    fitImageToCircle: true,
+    rectangleWidth: ROUND_RECT_WIDTH_FALLBACK,
+    rectangleHeight: ROUND_RECT_HEIGHT_FALLBACK,
+    showLabel: true,
+    previewOnScrollEnabled: true,
+    previewMuted: true,
+    previewStartSeconds: ROUND_VIDEO_PREVIEW_START_FALLBACK,
+    previewDurationSeconds: ROUND_VIDEO_PREVIEW_DURATION_FALLBACK,
+    items: []
+  };
+  const isRectangleCardLayout = roundImageLinks?.displayShape === 'rectangle';
+  const roundItems = useMemo(() => {
+    if (!roundImageLinks.enabled) return [];
+    const sourceItems = Array.isArray(roundImageLinks.items) ? roundImageLinks.items : [];
+    return sourceItems.filter((entry) => (
+      isRectangleCardLayout ? (entry?.image || entry?.video || entry?.youtubeUrl) : entry?.image
+    ));
+  }, [roundImageLinks.enabled, roundImageLinks.items, isRectangleCardLayout]);
   const displayedProducts = Array.isArray(showcase?.products) ? showcase.products : [];
   const isBrandCarouselMode = brandCarousel.enabled && brandSlides.length > 0;
+  const isBrandMarqueeMode = isBrandCarouselMode;
   const bannerHeight = Math.round(clamp(showcase?.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK));
+  const bannerGapToCards = Math.round(clamp(showcase?.bannerGapToCards, BANNER_GAP_MIN, BANNER_GAP_MAX, BANNER_GAP_FALLBACK));
   const logoHeight = Math.round(clamp(brandCarousel.logoHeight, BRAND_LOGO_MIN, BRAND_LOGO_MAX, BRAND_LOGO_FALLBACK));
   const logoGap = Math.round(clamp(brandCarousel.logoGap, BRAND_GAP_MIN, BRAND_GAP_MAX, BRAND_GAP_FALLBACK));
   const logoMaxWidth = Math.round(Math.max(90, Math.min(560, logoHeight * 2.2)));
 
   useEffect(() => {
-    if (!isBrandCarouselMode) {
+    if (!isBrandMarqueeMode) {
       setBrandDurationScale(1);
       return undefined;
     }
@@ -163,7 +320,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         brandResizePauseTimeoutRef.current = null;
       }
     };
-  }, [isBrandCarouselMode, brandSlides.length, logoHeight, logoMaxWidth]);
+  }, [isBrandMarqueeMode, brandSlides.length, logoHeight, logoMaxWidth]);
 
   useEffect(() => {
     updateCarouselMeta();
@@ -229,19 +386,58 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   const hasProducts = displayedProducts.length > 0;
   const shouldShowBannerOnHome = showcase?.showBannerOnHome !== false;
-  const hasConfiguredBannerImage = Boolean(showcase?.bannerImage);
   const hasBannerImage = shouldShowBannerOnHome && Boolean(showcase?.bannerImage);
   const shouldShowProductsOnHome = showcase?.showProductsOnHome !== false;
   const shouldRenderProductsRail = shouldShowProductsOnHome && (hasProducts || !hasBannerImage);
-  const productsPerView = Math.min(6, Math.max(1, Number(showcase?.productsPerView) || 4));
-  const shouldCenterRail = hasProducts && displayedProducts.length <= productsPerView;
+  const configuredProductsPerView = Math.min(6, Math.max(1, Number(showcase?.productsPerView) || 4));
   const titleStyle = normalizeTitleStyle(showcase?.titleStyle);
   const titleText = typeof showcase?.name === 'string' ? showcase.name.trim() : '';
   const bannerCaption = typeof showcase?.bannerAlt === 'string' && showcase.bannerAlt.trim()
     ? showcase.bannerAlt.trim()
     : (typeof showcase?.titleImageAlt === 'string' ? showcase.titleImageAlt.trim() : '');
-  const shouldShowTitle = Boolean(titleText) && (!hasConfiguredBannerImage || Boolean(showcase?.showTitleWithBanner));
+  const hasRoundItemsOnHome = roundItems.length > 0;
+  const hasVisibleShowcaseContent = hasBannerImage || hasRoundItemsOnHome || isBrandCarouselMode || shouldRenderProductsRail;
+  const shouldShowTitle = Boolean(titleText)
+    && hasVisibleShowcaseContent
+    && Boolean(showcase?.showTitleWithBanner);
   const isSideBannerLayout = showcase?.bannerLayout === 'side' && hasBannerImage;
+  const shouldUseUnifiedCarouselLayout = Boolean(showcase?.matchBannerHeightToCards) && isSideBannerLayout;
+  const isDesktop = viewportWidth >= 1024;
+  const shouldSyncBannerHeightToCards = Boolean(showcase?.matchBannerHeightToCards) && isSideBannerLayout && hasProducts;
+  const shouldMatchBannerHeightToCards = !shouldUseUnifiedCarouselLayout
+    && Boolean(showcase?.matchBannerHeightToCards)
+    && isSideBannerLayout
+    && isDesktop;
+  const productCardGapPx = 16;
+  const productsPerView = isSideBannerLayout ? configuredProductsPerView : 5;
+  const responsiveSlidesPerView = (() => {
+    if (!shouldUseUnifiedCarouselLayout) {
+      if (!isSideBannerLayout) {
+        if (viewportWidth >= 1024) return 5;
+        if (viewportWidth >= 768) return 3;
+        if (viewportWidth >= 560) return 2;
+        return 1.2;
+      }
+      return configuredProductsPerView;
+    }
+    if (viewportWidth >= 1220) return Math.min(5, productsPerView);
+    if (viewportWidth >= 1024) return Math.min(4, productsPerView);
+    if (viewportWidth >= 768) return Math.min(3, productsPerView);
+    if (viewportWidth >= 560) return Math.min(2, productsPerView);
+    return 1.5;
+  })();
+  const carouselSlidesPerView = Math.max(1, responsiveSlidesPerView);
+  const matchedBannerColumnWidth = `calc((100% - ${bannerGapToCards}px - ${(productsPerView - 1) * productCardGapPx}px) / ${productsPerView + 1})`;
+  const unifiedProductSlides = shouldUseUnifiedCarouselLayout
+    ? displayedProducts.map((product) => ({ type: 'product', product }))
+    : [];
+  const railItemsCount = shouldUseUnifiedCarouselLayout ? unifiedProductSlides.length : displayedProducts.length;
+  const shouldCenterRail = railItemsCount > 0 && railItemsCount <= Math.floor(carouselSlidesPerView);
+  const canScrollRail = railItemsCount > Math.ceil(carouselSlidesPerView);
+  const shouldRenderRail = shouldUseUnifiedCarouselLayout
+    ? unifiedProductSlides.length > 0
+    : shouldRenderProductsRail;
+  const hasContentAfterTopBanner = hasRoundItemsOnHome || isBrandCarouselMode || shouldRenderProductsRail;
   const titleAlignClassMap = {
     left: 'justify-start text-left',
     center: 'justify-center text-center',
@@ -284,6 +480,69 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     }
     navigate(`/vitrine/${encodeURIComponent(showcase.id)}?brandSlide=${encodeURIComponent(String(slideId))}`);
   };
+  const openRoundItem = (roundItemId) => {
+    if (!roundItemId) return;
+    if (typeof onOpenShowcase === 'function') {
+      onOpenShowcase(showcase.id, { roundItemId: String(roundItemId) });
+      return;
+    }
+    navigate(`/vitrine/${encodeURIComponent(showcase.id)}?roundItem=${encodeURIComponent(String(roundItemId))}`);
+  };
+
+  const roundVideoPreviewStart = Math.round(clamp(
+    roundImageLinks?.previewStartSeconds,
+    ROUND_VIDEO_PREVIEW_START_MIN,
+    ROUND_VIDEO_PREVIEW_START_MAX,
+    ROUND_VIDEO_PREVIEW_START_FALLBACK
+  ));
+  const roundVideoPreviewDuration = Math.round(clamp(
+    roundImageLinks?.previewDurationSeconds,
+    ROUND_VIDEO_PREVIEW_DURATION_MIN,
+    ROUND_VIDEO_PREVIEW_DURATION_MAX,
+    ROUND_VIDEO_PREVIEW_DURATION_FALLBACK
+  ));
+
+  const openRoundCard = (entryId, hasPlayableMedia) => {
+    if (hasPlayableMedia && isRectangleCardLayout) {
+      setActiveRoundFullVideoId((current) => (current === entryId ? '' : entryId));
+      setIsRoundPlayerMuted(true);
+      return;
+    }
+    openRoundItem(entryId);
+  };
+
+  const closeRoundPlayer = () => {
+    setActiveRoundFullVideoId('');
+  };
+
+  const beginRoundProductsDrag = (clientX) => {
+    const rail = roundPlayerProductsRailRef.current;
+    if (!rail) return;
+    roundPlayerProductsDragRef.current.isDragging = true;
+    roundPlayerProductsDragRef.current.startX = clientX;
+    roundPlayerProductsDragRef.current.startScrollLeft = rail.scrollLeft;
+    roundPlayerProductsDragRef.current.suppressClick = false;
+  };
+
+  const moveRoundProductsDrag = (clientX) => {
+    const rail = roundPlayerProductsRailRef.current;
+    if (!rail || !roundPlayerProductsDragRef.current.isDragging) return;
+    const delta = clientX - roundPlayerProductsDragRef.current.startX;
+    if (Math.abs(delta) > 6) {
+      roundPlayerProductsDragRef.current.suppressClick = true;
+    }
+    rail.scrollLeft = roundPlayerProductsDragRef.current.startScrollLeft - delta;
+  };
+
+  const endRoundProductsDrag = () => {
+    if (!roundPlayerProductsDragRef.current.isDragging) return;
+    roundPlayerProductsDragRef.current.isDragging = false;
+    if (roundPlayerProductsDragRef.current.suppressClick) {
+      window.setTimeout(() => {
+        roundPlayerProductsDragRef.current.suppressClick = false;
+      }, 120);
+    }
+  };
 
   const repeatedBrandSlides = Array.from({ length: brandTrackRepeatCount }).flatMap((_, repeatIndex) => (
     brandSlides.map((slide, slideIndex) => ({
@@ -292,12 +551,191 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       slideIndex
     }))
   ));
+  const roundImageDiameter = Math.round(clamp(
+    roundImageLinks?.imageSize,
+    ROUND_IMAGE_SIZE_MIN,
+    ROUND_IMAGE_SIZE_MAX,
+    ROUND_IMAGE_SIZE_FALLBACK
+  ));
+  const roundLabelFontSize = clamp(
+    roundImageLinks?.labelSize,
+    ROUND_LABEL_SIZE_MIN,
+    ROUND_LABEL_SIZE_MAX,
+    ROUND_LABEL_SIZE_FALLBACK
+  );
+  const roundCardWidth = isRectangleCardLayout
+    ? Math.round(clamp(roundImageLinks?.rectangleWidth, ROUND_RECT_WIDTH_MIN, ROUND_RECT_WIDTH_MAX, ROUND_RECT_WIDTH_FALLBACK))
+    : roundImageDiameter;
+  const roundCardHeight = isRectangleCardLayout
+    ? Math.round(clamp(roundImageLinks?.rectangleHeight, ROUND_RECT_HEIGHT_MIN, ROUND_RECT_HEIGHT_MAX, ROUND_RECT_HEIGHT_FALLBACK))
+    : roundImageDiameter;
+  const shouldShowRoundLabel = roundImageLinks?.showLabel !== false;
+  const roundImageObjectClass = roundImageLinks?.fitImageToCircle === false ? 'object-contain' : 'object-cover';
+  const roundPreviewEnabled = isRectangleCardLayout && roundImageLinks?.previewOnScrollEnabled !== false;
+  const roundPreviewMuted = true;
+  const activeRoundEntry = useMemo(
+    () => roundItems.find((entry) => String(entry.id) === String(activeRoundFullVideoId)) || null,
+    [roundItems, activeRoundFullVideoId]
+  );
+  const activeRoundYouTubeId = useMemo(
+    () => extractYouTubeVideoId(activeRoundEntry?.youtubeUrl),
+    [activeRoundEntry?.youtubeUrl]
+  );
+  const activeRoundProducts = useMemo(() => {
+    if (!activeRoundEntry || !Array.isArray(activeRoundEntry.productIds)) return [];
+    const byId = new Map((allProducts || []).map((product) => [String(product.id), product]));
+    return activeRoundEntry.productIds
+      .map((id) => byId.get(String(id)))
+      .filter(Boolean);
+  }, [activeRoundEntry, allProducts]);
+  const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
+  const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
+  const addButtonIconSize = Math.max(12, Math.min(30, Number(settings?.homeButtonsEffects?.addIconSize) || 20));
+  const addButtonIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: ShoppingBag,
+    package: Package,
+    gift: Gift
+  };
+  const isCustomAddButtonIcon = addButtonIconType === 'custom' && Boolean(addButtonIconUrl);
+  const AddButtonIcon = addButtonIconMap[addButtonIconType] || ShoppingCart;
+  const renderModalAddButtonIcon = () => {
+    const iconStyle = { width: `${addButtonIconSize}px`, height: `${addButtonIconSize}px` };
+    if (isCustomAddButtonIcon) {
+      return (
+        <img
+          src={resolveImageUrl(addButtonIconUrl)}
+          alt=""
+          className="object-contain"
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFillIcon = addButtonIconType === 'shopping_cart';
+    return <AddButtonIcon className={`${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
+  };
+
+  useEffect(() => {
+    const rectanglePlayableItems = isRectangleCardLayout
+      ? roundItems.filter((entry) => Boolean(entry?.video || extractYouTubeVideoId(entry?.youtubeUrl)))
+      : [];
+    if (!rectanglePlayableItems.length) {
+      setVisibleRoundVideoIds((prev) => (Object.keys(prev).length ? {} : prev));
+      setActiveRoundFullVideoId((prev) => (prev ? '' : prev));
+      if (roundCardObserverRef.current) {
+        roundCardObserverRef.current.disconnect();
+        roundCardObserverRef.current = null;
+      }
+      return undefined;
+    }
+    if (roundCardObserverRef.current) {
+      roundCardObserverRef.current.disconnect();
+      roundCardObserverRef.current = null;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      setVisibleRoundVideoIds((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        entries.forEach((entry) => {
+          const id = entry.target?.getAttribute('data-round-media-id');
+          if (!id) return;
+          const nextValue = entry.isIntersecting && entry.intersectionRatio >= 0.6;
+          if (next[id] !== nextValue) {
+            next[id] = nextValue;
+            changed = true;
+          }
+        });
+        return changed && !shallowEqualMap(prev, next) ? next : prev;
+      });
+    }, { threshold: [0.6] });
+    roundCardObserverRef.current = observer;
+    rectanglePlayableItems.forEach((entry) => {
+      const node = roundCardRefs.current[entry.id];
+      if (node) observer.observe(node);
+    });
+    return () => {
+      observer.disconnect();
+      if (roundCardObserverRef.current === observer) {
+        roundCardObserverRef.current = null;
+      }
+    };
+  }, [isRectangleCardLayout, roundItems]);
+
+  useEffect(() => {
+    const rectangleVideos = isRectangleCardLayout
+      ? roundItems.filter((entry) => Boolean(entry?.video))
+      : [];
+    rectangleVideos.forEach((entry) => {
+      const video = roundVideoRefs.current[entry.id];
+      if (!video) return;
+      video.controls = false;
+      video.loop = true;
+      video.muted = roundPreviewMuted;
+      const shouldPreviewPlay = Boolean(visibleRoundVideoIds[entry.id])
+        && roundPreviewEnabled
+        && activeRoundFullVideoId !== entry.id;
+      if (shouldPreviewPlay) {
+        try {
+          if (Math.abs(video.currentTime - roundVideoPreviewStart) > roundVideoPreviewDuration) {
+            video.currentTime = roundVideoPreviewStart;
+          }
+        } catch (error) {
+          // ignore seek errors before metadata is loaded
+        }
+        video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    });
+  }, [
+    isRectangleCardLayout,
+    roundItems,
+    activeRoundFullVideoId,
+    visibleRoundVideoIds,
+    roundPreviewEnabled,
+    roundPreviewMuted,
+    roundVideoPreviewStart,
+    roundVideoPreviewDuration,
+    activeRoundFullVideoId
+  ]);
+
+  useEffect(() => {
+    if (!activeRoundFullVideoId) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') closeRoundPlayer();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [activeRoundFullVideoId]);
+
+  const handleRoundVideoTimeUpdate = (entryId) => {
+    if (activeRoundFullVideoId === entryId) return;
+    if (!roundPreviewEnabled) return;
+    if (!visibleRoundVideoIds[entryId]) return;
+    const video = roundVideoRefs.current[entryId];
+    if (!video) return;
+    const previewEnd = roundVideoPreviewStart + roundVideoPreviewDuration;
+    if (video.currentTime >= previewEnd) {
+      try {
+        video.currentTime = roundVideoPreviewStart;
+      } catch (error) {
+        // ignore seek errors before metadata is loaded
+      }
+    }
+  };
 
   const baseScrollDuration = clamp(brandCarousel.scrollDuration, 10, 1200, 40);
   const effectiveScrollDuration = Math.max(10, Math.round(baseScrollDuration * brandDurationScale));
   const brandMarqueeContainerClass = isSideBannerLayout
     ? 'relative mb-3 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800'
     : 'relative mb-3 mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800';
+  const roundImageContainerClass = isSideBannerLayout ? 'relative mb-3' : 'relative mb-3 mt-2';
   const renderBrandTrack = (trackKey, { hidden = false, measure = false, natural = false } = {}) => (
     (() => {
       const sourceSlides = natural
@@ -332,7 +770,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     animationTimingFunction: 'linear',
     animationIterationCount: 'infinite'
   };
-  const brandMarqueeNode = isBrandCarouselMode ? (
+  const brandMarqueeNode = isBrandMarqueeMode ? (
     <div ref={brandMarqueeViewportRef} className={brandMarqueeContainerClass}>
       <div
         className="inline-flex w-max items-center whitespace-nowrap"
@@ -351,34 +789,251 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       </div>
     </div>
   ) : null;
+  const brandMediaNode = brandMarqueeNode;
+  const roundImageOptionsNode = roundItems.length > 0 ? (
+    <div className={roundImageContainerClass}>
+      <div className="flex flex-wrap items-start justify-center gap-3 sm:gap-4 md:gap-6">
+        {roundItems.map((entry, index) => {
+          const labelText = String(entry.label || entry.alt || `Item ${index + 1}`).trim();
+          const youtubeVideoId = isRectangleCardLayout ? extractYouTubeVideoId(entry.youtubeUrl) : '';
+          const hasRectangleVideo = isRectangleCardLayout && Boolean(entry.video);
+          const hasRectangleYouTube = isRectangleCardLayout && Boolean(youtubeVideoId);
+          const hasRectanglePlayableMedia = hasRectangleVideo || hasRectangleYouTube;
+          const isFullVideoPlaying = hasRectanglePlayableMedia && activeRoundFullVideoId === entry.id;
+          const shouldPlayYouTubePreview = hasRectangleYouTube && !isFullVideoPlaying && roundPreviewEnabled && Boolean(visibleRoundVideoIds[entry.id]);
+          const youtubeEmbedUrl = hasRectangleYouTube
+            ? toYouTubeEmbedUrl({
+              videoId: youtubeVideoId,
+              autoplay: shouldPlayYouTubePreview,
+              muted: shouldPlayYouTubePreview ? roundPreviewMuted : false,
+              startAt: shouldPlayYouTubePreview ? roundVideoPreviewStart : 0,
+              endAt: shouldPlayYouTubePreview ? (roundVideoPreviewStart + roundVideoPreviewDuration) : undefined
+            })
+            : '';
+          return (
+            <button
+              key={`round-item-${entry.id}`}
+              type="button"
+              onClick={() => openRoundCard(entry.id, hasRectanglePlayableMedia)}
+              className="group flex flex-col items-center text-center"
+              title={hasRectanglePlayableMedia ? (isFullVideoPlaying ? 'Parar vídeo completo' : 'Reproduzir vídeo completo') : (labelText || 'Abrir vitrine filtrada')}
+              ref={(node) => setRoundCardRef(entry.id, node)}
+              data-round-media-id={hasRectanglePlayableMedia ? entry.id : undefined}
+            >
+              <span
+                className={isRectangleCardLayout
+                  ? 'flex items-center justify-center overflow-hidden rounded-[14px] bg-transparent transition-transform duration-200 group-hover:scale-[1.02]'
+                  : 'flex items-center justify-center rounded-full border border-[#d7b18a] bg-white p-1 shadow-sm transition-transform duration-200 group-hover:scale-[1.02]'}
+                style={{ width: `${roundCardWidth}px`, height: `${roundCardHeight}px` }}
+              >
+                <span className={`block h-full w-full overflow-hidden bg-white ${isRectangleCardLayout ? 'rounded-[14px]' : 'rounded-full'}`}>
+                  {hasRectangleVideo ? (
+                    <video
+                      ref={(node) => setRoundVideoRef(entry.id, node)}
+                      src={resolveImageUrl(entry.video)}
+                      poster={entry.image ? resolveImageUrl(entry.image) : undefined}
+                      className={`h-full w-full pointer-events-none select-none ${roundImageObjectClass}`}
+                      preload="metadata"
+                      muted
+                      playsInline
+                      onTimeUpdate={() => handleRoundVideoTimeUpdate(entry.id)}
+                      onEnded={() => {
+                        if (activeRoundFullVideoId === entry.id) {
+                          setActiveRoundFullVideoId('');
+                        }
+                      }}
+                    />
+                  ) : hasRectangleYouTube ? (
+                    <iframe
+                      src={youtubeEmbedUrl}
+                      title={entry.alt || labelText || 'Vídeo do YouTube'}
+                      className="h-full w-full pointer-events-none select-none"
+                      loading="lazy"
+                      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  ) : (
+                    <img
+                      src={resolveImageUrl(entry.image)}
+                      alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
+                      className={`h-full w-full ${roundImageObjectClass}`}
+                      loading="lazy"
+                    />
+                  )}
+                </span>
+              </span>
+              {shouldShowRoundLabel ? (
+                <span
+                  className="mt-2 font-semibold uppercase tracking-[0.22em] text-[#6a4d45]"
+                  style={{ fontSize: `${roundLabelFontSize}px` }}
+                >
+                  {labelText}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+  const activeRoundPlayerYouTubeUrl = activeRoundYouTubeId
+    ? toYouTubeEmbedUrl({
+      videoId: activeRoundYouTubeId,
+      autoplay: true,
+      muted: isRoundPlayerMuted ? true : false,
+      startAt: 0
+    })
+    : '';
+  const roundPlayerModalNode = activeRoundEntry ? (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6" onClick={closeRoundPlayer}>
+      <div className="mx-auto flex max-h-[92vh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl bg-[#111] shadow-2xl sm:max-w-[390px]" onClick={(e) => e.stopPropagation()}>
+        <div className="relative w-full aspect-[9/16] bg-black">
+          {activeRoundEntry.video ? (
+            <video
+              key={`active-player-video-${activeRoundEntry.id}-${isRoundPlayerMuted ? 'muted' : 'sound'}`}
+              src={resolveImageUrl(activeRoundEntry.video)}
+              poster={activeRoundEntry.image ? resolveImageUrl(activeRoundEntry.image) : undefined}
+              className="h-full w-full object-contain"
+              autoPlay
+              controls={false}
+              muted={isRoundPlayerMuted}
+              playsInline
+              loop
+            />
+          ) : activeRoundYouTubeId ? (
+            <iframe
+              key={`active-player-yt-${activeRoundEntry.id}-${isRoundPlayerMuted ? 'muted' : 'sound'}`}
+              src={activeRoundPlayerYouTubeUrl}
+              title={activeRoundEntry.alt || activeRoundEntry.label || 'Player de vídeo'}
+              className="h-full w-full border-0"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+          ) : (
+            <img
+              src={resolveImageUrl(activeRoundEntry.image)}
+              alt={activeRoundEntry.alt || activeRoundEntry.label || 'Imagem do banner'}
+              className="h-full w-full object-cover"
+            />
+          )}
+          <button
+            type="button"
+            onClick={closeRoundPlayer}
+            className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white/95 text-slate-800 shadow hover:bg-white"
+            aria-label="Fechar reprodutor"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRoundPlayerMuted((prev) => !prev)}
+            className="absolute right-3 bottom-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow hover:bg-white"
+            aria-label={isRoundPlayerMuted ? 'Ativar som' : 'Silenciar'}
+          >
+            {isRoundPlayerMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+        </div>
+        {activeRoundProducts.length > 0 ? (
+          <div className="border-t border-white/10 bg-white p-2 sm:p-3">
+            <div
+              ref={roundPlayerProductsRailRef}
+              className="flex cursor-grab gap-2 overflow-x-auto pb-1 select-none touch-pan-x active:cursor-grabbing [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300"
+              onMouseDown={(event) => {
+                if (event.button !== 0) return;
+                beginRoundProductsDrag(event.clientX);
+              }}
+              onMouseMove={(event) => {
+                if (!roundPlayerProductsDragRef.current.isDragging) return;
+                event.preventDefault();
+                moveRoundProductsDrag(event.clientX);
+              }}
+              onMouseUp={endRoundProductsDrag}
+              onMouseLeave={endRoundProductsDrag}
+              onTouchStart={(event) => {
+                const touch = event.touches?.[0];
+                if (!touch) return;
+                beginRoundProductsDrag(touch.clientX);
+              }}
+              onTouchMove={(event) => {
+                const touch = event.touches?.[0];
+                if (!touch) return;
+                moveRoundProductsDrag(touch.clientX);
+              }}
+              onTouchEnd={endRoundProductsDrag}
+            >
+              {activeRoundProducts.map((product) => (
+                <div
+                  key={`round-player-product-${product.id}`}
+                  className="flex min-w-[300px] sm:min-w-[340px] items-stretch gap-2 rounded-xl border border-gray-200 bg-white p-2.5 text-left shadow-sm transition hover:shadow-md"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (roundPlayerProductsDragRef.current.suppressClick) return;
+                      closeRoundPlayer();
+                      navigate(`/produto/${product.id}`);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <img
+                      src={resolveImageUrl(product.imageThumb || product.image)}
+                      alt={product.name}
+                      className="h-20 w-20 rounded-lg object-contain bg-gray-50"
+                      loading="lazy"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex items-center gap-1 text-amber-500">
+                        <span className="text-sm font-black">{Math.max(1, Math.min(5, Math.round(Number(product.rating_avg) || 5)))}</span>
+                        <Star className="h-4 w-4 fill-current" />
+                      </div>
+                      <p className="truncate text-[15px] font-bold text-gray-900">{product.name}</p>
+                      <p className="text-3xl font-black leading-none text-gray-900">{formatCurrency(product.promotionalPrice || product.price)}</p>
+                      <p className="text-sm text-gray-700">1x de {formatCurrency(product.promotionalPrice || product.price)}</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (roundPlayerProductsDragRef.current.suppressClick) return;
+                      onAddToCart?.(product);
+                    }}
+                    className="self-center inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#2a1767] text-white shadow-sm transition hover:bg-[#221257]"
+                    aria-label="Adicionar ao carrinho"
+                  >
+                    {renderModalAddButtonIcon()}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  ) : null;
+  const roundPlayerPortalNode = (roundPlayerModalNode && typeof document !== 'undefined')
+    ? createPortal(roundPlayerModalNode, document.body)
+    : null;
 
   const railTopSpacing = isSideBannerLayout ? 0 : (shouldShowTitle ? titleStyle.spacingToCards : 16);
   const railNode = (
-      <div className="relative" style={{ marginTop: `${railTopSpacing}px` }}>
-        <button
-          type="button"
-          onClick={() => scrollRail('left')}
-          disabled={!hasProducts}
-          className="hidden lg:inline-flex items-center justify-center text-sm font-medium w-8 h-8 md:w-12 md:h-12 rounded-full bg-white/50 backdrop-blur-sm hover:bg-white/80 shadow-lg text-gray-800 transition-all hover:scale-110 absolute left-0 top-1/2 -translate-y-1/2 z-10 disabled:opacity-40 disabled:hover:scale-100"
-          aria-label="Rolar produtos para esquerda"
-        >
-          <ChevronLeft className="w-4 h-4 md:w-6 md:h-6" />
-        </button>
+      <div ref={railContainerRef} className="relative" style={{ marginTop: `${railTopSpacing}px` }}>
         <div
           ref={railRef}
-          className={`flex gap-3 sm:gap-4 overflow-x-auto pb-1 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : ''}`}
+          className={`flex items-stretch gap-4 overflow-x-auto overflow-y-hidden pb-0 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : ''}`}
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           onMouseDown={onRailMouseDown}
           onMouseMove={onRailMouseMove}
           onMouseUp={onRailMouseUpOrLeave}
           onMouseLeave={onRailMouseUpOrLeave}
         >
-          {hasProducts ? (
-            displayedProducts.map((product, index) => (
+          {(shouldUseUnifiedCarouselLayout ? unifiedProductSlides.length > 0 : hasProducts) ? (
+            (shouldUseUnifiedCarouselLayout ? unifiedProductSlides : displayedProducts).map((entry, index) => (
               <div
-                key={product.id}
-                className="min-w-[220px] sm:min-w-0 flex-shrink-0"
-                style={{ flexBasis: `calc((100% - ${(productsPerView - 1) * 16}px) / ${productsPerView})` }}
+                key={shouldUseUnifiedCarouselLayout ? `${entry.type}-${entry.product.id}` : entry.id}
+                data-showcase-product-card="true"
+                className="min-w-[220px] sm:min-w-0 flex-shrink-0 flex"
+                style={{ flexBasis: `calc((100% - ${(carouselSlidesPerView - 1) * productCardGapPx}px) / ${carouselSlidesPerView})` }}
                 onClickCapture={(event) => {
                   if (suppressClickRef.current) {
                     event.preventDefault();
@@ -387,49 +1042,180 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                 }}
               >
                 <ProductCard
-                  product={product}
+                  product={shouldUseUnifiedCarouselLayout ? entry.product : entry}
                   index={index}
-                  onClick={() => navigate(`/produto/${product.id}`)}
+                  onClick={() => navigate(`/produto/${(shouldUseUnifiedCarouselLayout ? entry.product : entry).id}`)}
                   onAddToCart={onAddToCart}
                   viewMode="grid"
                 />
               </div>
             ))
-          ) : (
-            <div className="w-full rounded-xl border border-dashed border-gray-200 bg-gray-50 p-4 text-sm text-gray-500">
-              Nenhum produto encontrado nesta vitrine no momento.
-            </div>
-          )}
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={() => scrollRail('right')}
-          disabled={!hasProducts}
-          className="hidden lg:inline-flex items-center justify-center text-sm font-medium w-8 h-8 md:w-12 md:h-12 rounded-full bg-white/50 backdrop-blur-sm hover:bg-white/80 shadow-lg text-gray-800 transition-all hover:scale-110 absolute right-0 top-1/2 -translate-y-1/2 z-10 disabled:opacity-40 disabled:hover:scale-100"
-          aria-label="Rolar produtos para direita"
-        >
-          <ChevronRight className="w-4 h-4 md:w-6 md:h-6" />
-        </button>
       </div>
   );
+  const carouselControlsNode = shouldRenderRail && carouselMeta.totalPages > 1 ? (
+    <div className="mt-4 flex items-center justify-center gap-4">
+      <button
+        type="button"
+        onClick={() => goToPage(Math.max(0, carouselMeta.currentPage - 1))}
+        disabled={carouselMeta.currentPage <= 0}
+        className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#5B6EFF] bg-white text-[#5B6EFF] transition-all duration-200 hover:bg-[#F5F7FF] hover:-translate-y-0.5 active:translate-y-0 disabled:border-gray-300 disabled:text-gray-300 disabled:bg-white disabled:hover:translate-y-0 disabled:hover:bg-white"
+        aria-label="Rolar produtos para esquerda"
+      >
+        <ChevronLeft className="w-4 h-4" strokeWidth={2.25} />
+      </button>
+      <div className="flex items-center justify-center gap-2">
+        {Array.from({ length: carouselMeta.totalPages }).map((_, index) => (
+          <button
+            key={`dot-${index}`}
+            type="button"
+            onClick={() => goToPage(index)}
+            className={`transition-all ${carouselMeta.currentPage === index ? 'h-2.5 w-6 rounded-full bg-theme-primary' : 'h-2.5 w-2.5 rounded-full bg-gray-300 hover:bg-gray-400'}`}
+            aria-label={`Ir para página ${index + 1} da vitrine`}
+          />
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => goToPage(Math.min(carouselMeta.totalPages - 1, carouselMeta.currentPage + 1))}
+        disabled={carouselMeta.currentPage >= carouselMeta.totalPages - 1}
+        className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[#5B6EFF] bg-white text-[#5B6EFF] transition-all duration-200 hover:bg-[#F5F7FF] hover:-translate-y-0.5 active:translate-y-0 disabled:border-gray-300 disabled:text-gray-300 disabled:bg-white disabled:hover:translate-y-0 disabled:hover:bg-white"
+        aria-label="Rolar produtos para direita"
+      >
+        <ChevronRight className="w-4 h-4" strokeWidth={2.25} />
+      </button>
+    </div>
+  ) : null;
+
+  useEffect(() => {
+    if (!shouldSyncBannerHeightToCards) {
+      setMatchedBannerHeightPx(null);
+      return undefined;
+    }
+
+    let rafId;
+    const measure = () => {
+      const cardWrappers = railRef.current?.querySelectorAll?.('[data-showcase-product-card="true"]');
+      if (!cardWrappers || cardWrappers.length === 0) return;
+      
+      let maxHeight = 0;
+      cardWrappers.forEach((wrapper) => {
+        // Use the card element height itself to avoid inheriting stretched container height
+        const cardElement = wrapper.firstElementChild;
+        const height = cardElement?.getBoundingClientRect?.().height || 0;
+        if (height > maxHeight) maxHeight = height;
+      });
+
+      if (maxHeight > 0) {
+        setMatchedBannerHeightPx((prev) => {
+          const newHeight = Math.round(maxHeight);
+          if (prev !== newHeight) return newHeight;
+          return prev;
+        });
+      }
+    };
+
+    measure();
+    const timeout1 = setTimeout(measure, 150);
+    const timeout2 = setTimeout(measure, 500);
+    const timeout3 = setTimeout(measure, 1000);
+
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(measure);
+        })
+      : null;
+
+    if (observer) {
+      if (railContainerRef.current) observer.observe(railContainerRef.current);
+      if (railRef.current) observer.observe(railRef.current);
+      const cardWrappers = railRef.current?.querySelectorAll?.('[data-showcase-product-card="true"]') || [];
+      cardWrappers.forEach(wrapper => observer.observe(wrapper));
+      const cardElements = railRef.current?.querySelectorAll?.('[data-showcase-product-card="true"] > *') || [];
+      cardElements.forEach(card => observer.observe(card));
+    } else if (typeof window !== 'undefined') {
+      window.addEventListener('resize', measure);
+    }
+
+    return () => {
+      clearTimeout(timeout1);
+      clearTimeout(timeout2);
+      clearTimeout(timeout3);
+      if (rafId) cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
+      else if (typeof window !== 'undefined') window.removeEventListener('resize', measure);
+    };
+  }, [shouldSyncBannerHeightToCards, displayedProducts, productsPerView, isBrandCarouselMode, shouldUseUnifiedCarouselLayout]);
 
   if (isSideBannerLayout) {
+    if (shouldUseUnifiedCarouselLayout) {
+      return (
+        <section className="p-0 lg:-translate-x-4">
+          {titleNode}
+          <div style={{ marginTop: shouldShowTitle ? `${titleStyle.spacingToCards}px` : 0 }}>
+            {roundImageOptionsNode}
+            {brandMediaNode}
+            <div className="flex flex-col lg:flex-row items-stretch" style={{ gap: `${productCardGapPx}px` }}>
+              <div className="w-auto shrink-0 flex">
+                <button
+                  type="button"
+                  onClick={() => onOpenShowcase?.(showcase.id)}
+                  className="group relative inline-flex w-auto max-w-full overflow-hidden rounded-xl bg-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
+                  style={matchedBannerHeightPx
+                    ? { height: `${matchedBannerHeightPx}px` }
+                    : { height: `${bannerHeight}px` }}
+                  aria-label="Abrir vitrine"
+                >
+                  <img
+                    src={resolveImageUrl(showcase.bannerImage)}
+                    alt={showcase.bannerAlt || 'Banner da vitrine'}
+                    className="h-full w-auto max-w-full mx-auto object-contain transition-transform duration-300"
+                    loading="lazy"
+                  />
+                </button>
+              </div>
+              <div className="flex-1 min-w-0">
+                {shouldRenderRail ? railNode : null}
+              </div>
+            </div>
+          </div>
+          {carouselControlsNode}
+          {roundPlayerPortalNode}
+        </section>
+      );
+    }
+
     return (
-      <section className="p-0">
-        <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 items-start">
-          <div className="w-full lg:w-[240px] xl:w-[280px] shrink-0">
+      <section className="p-0 lg:-translate-x-4">
+        <div
+          className={`flex flex-col lg:flex-row items-start ${shouldMatchBannerHeightToCards ? 'lg:items-start' : 'lg:items-stretch'}`}
+          style={{ gap: `${bannerGapToCards}px` }}
+        >
+          <div
+            className={`w-full shrink-0 flex flex-col ${shouldMatchBannerHeightToCards ? '' : 'lg:w-[240px] xl:w-[280px]'}`}
+            style={shouldMatchBannerHeightToCards
+              ? { width: '100%', flexBasis: matchedBannerColumnWidth }
+              : undefined}
+          >
             {titleNode}
             <button
               type="button"
               onClick={() => onOpenShowcase?.(showcase.id)}
-              className="group w-full overflow-hidden text-left bg-transparent transition-all"
+                className={`group w-full overflow-hidden text-left bg-transparent transition-all ${shouldMatchBannerHeightToCards ? 'flex-1 min-h-0 rounded-xl border border-gray-100 bg-white shadow-md' : ''}`}
+              style={shouldMatchBannerHeightToCards 
+                ? { height: matchedBannerHeightPx ? `${matchedBannerHeightPx}px` : `${bannerHeight}px` }
+                : undefined}
               aria-label="Abrir vitrine"
             >
               <img
                 src={resolveImageUrl(showcase.bannerImage)}
                 alt={showcase.bannerAlt || 'Banner da vitrine'}
-                className="w-full object-contain group-hover:scale-[1.005] transition-transform"
-                style={{ height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}
+                className={`transition-transform mx-auto ${shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain'}`}
+                style={shouldMatchBannerHeightToCards
+                  ? { height: '100%', maxHeight: 'none' }
+                  : { height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}
                 loading="lazy"
               />
             </button>
@@ -438,29 +1224,19 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             ) : null}
           </div>
           <div className="flex-1 min-w-0">
-            {brandMarqueeNode}
-            {shouldRenderProductsRail ? railNode : null}
+            {roundImageOptionsNode}
+            {brandMediaNode}
+            {shouldRenderRail ? railNode : null}
           </div>
         </div>
-        {shouldRenderProductsRail && carouselMeta.totalPages > 1 ? (
-          <div className="mt-3 flex items-center justify-center gap-2">
-            {Array.from({ length: carouselMeta.totalPages }).map((_, index) => (
-              <button
-                key={`dot-${index}`}
-                type="button"
-                onClick={() => goToPage(index)}
-                className={`h-2.5 w-2.5 rounded-full transition-all ${carouselMeta.currentPage === index ? 'bg-theme-primary scale-110' : 'bg-gray-300 hover:bg-gray-400'}`}
-                aria-label={`Ir para página ${index + 1} da vitrine`}
-              />
-            ))}
-          </div>
-        ) : null}
+        {carouselControlsNode}
+        {roundPlayerPortalNode}
       </section>
     );
   }
 
   return (
-    <section className="p-0">
+    <section className="p-0 lg:-translate-x-4">
       {titleNode}
       {hasBannerImage ? (
         <button
@@ -472,8 +1248,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <img
             src={resolveImageUrl(showcase.bannerImage)}
             alt={showcase.bannerAlt || 'Banner da vitrine'}
-            className="w-full object-contain group-hover:scale-[1.005] transition-transform"
-            style={{ height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}
+            className="block w-full h-auto object-contain transition-transform"
+            style={{ maxWidth: '100%' }}
             loading="lazy"
           />
         </button>
@@ -482,22 +1258,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         <p className="mt-1 text-xs text-gray-500 text-center">{bannerCaption}</p>
       ) : null}
 
-      {brandMarqueeNode}
+      <div style={{ marginTop: hasContentAfterTopBanner ? `${bannerGapToCards}px` : 0 }}>
+        {roundImageOptionsNode}
+        {brandMediaNode}
 
-      {shouldRenderProductsRail ? railNode : null}
-      {shouldRenderProductsRail && carouselMeta.totalPages > 1 ? (
-        <div className="mt-3 flex items-center justify-center gap-2">
-          {Array.from({ length: carouselMeta.totalPages }).map((_, index) => (
-            <button
-              key={`dot-${index}`}
-              type="button"
-              onClick={() => goToPage(index)}
-              className={`h-2.5 w-2.5 rounded-full transition-all ${carouselMeta.currentPage === index ? 'bg-theme-primary scale-110' : 'bg-gray-300 hover:bg-gray-400'}`}
-              aria-label={`Ir para página ${index + 1} da vitrine`}
-            />
-          ))}
-        </div>
-      ) : null}
+        {shouldRenderRail ? railNode : null}
+      </div>
+      {carouselControlsNode}
+      {roundPlayerPortalNode}
     </section>
   );
 };

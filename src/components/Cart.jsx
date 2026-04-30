@@ -12,6 +12,17 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
   const { settings } = useData();
   const cartPanelTitle = String(settings?.homeButtonsEffects?.cartPanelTitle || 'Carrinho de Compras').trim() || 'Carrinho de Compras';
   const cartClearButtonLabel = String(settings?.homeButtonsEffects?.cartClearButtonLabel || 'Limpar carrinho').trim() || 'Limpar carrinho';
+  const cartEmptyIconUrl = String(settings?.homeButtonsEffects?.cartEmptyIconUrl || '').trim();
+  const cartEmptyTitle = String(settings?.homeButtonsEffects?.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
+  const cartEmptyMessage = String(settings?.homeButtonsEffects?.cartEmptyMessage || 'Você ainda não adicionou nenhum produto à sacola :(').trim() || 'Você ainda não adicionou nenhum produto à sacola :(';
+  const cartEmptyCtaLabel = String(settings?.homeButtonsEffects?.cartEmptyCtaLabel || 'Continuar Comprando').trim() || 'Continuar Comprando';
+  const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    if (typeof window === 'undefined') return url;
+    return `${window.location.protocol}//${window.location.hostname}:5000${url}`;
+  };
 
   const subtotal = items.reduce((sum, item) => {
     const currentPrice = item.promotionalPrice || item.price;
@@ -69,13 +80,21 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
 
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
               {items.length === 0 ? <div className="flex flex-col items-center justify-center h-full text-center">
-                  <div className="w-24 h-24 bg-gradient-to-br from-gray-100 to-primary-50 rounded-full flex items-center justify-center mb-4">
-                    <ShoppingBag className="w-12 h-12 text-primary" />
+                  <div className="w-28 h-28 bg-gradient-to-br from-gray-100 to-primary-50 rounded-full flex items-center justify-center mb-4">
+                    {cartEmptyIconUrl ? (
+                      <img
+                        src={resolveImageUrl(cartEmptyIconUrl)}
+                        alt=""
+                        className="w-16 h-16 object-contain"
+                      />
+                    ) : (
+                      <ShoppingBag className="w-16 h-16 text-primary" />
+                    )}
                   </div>
-                  <h3 className="text-xl font-bold text-gray-800 mb-2">Seu carrinho está vazio</h3>
-                  <p className="text-gray-600 mb-6">Adicione alguns produtos incríveis!</p>
+                  <h3 className="text-xl font-bold text-gray-800 mb-2">{cartEmptyTitle}</h3>
+                  <p className="text-gray-600 mb-6">{cartEmptyMessage}</p>
                   <Button onClick={onClose} className="btn-primary font-bold rounded-full px-8">
-                    Começar a Comprar
+                    {cartEmptyCtaLabel}
                   </Button>
                 </div> : <div className="space-y-4">
                   {items.map(item => {

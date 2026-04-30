@@ -28,8 +28,10 @@ const ProductGrid = ({
     solid: '#6b21a8',
     gradientFrom: '#9333ea',
     gradientTo: '#4f46e5',
-    baseColor: '#1f2937'
+    baseColor: '#1f2937',
+    align: 'left'
   };
+  const titleAlign = ['left', 'center', 'right'].includes(titlesStyle.align) ? titlesStyle.align : 'left';
 
   const sortOptions = [
     { value: 'newest', label: 'Mais Recentes' },
@@ -125,7 +127,8 @@ const ProductGrid = ({
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
-            className="text-left"
+            className="w-full md:flex-1"
+            style={{ textAlign: titleAlign }}
           >
           {String(title || '').trim() ? (
             <h2 

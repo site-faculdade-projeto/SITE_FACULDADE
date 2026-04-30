@@ -1,8 +1,9 @@
-﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShoppingCart, 
+  ShoppingBag,
   Package,
   User, 
   Menu, 
@@ -130,6 +131,10 @@ const Header = ({
     cartIconUrl: '',
     cartIconSize: 36,
     cartLabel: 'Meu Carrinho',
+    cartEmptyTitle: 'Sua sacola está vazia',
+    cartEmptyMessage: 'Você ainda não adicionou nenhum produto à sacola :(',
+    cartEmptyCtaLabel: 'Continuar Comprando',
+    cartEmptyIconUrl: '',
     transparentHeaderOverCarousel: false,
     transparentHeaderOpacity: 24,
     transparentSearchOpacity: 45,
@@ -158,7 +163,8 @@ const Header = ({
   ) || 132));
   const logoHeightPx = Math.max(72, mainMenuHeightPx + navHeightPx);
   const logoRenderHeightPx = isCompactHeaderLayout ? mainMenuHeightPx : logoHeightPx;
-  const logoReservedWidthPx = Math.max(120, Math.min(360, Math.round(logoHeightPx * 0.66)));
+  // Reserve horizontal room in the nav for wide logos, so category buttons never overlap the logo.
+  const logoReservedWidthPx = Math.max(140, Math.min(520, Math.round(logoRenderHeightPx * 1.9)));
   const navContentMode = (
     typeof navBackgroundConfig === 'object'
     && navBackgroundConfig !== null
@@ -387,7 +393,6 @@ const Header = ({
   const effectiveSearchIconColor = isTransparentSearchMode ? '#ffffff' : searchBarStyle.buttonIconColor;
   const homeButtonEffectsNodes = homeEffectsEnabled ? (
     <>
-      <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] group-active:animate-[shimmer_1.5s_infinite] z-0" style={homeShimmerStyle}></div>
       {showHomeBorder && (
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-0 h-[2px] group-hover:w-full group-active:w-full transition-all duration-300 z-10" style={homeBorderStyle}></div>
       )}
@@ -405,6 +410,11 @@ const Header = ({
   const cartIconType = String(homeButtonsEffects.cartIcon || 'shopping_cart');
   const cartIconUrl = String(homeButtonsEffects.cartIconUrl || '').trim();
   const cartIconSize = Math.max(16, Math.min(56, Number(homeButtonsEffects.cartIconSize) || 36));
+  const cartEmptyIconUrl = String(homeButtonsEffects.cartEmptyIconUrl || '').trim();
+  const cartEmptyTitle = String(homeButtonsEffects.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
+  const cartEmptyMessage = String(homeButtonsEffects.cartEmptyMessage || 'Você ainda não adicionou nenhum produto à sacola :(').trim() || 'Você ainda não adicionou nenhum produto à sacola :(';
+  const cartEmptyCtaLabel = String(homeButtonsEffects.cartEmptyCtaLabel || 'Continuar Comprando').trim() || 'Continuar Comprando';
+  const hasCustomCartEmptyIcon = Boolean(cartEmptyIconUrl);
   const isCustomCartIcon = cartIconType === 'custom' && Boolean(cartIconUrl);
   const cartIconMap = {
     shopping_cart: ShoppingCart,
@@ -827,11 +837,11 @@ const Header = ({
 
           {/* 2. Main Header (Gradient Background) */}
           <div 
-            className="relative pt-0 shadow-md z-[70] overflow-visible transition-all duration-300"
+            className="relative pt-0 z-[70] overflow-visible transition-all duration-300"
             style={getMainHeaderBackgroundStyle()}
           >
           {/* Sparkles Effect Overlay */}
-          {headerStarsEffect.enabled && (
+          {headerStarsEffect.enabled && !isHeroHeaderTransparentState && (
              <div 
                className="absolute inset-0 pointer-events-none z-0"
                style={{
@@ -1234,7 +1244,7 @@ const Header = ({
                 {/* Cart */}
                 <Button
                   variant="ghost"
-                  className="relative group flex items-center gap-3 hover:bg-white/10 rounded-xl px-4 py-2 h-auto overflow-hidden transition-all duration-300"
+                  className="relative group flex items-center gap-3 hover:bg-white/10 rounded-xl px-4 py-2 h-auto overflow-visible transition-all duration-300"
                   onClick={onCartClick}
                 >
                   {homeButtonEffectsNodes}
@@ -1258,6 +1268,30 @@ const Header = ({
                     <span className="text-xs font-normal">{cartTopText}</span>
                     {cartBottomText ? <span className="text-base font-bold">{cartBottomText}</span> : null}
                   </div>
+
+                  {cartItemsCount === 0 && (
+                    <div className="hidden md:block absolute top-full right-0 mt-2 w-[280px] max-w-[82vw] p-4 rounded-xl bg-white border border-gray-200 shadow-2xl opacity-0 translate-y-1 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 z-[120]">
+                      <div className="flex flex-col items-center text-center">
+                        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-gray-100 to-primary-50 flex items-center justify-center mb-3">
+                          {hasCustomCartEmptyIcon ? (
+                            <img
+                              src={resolveImageUrl(cartEmptyIconUrl)}
+                              alt=""
+                              className="w-11 h-11 object-contain"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <ShoppingBag className="w-10 h-10 text-primary" />
+                          )}
+                        </div>
+                        <h4 className="text-xl font-black text-gray-900 leading-tight">{cartEmptyTitle}</h4>
+                        <p className="text-base text-gray-700 mt-2 leading-snug">{cartEmptyMessage}</p>
+                        <span className="mt-4 inline-flex items-center justify-center rounded-md border border-primary px-4 py-2 text-sm font-semibold text-primary">
+                          {cartEmptyCtaLabel}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </Button>
               </div>
             </div>
@@ -1268,7 +1302,7 @@ const Header = ({
 
         <div
           ref={pinnedNavRef}
-          className={`flex flex-col ${isHeaderPinned ? 'fixed left-0 right-0 z-[94]' : 'relative'}`}
+          className={`flex flex-col -mt-px ${isHeaderPinned ? 'fixed left-0 right-0 z-[94]' : 'relative'}`}
           style={isHeaderPinned ? { top: `${pinnedHeaderHeight}px` } : undefined}
         >
             <div className="md:hidden [@media(max-width:1023px)_and_(orientation:landscape)]:!block pt-0 pb-0 order-1 [@media(max-width:767px)_and_(orientation:landscape)]:order-2">
@@ -1445,13 +1479,15 @@ const Header = ({
                 </div>
               </div>
             <div className="order-2 [@media(max-width:767px)_and_(orientation:landscape)]:order-1">
-            <div className="h-1 w-full shadow-md relative z-0 border-y border-black/10" style={friezeStyle}></div>
+            {!isHeroHeaderTransparentState && (
+              <div className="h-1 w-full relative z-0 pointer-events-none" style={friezeStyle}></div>
+            )}
 
         <div 
-          className="text-white shadow-lg block z-0 relative overflow-hidden"
+          className="text-white block z-0 relative overflow-hidden"
           style={getNavHeaderBackgroundStyle()}
         >
-          {!settings?.navBackground && (
+          {!settings?.navBackground && !isHeroHeaderTransparentState && (
             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
           )}
 

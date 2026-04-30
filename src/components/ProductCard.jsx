@@ -120,7 +120,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         viewport={{ once: true }}
         transition={{ delay: index * 0.05 }}
         onClick={onClick}
-        className="group relative bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer border border-gray-100 flex p-4 gap-6 items-center"
+        className="group relative bg-white rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer border border-gray-100 flex p-4 gap-6 items-center"
       >
         <div className="relative w-40 h-40 bg-gray-50/30 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center">
           {!imageError && (displayImage) ? (
@@ -200,7 +200,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       transition={{ delay: index * 0.1 }}
       whileHover={{ y: -5 }}
       onClick={onClick}
-      className="group relative bg-white rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100 h-full flex flex-col"
+      className="group relative bg-white rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100 h-full flex flex-col"
     >
       <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10">
         <Button

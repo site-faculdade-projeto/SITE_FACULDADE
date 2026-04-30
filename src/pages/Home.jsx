@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
@@ -267,12 +267,15 @@ function Home() {
         bannerImage: String(item?.bannerImage || ''),
         bannerAlt: String(item?.bannerAlt || ''),
         bannerHeight: Number.isFinite(Number(item?.bannerHeight)) ? Number(item.bannerHeight) : 320,
+        bannerGapToCards: Number.isFinite(Number(item?.bannerGapToCards)) ? Number(item.bannerGapToCards) : 16,
+        matchBannerHeightToCards: Boolean(item?.matchBannerHeightToCards),
         showBannerOnHome: item?.showBannerOnHome !== false,
         showProductsOnHome: item?.showProductsOnHome !== false,
         bannerLayout: item?.bannerLayout === 'side' ? 'side' : 'top',
         showTitleWithBanner: Boolean(item?.showTitleWithBanner),
         brandCarousel: {
           enabled: Boolean(item?.brandCarousel?.enabled),
+          displayMode: 'marquee',
           scrollDuration: Number.isFinite(Number(item?.brandCarousel?.scrollDuration))
             ? Number(item.brandCarousel.scrollDuration)
             : (Number.isFinite(Number(item?.brandCarousel?.autoplaySeconds)) ? Number(item.brandCarousel.autoplaySeconds) : 40),
@@ -283,7 +286,33 @@ function Home() {
               id: String(slide?.id || `brand-slide-${index}-${slideIndex}`),
               image: String(slide?.image || ''),
               alt: String(slide?.alt || ''),
+              label: String(slide?.label || ''),
               productIds: Array.isArray(slide?.productIds) ? slide.productIds.map((id) => String(id)) : []
+            }))
+            : []
+        },
+        roundImageLinks: {
+          enabled: Boolean(item?.roundImageLinks?.enabled),
+          imageSize: Number.isFinite(Number(item?.roundImageLinks?.imageSize)) ? Number(item.roundImageLinks.imageSize) : 100,
+          labelSize: Number.isFinite(Number(item?.roundImageLinks?.labelSize)) ? Number(item.roundImageLinks.labelSize) : 11,
+          displayShape: item?.roundImageLinks?.displayShape === 'rectangle' ? 'rectangle' : 'circle',
+          fitImageToCircle: item?.roundImageLinks?.fitImageToCircle !== false,
+          rectangleWidth: Number.isFinite(Number(item?.roundImageLinks?.rectangleWidth)) ? Number(item.roundImageLinks.rectangleWidth) : 180,
+          rectangleHeight: Number.isFinite(Number(item?.roundImageLinks?.rectangleHeight)) ? Number(item.roundImageLinks.rectangleHeight) : 260,
+          showLabel: item?.roundImageLinks?.showLabel !== false,
+          previewOnScrollEnabled: item?.roundImageLinks?.previewOnScrollEnabled !== false,
+          previewMuted: item?.roundImageLinks?.previewMuted !== false,
+          previewStartSeconds: Number.isFinite(Number(item?.roundImageLinks?.previewStartSeconds)) ? Number(item.roundImageLinks.previewStartSeconds) : 0,
+          previewDurationSeconds: Number.isFinite(Number(item?.roundImageLinks?.previewDurationSeconds)) ? Number(item.roundImageLinks.previewDurationSeconds) : 3,
+          items: Array.isArray(item?.roundImageLinks?.items)
+            ? item.roundImageLinks.items.map((entry, entryIndex) => ({
+              id: String(entry?.id || `round-option-${index}-${entryIndex}`),
+              image: String(entry?.image || ''),
+              video: String(entry?.video || ''),
+              youtubeUrl: String(entry?.youtubeUrl || ''),
+              alt: String(entry?.alt || ''),
+              label: String(entry?.label || ''),
+              productIds: Array.isArray(entry?.productIds) ? entry.productIds.map((id) => String(id)) : []
             }))
             : []
         },
@@ -425,7 +454,11 @@ function Home() {
                       inlineShowcases={inlineCategoryShowcases}
                       onOpenShowcase={(showcaseId, options) => {
                         const brandSlideId = options?.brandSlideId ? String(options.brandSlideId) : '';
-                        const query = brandSlideId ? `?brandSlide=${encodeURIComponent(brandSlideId)}` : '';
+                        const roundItemId = options?.roundItemId ? String(options.roundItemId) : '';
+                        const queryParams = new URLSearchParams();
+                        if (roundItemId) queryParams.set('roundItem', roundItemId);
+                        else if (brandSlideId) queryParams.set('brandSlide', brandSlideId);
+                        const query = queryParams.toString() ? `?${queryParams.toString()}` : '';
                         navigate(`/vitrine/${encodeURIComponent(showcaseId)}${query}`);
                       }}
                     />

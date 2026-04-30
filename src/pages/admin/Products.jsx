@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 
 const AdminProducts = () => {
-  const { categories, settings } = useData();
+  const { categories, settings, fetchProducts: refreshContextProducts } = useData();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -212,7 +212,7 @@ const AdminProducts = () => {
       setIsBulkCategoryModalOpen(false);
       setSelectedProducts([]);
       setBulkCategoryId('');
-      fetchProducts(); // Refresh list
+      await refreshAllProducts();
     } catch (error) {
       console.error(error);
       toast({ title: "Erro", description: "Falha ao atualizar produtos em massa.", variant: "destructive" });
@@ -278,6 +278,13 @@ const AdminProducts = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const refreshAllProducts = async () => {
+    await Promise.allSettled([
+      fetchProducts(),
+      typeof refreshContextProducts === 'function' ? refreshContextProducts() : Promise.resolve()
+    ]);
   };
 
   const fetchBrands = async () => {
@@ -378,7 +385,7 @@ const AdminProducts = () => {
       try {
         await axios.delete(`/api/products/${id}`);
         toast({ title: "Sucesso", description: "Produto removido." });
-        fetchProducts();
+        await refreshAllProducts();
       } catch (error) {
         toast({ title: "Erro", description: "Falha ao remover produto.", variant: "destructive" });
       }
@@ -476,7 +483,7 @@ const AdminProducts = () => {
       };
       setFormData(emptyData);
       setInitialFormData(emptyData);
-      fetchProducts();
+      await refreshAllProducts();
       setShowCloseConfirmation(false);
     } catch (error) {
       toast({ title: "Erro", description: error.response?.data?.message || "Erro ao salvar.", variant: "destructive" });
@@ -609,7 +616,7 @@ const AdminProducts = () => {
     try {
       await axios.delete(`/api/products/${editingProduct.id}`);
       toast({ title: "Sucesso", description: "Produto removido." });
-      fetchProducts();
+      await refreshAllProducts();
       setIsModalOpen(false);
       setConfirmDeleteProduct(false);
     } catch (error) {
