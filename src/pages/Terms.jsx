@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -363,11 +363,7 @@ const TermsPage = () => {
                       <button
                         key={section.id}
                         onClick={() => {
-                          if (section.id === 'trocas') {
-                            navigate('/central-de-ajuda', { state: { category: 'returns' } });
-                          } else {
-                            setActiveSection(section.id);
-                          }
+                          setActiveSection(section.id);
                         }}
                         className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group ${
                           activeSection === section.id 

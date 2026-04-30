@@ -40,6 +40,7 @@ import Checkout from '@/pages/Checkout';
 import Maintenance from '@/pages/Maintenance';
 import { Toaster } from '@/components/ui/toaster';
 import GlobalStyles from '@/components/GlobalStyles';
+import CookieConsentManager from '@/components/CookieConsentManager';
 
 const RequireAuth = ({ children }) => {
   const { isAdmin } = useAuth();
@@ -135,6 +136,7 @@ const App = () => {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
               </MaintenanceGate>
+              <CookieConsentManager />
               <Toaster />
             </Router>
           </WishlistProvider>
