@@ -28,12 +28,36 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => (
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  ));
   const dragLockRef = useRef(false);
   const videoRefs = useRef({});
   const controlsOffsetYSource = settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY;
   const controlsOffsetY = Number.isFinite(Number(controlsOffsetYSource))
     ? Math.max(5, Math.min(95, Number(controlsOffsetYSource)))
     : 50;
+  const desktopHeightSource = settings?.homeButtonsEffects?.heroCarouselHeightDesktop;
+  const mobileHeightSource = settings?.homeButtonsEffects?.heroCarouselHeightMobile;
+  const desktopHeightPx = Number.isFinite(Number(desktopHeightSource))
+    ? Math.max(220, Math.min(820, Number(desktopHeightSource)))
+    : 520;
+  const mobileHeightPx = Number.isFinite(Number(mobileHeightSource))
+    ? Math.max(140, Math.min(640, Number(mobileHeightSource)))
+    : 280;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const syncMobile = () => setIsMobileViewport(mediaQuery.matches);
+    syncMobile();
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', syncMobile);
+      return () => mediaQuery.removeEventListener('change', syncMobile);
+    }
+    mediaQuery.addListener(syncMobile);
+    return () => mediaQuery.removeListener(syncMobile);
+  }, []);
 
   useEffect(() => {
     if (paused || activeSlides.length === 0) return;
@@ -162,7 +186,10 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
 
   return (
     <section id="home" className="relative overflow-hidden w-full">
-      <div className="relative w-full h-[clamp(180px,34vw,520px)] overflow-hidden shadow-2xl">
+      <div
+        className="relative w-full overflow-hidden shadow-2xl"
+        style={{ height: `${isMobileViewport ? mobileHeightPx : desktopHeightPx}px` }}
+      >
         <AnimatePresence initial={false} custom={direction}>
           <motion.div
             key={current}
@@ -204,7 +231,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                   ref={(el) => (videoRefs.current[current] = el)}
                   src={resolveImageUrl(currentSlide.videoUrl)}
                   poster={resolveImageUrl(currentSlide.posterUrl)}
-                  className="w-full h-full object-cover select-none"
+                  className="w-full h-full object-contain select-none"
                   autoPlay
                   muted
                   loop
@@ -214,9 +241,9 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                 />
               ) : (
                 <img 
-                  src={resolveImageUrl(currentSlide.image)}
+                  src={resolveImageUrl(isMobileViewport && currentSlide.mobileImage ? currentSlide.mobileImage : currentSlide.image)}
                   alt={currentSlide.title}
-                  className="w-full h-full object-cover select-none"
+                  className="w-full h-full object-contain select-none"
                   draggable={false}
                   onDragStart={(e) => e.preventDefault()}
                   loading="lazy"

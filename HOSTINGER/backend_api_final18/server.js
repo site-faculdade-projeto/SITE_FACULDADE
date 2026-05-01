@@ -1,0 +1,427 @@
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const dotenv = require('dotenv');
+const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
+const db = require('./database');
+const { verifyAdminJwtSync } = require('./jwt');
+const authRoutes = require('./routes/auth');
+const userRoutes = require('./routes/user');
+const productRoutes = require('./routes/products');
+const settingsRoutes = require('./routes/settings');
+const adminRoutes = require('./routes/admin');
+const wishlistRoutes = require('./routes/wishlist');
+const newsletterRoutes = require('./routes/newsletter');
+const shippingRoutes = require('./routes/shipping');
+const paymentRoutes = require('./routes/payment');
+const ordersRoutes = require('./routes/orders');
+const cashbackRoutes = require('./routes/cashback');
+const couponRoutes = require('./routes/coupons');
+const walletRoutes = require('./routes/wallet');
+const reviewRoutes = require('./routes/reviews');
+const qaRoutes = require('./routes/qa');
+const simulationRoutes = require('./routes/simulations');
+const uploadRoutes = require('./routes/upload');
+const searchRoutes = require('./routes/search');
+const bannerRoutes = require('./routes/banners');
+const path = require('path');
+
+const envName = process.env.NODE_ENV || 'development';
+dotenv.config({ path: path.join(__dirname, `.env.${envName}`) });
+dotenv.config({ path: path.join(__dirname, '.env') });
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const isProduction = process.env.NODE_ENV === 'production';
+const frontendBuildPath = path.resolve(__dirname, 'public');
+const csrfCookieName = 'belaAmoriCsrf';
+const csrfHeaderName = 'x-csrf-token';
+
+const getIpAddress = req => {
+  const forwarded = req.headers['x-forwarded-for'];
+  return (forwarded ? forwarded.split(',')[0] : '').trim() || req.ip || req.connection.remoteAddress || '';
+};
+
+const normalizeIp = (value) => String(value || '').trim().replace(/^::ffff:/, '');
+
+const parseTimestamp = (value) => {
+  if (!value) return null;
+  const ts = new Date(value).getTime();
+  return Number.isFinite(ts) ? ts : null;
+};
+
+const computeMaintenanceActive = (cfg) => {
+  const manualEnabled = Boolean(cfg.maintenanceEnabled);
+  const scheduleEnabled = Boolean(cfg.maintenanceScheduleEnabled);
+  const startTs = parseTimestamp(cfg.maintenanceWindowStart);
+  const endTs = parseTimestamp(cfg.maintenanceWindowEnd);
+  const now = Date.now();
+  const scheduleActive = scheduleEnabled && startTs !== null && now >= startTs && (endTs === null || now <= endTs);
+  return manualEnabled || scheduleActive;
+};
+
+const ipv4ToInt = (ip) => {
+  const parts = String(ip).split('.').map(v => Number(v));
+  if (parts.length !== 4 || parts.some(v => !Number.isInteger(v) || v < 0 || v > 255)) return null;
+  return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+};
+
+const ipMatchesEntry = (ipAddress, rawEntry) => {
+  const ip = normalizeIp(ipAddress);
+  const entry = normalizeIp(rawEntry);
+  if (!ip || !entry) return false;
+  if (entry === '*' || entry === ip) return true;
+  if (!entry.includes('/')) return false;
+  const [baseIp, prefixRaw] = entry.split('/');
+  const prefix = Number(prefixRaw);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  const ipInt = ipv4ToInt(ip);
+  const baseInt = ipv4ToInt(baseIp);
+  if (ipInt === null || baseInt === null) return false;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return ((ipInt & mask) >>> 0) === ((baseInt & mask) >>> 0);
+};
+
+const parseWhitelist = (rawValue) =>
+  String(rawValue || '')
+    .split(/[\n,;\r\t ]+/)
+    .map(v => v.trim())
+    .filter(Boolean);
+
+const isUnknownColumnError = (error) => {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return code === 'ER_BAD_FIELD_ERROR' || msg.includes('unknown column');
+};
+
+let maintenanceConfigCache = {
+  loadedAt: 0,
+  config: {
+    maintenanceEnabled: false,
+    maintenanceScheduleEnabled: false,
+    maintenanceWindowStart: null,
+    maintenanceWindowEnd: null,
+    maintenanceIpWhitelist: null,
+    maintenanceTitle: null,
+    maintenanceMessage: null,
+    maintenanceEstimatedEnd: null,
+    maintenanceShowContact: true,
+    maintenanceContactEmail: null,
+    maintenanceContactPhone: null,
+    maintenanceCtaLabel: null,
+    maintenanceCtaUrl: null
+  }
+};
+const MAINTENANCE_CACHE_TTL_MS = 15000;
+
+const loadMaintenanceConfig = async () => {
+  const now = Date.now();
+  if ((now - maintenanceConfigCache.loadedAt) < MAINTENANCE_CACHE_TTL_MS) {
+    return maintenanceConfigCache.config;
+  }
+  try {
+    const [rows] = await db.query(`
+      SELECT
+        maintenance_enabled AS maintenanceEnabled,
+        maintenance_schedule_enabled AS maintenanceScheduleEnabled,
+        maintenance_window_start AS maintenanceWindowStart,
+        maintenance_window_end AS maintenanceWindowEnd,
+        maintenance_ip_whitelist AS maintenanceIpWhitelist,
+        maintenance_title AS maintenanceTitle,
+        maintenance_message AS maintenanceMessage,
+        maintenance_estimated_end AS maintenanceEstimatedEnd,
+        maintenance_show_contact AS maintenanceShowContact,
+        maintenance_contact_email AS maintenanceContactEmail,
+        maintenance_contact_phone AS maintenanceContactPhone,
+        maintenance_cta_label AS maintenanceCtaLabel,
+        maintenance_cta_url AS maintenanceCtaUrl
+      FROM site_settings
+      LIMIT 1
+    `);
+    const row = rows[0] || {};
+    maintenanceConfigCache = {
+      loadedAt: now,
+      config: {
+        maintenanceEnabled: Boolean(Number(row.maintenanceEnabled ?? 0)),
+        maintenanceScheduleEnabled: Boolean(Number(row.maintenanceScheduleEnabled ?? 0)),
+        maintenanceWindowStart: row.maintenanceWindowStart || null,
+        maintenanceWindowEnd: row.maintenanceWindowEnd || null,
+        maintenanceIpWhitelist: row.maintenanceIpWhitelist || null,
+        maintenanceTitle: row.maintenanceTitle || null,
+        maintenanceMessage: row.maintenanceMessage || null,
+        maintenanceEstimatedEnd: row.maintenanceEstimatedEnd || null,
+        maintenanceShowContact: Boolean(Number(row.maintenanceShowContact ?? 1)),
+        maintenanceContactEmail: row.maintenanceContactEmail || null,
+        maintenanceContactPhone: row.maintenanceContactPhone || null,
+        maintenanceCtaLabel: row.maintenanceCtaLabel || null,
+        maintenanceCtaUrl: row.maintenanceCtaUrl || null
+      }
+    };
+    return maintenanceConfigCache.config;
+  } catch (error) {
+    if (!isUnknownColumnError(error)) {
+      console.error('Erro ao carregar configuração de manutenção:', error);
+    }
+    maintenanceConfigCache = {
+      loadedAt: now,
+      config: {
+        maintenanceEnabled: false,
+        maintenanceScheduleEnabled: false,
+        maintenanceWindowStart: null,
+        maintenanceWindowEnd: null,
+        maintenanceIpWhitelist: null,
+        maintenanceTitle: null,
+        maintenanceMessage: null,
+        maintenanceEstimatedEnd: null,
+        maintenanceShowContact: true,
+        maintenanceContactEmail: null,
+        maintenanceContactPhone: null,
+        maintenanceCtaLabel: null,
+        maintenanceCtaUrl: null
+      }
+    };
+    return maintenanceConfigCache.config;
+  }
+};
+
+const isAdminRequest = req => {
+  const authHeader = req.headers['authorization'] || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  if (!token) return false;
+  try {
+    const decoded = verifyAdminJwtSync(token);
+    return Boolean(decoded?.isAdmin || decoded?.adminId || decoded?.role === 'admin');
+  } catch {
+    return false;
+  }
+};
+
+let auditReady = false;
+const ensureAuditLogsTable = async () => {
+  if (auditReady) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      admin_id INT NULL,
+      action VARCHAR(100) NOT NULL,
+      details JSON NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  auditReady = true;
+};
+
+const logAudit = async (action, details) => {
+  try {
+    await ensureAuditLogsTable();
+    await db.query(
+      'INSERT INTO audit_logs (admin_id, action, details) VALUES (?, ?, ?)',
+      [null, action, JSON.stringify(details || {})]
+    );
+  } catch (error) {
+    console.error('Erro ao registrar auditoria:', error);
+  }
+};
+
+app.set('trust proxy', 1);
+
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      imgSrc: ["'self'", "data:", "https:"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https:"],
+      fontSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'", "https:"],
+      scriptSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      upgradeInsecureRequests: []
+    }
+  },
+  frameguard: { action: 'deny' },
+  noSniff: true,
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  permissionsPolicy: {
+    features: {
+      accelerometer: [],
+      camera: [],
+      geolocation: [],
+      gyroscope: [],
+      magnetometer: [],
+      microphone: [],
+      midi: [],
+      payment: [],
+      usb: [],
+      xrSpatialTracking: []
+    }
+  },
+  crossOriginResourcePolicy: false,
+  hsts: isProduction ? {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true
+  } : false
+}));
+app.use((req, res, next) => {
+  if (!isProduction) return next();
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  if (req.secure || forwardedProto === 'https') return next();
+  const host = req.headers.host;
+  return res.redirect(301, `https://${host}${req.originalUrl}`);
+});
+app.use(express.json());
+app.use(cookieParser());
+app.use(cors({
+  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  credentials: true, // Allow cookies
+}));
+app.use('/api', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: async (req, res) => {
+    const ipAddress = getIpAddress(req);
+    await logAudit('RATE_LIMIT_EXCEEDED', {
+      ipAddress,
+      path: req.originalUrl,
+      method: req.method,
+      userAgent: (req.headers['user-agent'] || '').slice(0, 255)
+    });
+    res.status(429).json({ success: false, message: 'Muitas requisições. Tente novamente em alguns minutos.' });
+  }
+}));
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  const method = req.method ? req.method.toUpperCase() : 'GET';
+  if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return next();
+  if (req.path === '/api/auth/csrf') return next();
+  const cookieToken = req.cookies ? req.cookies[csrfCookieName] : null;
+  const headerToken = req.headers[csrfHeaderName] || req.headers[csrfHeaderName.toLowerCase()];
+  if (!cookieToken || !headerToken) {
+    return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
+  }
+  const cookieValue = String(cookieToken);
+  const headerValue = String(headerToken);
+  if (cookieValue.length !== headerValue.length) {
+    return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
+  }
+  const cookieBuffer = Buffer.from(cookieValue);
+  const headerBuffer = Buffer.from(headerValue);
+  if (!crypto.timingSafeEqual(cookieBuffer, headerBuffer)) {
+    return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
+  }
+  return next();
+});
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  if (['OPTIONS', 'HEAD'].includes(req.method?.toUpperCase())) return next();
+
+  const maintenanceConfig = await loadMaintenanceConfig();
+  const maintenanceActive = computeMaintenanceActive(maintenanceConfig);
+  if (!maintenanceActive) return next();
+
+  const requestIp = normalizeIp(getIpAddress(req));
+  const whitelistEntries = parseWhitelist(maintenanceConfig.maintenanceIpWhitelist);
+  const whitelistedIp = whitelistEntries.some(entry => ipMatchesEntry(requestIp, entry));
+  if (whitelistedIp) return next();
+
+  const bypassPaths = [
+    '/api/settings/public',
+    '/api/auth/csrf',
+    '/api/auth/admin/login',
+    '/api/auth/admin/login/verify-2fa',
+    '/api/auth/admin/trusted-ips',
+    '/api/auth/admin/trusted-ips/'
+  ];
+  const pathAllowed = bypassPaths.some(p => req.path === p || req.path.startsWith(p));
+  if (pathAllowed) return next();
+  if (req.path.startsWith('/api/admin') || req.path.startsWith('/api/settings') || req.path.startsWith('/api/upload')) return next();
+  if (isAdminRequest(req)) return next();
+
+  if (maintenanceConfig.maintenanceEstimatedEnd) {
+    const retryAt = new Date(maintenanceConfig.maintenanceEstimatedEnd).getTime();
+    if (Number.isFinite(retryAt) && retryAt > Date.now()) {
+      res.set('Retry-After', String(Math.ceil((retryAt - Date.now()) / 1000)));
+    }
+  }
+  return res.status(503).json({
+    success: false,
+    maintenance: true,
+    message: maintenanceConfig.maintenanceMessage || 'Estamos em manutenção no momento.',
+    maintenanceConfig: { ...maintenanceConfig, maintenanceActive }
+  });
+});
+
+// Static files
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(express.static(frontendBuildPath));
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api/products', productRoutes);
+app.use('/api/settings', settingsRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/newsletter', newsletterRoutes);
+app.use('/api/shipping', shippingRoutes);
+app.use('/api/payment', paymentRoutes);
+app.use('/api/orders', ordersRoutes);
+app.use('/api/cashback-rules', cashbackRoutes);
+app.use('/api/coupons', couponRoutes);
+app.use('/api/wallet', walletRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/qa', qaRoutes);
+app.use('/api/simulations', simulationRoutes);
+app.use('/api/upload', uploadRoutes);
+app.use('/api/search', searchRoutes);
+app.use('/api/banners', bannerRoutes);
+
+// Basic API Health Check
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true });
+});
+
+// Frontend SPA fallback for non-API routes
+app.get(/^\/(?!api\/).*/, (req, res) => {
+  return res.sendFile(path.join(frontendBuildPath, 'index.html'));
+});
+
+// Error Handling Middleware
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ 
+    success: false, 
+    message: process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message 
+  });
+});
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+
+  // Keep process alive only in runtime mode
+  setInterval(() => {}, 1000);
+
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+  });
+
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  });
+
+  process.on('exit', (code) => {
+    console.log(`Process exited with code: ${code}`);
+  });
+}
+
+module.exports = app;

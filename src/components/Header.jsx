@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -84,6 +84,7 @@ const Header = ({
   const [isHeaderPinned, setIsHeaderPinned] = useState(false);
   const [isHeaderCompact, setIsHeaderCompact] = useState(false);
   const [isHeaderOverlayHovered, setIsHeaderOverlayHovered] = useState(false);
+  const [isLogoHovered, setIsLogoHovered] = useState(false);
   const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(0);
   const [pinnedNavHeight, setPinnedNavHeight] = useState(0);
   const [isCompactHeaderLayout, setIsCompactHeaderLayout] = useState(() => (
@@ -105,6 +106,20 @@ const Header = ({
       : window.location.origin)
     : 'http://localhost:5000';
   const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+  const logoSparklesBase = [
+    { id: 'spark-1', top: '9%', left: '10%', size: 16, duration: 1.95, delay: 0.03, driftX: -3, driftY: 2, rotate: 7 },
+    { id: 'spark-2', top: '18%', left: '80%', size: 18, duration: 2.2, delay: 0.28, driftX: 2, driftY: -3, rotate: -6 },
+    { id: 'spark-3', top: '48%', left: '4%', size: 13, duration: 1.8, delay: 0.46, driftX: -2, driftY: 2, rotate: 8 },
+    { id: 'spark-4', top: '60%', left: '90%', size: 15, duration: 2.15, delay: 0.21, driftX: 2, driftY: 2, rotate: -8 },
+    { id: 'spark-5', top: '84%', left: '20%', size: 14, duration: 1.75, delay: 0.35, driftX: -2, driftY: -2, rotate: 6 },
+    { id: 'spark-6', top: '86%', left: '74%', size: 12, duration: 1.7, delay: 0.54, driftX: 1, driftY: -2, rotate: -7 },
+    { id: 'spark-7', top: '31%', left: '30%', size: 11, duration: 1.65, delay: 0.16, driftX: -1, driftY: 2, rotate: 5 },
+    { id: 'spark-8', top: '33%', left: '64%', size: 10, duration: 1.72, delay: 0.62, driftX: 1, driftY: -1, rotate: -5 },
+    { id: 'spark-9', top: '73%', left: '46%', size: 13, duration: 1.9, delay: 0.26, driftX: 1, driftY: 2, rotate: 6 },
+    { id: 'spark-10', top: '15%', left: '48%', size: 12, duration: 1.82, delay: 0.4, driftX: -1, driftY: 1, rotate: -4 },
+    { id: 'spark-11', top: '66%', left: '14%', size: 10, duration: 1.58, delay: 0.58, driftX: -1, driftY: 1, rotate: 4 },
+    { id: 'spark-12', top: '66%', left: '82%', size: 10, duration: 1.58, delay: 0.12, driftX: 1, driftY: -1, rotate: -4 }
+  ];
   const handleAccountClick = () => {
     if (user) {
       setIsUserMenuOpen(!isUserMenuOpen);
@@ -283,14 +298,22 @@ const Header = ({
     enabled: true,
     opacity: 20,
     animationSpeed: 'normal',
-    image: 'https://www.transparenttextures.com/patterns/stardust.png'
+    image: 'https://www.transparenttextures.com/patterns/stardust.png',
+    logoSparklesEnabled: true,
+    logoSparklesCount: 6,
+    logoSparklesIntensity: 70,
+    logoSparklesSpeed: 'normal'
   });
 
   const normalizeHeaderStarsEffect = (value) => {
     const next = { ...getDefaultHeaderStarsEffect(), ...(value || {}) };
     return {
       ...next,
-      opacity: Math.max(0, Math.min(100, Number(next.opacity) || 20))
+      opacity: Math.max(0, Math.min(100, Number(next.opacity) || 20)),
+      logoSparklesEnabled: next.logoSparklesEnabled !== false,
+      logoSparklesCount: Math.max(2, Math.min(12, Number(next.logoSparklesCount) || 6)),
+      logoSparklesIntensity: Math.max(0, Math.min(100, Number(next.logoSparklesIntensity) || 70)),
+      logoSparklesSpeed: ['slow', 'normal', 'fast'].includes(next.logoSparklesSpeed) ? next.logoSparklesSpeed : 'normal'
     };
   };
 
@@ -302,6 +325,17 @@ const Header = ({
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
+  const logoSparklesIntensityFactor = Math.max(0, Math.min(1.4, headerStarsEffect.logoSparklesIntensity / 70));
+  const logoSparklesSpeedMultiplier = headerStarsEffect.logoSparklesSpeed === 'slow'
+    ? 1.22
+    : headerStarsEffect.logoSparklesSpeed === 'fast'
+      ? 0.82
+      : 1;
+  const logoSparkles = logoSparklesBase.slice(0, headerStarsEffect.logoSparklesCount).map((sparkle) => ({
+    ...sparkle,
+    size: Math.round(sparkle.size * (0.82 + (logoSparklesIntensityFactor * 0.28))),
+    duration: sparkle.duration * logoSparklesSpeedMultiplier
+  }));
 
   const homeEffectsVariant = homeButtonsEffects.variant || 'classic';
   const intensityFactor = Math.max(
@@ -890,17 +924,98 @@ const Header = ({
                 className="flex-shrink-0 z-30 relative h-full flex items-start"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
+                onHoverStart={() => setIsLogoHovered(true)}
+                onHoverEnd={() => setIsLogoHovered(false)}
+                onFocusCapture={() => setIsLogoHovered(true)}
+                onBlurCapture={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setIsLogoHovered(false);
+                  }
+                }}
               >
-                <button onClick={() => {
+                <button
+                  className="relative inline-flex overflow-visible"
+                  onClick={() => {
                   resetSearch();
-                }}>
+                  }}
+                >
                   {settings?.headerLogo && (
-                    <img 
-                      src={resolveImageUrl(settings.headerLogo)}
-                      alt={settings?.siteName || 'Bela Amori'}
-                      className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
-                      style={{ height: `${logoRenderHeightPx}px` }}
-                    />
+                    <>
+                      <img 
+                        src={resolveImageUrl(settings.headerLogo)}
+                        alt={settings?.siteName || 'Bela Amori'}
+                        className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
+                        style={{ height: `${logoRenderHeightPx}px` }}
+                      />
+                      <AnimatePresence>
+                        {isLogoHovered && headerStarsEffect.logoSparklesEnabled && (
+                          <div className="pointer-events-none absolute inset-0 z-10">
+                            {logoSparkles.map((sparkle) => (
+                              <motion.span
+                                key={sparkle.id}
+                                className="absolute"
+                                style={{ top: sparkle.top, left: sparkle.left }}
+                                initial={{ opacity: 0, scale: 0.55, rotate: -4 }}
+                                animate={{
+                                  opacity: [0, 0.95, 0.3, 1, 0],
+                                  scale: [0.55, 1.08, 0.78, 1.12, 0.62],
+                                  x: [0, sparkle.driftX, -sparkle.driftX * 0.35, 0],
+                                  y: [0, sparkle.driftY, -sparkle.driftY * 0.4, 0],
+                                  rotate: [0, sparkle.rotate, -sparkle.rotate * 0.55, 0]
+                                }}
+                                whileHover={{ scale: 1.16 }}
+                                exit={{ opacity: 0, scale: 0.45 }}
+                                transition={{
+                                  duration: sparkle.duration,
+                                  delay: sparkle.delay,
+                                  repeat: Infinity,
+                                  repeatType: 'loop',
+                                  ease: [0.2, 0.8, 0.2, 1]
+                                }}
+                              >
+                                <span
+                                  className="relative block"
+                                  style={{
+                                    width: `${sparkle.size}px`,
+                                    height: `${sparkle.size}px`,
+                                    filter: `drop-shadow(0 0 ${Math.max(4, Math.round(6 * logoSparklesIntensityFactor))}px rgba(255, 159, 67, ${Math.min(0.9, 0.56 + (logoSparklesIntensityFactor * 0.2))})) drop-shadow(0 0 ${Math.max(8, Math.round(12 * logoSparklesIntensityFactor))}px rgba(255, 204, 102, ${Math.min(0.75, 0.33 + (logoSparklesIntensityFactor * 0.2))}))`,
+                                    transform: 'translate(-50%, -50%)'
+                                  }}
+                                >
+                                  <span
+                                    className="absolute left-1/2 top-1/2 rounded-full"
+                                    style={{
+                                      width: `${Math.max(2, Math.round(sparkle.size * 0.2))}px`,
+                                      height: `${Math.max(2, Math.round(sparkle.size * 0.2))}px`,
+                                      transform: 'translate(-50%, -50%)',
+                                      background: 'radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,236,196,0.95) 45%, rgba(255,177,92,0.65) 75%, rgba(255,142,44,0) 100%)'
+                                    }}
+                                  />
+                                  <span
+                                    className="absolute left-1/2 top-1/2 rounded-full"
+                                    style={{
+                                      width: `${Math.max(8, Math.round(sparkle.size * 1.8))}px`,
+                                      height: '1px',
+                                      transform: 'translate(-50%, -50%)',
+                                      background: 'linear-gradient(90deg, rgba(255,128,24,0) 0%, rgba(255,170,92,0.95) 42%, rgba(255,255,255,1) 50%, rgba(255,170,92,0.95) 58%, rgba(255,128,24,0) 100%)'
+                                    }}
+                                  />
+                                  <span
+                                    className="absolute left-1/2 top-1/2 rounded-full"
+                                    style={{
+                                      width: '1px',
+                                      height: `${Math.max(8, Math.round(sparkle.size * 1.8))}px`,
+                                      transform: 'translate(-50%, -50%)',
+                                      background: 'linear-gradient(180deg, rgba(255,128,24,0) 0%, rgba(255,170,92,0.95) 42%, rgba(255,255,255,1) 50%, rgba(255,170,92,0.95) 58%, rgba(255,128,24,0) 100%)'
+                                    }}
+                                  />
+                                </span>
+                              </motion.span>
+                            ))}
+                          </div>
+                        )}
+                      </AnimatePresence>
+                    </>
                   )}
                 </button>
               </motion.div>

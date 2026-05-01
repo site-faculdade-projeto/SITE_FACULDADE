@@ -200,7 +200,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       transition={{ delay: index * 0.1 }}
       whileHover={{ y: -5 }}
       onClick={onClick}
-      className="group relative bg-white rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100 h-full flex flex-col"
+      className="group relative w-full min-w-0 bg-white rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer border border-gray-100 h-full flex flex-col"
     >
       <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10">
         <Button

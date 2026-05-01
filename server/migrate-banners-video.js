@@ -22,6 +22,7 @@ async function migrate() {
     await ensureColumn('banners', 'video_url', 'VARCHAR(500)');
     await ensureColumn('banners', 'poster_url', 'VARCHAR(500)');
     await ensureColumn('banners', 'duration', 'INT');
+    await ensureColumn('banners', 'mobile_image', 'VARCHAR(500)');
 
     console.log('Banners migration completed successfully.');
     connection.release();

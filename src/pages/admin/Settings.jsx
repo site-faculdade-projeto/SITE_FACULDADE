@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -226,7 +226,11 @@ const SettingsManager = () => {
     enabled: true,
     opacity: 20,
     animationSpeed: 'normal', // slow, normal, fast
-    image: 'https://www.transparenttextures.com/patterns/stardust.png'
+    image: 'https://www.transparenttextures.com/patterns/stardust.png',
+    logoSparklesEnabled: true,
+    logoSparklesCount: 6,
+    logoSparklesIntensity: 70,
+    logoSparklesSpeed: 'normal'
   });
   const getDefaultMainBackground = () => ({
     type: 'gradient',
@@ -5258,6 +5262,61 @@ const SettingsManager = () => {
                           placeholder="https://..."
                         />
                         <p className="text-xs text-gray-500 mt-1">Padrão: Transparent Textures Stardust</p>
+                      </div>
+                      <div className="rounded-lg border p-3 space-y-3 dark:border-gray-800">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Estrelas no logo (hover)</span>
+                          <input
+                            type="checkbox"
+                            checked={toBooleanSetting(headerStarsEffect.logoSparklesEnabled, true)}
+                            onChange={(e) => updateHeaderStarsEffect({ logoSparklesEnabled: e.target.checked })}
+                            className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                          />
+                        </div>
+                        {toBooleanSetting(headerStarsEffect.logoSparklesEnabled, true) ? (
+                          <>
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Quantidade</label>
+                                <span className="text-xs text-gray-500">{Number(headerStarsEffect.logoSparklesCount ?? 6)}</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="2"
+                                max="12"
+                                value={Number(headerStarsEffect.logoSparklesCount ?? 6)}
+                                onChange={(e) => updateHeaderStarsEffect({ logoSparklesCount: Number(e.target.value) })}
+                                className="w-full accent-theme-primary"
+                              />
+                            </div>
+                            <div>
+                              <div className="flex justify-between mb-1">
+                                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Intensidade</label>
+                                <span className="text-xs text-gray-500">{Number(headerStarsEffect.logoSparklesIntensity ?? 70)}%</span>
+                              </div>
+                              <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                value={Number(headerStarsEffect.logoSparklesIntensity ?? 70)}
+                                onChange={(e) => updateHeaderStarsEffect({ logoSparklesIntensity: Number(e.target.value) })}
+                                className="w-full accent-theme-primary"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-gray-600 mb-1 dark:text-gray-300">Velocidade das estrelas</label>
+                              <select
+                                value={headerStarsEffect.logoSparklesSpeed || 'normal'}
+                                onChange={(e) => updateHeaderStarsEffect({ logoSparklesSpeed: e.target.value })}
+                                className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              >
+                                <option value="slow">Lento</option>
+                                <option value="normal">Normal</option>
+                                <option value="fast">Rápido</option>
+                              </select>
+                            </div>
+                          </>
+                        ) : null}
                       </div>
                     </div>
                   </div>

@@ -19,6 +19,14 @@ const BannersManager = () => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY);
     return Number.isFinite(numeric) ? Math.max(5, Math.min(95, numeric)) : 50;
   });
+  const [carouselDesktopHeightDraft, setCarouselDesktopHeightDraft] = useState(() => {
+    const numeric = Number(settings?.homeButtonsEffects?.heroCarouselHeightDesktop);
+    return Number.isFinite(numeric) ? Math.max(220, Math.min(820, numeric)) : 520;
+  });
+  const [carouselMobileHeightDraft, setCarouselMobileHeightDraft] = useState(() => {
+    const numeric = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
+    return Number.isFinite(numeric) ? Math.max(140, Math.min(640, numeric)) : 280;
+  });
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:5000`
@@ -38,15 +46,23 @@ const BannersManager = () => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY);
     const nextValue = Number.isFinite(numeric) ? Math.max(5, Math.min(95, numeric)) : 50;
     setCarouselControlsOffsetYDraft(nextValue);
+    const desktopHeight = Number(settings?.homeButtonsEffects?.heroCarouselHeightDesktop);
+    const mobileHeight = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
+    setCarouselDesktopHeightDraft(Number.isFinite(desktopHeight) ? Math.max(220, Math.min(820, desktopHeight)) : 520);
+    setCarouselMobileHeightDraft(Number.isFinite(mobileHeight) ? Math.max(140, Math.min(640, mobileHeight)) : 280);
   }, [settings?.homeButtonsEffects, settings?.heroCarouselControlsOffsetY]);
 
   const handleSaveCarouselControlsPosition = async () => {
     const nextValue = Math.max(5, Math.min(95, Number(carouselControlsOffsetYDraft) || 50));
+    const nextDesktopHeight = Math.max(220, Math.min(820, Number(carouselDesktopHeightDraft) || 520));
+    const nextMobileHeight = Math.max(140, Math.min(640, Number(carouselMobileHeightDraft) || 280));
     setSavingCarouselControlsPosition(true);
     try {
       const nextHomeButtonsEffects = {
         ...(settings?.homeButtonsEffects || {}),
-        heroCarouselControlsOffsetY: nextValue
+        heroCarouselControlsOffsetY: nextValue,
+        heroCarouselHeightDesktop: nextDesktopHeight,
+        heroCarouselHeightMobile: nextMobileHeight
       };
       await updateSettings({
         ...settings,
@@ -54,6 +70,8 @@ const BannersManager = () => {
         heroCarouselControlsOffsetY: nextValue
       });
       setCarouselControlsOffsetYDraft(nextValue);
+      setCarouselDesktopHeightDraft(nextDesktopHeight);
+      setCarouselMobileHeightDraft(nextMobileHeight);
     } finally {
       setSavingCarouselControlsPosition(false);
     }
@@ -67,6 +85,7 @@ const BannersManager = () => {
     title: '',
     type: 'image',
     image: '',
+    mobileImage: '',
     videoUrl: '',
     posterUrl: '',
     duration: 5,
@@ -116,6 +135,32 @@ const BannersManager = () => {
     } catch (error) {
       console.error('Erro no upload:', error);
       toast({ title: "Erro ao enviar imagem", variant: "destructive" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleMobileImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('image', file);
+
+    setUploading(true);
+    try {
+      const response = await axios.post('/api/upload', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      if (response.data.success) {
+        setCurrentBanner(prev => ({ ...prev, mobileImage: response.data.imageUrl }));
+        toast({ title: "Imagem mobile enviada com sucesso!" });
+      }
+    } catch (error) {
+      console.error('Erro no upload da imagem mobile:', error);
+      toast({ title: "Erro ao enviar imagem mobile", variant: "destructive" });
     } finally {
       setUploading(false);
     }
@@ -292,10 +337,58 @@ const BannersManager = () => {
                     <img 
                       src={resolveImageUrl(currentBanner.image)} 
                       alt="Preview" 
-                      className="h-48 w-full object-cover"
+                      className="h-48 w-full object-contain"
                     />
                   </div>
                 )}
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Imagem do Banner para Mobile (opcional)</label>
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => document.getElementById('banner-mobile-upload').click()}
+                    disabled={uploading}
+                    className="w-full border-dashed border-2 h-12 dark:border-gray-700 dark:text-gray-200"
+                  >
+                    {uploading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Enviando...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-4 h-4 mr-2" />
+                        Escolher Imagem Mobile
+                      </>
+                    )}
+                  </Button>
+                  <input
+                    id="banner-mobile-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleMobileImageUpload}
+                    className="hidden"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={currentBanner.mobileImage || ''}
+                  onChange={e => setCurrentBanner({ ...currentBanner, mobileImage: e.target.value })}
+                  className="w-full p-2 border rounded-lg text-sm text-gray-500 bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-200"
+                  placeholder="URL da imagem mobile (opcional)"
+                />
+                {currentBanner.mobileImage ? (
+                  <div className="relative rounded-lg overflow-hidden border bg-gray-50 dark:bg-gray-950 dark:border-gray-800">
+                    <img
+                      src={resolveImageUrl(currentBanner.mobileImage)}
+                      alt="Preview mobile"
+                      className="h-40 w-full object-contain"
+                    />
+                  </div>
+                ) : null}
               </div>
               
               {/* Duration for Image */}
@@ -631,6 +724,32 @@ const BannersManager = () => {
           >
             {savingCarouselControlsPosition ? 'Salvando...' : 'Salvar posição'}
           </Button>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 flex items-center justify-between gap-3 rounded-lg border p-3 dark:border-gray-800">
+            <span>Altura do carrossel no desktop (px)</span>
+            <input
+              type="number"
+              min="220"
+              max="820"
+              step="1"
+              value={carouselDesktopHeightDraft}
+              onChange={(e) => setCarouselDesktopHeightDraft(Math.max(220, Math.min(820, Number(e.target.value) || 520)))}
+              className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+            />
+          </label>
+          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 flex items-center justify-between gap-3 rounded-lg border p-3 dark:border-gray-800">
+            <span>Altura do carrossel no mobile (px)</span>
+            <input
+              type="number"
+              min="140"
+              max="640"
+              step="1"
+              value={carouselMobileHeightDraft}
+              onChange={(e) => setCarouselMobileHeightDraft(Math.max(140, Math.min(640, Number(e.target.value) || 280)))}
+              className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+            />
+          </label>
         </div>
       </div>
 

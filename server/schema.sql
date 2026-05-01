@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS banners (
   id VARCHAR(50) PRIMARY KEY,
   title VARCHAR(255) NOT NULL,
   image VARCHAR(500) NOT NULL,
+  mobile_image VARCHAR(500),
   active BOOLEAN DEFAULT true,
   gradient VARCHAR(255),
   bg_gradient VARCHAR(255),

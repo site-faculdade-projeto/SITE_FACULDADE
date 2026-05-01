@@ -408,6 +408,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     && Boolean(showcase?.matchBannerHeightToCards)
     && isSideBannerLayout
     && isDesktop;
+  const shouldFillBannerFrame = Boolean(showcase?.matchBannerHeightToCards) && isSideBannerLayout;
   const productCardGapPx = 16;
   const productsPerView = isSideBannerLayout ? configuredProductsPerView : 5;
   const responsiveSlidesPerView = (() => {
@@ -428,14 +429,17 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   })();
   const carouselSlidesPerView = Math.max(1, responsiveSlidesPerView);
   const matchedBannerColumnWidth = `calc((100% - ${bannerGapToCards}px - ${(productsPerView - 1) * productCardGapPx}px) / ${productsPerView + 1})`;
-  const unifiedProductSlides = shouldUseUnifiedCarouselLayout
-    ? displayedProducts.map((product) => ({ type: 'product', product }))
+  const unifiedRailSlides = shouldUseUnifiedCarouselLayout
+    ? [
+        ...(hasBannerImage ? [{ type: 'banner' }] : []),
+        ...displayedProducts.map((product) => ({ type: 'product', product }))
+      ]
     : [];
-  const railItemsCount = shouldUseUnifiedCarouselLayout ? unifiedProductSlides.length : displayedProducts.length;
-  const shouldCenterRail = railItemsCount > 0 && railItemsCount <= Math.floor(carouselSlidesPerView);
+  const railItemsCount = shouldUseUnifiedCarouselLayout ? unifiedRailSlides.length : displayedProducts.length;
+  const shouldCenterRail = isSideBannerLayout && railItemsCount > 0 && railItemsCount <= Math.floor(carouselSlidesPerView);
   const canScrollRail = railItemsCount > Math.ceil(carouselSlidesPerView);
   const shouldRenderRail = shouldUseUnifiedCarouselLayout
-    ? unifiedProductSlides.length > 0
+    ? unifiedRailSlides.length > 0
     : shouldRenderProductsRail;
   const hasContentAfterTopBanner = hasRoundItemsOnHome || isBrandCarouselMode || shouldRenderProductsRail;
   const titleAlignClassMap = {
@@ -1020,20 +1024,27 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       <div ref={railContainerRef} className="relative" style={{ marginTop: `${railTopSpacing}px` }}>
         <div
           ref={railRef}
-          className={`flex items-stretch gap-2 sm:gap-4 overflow-x-auto overflow-y-hidden pb-0 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : ''}`}
+          className={`flex items-stretch gap-2 sm:gap-4 overflow-x-auto overflow-y-hidden pb-0 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : 'justify-start'}`}
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           onMouseDown={onRailMouseDown}
           onMouseMove={onRailMouseMove}
           onMouseUp={onRailMouseUpOrLeave}
           onMouseLeave={onRailMouseUpOrLeave}
         >
-          {(shouldUseUnifiedCarouselLayout ? unifiedProductSlides.length > 0 : hasProducts) ? (
-            (shouldUseUnifiedCarouselLayout ? unifiedProductSlides : displayedProducts).map((entry, index) => (
+          {(shouldUseUnifiedCarouselLayout ? unifiedRailSlides.length > 0 : hasProducts) ? (
+            (shouldUseUnifiedCarouselLayout ? unifiedRailSlides : displayedProducts).map((entry, index) => {
+              const slideBasis = `calc((100% - ${(carouselSlidesPerView - 1) * productCardGapPx}px) / ${carouselSlidesPerView})`;
+              return (
               <div
-                key={shouldUseUnifiedCarouselLayout ? `${entry.type}-${entry.product.id}` : entry.id}
+                key={shouldUseUnifiedCarouselLayout ? (entry.type === 'banner' ? 'showcase-banner-slide' : `${entry.type}-${entry.product.id}`) : entry.id}
                 data-showcase-product-card="true"
-                className="min-w-[220px] sm:min-w-0 flex-shrink-0 flex"
-                style={{ flexBasis: `calc((100% - ${(carouselSlidesPerView - 1) * productCardGapPx}px) / ${carouselSlidesPerView})` }}
+                className="min-w-0 flex-shrink-0 flex"
+                style={{
+                  flex: `0 0 ${slideBasis}`,
+                  width: slideBasis,
+                  minWidth: slideBasis,
+                  maxWidth: slideBasis
+                }}
                 onClickCapture={(event) => {
                   if (suppressClickRef.current) {
                     event.preventDefault();
@@ -1041,15 +1052,35 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   }
                 }}
               >
-                <ProductCard
-                  product={shouldUseUnifiedCarouselLayout ? entry.product : entry}
-                  index={index}
-                  onClick={() => navigate(`/produto/${(shouldUseUnifiedCarouselLayout ? entry.product : entry).id}`)}
-                  onAddToCart={onAddToCart}
-                  viewMode="grid"
-                />
+                {shouldUseUnifiedCarouselLayout && entry.type === 'banner' ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenShowcase?.(showcase.id)}
+                    className="group relative inline-flex h-full w-full overflow-hidden rounded-xl bg-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
+                    style={matchedBannerHeightPx
+                      ? { height: `${matchedBannerHeightPx}px` }
+                      : { height: `${bannerHeight}px` }}
+                    aria-label="Abrir vitrine"
+                  >
+                    <img
+                      src={resolveImageUrl(showcase.bannerImage)}
+                      alt={showcase.bannerAlt || 'Banner da vitrine'}
+                      className={`h-full transition-transform duration-300 ${shouldFillBannerFrame ? 'w-full object-contain' : 'w-auto max-w-full mx-auto object-contain'}`}
+                      loading="lazy"
+                    />
+                  </button>
+                ) : (
+                  <ProductCard
+                    product={shouldUseUnifiedCarouselLayout ? entry.product : entry}
+                    index={index}
+                    onClick={() => navigate(`/produto/${(shouldUseUnifiedCarouselLayout ? entry.product : entry).id}`)}
+                    onAddToCart={onAddToCart}
+                    viewMode="grid"
+                  />
+                )}
               </div>
-            ))
+              );
+            })
           ) : null}
         </div>
       </div>
@@ -1157,29 +1188,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <div style={{ marginTop: shouldShowTitle ? `${titleStyle.spacingToCards}px` : 0 }}>
             {roundImageOptionsNode}
             {brandMediaNode}
-            <div className="flex flex-row items-start lg:items-stretch" style={{ gap: `${productCardGapPx}px` }}>
-              <div className="w-auto max-w-full shrink-0 flex self-start">
-                <button
-                  type="button"
-                  onClick={() => onOpenShowcase?.(showcase.id)}
-                  className="group relative inline-flex w-auto max-w-full overflow-hidden rounded-xl bg-white shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1"
-                  style={matchedBannerHeightPx
-                    ? { height: `${matchedBannerHeightPx}px` }
-                    : { height: `${bannerHeight}px` }}
-                  aria-label="Abrir vitrine"
-                >
-                  <img
-                    src={resolveImageUrl(showcase.bannerImage)}
-                    alt={showcase.bannerAlt || 'Banner da vitrine'}
-                    className="h-full w-auto max-w-full mx-auto object-contain transition-transform duration-300"
-                    loading="lazy"
-                  />
-                </button>
-              </div>
-              <div className="relative z-10 flex-1 min-w-0 w-full">
-                {shouldRenderRail ? railNode : null}
-              </div>
-            </div>
+            {shouldRenderRail ? railNode : null}
           </div>
           {carouselControlsNode}
           {roundPlayerPortalNode}
@@ -1212,7 +1221,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               <img
                 src={resolveImageUrl(showcase.bannerImage)}
                 alt={showcase.bannerAlt || 'Banner da vitrine'}
-                className={`transition-transform mx-auto ${shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain'}`}
+                className={`transition-transform mx-auto ${shouldFillBannerFrame ? 'h-full w-full object-contain rounded-xl' : (shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain')}`}
                 style={shouldMatchBannerHeightToCards
                   ? { height: '100%', maxHeight: 'none' }
                   : { height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}

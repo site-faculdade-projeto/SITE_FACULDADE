@@ -55,6 +55,7 @@ const mapBannerRow = (row) => ({
   id: row.id,
   title: row.title,
   image: row.image,
+  mobileImage: row.mobile_image || null,
   type: row.media_type || 'image',
   videoUrl: row.video_url || null,
   posterUrl: row.poster_url || null,
@@ -72,11 +73,34 @@ const isMissingColumnError = (error) => {
   return typeof error.message === 'string' && error.message.includes('Unknown column');
 };
 
+let bannerColumnsEnsured = false;
+const ensureBannersColumns = async () => {
+  if (bannerColumnsEnsured) return;
+  const requiredColumns = [
+    { name: 'media_type', definition: "VARCHAR(20) DEFAULT 'image'" },
+    { name: 'video_url', definition: 'VARCHAR(500)' },
+    { name: 'poster_url', definition: 'VARCHAR(500)' },
+    { name: 'duration', definition: 'INT' },
+    { name: 'mobile_image', definition: 'VARCHAR(500)' }
+  ];
+  for (const column of requiredColumns) {
+    const [rows] = await db.query(
+      `SELECT COUNT(*) AS count FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'banners' AND COLUMN_NAME = ?`,
+      [column.name]
+    );
+    if (!rows?.[0]?.count) {
+      await db.query(`ALTER TABLE banners ADD COLUMN ${column.name} ${column.definition}`);
+    }
+  }
+  bannerColumnsEnsured = true;
+};
+
 router.get('/', async (req, res) => {
   try {
+    await ensureBannersColumns();
     try {
       const [rows] = await db.query(
-        'SELECT id, title, image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners ORDER BY created_at DESC'
+        'SELECT id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners ORDER BY created_at DESC'
       );
       res.json(rows.map(mapBannerRow));
     } catch (error) {
@@ -95,16 +119,18 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', authenticateAdmin, async (req, res) => {
-  const { id, title, image, type, videoUrl, posterUrl, duration, active, gradient, bgGradient, linkType, linkValue } = req.body;
+  const { id, title, image, mobileImage, type, videoUrl, posterUrl, duration, active, gradient, bgGradient, linkType, linkValue } = req.body;
   const bannerId = id || String(Date.now());
   try {
+    await ensureBannersColumns();
     try {
       await db.query(
-        'INSERT INTO banners (id, title, image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO banners (id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           bannerId,
           title,
           image,
+          mobileImage || null,
           type || 'image',
           videoUrl || null,
           posterUrl || null,
@@ -117,7 +143,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
         ]
       );
       const [rows] = await db.query(
-        'SELECT id, title, image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners WHERE id = ?',
+        'SELECT id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners WHERE id = ?',
         [bannerId]
       );
       res.status(201).json(mapBannerRow(rows[0]));
@@ -143,14 +169,16 @@ router.post('/', authenticateAdmin, async (req, res) => {
 
 router.put('/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
-  const { title, image, type, videoUrl, posterUrl, duration, active, gradient, bgGradient, linkType, linkValue } = req.body;
+  const { title, image, mobileImage, type, videoUrl, posterUrl, duration, active, gradient, bgGradient, linkType, linkValue } = req.body;
   try {
+    await ensureBannersColumns();
     try {
       await db.query(
-        'UPDATE banners SET title = ?, image = ?, media_type = ?, video_url = ?, poster_url = ?, duration = ?, active = ?, gradient = ?, bg_gradient = ?, link_type = ?, link_value = ? WHERE id = ?',
+        'UPDATE banners SET title = ?, image = ?, mobile_image = ?, media_type = ?, video_url = ?, poster_url = ?, duration = ?, active = ?, gradient = ?, bg_gradient = ?, link_type = ?, link_value = ? WHERE id = ?',
         [
           title,
           image,
+          mobileImage || null,
           type || 'image',
           videoUrl || null,
           posterUrl || null,
@@ -164,7 +192,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
         ]
       );
       const [rows] = await db.query(
-        'SELECT id, title, image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners WHERE id = ?',
+        'SELECT id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners WHERE id = ?',
         [id]
       );
       if (rows.length === 0) {
