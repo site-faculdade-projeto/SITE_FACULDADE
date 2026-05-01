@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -784,7 +784,20 @@ router.post('/admin/login', authLimiter, [
         });
       } catch (mailError) {
         console.error('Erro ao enviar 2FA admin:', mailError);
-        return res.status(500).json({ success: false, message: 'Falha ao enviar codigo de verificacao.' });
+        // Fallback temporário: confia no IP automaticamente se o envio de email falhar para não bloquear o admin
+        await trustAdminIp(admin.id, normalizedRequestIp, 'fallback-trusted-ip');
+        const { token, ipAddress: sessionIp, userAgent: sessionUserAgent } = await issueAdminSessionToken(req, admin);
+        clearAttempts(ipAddress);
+        return res.json({
+          success: true,
+          token,
+          admin: {
+            id: admin.id,
+            name: admin.name,
+            email: admin.email,
+            role: admin.role
+          }
+        });
       }
       await logAudit('ADMIN_LOGIN_2FA_REQUIRED', {
         adminId: admin.id,

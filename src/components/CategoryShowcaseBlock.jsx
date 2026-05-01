@@ -448,7 +448,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     <button
       type="button"
       onClick={() => onOpenShowcase?.(showcase.id)}
-      className={`w-full bg-transparent flex px-4 py-1 ${titleAlignmentClass}`}
+      className={`w-full bg-transparent flex px-2 sm:px-3 lg:px-4 py-1 ${titleAlignmentClass}`}
       style={{
         marginTop: `${titleStyle.spacingAboveTitle}px`,
         marginBottom: isSideBannerLayout ? `${titleStyle.spacingToBanner}px` : 0
@@ -1020,7 +1020,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       <div ref={railContainerRef} className="relative" style={{ marginTop: `${railTopSpacing}px` }}>
         <div
           ref={railRef}
-          className={`flex items-stretch gap-4 overflow-x-auto overflow-y-hidden pb-0 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : ''}`}
+          className={`flex items-stretch gap-2 sm:gap-4 overflow-x-auto overflow-y-hidden pb-0 cursor-grab select-none [&::-webkit-scrollbar]:hidden ${shouldCenterRail ? 'justify-center' : ''}`}
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
           onMouseDown={onRailMouseDown}
           onMouseMove={onRailMouseMove}
@@ -1157,8 +1157,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <div style={{ marginTop: shouldShowTitle ? `${titleStyle.spacingToCards}px` : 0 }}>
             {roundImageOptionsNode}
             {brandMediaNode}
-            <div className="flex flex-col lg:flex-row items-stretch" style={{ gap: `${productCardGapPx}px` }}>
-              <div className="w-auto shrink-0 flex">
+            <div className="flex flex-row items-start lg:items-stretch" style={{ gap: `${productCardGapPx}px` }}>
+              <div className="w-auto max-w-full shrink-0 flex self-start">
                 <button
                   type="button"
                   onClick={() => onOpenShowcase?.(showcase.id)}
@@ -1176,7 +1176,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   />
                 </button>
               </div>
-              <div className="flex-1 min-w-0">
+              <div className="relative z-10 flex-1 min-w-0 w-full">
                 {shouldRenderRail ? railNode : null}
               </div>
             </div>
@@ -1190,11 +1190,11 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     return (
       <section className="p-0 lg:-translate-x-4">
         <div
-          className={`flex flex-col lg:flex-row items-start ${shouldMatchBannerHeightToCards ? 'lg:items-start' : 'lg:items-stretch'}`}
+          className={`relative flex flex-col lg:flex-row items-start ${shouldMatchBannerHeightToCards ? 'lg:items-start' : 'lg:items-stretch'}`}
           style={{ gap: `${bannerGapToCards}px` }}
         >
           <div
-            className={`w-full shrink-0 flex flex-col ${shouldMatchBannerHeightToCards ? '' : 'lg:w-[240px] xl:w-[280px]'}`}
+            className={`relative z-0 order-2 lg:order-1 w-full shrink-0 flex flex-col ${shouldMatchBannerHeightToCards ? '' : 'lg:w-[240px] xl:w-[280px]'}`}
             style={shouldMatchBannerHeightToCards
               ? { width: '100%', flexBasis: matchedBannerColumnWidth }
               : undefined}
@@ -1223,7 +1223,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               <p className="mt-1 text-xs text-gray-500 text-center">{bannerCaption}</p>
             ) : null}
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="relative z-10 order-1 lg:order-2 flex-1 min-w-0">
             {roundImageOptionsNode}
             {brandMediaNode}
             {shouldRenderRail ? railNode : null}

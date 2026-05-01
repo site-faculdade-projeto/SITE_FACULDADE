@@ -14,7 +14,8 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  dateStrings: true // Return dates as strings to avoid timezone shifts
+  dateStrings: true, // Return dates as strings to avoid timezone shifts
+  charset: 'utf8mb4'
 });
 
 // Convert pool to promise-based

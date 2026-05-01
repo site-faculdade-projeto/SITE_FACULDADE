@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -352,6 +352,7 @@ const SettingsManager = () => {
     maintenanceCtaLabel: '',
     maintenanceCtaUrl: ''
   });
+  const [capturingMaintenanceIp, setCapturingMaintenanceIp] = useState(false);
   const [themePreviewHover, setThemePreviewHover] = useState({
     primary: false,
     secondary: false,
@@ -1705,6 +1706,39 @@ const SettingsManager = () => {
     } catch (error) {
       console.error('Erro ao salvar manutenção:', error);
       alert(error.response?.data?.message || 'Erro ao salvar configurações de manutenção.');
+    }
+  };
+
+  const captureMaintenanceIp = async () => {
+    if (capturingMaintenanceIp) return;
+    setCapturingMaintenanceIp(true);
+    try {
+      const response = await axios.get('/api/settings/maintenance/my-ip');
+      const capturedIp = String(response?.data?.ipAddress || '').trim();
+      if (!capturedIp) {
+        alert('Não foi possível capturar seu IP no momento.');
+        return;
+      }
+
+      const currentList = String(maintenanceSettings.maintenanceIpWhitelist || '');
+      const entries = currentList
+        .split(/[\n,;]+/)
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+      if (entries.includes(capturedIp)) {
+        alert(`Seu IP (${capturedIp}) já está na whitelist.`);
+        return;
+      }
+
+      const nextList = [...entries, capturedIp].join('\n');
+      setMaintenanceSettings((prev) => ({ ...prev, maintenanceIpWhitelist: nextList }));
+      alert(`IP ${capturedIp} adicionado à whitelist. Clique em "Salvar Manutenção" para aplicar.`);
+    } catch (error) {
+      console.error('Erro ao capturar IP de manutenção:', error);
+      alert(error?.response?.data?.message || 'Erro ao capturar seu IP atual.');
+    } finally {
+      setCapturingMaintenanceIp(false);
     }
   };
 
@@ -5916,6 +5950,19 @@ const SettingsManager = () => {
 
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Whitelist de IP (bypass)</label>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={captureMaintenanceIp}
+                      disabled={capturingMaintenanceIp}
+                      className="inline-flex items-center gap-2 rounded-lg border border-theme-primary/40 bg-theme-primary/10 px-3 py-1.5 text-xs font-semibold text-theme-primary hover:bg-theme-primary/20 disabled:opacity-60 disabled:cursor-not-allowed dark:border-theme-primary/40 dark:bg-theme-primary/20"
+                    >
+                      {capturingMaintenanceIp ? 'Capturando...' : 'Capturar meu IP'}
+                    </button>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      Adiciona automaticamente o IP atual para liberar seu acesso durante manutenção.
+                    </span>
+                  </div>
                   <textarea
                     value={maintenanceSettings.maintenanceIpWhitelist || ''}
                     onChange={(e) => setMaintenanceSettings({ ...maintenanceSettings, maintenanceIpWhitelist: e.target.value })}

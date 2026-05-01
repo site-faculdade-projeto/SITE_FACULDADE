@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -35,6 +35,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
+const frontendBuildPath = path.resolve(__dirname, 'public');
 const csrfCookieName = 'belaAmoriCsrf';
 const csrfHeaderName = 'x-csrf-token';
 
@@ -360,6 +361,7 @@ app.use(async (req, res, next) => {
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(express.static(frontendBuildPath));
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -382,9 +384,14 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
 
-// Basic Health Check
-app.get('/', (req, res) => {
-  res.send('Bela Amori API Running');
+// Basic API Health Check
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true });
+});
+
+// Frontend SPA fallback for non-API routes
+app.get(/^\/(?!api\/).*/, (req, res) => {
+  return res.sendFile(path.join(frontendBuildPath, 'index.html'));
 });
 
 // Error Handling Middleware

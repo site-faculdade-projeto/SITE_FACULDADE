@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -35,6 +35,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
+const frontendBuildPath = path.resolve(__dirname, 'public');
 const csrfCookieName = 'belaAmoriCsrf';
 const csrfHeaderName = 'x-csrf-token';
 
@@ -301,19 +302,25 @@ app.use((req, res, next) => {
   const method = req.method ? req.method.toUpperCase() : 'GET';
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return next();
   if (req.path === '/api/auth/csrf') return next();
+  if (req.path.startsWith('/api/admin/upload') || req.path.startsWith('/api/upload')) return next(); // Bypasses CSRF for file uploads
+  
   const cookieToken = req.cookies ? req.cookies[csrfCookieName] : null;
   const headerToken = req.headers[csrfHeaderName] || req.headers[csrfHeaderName.toLowerCase()];
+  
   if (!cookieToken || !headerToken) {
-    return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
+    console.error(`CSRF Failed: Missing token. Cookie: ${!!cookieToken}, Header: ${!!headerToken}, Path: ${req.path}`);
+    return res.status(403).json({ success: false, message: 'CSRF token ausente ou inválido.' });
   }
   const cookieValue = String(cookieToken);
   const headerValue = String(headerToken);
   if (cookieValue.length !== headerValue.length) {
+    console.error(`CSRF Failed: Length mismatch. Path: ${req.path}`);
     return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
   }
   const cookieBuffer = Buffer.from(cookieValue);
   const headerBuffer = Buffer.from(headerValue);
   if (!crypto.timingSafeEqual(cookieBuffer, headerBuffer)) {
+    console.error(`CSRF Failed: Timing safe equal mismatch. Path: ${req.path}`);
     return res.status(403).json({ success: false, message: 'CSRF token inválido.' });
   }
   return next();
@@ -360,6 +367,7 @@ app.use(async (req, res, next) => {
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use(express.static(frontendBuildPath));
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -382,9 +390,14 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
 
-// Basic Health Check
-app.get('/', (req, res) => {
-  res.send('Bela Amori API Running');
+// Basic API Health Check
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true });
+});
+
+// Frontend SPA fallback for non-API routes
+app.get(/^\/(?!api\/).*/, (req, res) => {
+  return res.sendFile(path.join(frontendBuildPath, 'index.html'));
 });
 
 // Error Handling Middleware

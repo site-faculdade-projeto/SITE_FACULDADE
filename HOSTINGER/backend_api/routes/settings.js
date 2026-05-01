@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -21,23 +21,104 @@ const computeMaintenanceActive = (settings) => {
   return manualEnabled || scheduleActive;
 };
 
+const getRequestIpAddress = (req) => {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || req.ip || req.connection?.remoteAddress || '';
+};
+
+const normalizeIpAddress = (rawIp) => String(rawIp || '').trim().replace(/^::ffff:/, '');
+
+const ipv4ToInt = (ip) => {
+  const parts = String(ip || '').split('.').map((v) => Number(v));
+  if (parts.length !== 4 || parts.some((v) => !Number.isInteger(v) || v < 0 || v > 255)) return null;
+  return (((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3]) >>> 0;
+};
+
+const ipMatchesWhitelistEntry = (ipAddress, rawEntry) => {
+  const ip = normalizeIpAddress(ipAddress);
+  const entry = normalizeIpAddress(rawEntry);
+  if (!ip || !entry) return false;
+  if (entry === '*' || entry === ip) return true;
+  if (!entry.includes('/')) return false;
+  const [baseIp, prefixRaw] = entry.split('/');
+  const prefix = Number(prefixRaw);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  const ipInt = ipv4ToInt(ip);
+  const baseInt = ipv4ToInt(baseIp);
+  if (ipInt === null || baseInt === null) return false;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return ((ipInt & mask) >>> 0) === ((baseInt & mask) >>> 0);
+};
+
+const parseIpWhitelist = (rawValue) =>
+  String(rawValue || '')
+    .split(/[\n,;\r\t ]+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+
 const ensureSettingsColumns = async () => {
   if (settingsColumnsReady) return;
   const columns = [
-    { name: 'google_oauth_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'smtp_host', ddl: "VARCHAR(255) NULL" },
+    { name: 'smtp_port', ddl: "INT NULL" },
+    { name: 'smtp_user', ddl: "VARCHAR(255) NULL" },
+    { name: 'smtp_pass', ddl: "VARCHAR(255) NULL" },
+    { name: 'smtp_secure', ddl: "TINYINT(1) NULL DEFAULT '0'" },
+    { name: 'email_from', ddl: "VARCHAR(255) NULL" },
+    { name: 'newsletter_smtp_host', ddl: "VARCHAR(255) NULL" },
+    { name: 'newsletter_smtp_port', ddl: "INT NULL" },
+    { name: 'newsletter_smtp_user', ddl: "VARCHAR(255) NULL" },
+    { name: 'newsletter_smtp_pass', ddl: "VARCHAR(255) NULL" },
+    { name: 'newsletter_smtp_secure', ddl: "TINYINT(1) NULL DEFAULT '0'" },
+    { name: 'newsletter_email_from', ddl: "VARCHAR(255) NULL" },
+    { name: 'mp_public_key', ddl: "VARCHAR(255) NULL" },
+    { name: 'mp_access_token', ddl: "VARCHAR(255) NULL" },
+    { name: 'orders_smtp_host', ddl: "VARCHAR(255) NULL" },
+    { name: 'orders_smtp_port', ddl: "INT NULL" },
+    { name: 'orders_smtp_user', ddl: "VARCHAR(255) NULL" },
+    { name: 'orders_smtp_pass', ddl: "VARCHAR(255) NULL" },
+    { name: 'orders_smtp_secure', ddl: "TINYINT(1) NULL DEFAULT '0'" },
+    { name: 'orders_email_from', ddl: "VARCHAR(255) NULL" },
+    { name: 'orders_notification_email', ddl: "VARCHAR(255) NULL" },
+    { name: 'header_logo', ddl: "VARCHAR(500) NULL" },
+    { name: 'header_background', ddl: "VARCHAR(500) NULL" },
+    { name: 'nav_background', ddl: "VARCHAR(500) NULL" },
+    { name: 'footer_logo', ddl: "VARCHAR(500) NULL" },
+    { name: 'top_bar_items', ddl: "TEXT NULL" },
+    { name: 'nav_items', ddl: "TEXT NULL" },
+    { name: 'nav_hidden_ids', ddl: "TEXT NULL" },
+    { name: 'header_frieze', ddl: "TEXT NULL" },
+    { name: 'scrollbar', ddl: "TEXT NULL" },
+    { name: 'footer_background', ddl: "TEXT NULL" },
+    { name: 'footer_text_color', ddl: "VARCHAR(20) NULL DEFAULT '#ffffff'" },
+    { name: 'instagram_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'tiktok_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'youtube_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'shopee_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'mercadolivre_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'amazon_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'home_button_effects', ddl: "TEXT NULL" },
+    { name: 'search_bar_style', ddl: "TEXT NULL" },
+    { name: 'header_stars_effect', ddl: "TEXT NULL" },
+    { name: 'main_background', ddl: "TEXT NULL" },
+    { name: 'titles_style', ddl: "TEXT NULL" },
+    { name: 'theme_colors', ddl: "TEXT NULL" },
+    { name: 'site_name', ddl: "VARCHAR(255) NULL DEFAULT 'Bela Amori'" },
+    { name: 'contact_email', ddl: "VARCHAR(255) NULL DEFAULT 'contato@belaamori.com.br'" },
+    { name: 'google_oauth_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'google_client_id', ddl: "VARCHAR(255) NULL" },
     { name: 'google_support_email', ddl: "VARCHAR(255) NULL" },
     { name: 'google_allowed_domain', ddl: "VARCHAR(255) NULL" },
-    { name: 'maintenance_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 0" },
+    { name: 'maintenance_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '0'" },
     { name: 'maintenance_title', ddl: "VARCHAR(180) NULL" },
     { name: 'maintenance_message', ddl: "TEXT NULL" },
     { name: 'maintenance_estimated_end', ddl: "DATETIME NULL" },
-    { name: 'maintenance_show_contact', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'maintenance_show_contact', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'maintenance_contact_email', ddl: "VARCHAR(255) NULL" },
     { name: 'maintenance_contact_phone', ddl: "VARCHAR(60) NULL" },
     { name: 'maintenance_cta_label', ddl: "VARCHAR(120) NULL" },
     { name: 'maintenance_cta_url', ddl: "VARCHAR(500) NULL" },
-    { name: 'maintenance_schedule_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 0" },
+    { name: 'maintenance_schedule_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '0'" },
     { name: 'maintenance_window_start', ddl: "DATETIME NULL" },
     { name: 'maintenance_window_end', ddl: "DATETIME NULL" },
     { name: 'maintenance_ip_whitelist', ddl: "TEXT NULL" },
@@ -47,10 +128,10 @@ const ensureSettingsColumns = async () => {
     { name: 'shopee_url', ddl: "VARCHAR(500) NULL" },
     { name: 'mercadolivre_url', ddl: "VARCHAR(500) NULL" },
     { name: 'amazon_url', ddl: "VARCHAR(500) NULL" },
-    { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT 1" },
+    { name: 'category_showcases', ddl: "TEXT NULL" },
+    { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'browser_tab_text', ddl: "VARCHAR(255) NULL" },
-    { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" },
-    { name: 'category_showcases', ddl: "TEXT NULL" }
+    { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" }
   ];
   for (const column of columns) {
     try {
@@ -270,11 +351,15 @@ router.get('/public', async (req, res) => {
 `);
 if (rows.length > 0) {
   const settings = rows[0];
+  const requestIp = normalizeIpAddress(getRequestIpAddress(req));
+  const whitelistEntries = parseIpWhitelist(settings.maintenanceIpWhitelist);
+  const maintenanceBypass = whitelistEntries.some((entry) => ipMatchesWhitelistEntry(requestIp, entry));
   settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
   settings.maintenanceEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
   settings.maintenanceShowContact = Boolean(Number(settings.maintenanceShowContact ?? 1));
   settings.maintenanceScheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
   settings.maintenanceActive = computeMaintenanceActive(settings);
+  settings.maintenanceBypass = maintenanceBypass;
   settings.topBarItems = parseJsonField(settings.topBarItems, []);
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
@@ -314,9 +399,19 @@ const parseJsonField = (value, fallback) => {
 };
 
 const serializeJsonField = (value, fallback) => {
-  if (value === undefined) return null;
-  if (typeof value === 'string') return value;
-  return JSON.stringify(value ?? fallback);
+  if (value === undefined || value === null || value === '') return fallback === '' ? null : fallback;
+  if (typeof value === 'string') {
+    try {
+      JSON.parse(value);
+      return value;
+    } catch {
+      // If it's a string but not valid JSON (e.g. an empty string or plain text),
+      // we need to wrap it in quotes to be valid JSON, or return null.
+      // But if it's meant to be a string, JSON.stringify will add quotes.
+      return JSON.stringify(value);
+    }
+  }
+  return JSON.stringify(value);
 };
 
 const parseMixedField = (value) => {
@@ -446,6 +541,19 @@ router.get('/', authenticateAdmin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Erro ao buscar configurações.' });
+  }
+});
+
+router.get('/maintenance/my-ip', authenticateAdmin, async (req, res) => {
+  try {
+    const ipAddress = normalizeIpAddress(getRequestIpAddress(req));
+    if (!ipAddress) {
+      return res.status(400).json({ success: false, message: 'Não foi possível detectar o IP desta conexão.' });
+    }
+    return res.json({ success: true, ipAddress });
+  } catch (error) {
+    console.error('Erro ao capturar IP da manutenção:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao capturar o IP atual.' });
   }
 });
 
@@ -717,7 +825,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
     res.json({ success: true, message: 'Configurações salvas com sucesso.' });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Erro ao salvar configurações.' });
+    res.status(500).json({ message: 'Erro ao salvar configurações.', error: error.message });
   }
 });
 

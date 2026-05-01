@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -25,7 +25,9 @@ const Footer = ({ onSelectCategory }) => {
     return `${apiBase}${url}`;
   };
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
-  const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
+  const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
+  const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
+  const hiddenIds = new Set(navHiddenIds.map(normalizeId));
   const footerLogoSrc = resolveImageUrl(settings?.footerLogo);
   const resolveExternalUrl = (url, fallback) => {
     const raw = String(url || '').trim();
@@ -70,7 +72,7 @@ const Footer = ({ onSelectCategory }) => {
   };
 
   // 1. Configured items
-  const configuredItems = (settings?.navItems || []).map(item => {
+  const configuredItems = navItems.map(item => {
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
     const matchedCategory = normalizedIdValue

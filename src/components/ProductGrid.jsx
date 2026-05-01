@@ -216,7 +216,7 @@ const ProductGrid = ({
         {hasAnyEntries ? (
           <div className={
             viewMode === 'grid' 
-              ? "grid [grid-template-columns:repeat(auto-fit,minmax(220px,320px))] justify-center gap-3 sm:gap-6"
+              ? "grid [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))] sm:[grid-template-columns:repeat(auto-fit,minmax(220px,320px))] justify-stretch sm:justify-center gap-2 sm:gap-6"
               : "flex flex-col gap-4"
           }>
             {viewMode === 'grid'

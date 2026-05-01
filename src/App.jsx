@@ -56,6 +56,7 @@ const MaintenanceGate = ({ children }) => {
   const location = useLocation();
 
   const maintenanceEnabled = Boolean(settings?.maintenanceActive ?? settings?.maintenanceEnabled);
+  const maintenanceBypass = Boolean(settings?.maintenanceBypass);
   const isAdminPath = location.pathname.startsWith('/entrar-99x-log');
 
   if (isBootstrapping) {
@@ -74,7 +75,7 @@ const MaintenanceGate = ({ children }) => {
     );
   }
 
-  if (!maintenanceEnabled || isAdmin || isAdminPath) {
+  if (!maintenanceEnabled || maintenanceBypass || isAdmin || isAdminPath) {
     return children;
   }
   return <Maintenance config={settings} />;
@@ -82,9 +83,9 @@ const MaintenanceGate = ({ children }) => {
 
 const App = () => {
   return (
-    <DataProvider>
-      <GlobalStyles />
-      <AuthProvider>
+    <AuthProvider>
+      <DataProvider>
+        <GlobalStyles />
         <CartProvider>
           <WishlistProvider>
             <Router>
@@ -141,8 +142,8 @@ const App = () => {
             </Router>
           </WishlistProvider>
         </CartProvider>
-      </AuthProvider>
-    </DataProvider>
+      </DataProvider>
+    </AuthProvider>
   );
 };
 

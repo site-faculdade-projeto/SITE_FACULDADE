@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -100,7 +100,9 @@ const Header = ({
   const pinnedNavRef = useRef(null);
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    ? (['localhost', '127.0.0.1'].includes(window.location.hostname)
+      ? `${window.location.protocol}//${window.location.hostname}:5000`
+      : window.location.origin)
     : 'http://localhost:5000';
   const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
   const handleAccountClick = () => {
@@ -163,8 +165,11 @@ const Header = ({
   ) || 132));
   const logoHeightPx = Math.max(72, mainMenuHeightPx + navHeightPx);
   const logoRenderHeightPx = isCompactHeaderLayout ? mainMenuHeightPx : logoHeightPx;
+  const shouldUseOverlayHoverInteractions = !isNarrowViewport;
   // Reserve horizontal room in the nav for wide logos, so category buttons never overlap the logo.
   const logoReservedWidthPx = Math.max(140, Math.min(520, Math.round(logoRenderHeightPx * 1.9)));
+  const shouldPinMainHeader = isHeaderPinned;
+  const shouldPinNavBar = isHeaderPinned && !isNarrowViewport;
   const navContentMode = (
     typeof navBackgroundConfig === 'object'
     && navBackgroundConfig !== null
@@ -292,7 +297,8 @@ const Header = ({
   const homeButtonsEffects = normalizeHomeButtonsEffects(settings?.homeButtonsEffects);
   const transparentHeaderOverCarouselEnabled = Boolean(homeButtonsEffects.transparentHeaderOverCarousel);
   const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled;
-  const isHeroHeaderTransparentState = shouldUseTransparentHeroHeader && !isHeaderOverlayHovered;
+  const shouldUseTransparentHeaderOnScroll = transparentHeaderOverCarouselEnabled && isHeaderPinned;
+  const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered;
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
@@ -489,6 +495,9 @@ const Header = ({
       const scrollY = window.scrollY || 0;
       setIsHeaderCompact(scrollY > 40);
       setIsHeaderPinned(scrollY > 0);
+      if (isNarrowViewport) {
+        setIsHeaderOverlayHovered(false);
+      }
     };
     const handleResize = () => {
       if (pinnedHeaderRef.current) {
@@ -506,7 +515,7 @@ const Header = ({
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
     };
-  }, []);
+  }, [isNarrowViewport]);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -595,10 +604,12 @@ const Header = ({
   };
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
-  const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
+  const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
+  const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
+  const hiddenIds = new Set(navHiddenIds.map(normalizeId));
 
   // 1. Process configured items from settings
-  const configuredItems = (settings?.navItems || []).map(item => {
+  const configuredItems = navItems.map(item => {
     const iconValue = item.icon ? item.icon.trim() : '';
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
@@ -614,6 +625,15 @@ const Header = ({
     const labelValue = item.label && item.label.trim()
       ? item.label.trim()
       : (matchedCategory ? matchedCategory.name.toUpperCase() : item.label);
+      
+    let safeLabel = labelValue;
+    if (safeLabel) {
+      try {
+        safeLabel = decodeURIComponent(escape(safeLabel));
+      } catch (e) {
+        // use original
+      }
+    }
     
     let IconComponent = null;
     if (!isUrl) {
@@ -627,7 +647,7 @@ const Header = ({
     }
 
     const resolvedIcon = isUrl ? resolveImageUrl(iconValue) : iconValue;
-    return { ...item, id: normalizedId, label: labelValue, icon: resolvedIcon, isUrl, IconComponent };
+    return { ...item, id: normalizedId, label: safeLabel, icon: resolvedIcon, isUrl, IconComponent };
   }).filter(item => !hiddenIds.has(normalizeId(item.id)));
 
   // 2. Identify DB categories NOT in configured items
@@ -647,13 +667,21 @@ const Header = ({
         const itemId = normalizeId(item.id);
         return itemId === catSlug || itemId === catId;
       }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
-  }).map(cat => ({
-      label: cat.name.toUpperCase(),
-      id: cat.slug,
-      icon: cat.slug,
-      isUrl: false,
-      IconComponent: iconMapReference[cat.slug] || iconMapReference.default
-  }));
+  }).map(cat => {
+      let label = cat.name.toUpperCase();
+      try {
+        label = decodeURIComponent(escape(cat.name)).toUpperCase();
+      } catch(e) {
+        // If it's already correctly encoded or decode fails, just use original
+      }
+      return {
+        label: label,
+        id: cat.slug,
+        icon: cat.slug,
+        isUrl: false,
+        IconComponent: iconMapReference[cat.slug] || iconMapReference.default
+      };
+  });
 
   // 3. Merge: Configured items first, then new categories
   let navigationItems = [...configuredItems, ...missingCategories];
@@ -813,28 +841,30 @@ const Header = ({
       <header
         id="main-header"
         className={`${shouldOverlayHeaderPosition ? 'absolute top-0 left-0 right-0' : 'relative'} z-50 flex flex-col transition-shadow duration-300 ${isHeroHeaderTransparentState ? 'shadow-none' : 'shadow-xl'}`}
-        onMouseEnter={() => setIsHeaderOverlayHovered(true)}
-        onMouseLeave={() => setIsHeaderOverlayHovered(false)}
-        onFocusCapture={() => setIsHeaderOverlayHovered(true)}
+        onMouseEnter={() => shouldUseOverlayHoverInteractions && setIsHeaderOverlayHovered(true)}
+        onMouseLeave={() => shouldUseOverlayHoverInteractions && setIsHeaderOverlayHovered(false)}
+        onFocusCapture={() => {
+          if (shouldUseOverlayHoverInteractions) setIsHeaderOverlayHovered(true);
+        }}
         onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) {
+          if (shouldUseOverlayHoverInteractions && !event.currentTarget.contains(event.relatedTarget)) {
             setIsHeaderOverlayHovered(false);
           }
         }}
       >
-        {isHeaderPinned ? (
+        <TopBar />
+
+        {shouldPinMainHeader ? (
           <div aria-hidden="true" style={{ height: `${pinnedHeaderHeight}px` }} />
         ) : null}
-        {isHeaderPinned ? (
+        {shouldPinNavBar ? (
           <div aria-hidden="true" style={{ height: `${pinnedNavHeight}px` }} />
         ) : null}
 
         <div
           ref={pinnedHeaderRef}
-          className={`${isHeaderPinned ? 'fixed top-0 left-0 right-0 z-[95]' : 'relative z-[90]'} transition-all duration-300`}
+          className={`${shouldPinMainHeader ? 'fixed top-0 left-0 right-0 z-[95]' : 'relative z-[90]'} transition-all duration-300`}
         >
-          <TopBar />
-
           {/* 2. Main Header (Gradient Background) */}
           <div 
             className="relative pt-0 z-[70] overflow-visible transition-all duration-300"
@@ -1302,8 +1332,8 @@ const Header = ({
 
         <div
           ref={pinnedNavRef}
-          className={`flex flex-col -mt-px ${isHeaderPinned ? 'fixed left-0 right-0 z-[94]' : 'relative'}`}
-          style={isHeaderPinned ? { top: `${pinnedHeaderHeight}px` } : undefined}
+          className={`flex flex-col -mt-px ${shouldPinNavBar ? 'fixed left-0 right-0 z-[94]' : 'relative'}`}
+          style={shouldPinNavBar ? { top: `${pinnedHeaderHeight}px` } : undefined}
         >
             <div className="md:hidden [@media(max-width:1023px)_and_(orientation:landscape)]:!block pt-0 pb-0 order-1 [@media(max-width:767px)_and_(orientation:landscape)]:order-2">
               <div className="w-full">
@@ -1491,7 +1521,7 @@ const Header = ({
             <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
           )}
 
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="max-w-[1800px] w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <div className="flex items-center justify-between" style={{ height: `${navHeightPx}px` }}>
               <div className="hidden md:block flex-shrink-0" style={{ width: `${logoReservedWidthPx}px` }} />
               

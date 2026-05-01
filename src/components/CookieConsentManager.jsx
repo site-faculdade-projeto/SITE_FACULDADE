@@ -154,17 +154,7 @@ const CookieConsentManager = () => {
         </div>
       )}
 
-      {showReopenButton && (
-        <button
-          type="button"
-          onClick={() => setShowModal(true)}
-          className="fixed bottom-5 left-5 z-[1100] inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-md transition hover:bg-gray-50"
-          aria-label="Abrir preferências de cookies"
-        >
-          <Cookie className="h-4 w-4" />
-          Cookies
-        </button>
-      )}
+
 
       {showModal && (
         <div

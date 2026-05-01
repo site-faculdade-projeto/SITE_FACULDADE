@@ -1,5 +1,71 @@
-﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
+
+const csrfStorageKey = 'Bela AmoriCsrfToken';
+
+if (typeof window !== 'undefined') {
+  const adminPaths = [
+    '/api/admin',
+    '/api/products',
+    '/api/settings',
+    '/api/newsletter',
+    '/api/shipping',
+    '/api/cashback-rules',
+    '/api/coupons',
+    '/api/simulations',
+    '/api/upload',
+    '/api/banners'
+  ];
+  axios.interceptors.request.use((config) => {
+    const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
+    const url = config.url || '';
+    const needsAdminToken = adminPaths.some((path) => url.includes(path));
+    if (storedAdminToken && needsAdminToken) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${storedAdminToken}`;
+    }
+    const method = (config.method || 'get').toLowerCase();
+    if (['post', 'put', 'patch', 'delete'].includes(method)) {
+      const csrfToken = sessionStorage.getItem(csrfStorageKey);
+      if (csrfToken) {
+        config.headers = config.headers || {};
+        config.headers['X-CSRF-Token'] = csrfToken;
+      }
+    }
+    config.withCredentials = true;
+    return config;
+  });
+
+  axios.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const originalRequest = error?.config || {};
+      const status = error?.response?.status;
+      const message = String(error?.response?.data?.message || '').toLowerCase();
+      const isCsrfError = status === 403 && message.includes('csrf token');
+      const isApiRequest = String(originalRequest?.url || '').includes('/api/');
+
+      if (isApiRequest && isCsrfError && !originalRequest._csrfRetried) {
+        originalRequest._csrfRetried = true;
+        try {
+          const csrfResponse = await axios.get('/api/auth/csrf', { withCredentials: true });
+          const nextCsrfToken = csrfResponse?.data?.csrfToken;
+          if (nextCsrfToken) {
+            sessionStorage.setItem(csrfStorageKey, nextCsrfToken);
+            axios.defaults.headers.common['X-CSRF-Token'] = nextCsrfToken;
+            originalRequest.headers = originalRequest.headers || {};
+            originalRequest.headers['X-CSRF-Token'] = nextCsrfToken;
+          }
+          return axios(originalRequest);
+        } catch (csrfError) {
+          return Promise.reject(csrfError);
+        }
+      }
+
+      return Promise.reject(error);
+    }
+  );
+}
 
 const AuthContext = createContext();
 
@@ -74,41 +140,6 @@ export const AuthProvider = ({ children }) => {
             delete axios.defaults.headers.common['Authorization'];
         });
     }
-  }, []);
-
-  useEffect(() => {
-    const adminPaths = [
-      '/api/admin',
-      '/api/products',
-      '/api/settings',
-      '/api/newsletter',
-      '/api/shipping',
-      '/api/cashback-rules',
-      '/api/coupons',
-      '/api/simulations',
-      '/api/upload',
-      '/api/banners'
-    ];
-    const interceptor = axios.interceptors.request.use((config) => {
-      const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
-      const url = config.url || '';
-      const needsAdminToken = adminPaths.some((path) => url.includes(path));
-      if (storedAdminToken && needsAdminToken) {
-        config.headers = config.headers || {};
-        config.headers.Authorization = `Bearer ${storedAdminToken}`;
-      }
-      const method = (config.method || 'get').toLowerCase();
-      if (['post', 'put', 'patch', 'delete'].includes(method)) {
-        const csrfToken = getStoredCsrfToken();
-        if (csrfToken) {
-          config.headers = config.headers || {};
-          config.headers['X-CSRF-Token'] = csrfToken;
-        }
-      }
-      config.withCredentials = true;
-      return config;
-    });
-    return () => axios.interceptors.request.eject(interceptor);
   }, []);
 
   useEffect(() => {

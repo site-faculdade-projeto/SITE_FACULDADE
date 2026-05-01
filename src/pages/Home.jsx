@@ -394,7 +394,7 @@ function Home() {
         <div>
             <>
               {selectedCategory === 'all' && <HeroCarousel onSelectCategory={handleCategorySelect} />}
-              <div id="products" className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+              <div id="products" className="max-w-[1800px] mx-auto px-1.5 sm:px-4 lg:px-6 pt-6 pb-12">
                 <div className="flex flex-col lg:flex-row gap-8">
                   {/* Sidebar Filters - Visible only when a category is selected */}
                   {selectedCategory !== 'all' && (

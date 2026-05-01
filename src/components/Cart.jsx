@@ -16,12 +16,19 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
   const cartEmptyTitle = String(settings?.homeButtonsEffects?.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
   const cartEmptyMessage = String(settings?.homeButtonsEffects?.cartEmptyMessage || 'Você ainda não adicionou nenhum produto à sacola :(').trim() || 'Você ainda não adicionou nenhum produto à sacola :(';
   const cartEmptyCtaLabel = String(settings?.homeButtonsEffects?.cartEmptyCtaLabel || 'Continuar Comprando').trim() || 'Continuar Comprando';
+  const runtimeApiBase = typeof window !== 'undefined'
+    ? (['localhost', '127.0.0.1'].includes(window.location.hostname)
+      ? `${window.location.protocol}//${window.location.hostname}:5000`
+      : window.location.origin)
+    : '';
   const resolveImageUrl = (url) => {
     if (!url) return '';
     if (url.startsWith('data:')) return url;
+    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, runtimeApiBase);
+    if (normalizedUrl !== url) return normalizedUrl;
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (typeof window === 'undefined') return url;
-    return `${window.location.protocol}//${window.location.hostname}:5000${url}`;
+    if (!runtimeApiBase) return url;
+    return `${runtimeApiBase}${url}`;
   };
 
   const subtotal = items.reduce((sum, item) => {

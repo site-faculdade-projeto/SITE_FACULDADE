@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 
@@ -34,6 +34,59 @@ const SETTINGS_PUBLIC_URL = '/api/settings/public';
 const SETTINGS_ADMIN_URL = '/api/settings';
 const PRODUCTS_API_URL = '/api/products';
 
+const coerceArray = (value) => {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
+const coerceTopBarItems = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed) || (parsed && typeof parsed === 'object')) {
+        return parsed;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
+
+const normalizeSettingsPayload = (raw) => {
+  if (!raw || typeof raw !== 'object') return {};
+  return {
+    ...raw,
+    navHiddenIds: coerceArray(raw.navHiddenIds),
+    navItems: coerceArray(raw.navItems),
+    categoryShowcases: coerceArray(raw.categoryShowcases),
+    topBarItems: coerceTopBarItems(raw.topBarItems)
+  };
+};
+
+const ensureArrayPayload = (value) => (Array.isArray(value) ? value : []);
+const looksLikeHtmlPayload = (value) => (
+  typeof value === 'string' &&
+  /<(?:!doctype|html|body|head|div)\b/i.test(value)
+);
+
+const createCriticalDataError = (message) => {
+  const error = new Error(message);
+  error.forceCritical = true;
+  return error;
+};
+
 export const DataProvider = ({ children }) => {
   const [banners, setBanners] = useState([]);
   const [products, setProducts] = useState([]);
@@ -49,7 +102,7 @@ export const DataProvider = ({ children }) => {
     return Number(status) >= 500;
   };
   const flagCriticalServiceDown = (error) => {
-    if (isCriticalBackendFailure(error)) {
+    if (error?.forceCritical || isCriticalBackendFailure(error)) {
       setCriticalServiceDown(true);
     }
   };
@@ -57,11 +110,10 @@ export const DataProvider = ({ children }) => {
   const fetchProducts = async () => {
     try {
       const response = await axios.get(PRODUCTS_API_URL);
-      if (response.data) {
-          setProducts(response.data);
-      } else {
-          setProducts([]);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de produtos retornou HTML em vez de JSON.');
       }
+      setProducts(ensureArrayPayload(response.data));
     } catch (error) {
       flagCriticalServiceDown(error);
       console.warn('Backend indisponível ou erro na conexão. Lista de produtos vazia.');
@@ -72,15 +124,22 @@ export const DataProvider = ({ children }) => {
   const fetchBanners = async () => {
     try {
       const response = await axios.get(BANNERS_API_URL);
-      setBanners(response.data || []);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de banners retornou HTML em vez de JSON.');
+      }
+      setBanners(ensureArrayPayload(response.data));
     } catch (error) {
       flagCriticalServiceDown(error);
       if (ENABLE_LOCAL_BANNERS_FALLBACK) {
         try {
           const localResponse = await axios.get(BANNERS_LOCAL_URL);
-          setBanners(localResponse.data || []);
+          if (looksLikeHtmlPayload(localResponse.data)) {
+            throw createCriticalDataError('Fallback de banners retornou HTML em vez de JSON.');
+          }
+          setBanners(ensureArrayPayload(localResponse.data));
           return;
         } catch (localError) {
+          flagCriticalServiceDown(localError);
           console.error('Erro ao buscar banners na API principal e fallback local:', localError);
         }
       } else {
@@ -108,8 +167,11 @@ export const DataProvider = ({ children }) => {
   const fetchSettings = async () => {
     try {
       const response = await axios.get(SETTINGS_PUBLIC_URL);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de configurações retornou HTML em vez de JSON.');
+      }
       if (response.data) {
-        setSettings(response.data);
+        setSettings(normalizeSettingsPayload(response.data));
       }
     } catch (error) {
       flagCriticalServiceDown(error);
@@ -120,7 +182,10 @@ export const DataProvider = ({ children }) => {
   const fetchCashbackRules = async () => {
     try {
       const response = await axios.get('/api/cashback-rules');
-      setCashbackRules(response.data || []);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de cashback retornou HTML em vez de JSON.');
+      }
+      setCashbackRules(ensureArrayPayload(response.data));
     } catch (error) {
       flagCriticalServiceDown(error);
       console.error('Erro ao buscar regras de cashback:', error);
@@ -131,7 +196,10 @@ export const DataProvider = ({ children }) => {
   const fetchCategories = async () => {
     try {
       const response = await axios.get('/api/products/categories/all');
-      setCategories(response.data || []);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de categorias retornou HTML em vez de JSON.');
+      }
+      setCategories(ensureArrayPayload(response.data));
     } catch (error) {
       flagCriticalServiceDown(error);
       console.error('Erro ao buscar categorias:', error);
@@ -225,14 +293,18 @@ export const DataProvider = ({ children }) => {
       const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
       const config = adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
       await axios.put(SETTINGS_ADMIN_URL, newSettings, config);
-      setSettings(newSettings);
+      setSettings(normalizeSettingsPayload(newSettings));
       toast({ title: "Configurações atualizadas com sucesso!" });
     } catch (error) {
       console.error('Erro ao atualizar configurações:', error);
       const status = error?.response?.status;
-      const description = status === 401 || status === 403
-        ? "Sua sessão de administrador expirou. Entre novamente."
-        : "Verifique se o servidor está rodando.";
+      const backendMessage = String(error?.response?.data?.message || '').toLowerCase();
+      const isCsrfError = backendMessage.includes('csrf token');
+      const description = isCsrfError
+        ? "Sessão de segurança atualizada. Tente salvar novamente."
+        : (status === 401 || status === 403
+          ? "Sua sessão de administrador expirou. Entre novamente."
+          : "Verifique se o servidor está rodando.");
       toast({ title: "Erro ao salvar", description, variant: "destructive" });
     }
   };

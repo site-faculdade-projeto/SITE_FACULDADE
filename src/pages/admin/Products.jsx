@@ -300,19 +300,28 @@ const AdminProducts = () => {
 
   const handleEdit = async (product) => {
     setEditingProduct(product);
-    // Initial state from list (fallback)
-    const initialData = {
-      name: product.name,
-      brand_id: product.brandId || '',
-      price: product.price,
-      promotional_price: product.promotionalPrice || '',
-      category_id: product.categoryId || '',
-      stock: product.stock || 0,
-      sku: product.sku || '',
-      description: product.description || '',
-      images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
-      videos: (product.videos && product.videos.length > 0) ? product.videos : [],
-      specs: [{ label: '', value: '' }],
+    let parsedInitialSpecs = [{ label: '', value: '' }];
+      if (product.specs) {
+        if (typeof product.specs === 'string') {
+          try { parsedInitialSpecs = JSON.parse(product.specs); } catch (e) { parsedInitialSpecs = [{ label: '', value: '' }]; }
+        } else if (Array.isArray(product.specs)) {
+          parsedInitialSpecs = product.specs;
+        }
+      }
+
+      // Initial state from list (fallback)
+      const initialData = {
+        name: product.name,
+        brand_id: product.brandId || '',
+        price: product.price,
+        promotional_price: product.promotionalPrice || '',
+        category_id: product.categoryId || '',
+        stock: product.stock || 0,
+        sku: product.sku || '',
+        description: product.description || '',
+        images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
+        videos: (product.videos && product.videos.length > 0) ? product.videos : [],
+        specs: parsedInitialSpecs,
       weight: product.weight || '',
       width: product.width || '',
       height: product.height || '',
@@ -349,14 +358,23 @@ const AdminProducts = () => {
         imagesToUse = [product.image];
       }
       
-      const mergedData = {
-        ...initialData,
-        brand_id: freshData.brandId || product.brandId || '',
-        description: freshData.description || '',
-        images: normalizeImages(imagesToUse),
-        videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
-        specs: freshData.specs || [{ label: '', value: '' }],
-        weight: freshData.weight || product.weight || '',
+      let parsedSpecs = [{ label: '', value: '' }];
+        if (freshData.specs) {
+          if (typeof freshData.specs === 'string') {
+            try { parsedSpecs = JSON.parse(freshData.specs); } catch (e) { parsedSpecs = [{ label: '', value: '' }]; }
+          } else if (Array.isArray(freshData.specs)) {
+            parsedSpecs = freshData.specs;
+          }
+        }
+
+        const mergedData = {
+          ...initialData,
+          brand_id: freshData.brandId || product.brandId || '',
+          description: freshData.description || '',
+          images: normalizeImages(imagesToUse),
+          videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
+          specs: parsedSpecs,
+          weight: freshData.weight || product.weight || '',
         width: freshData.width || product.width || '',
         height: freshData.height || product.height || '',
         depth: freshData.depth || product.depth || '',
