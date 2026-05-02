@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { Chrome, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
@@ -31,6 +31,8 @@ const Login = () => {
   const [captchaId, setCaptchaId] = useState('');
   const [captchaQuestion, setCaptchaQuestion] = useState('');
   const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const googleAttemptRef = useRef(0);
+  const googleTokenProcessedRef = useRef(false);
 
   useEffect(() => {
     // Load Google Identity Services script
@@ -48,6 +50,10 @@ const Login = () => {
   }, []);
 
   const handleGoogleLogin = () => {
+    setError('');
+    googleAttemptRef.current += 1;
+    const currentAttempt = googleAttemptRef.current;
+    googleTokenProcessedRef.current = false;
     if (typeof google === 'undefined') {
       setError('Erro ao carregar serviço do Google. Tente recarregar a página.');
       return;
@@ -72,37 +78,81 @@ const Login = () => {
         client_id: CLIENT_ID,
         scope: 'https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email',
         callback: async (tokenResponse) => {
-          if (tokenResponse && tokenResponse.access_token) {
-            setLoading(true);
-            try {
-              // Fetch user info directly to show immediate progress or get basic data
-              const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-              });
-              const userInfo = await userInfoResponse.json();
-              // Send to backend for verification and login/registration
-              const result = await loginWithGoogle({ 
-                email: userInfo.email,
-                name: userInfo.name,
-                googleId: userInfo.sub,
-                accessToken: tokenResponse.access_token
-              });
-              
-              if (result.success) {
-                const searchParams = new URLSearchParams(location.search);
-                const redirect = searchParams.get('redirect') || '/minha-conta';
-                navigate(redirect);
-              } else {
-                setError(result.message);
-              }
-            } catch (err) {
-              console.error('Google Login Error:', err);
-              setError('Erro ao processar login com Google.');
-            } finally {
-              setLoading(false);
+          if (currentAttempt !== googleAttemptRef.current) return;
+          if (!tokenResponse) {
+            setError('Não foi possível receber resposta do Google.');
+            return;
+          }
+
+          if (tokenResponse.error) {
+            const errorCode = String(tokenResponse.error);
+            if (errorCode === 'access_denied') {
+              setError('Você cancelou a autorização do Google.');
+            } else {
+              setError(`Falha no login Google (${errorCode}).`);
             }
+            return;
+          }
+
+          if (!tokenResponse.access_token) {
+            setError('Google não retornou token de acesso. Verifique as configurações OAuth.');
+            return;
+          }
+
+          googleTokenProcessedRef.current = true;
+          setLoading(true);
+          try {
+            // Fetch user info directly to show immediate progress or get basic data
+            const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+            });
+
+            if (!userInfoResponse.ok) {
+              setError('Não foi possível obter dados do perfil Google.');
+              return;
+            }
+
+            const userInfo = await userInfoResponse.json();
+            // Send to backend for verification and login/registration
+            const result = await loginWithGoogle({ 
+              email: userInfo.email,
+              name: userInfo.name,
+              googleId: userInfo.sub,
+              accessToken: tokenResponse.access_token
+            });
+            
+            if (result.success) {
+              const searchParams = new URLSearchParams(location.search);
+              const redirect = searchParams.get('redirect') || '/minha-conta';
+              navigate(redirect);
+            } else {
+              setError(result.message);
+            }
+          } catch (err) {
+            console.error('Google Login Error:', err);
+            setError('Erro ao processar login com Google.');
+          } finally {
+            setLoading(false);
           }
         },
+        error_callback: (googleError) => {
+          if (currentAttempt !== googleAttemptRef.current) return;
+          const reason = String(googleError?.type || 'erro_desconhecido');
+          if (reason === 'popup_closed') {
+            // Some browsers fire this early; confirm after a short delay.
+            setTimeout(() => {
+              if (currentAttempt !== googleAttemptRef.current) return;
+              if (googleTokenProcessedRef.current) return;
+              setError('Janela do Google foi fechada antes da conclusão.');
+            }, 1200);
+            return;
+          }
+          if (reason === 'popup_failed_to_open') {
+            setError('O navegador bloqueou o popup do Google.');
+            return;
+          }
+          setError(`Falha ao iniciar login Google (${reason}).`);
+        }
       });
       
       client.requestAccessToken({ prompt: 'select_account' });

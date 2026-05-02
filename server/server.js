@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -27,6 +27,7 @@ const uploadRoutes = require('./routes/upload');
 const searchRoutes = require('./routes/search');
 const bannerRoutes = require('./routes/banners');
 const path = require('path');
+const fs = require('fs');
 
 const envName = process.env.NODE_ENV || 'development';
 dotenv.config({ path: path.join(__dirname, `.env.${envName}`) });
@@ -36,6 +37,8 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const isProduction = process.env.NODE_ENV === 'production';
 const frontendBuildPath = path.resolve(__dirname, 'public');
+const frontendIndexFile = path.join(frontendBuildPath, 'index.html');
+const hasFrontendBuild = fs.existsSync(frontendIndexFile);
 const csrfCookieName = 'belaAmoriCsrf';
 const csrfHeaderName = 'x-csrf-token';
 
@@ -262,6 +265,8 @@ app.use(helmet({
     }
   },
   crossOriginResourcePolicy: false,
+  // Required for OAuth popup flows (Google GIS) to communicate with opener.
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   hsts: isProduction ? {
     maxAge: 31536000,
     includeSubDomains: true,
@@ -367,7 +372,9 @@ app.use(async (req, res, next) => {
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use(express.static(frontendBuildPath));
+if (hasFrontendBuild) {
+  app.use(express.static(frontendBuildPath));
+}
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -397,7 +404,10 @@ app.get('/api/health', (req, res) => {
 
 // Frontend SPA fallback for non-API routes
 app.get(/^\/(?!api\/).*/, (req, res) => {
-  return res.sendFile(path.join(frontendBuildPath, 'index.html'));
+  if (!hasFrontendBuild) {
+    return res.status(200).send('API online');
+  }
+  return res.sendFile(frontendIndexFile);
 });
 
 // Error Handling Middleware

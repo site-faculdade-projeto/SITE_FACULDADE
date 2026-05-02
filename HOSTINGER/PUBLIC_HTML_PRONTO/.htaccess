@@ -1,9 +1,19 @@
 RewriteEngine On
 RewriteBase /
 
+<IfModule mod_headers.c>
+    Header set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+</IfModule>
+
+# Encaminha API e uploads para a app Node gerenciada pela Hostinger.
+# Isso ajuda quando o backup do /nodejs foi restaurado, mas o public_html nao.
+RewriteRule ^api/(.*)$ /nodejs/api/$1 [L,NC,QSA]
+RewriteRule ^uploads/(.*)$ /nodejs/uploads/$1 [L,NC,QSA]
+
 RewriteRule ^index\.html$ - [L]
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule . - [L]
 
+RewriteCond %{REQUEST_URI} !^/nodejs/ [NC]
 RewriteRule . /index.html [L]
