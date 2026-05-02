@@ -20,6 +20,9 @@ const BANNER_HEIGHT_FALLBACK = 320;
 const BANNER_GAP_MIN = 0;
 const BANNER_GAP_MAX = 64;
 const BANNER_GAP_FALLBACK = 16;
+const BANNER_SIDE_WIDTH_PERCENT_MIN = 60;
+const BANNER_SIDE_WIDTH_PERCENT_MAX = 120;
+const BANNER_SIDE_WIDTH_PERCENT_FALLBACK = 88;
 const ROUND_IMAGE_SIZE_MIN = 56;
 const ROUND_IMAGE_SIZE_MAX = 240;
 const ROUND_IMAGE_SIZE_FALLBACK = 100;
@@ -134,6 +137,7 @@ const createDefaultShowcase = () => ({
   bannerAlt: '',
   bannerHeight: BANNER_HEIGHT_FALLBACK,
   bannerGapToCards: BANNER_GAP_FALLBACK,
+  bannerSideWidthPercent: BANNER_SIDE_WIDTH_PERCENT_FALLBACK,
   matchBannerHeightToCards: false,
   showBannerOnHome: true,
   showProductsOnHome: true,
@@ -217,6 +221,12 @@ const normalizeShowcase = (item, fallbackOrder = 0) => {
     bannerAlt: String(source.bannerAlt || '').slice(0, 120),
     bannerHeight: clampInt(source.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK),
     bannerGapToCards: clampInt(source.bannerGapToCards, BANNER_GAP_MIN, BANNER_GAP_MAX, BANNER_GAP_FALLBACK),
+    bannerSideWidthPercent: clampInt(
+      source.bannerSideWidthPercent,
+      BANNER_SIDE_WIDTH_PERCENT_MIN,
+      BANNER_SIDE_WIDTH_PERCENT_MAX,
+      BANNER_SIDE_WIDTH_PERCENT_FALLBACK
+    ),
     matchBannerHeightToCards: Boolean(source.matchBannerHeightToCards),
     showBannerOnHome: source.showBannerOnHome !== false,
     showProductsOnHome: source.showProductsOnHome !== false,
@@ -898,6 +908,7 @@ const CategoryShowcaseManager = () => {
             const logoGapInputKey = `${item.id}:brand-logo-gap`;
             const bannerHeightInputKey = `${item.id}:banner-height`;
             const bannerGapInputKey = `${item.id}:banner-gap`;
+            const bannerSideWidthInputKey = `${item.id}:banner-side-width`;
             const roundImageSizeInputKey = `${item.id}:round-image-size`;
             const roundLabelSizeInputKey = `${item.id}:round-label-size`;
             const roundRectWidthInputKey = `${item.id}:round-rectangle-width`;
@@ -1038,6 +1049,32 @@ const CategoryShowcaseManager = () => {
                     }}
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Largura do banner lateral (%)</label>
+                  <input
+                    type="number"
+                    min={BANNER_SIDE_WIDTH_PERCENT_MIN}
+                    max={BANNER_SIDE_WIDTH_PERCENT_MAX}
+                    value={Object.prototype.hasOwnProperty.call(numericInputDrafts, bannerSideWidthInputKey) ? numericInputDrafts[bannerSideWidthInputKey] : (item.bannerSideWidthPercent ?? BANNER_SIDE_WIDTH_PERCENT_FALLBACK)}
+                    onChange={(e) => setNumericDraft(bannerSideWidthInputKey, e.target.value)}
+                    onBlur={(e) => commitNumericDraft({
+                      key: bannerSideWidthInputKey,
+                      rawValue: e.target.value,
+                      min: BANNER_SIDE_WIDTH_PERCENT_MIN,
+                      max: BANNER_SIDE_WIDTH_PERCENT_MAX,
+                      fallback: BANNER_SIDE_WIDTH_PERCENT_FALLBACK,
+                      onCommit: (value) => updateItem(item.id, { bannerSideWidthPercent: value })
+                    })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    disabled={(item.bannerLayout || 'top') !== 'side'}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none disabled:opacity-50 disabled:cursor-not-allowed dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                  />
+                  <p className="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
+                    Aplicado somente quando o banner estiver em Lateral.
+                  </p>
                 </div>
                 <div className="lg:col-span-2">
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">

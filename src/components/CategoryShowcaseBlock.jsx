@@ -34,6 +34,9 @@ const BANNER_HEIGHT_FALLBACK = 320;
 const BANNER_GAP_MIN = 0;
 const BANNER_GAP_MAX = 64;
 const BANNER_GAP_FALLBACK = 16;
+const BANNER_SIDE_WIDTH_PERCENT_MIN = 60;
+const BANNER_SIDE_WIDTH_PERCENT_MAX = 120;
+const BANNER_SIDE_WIDTH_PERCENT_FALLBACK = 88;
 const ROUND_IMAGE_SIZE_MIN = 56;
 const ROUND_IMAGE_SIZE_MAX = 240;
 const ROUND_IMAGE_SIZE_FALLBACK = 100;
@@ -409,6 +412,13 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     && isSideBannerLayout
     && isDesktop;
   const shouldFillBannerFrame = Boolean(showcase?.matchBannerHeightToCards) && isSideBannerLayout;
+  const bannerSideWidthPercent = Math.round(clamp(
+    showcase?.bannerSideWidthPercent,
+    BANNER_SIDE_WIDTH_PERCENT_MIN,
+    BANNER_SIDE_WIDTH_PERCENT_MAX,
+    BANNER_SIDE_WIDTH_PERCENT_FALLBACK
+  ));
+  const bannerSideWidthFactor = bannerSideWidthPercent / 100;
   const productCardGapPx = 16;
   const productsPerView = isSideBannerLayout ? configuredProductsPerView : 5;
   const responsiveSlidesPerView = (() => {
@@ -429,6 +439,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   })();
   const carouselSlidesPerView = Math.max(1, responsiveSlidesPerView);
   const matchedBannerColumnWidth = `calc((100% - ${bannerGapToCards}px - ${(productsPerView - 1) * productCardGapPx}px) / ${productsPerView + 1})`;
+  const matchedBannerColumnWidthReduced = `calc((100% - ${bannerGapToCards}px - ${(productsPerView - 1) * productCardGapPx}px) / ${productsPerView + 1} * ${bannerSideWidthFactor})`;
   const unifiedRailSlides = shouldUseUnifiedCarouselLayout
     ? [
         ...(hasBannerImage ? [{ type: 'banner' }] : []),
@@ -1034,16 +1045,20 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           {(shouldUseUnifiedCarouselLayout ? unifiedRailSlides.length > 0 : hasProducts) ? (
             (shouldUseUnifiedCarouselLayout ? unifiedRailSlides : displayedProducts).map((entry, index) => {
               const slideBasis = `calc((100% - ${(carouselSlidesPerView - 1) * productCardGapPx}px) / ${carouselSlidesPerView})`;
+              const bannerSlideBasis = `calc((100% - ${(carouselSlidesPerView - 1) * productCardGapPx}px) / ${carouselSlidesPerView} * ${bannerSideWidthFactor})`;
+              const cardBasis = shouldUseUnifiedCarouselLayout && entry.type === 'banner'
+                ? bannerSlideBasis
+                : slideBasis;
               return (
               <div
                 key={shouldUseUnifiedCarouselLayout ? (entry.type === 'banner' ? 'showcase-banner-slide' : `${entry.type}-${entry.product.id}`) : entry.id}
                 data-showcase-product-card="true"
                 className="min-w-0 flex-shrink-0 flex"
                 style={{
-                  flex: `0 0 ${slideBasis}`,
-                  width: slideBasis,
-                  minWidth: slideBasis,
-                  maxWidth: slideBasis
+                  flex: `0 0 ${cardBasis}`,
+                  width: cardBasis,
+                  minWidth: cardBasis,
+                  maxWidth: cardBasis
                 }}
                 onClickCapture={(event) => {
                   if (suppressClickRef.current) {
@@ -1065,7 +1080,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     <img
                       src={resolveImageUrl(showcase.bannerImage)}
                       alt={showcase.bannerAlt || 'Banner da vitrine'}
-                      className={`h-full transition-transform duration-300 ${shouldFillBannerFrame ? 'w-full object-contain' : 'w-auto max-w-full mx-auto object-contain'}`}
+                      className={`h-full transition-transform duration-300 ${shouldFillBannerFrame ? 'w-full object-fill' : 'w-auto max-w-full mx-auto object-contain'}`}
                       loading="lazy"
                     />
                   </button>
@@ -1205,7 +1220,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <div
             className={`relative z-0 order-2 lg:order-1 w-full shrink-0 flex flex-col ${shouldMatchBannerHeightToCards ? '' : 'lg:w-[240px] xl:w-[280px]'}`}
             style={shouldMatchBannerHeightToCards
-              ? { width: '100%', flexBasis: matchedBannerColumnWidth }
+              ? { width: matchedBannerColumnWidthReduced, flexBasis: matchedBannerColumnWidthReduced, maxWidth: matchedBannerColumnWidthReduced }
               : undefined}
           >
             {titleNode}
@@ -1221,7 +1236,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               <img
                 src={resolveImageUrl(showcase.bannerImage)}
                 alt={showcase.bannerAlt || 'Banner da vitrine'}
-                className={`transition-transform mx-auto ${shouldFillBannerFrame ? 'h-full w-full object-contain rounded-xl' : (shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain')}`}
+                className={`transition-transform mx-auto ${shouldFillBannerFrame ? 'h-full w-full object-fill rounded-xl' : (shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain')}`}
                 style={shouldMatchBannerHeightToCards
                   ? { height: '100%', maxHeight: 'none' }
                   : { height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}
