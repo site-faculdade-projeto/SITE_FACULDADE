@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
   ChevronLeft, ChevronRight, X, PlayCircle,
-  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers
+  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import MoneyInput from '@/components/ui/MoneyInput';
@@ -159,6 +159,9 @@ const AdminProducts = () => {
   const [selectedProducts, setSelectedProducts] = useState([]);
   const [isBulkCategoryModalOpen, setIsBulkCategoryModalOpen] = useState(false);
   const [bulkCategoryId, setBulkCategoryId] = useState('');
+  const [printImageMode, setPrintImageMode] = useState('with');
+  const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
+  const [printPreviewHtml, setPrintPreviewHtml] = useState('');
 
   // Sync with URL params
   useEffect(() => {
@@ -267,6 +270,9 @@ const AdminProducts = () => {
   useEffect(() => {
     fetchProducts();
     fetchBrands();
+    if (typeof fetchCategories === 'function') {
+      fetchCategories();
+    }
   }, []);
 
   const fetchProducts = async () => {
@@ -344,7 +350,7 @@ const AdminProducts = () => {
 
     // Fetch fresh details from API to ensure we have all images correctly
     try {
-      const response = await axios.get(`/api/products/${product.id}?t=${Date.now()}`);
+      const response = await axios.get(`/api/products/${product.id}?show_all=true&t=${Date.now()}`);
       const freshData = response.data;
       
       let imagesToUse = [];
@@ -508,14 +514,221 @@ const AdminProducts = () => {
     }
   };
 
+  const categoryFilterOptions = (categories || []).slice().sort((a, b) =>
+    String(a?.name || '').localeCompare(String(b?.name || ''), 'pt-BR', { sensitivity: 'base' })
+  );
+
+  const matchesCategoryFilter = (product) => {
+    if (selectedCategory === 'all') return true;
+
+    const selectedSlug = normalizeId(selectedCategory);
+    const selectedCategoryObj = categoryFilterOptions.find(
+      (category) => normalizeId(category.slug) === selectedSlug
+    );
+
+    const productCategorySlug = normalizeId(product.category || product.categorySlug || '');
+    if (productCategorySlug && productCategorySlug === selectedSlug) return true;
+
+    const productCategoryId = String(product.categoryId || product.category_id || '');
+    if (selectedCategoryObj && productCategoryId && String(selectedCategoryObj.id) === productCategoryId) return true;
+
+    const productCategoryName = normalizeId(product.categoryName || '');
+    if (selectedCategoryObj && productCategoryName && productCategoryName === normalizeId(selectedCategoryObj.name)) return true;
+
+    return false;
+  };
+
   const filteredProducts = products.filter(p => {
     const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       p.sku?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesCategory = selectedCategory === 'all' || p.category === selectedCategory; // p.category is slug
-    
+
+    const matchesCategory = matchesCategoryFilter(p);
+
     return matchesSearch && matchesCategory;
   });
+
+  const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+
+  const formatPrice = (value) => new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL'
+  }).format(Number(value) || 0);
+
+  const buildProductsPrintHtml = (includeImage, autoPrint = false) => {
+    const selectedCategoryObj = categoryFilterOptions.find(
+      (category) => normalizeId(category.slug) === normalizeId(selectedCategory)
+    );
+    const generatedAt = `Gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}`;
+
+    const rows = filteredProducts.map((product, index) => {
+      const imageUrl = resolveImageUrl(product.imageThumb || product.image || '');
+      const imageCell = includeImage
+        ? (imageUrl
+          ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)}" class="product-img" />`
+          : `<div class="product-img-placeholder">Sem imagem</div>`)
+        : '';
+
+      return `
+        <tr>
+          <td>${index + 1}</td>
+          ${includeImage ? `<td>${imageCell}</td>` : ''}
+          <td>${escapeHtml(product.name)}</td>
+          <td>${escapeHtml(product.sku || '-')}</td>
+          <td>${escapeHtml(product.categoryName || '-')}</td>
+          <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
+          <td>${formatPrice(product.promotionalPrice ?? product.price)}</td>
+          <td>${escapeHtml(String(product.stock ?? 0))} un</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <html>
+        <head>
+          <title>Impressão de Produtos</title>
+          <style>
+            @page { margin: 0; }
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; color: #1f2937; transform-origin: 0 0; }
+            h1 { margin: 0 0 10px 0; font-size: 22px; color: #ffffff; }
+            .meta { margin-bottom: 16px; font-size: 12px; color: #6b7280; display: flex; gap: 16px; flex-wrap: wrap; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; }
+            th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; vertical-align: middle; }
+            th { background: #f9fafb; font-weight: 700; }
+            .product-img, .product-img-placeholder { width: 56px; height: 56px; border-radius: 8px; border: 1px solid #e5e7eb; display: block; }
+            .product-img { object-fit: cover; }
+            .product-img-placeholder { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #9ca3af; background: #f3f4f6; }
+            .subtitle { position: fixed; bottom: 0; left: 0; width: 100%; text-align: left; padding: 10px 20px; font-size: 12px; color: #9ca3af; background: white; }
+            @media print {
+              body { padding: 0; transform: none !important; }
+              .subtitle { padding: 10px 0; }
+              h1 { color: #111827; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>Lista de Produtos</h1>
+          <div class="meta">
+            <span><strong>Total:</strong> ${filteredProducts.length} produto(s)</span>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                ${includeImage ? '<th>Foto</th>' : ''}
+                <th>Produto</th>
+                <th>SKU</th>
+                <th>Categoria</th>
+                <th>Custo do Produto</th>
+                <th>Preço</th>
+                <th>Estoque</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows || `<tr><td colspan="${includeImage ? 8 : 7}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
+            </tbody>
+          </table>
+
+          <p class="subtitle">${generatedAt}</p>
+
+          ${autoPrint ? `
+            <script>
+              window.onload = () => { window.print(); window.close(); }
+            </script>
+          ` : ''}
+          <script>
+            (function() {
+              let scale = 1;
+              const minScale = 0.6;
+              const maxScale = 2.5;
+              const step = 0.1;
+              let panX = 0;
+              let panY = 0;
+              let isPanning = false;
+              let startX = 0;
+              let startY = 0;
+              let startPanX = 0;
+              let startPanY = 0;
+
+              const applyTransform = () => {
+                const body = document.body;
+                body.style.transform = 'translate(' + panX + 'px, ' + panY + 'px) scale(' + scale + ')';
+                body.style.cursor = scale > 1 ? 'grab' : 'default';
+              };
+
+              document.addEventListener('wheel', (e) => {
+                if (!e.ctrlKey) return;
+                e.preventDefault();
+                const rect = document.body.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                const oldScale = scale;
+                if (e.deltaY > 0) {
+                  scale = Math.max(minScale, +(scale - step).toFixed(2));
+                } else {
+                  scale = Math.min(maxScale, +(scale + step).toFixed(2));
+                }
+                if (scale !== oldScale) {
+                  const scaleRatio = scale / oldScale;
+                  panX = panX + (1 - scaleRatio) * (x - panX);
+                  panY = panY + (1 - scaleRatio) * (y - panY);
+                }
+                applyTransform();
+              }, { passive: false });
+
+              document.addEventListener('mousedown', (e) => {
+                if (scale <= 1) return;
+                isPanning = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                startPanX = panX;
+                startPanY = panY;
+                document.body.style.cursor = 'grabbing';
+                document.body.style.userSelect = 'none';
+              });
+
+              document.addEventListener('mousemove', (e) => {
+                if (!isPanning) return;
+                panX = startPanX + (e.clientX - startX);
+                panY = startPanY + (e.clientY - startY);
+                applyTransform();
+              });
+
+              const stopPan = () => {
+                if (!isPanning) return;
+                isPanning = false;
+                document.body.style.userSelect = '';
+                document.body.style.cursor = scale > 1 ? 'grab' : 'default';
+              };
+
+              document.addEventListener('mouseup', stopPan);
+              document.addEventListener('mouseleave', stopPan);
+            })();
+          </script>
+        </body>
+      </html>
+    `;
+  };
+
+  const handleOpenProductsPrintPreview = () => {
+    const includeImage = printImageMode === 'with';
+    setPrintPreviewHtml(buildProductsPrintHtml(includeImage, false));
+    setIsPrintPreviewOpen(true);
+  };
+
+  const handleConfirmProductsPrint = () => {
+    const includeImage = printImageMode === 'with';
+    const html = buildProductsPrintHtml(includeImage, true);
+    const printWindow = window.open('', '', 'width=1200,height=900');
+    if (!printWindow) return;
+    printWindow.document.write(html);
+    printWindow.document.close();
+  };
 
   // Reset selection when filter changes
   useEffect(() => {
@@ -930,8 +1143,8 @@ const AdminProducts = () => {
       </div>
 
       {/* Search */}
-      <div className="bg-white p-4 rounded-xl shadow-sm mb-6 border border-gray-100 flex gap-4 dark:bg-gray-900 dark:border-gray-800">
-        <div className="relative flex-1">
+      <div className="bg-white p-4 rounded-xl shadow-sm mb-6 border border-gray-100 flex flex-wrap gap-4 dark:bg-gray-900 dark:border-gray-800">
+        <div className="relative flex-1 min-w-[260px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5 dark:text-gray-500" />
           <input
             type="text"
@@ -940,6 +1153,39 @@ const AdminProducts = () => {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
+        </div>
+        <div className="w-full sm:w-64">
+          <select
+            className="w-full py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+            value={selectedCategory}
+            onChange={(e) => handleCategoryFilterChange(e.target.value)}
+          >
+            <option value="all">Todas as categorias</option>
+            {categoryFilterOptions.map((category) => (
+              <option key={category.id} value={category.slug}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+          <select
+            className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+            value={printImageMode}
+            onChange={(e) => setPrintImageMode(e.target.value)}
+          >
+            <option value="with">Imprimir com foto</option>
+            <option value="without">Imprimir sem foto</option>
+          </select>
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={handleOpenProductsPrintPreview}
+            disabled={filteredProducts.length === 0}
+          >
+            <Printer size={16} />
+            Prévia de Impressão
+          </Button>
         </div>
       </div>
 
@@ -1986,6 +2232,40 @@ const AdminProducts = () => {
                 Seu navegador não suporta a exibição de vídeos.
               </video>
             )}
+          </div>
+        </div>
+      )}
+      {isPrintPreviewOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-0 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-gray-900 w-full h-full rounded-none shadow-2xl p-6 flex flex-col animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-black text-gray-900 dark:text-gray-100">Prévia de impressão</h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  Use Ctrl + scroll para zoom e arraste para mover quando estiver ampliado.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                onClick={() => setIsPrintPreviewOpen(false)}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden bg-white dark:bg-gray-900 flex-1 min-h-0 mt-4">
+              <iframe title="Prévia de impressão de produtos" srcDoc={printPreviewHtml} className="w-full h-full bg-white dark:bg-gray-900" />
+            </div>
+
+            <div className="flex gap-3 justify-end mt-4">
+              <Button variant="outline" onClick={() => setIsPrintPreviewOpen(false)}>
+                Cancelar
+              </Button>
+              <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={handleConfirmProductsPrint}>
+                Imprimir
+              </Button>
+            </div>
           </div>
         </div>
       )}

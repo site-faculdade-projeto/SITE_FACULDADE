@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Plus, Trash2, Edit, AlertTriangle, X, Check, Save, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Edit, AlertTriangle, X, Check, Save, Loader2, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
@@ -12,9 +12,14 @@ const CategoryManager = () => {
   const [loading, setLoading] = useState(false);
   const [newCategory, setNewCategory] = useState({ name: '' });
   const [isCreating, setIsCreating] = useState(false);
+  const [statusLoadingId, setStatusLoadingId] = useState(null);
   
   // Deletion state
   const [deleteConfirmation, setDeleteConfirmation] = useState(null); // { category, inUse, count }
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
   
   const handleNameChange = (e) => {
     const name = e.target.value;
@@ -79,6 +84,29 @@ const CategoryManager = () => {
     }
   };
 
+  const handleToggleCategoryStatus = async (category) => {
+    const nextStatus = !Boolean(category.is_active);
+    setStatusLoadingId(category.id);
+    try {
+      await axios.put(`/api/products/categories/${category.id}/status`, { is_active: nextStatus });
+      toast({
+        title: 'Sucesso',
+        description: nextStatus
+          ? 'Categoria habilitada para aparecer no site.'
+          : 'Categoria definida como uso interno (somente admin).'
+      });
+      await fetchCategories();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: error.response?.data?.message || 'Erro ao atualizar status da categoria.',
+        variant: 'destructive'
+      });
+    } finally {
+      setStatusLoadingId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -124,6 +152,7 @@ const CategoryManager = () => {
           <thead className="bg-gray-50 text-left dark:bg-gray-950">
             <tr>
               <th className="p-3 text-sm font-semibold text-gray-600 dark:text-gray-400">Nome</th>
+              <th className="p-3 text-sm font-semibold text-gray-600 dark:text-gray-400">Visibilidade no Site</th>
               <th className="p-3 text-sm font-semibold text-gray-600 text-right dark:text-gray-400">Ações</th>
             </tr>
           </thead>
@@ -131,6 +160,24 @@ const CategoryManager = () => {
             {categories.map((cat) => (
               <tr key={cat.id} className="hover:bg-gray-50 group dark:hover:bg-gray-900/60">
                 <td className="p-3 font-medium text-gray-800 dark:text-gray-100">{cat.name}</td>
+                <td className="p-3">
+                  <Button
+                    variant={cat.is_active ? 'default' : 'outline'}
+                    size="sm"
+                    className={cat.is_active ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/20'}
+                    onClick={() => handleToggleCategoryStatus(cat)}
+                    disabled={statusLoadingId === cat.id}
+                  >
+                    {statusLoadingId === cat.id ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : cat.is_active ? (
+                      <Eye className="w-4 h-4 mr-2" />
+                    ) : (
+                      <EyeOff className="w-4 h-4 mr-2" />
+                    )}
+                    {cat.is_active ? 'Habilitada no site' : 'Uso interno (admin)'}
+                  </Button>
+                </td>
                 <td className="p-3 text-right">
                   <Button 
                     variant="ghost" 
@@ -145,7 +192,7 @@ const CategoryManager = () => {
             ))}
             {categories.length === 0 && (
               <tr>
-                <td colSpan="2" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan="3" className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Nenhuma categoria encontrada.
                 </td>
               </tr>

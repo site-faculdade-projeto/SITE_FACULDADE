@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -25,9 +25,19 @@ const Footer = ({ onSelectCategory }) => {
     return `${apiBase}${url}`;
   };
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
+  const allCategories = categories || [];
+  const publicCategories = allCategories.filter(isCategoryPublic);
+  const categoryByKey = allCategories.reduce((acc, category) => {
+    const idKey = normalizeId(category?.id);
+    const slugKey = normalizeId(category?.slug);
+    if (idKey) acc.set(idKey, category);
+    if (slugKey) acc.set(slugKey, category);
+    return acc;
+  }, new Map());
   const footerLogoSrc = resolveImageUrl(settings?.footerLogo);
   const resolveExternalUrl = (url, fallback) => {
     const raw = String(url || '').trim();
@@ -75,13 +85,7 @@ const Footer = ({ onSelectCategory }) => {
   const configuredItems = navItems.map(item => {
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
-    const matchedCategory = normalizedIdValue
-      ? (categories || []).find(cat => {
-          const catId = normalizeId(cat.id);
-          const catSlug = normalizeId(cat.slug);
-          return catId === normalizedIdValue || catSlug === normalizedIdValue;
-        })
-      : null;
+    const matchedCategory = normalizedIdValue ? categoryByKey.get(normalizedIdValue) || null : null;
     const normalizedId = matchedCategory ? matchedCategory.slug : rawId;
     const labelValue = item.label && item.label.trim()
       ? item.label.trim()
@@ -89,12 +93,17 @@ const Footer = ({ onSelectCategory }) => {
 
     return {
       label: formatLabel(labelValue),
-      id: normalizedId
+      id: normalizedId,
+      _matchedCategory: matchedCategory || null
     };
-  }).filter(item => !hiddenIds.has(normalizeId(item.id)));
+  }).filter((item) => {
+    if (hiddenIds.has(normalizeId(item.id))) return false;
+    if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
+    return true;
+  }).map(({ _matchedCategory, ...item }) => item);
 
   // 2. Missing categories
-  const missingCategories = (categories || []).filter(cat => {
+  const missingCategories = publicCategories.filter(cat => {
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
       

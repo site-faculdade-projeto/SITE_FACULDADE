@@ -37,7 +37,9 @@ const NAV_ITEMS = [
 const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   const { settings, categories } = useData();
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
   const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
+  const publicCategories = (categories || []).filter(isCategoryPublic);
 
   // Lock body scroll when menu is open
   useEffect(() => {
@@ -58,7 +60,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
     const matchedCategory = normalizedIdValue
-      ? (categories || []).find(cat => {
+      ? publicCategories.find(cat => {
           const catId = normalizeId(cat.id);
           const catSlug = normalizeId(cat.slug);
           return catId === normalizedIdValue || catSlug === normalizedIdValue;
@@ -88,7 +90,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
       default: Gift
   };
 
-  const missingCategories = (categories || []).filter(cat => {
+  const missingCategories = publicCategories.filter(cat => {
       // Check if category slug or id exists in configured items
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
@@ -109,7 +111,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   let navigationItems = [...configuredItems, ...missingCategories];
 
   // Fallback
-  if (navigationItems.length === 0 && (!categories || categories.length === 0)) {
+  if (navigationItems.length === 0 && publicCategories.length === 0) {
        navigationItems = NAV_ITEMS.map(item => ({ ...item, isUrl: false, IconComponent: item.icon }));
   }
 

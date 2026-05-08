@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -2030,27 +2030,27 @@ const SalesCalculator = () => {
           </h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">Simule custos e lucros em diferentes marketplaces</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 w-full md:w-auto md:justify-end">
           <Button 
             variant="outline" 
             onClick={handleReset} 
-            className="gap-2 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-100 dark:text-red-300 dark:hover:text-red-200 dark:hover:bg-red-900/20 dark:border-red-900/40"
+            className="w-full sm:w-auto gap-2 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-100 dark:text-red-300 dark:hover:text-red-200 dark:hover:bg-red-900/20 dark:border-red-900/40"
           >
             <Trash2 size={16} /> Limpar
           </Button>
           
-          <div className="relative" ref={printMenuRef}>
+          <div className="relative w-full sm:w-auto" ref={printMenuRef}>
             <Button 
               variant="outline" 
               onClick={() => setIsPrintMenuOpen(!isPrintMenuOpen)} 
-              className="gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-100 dark:text-blue-300 dark:hover:text-blue-200 dark:hover:bg-blue-900/20 dark:border-blue-900/40"
+              className="w-full sm:w-auto gap-2 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-100 dark:text-blue-300 dark:hover:text-blue-200 dark:hover:bg-blue-900/20 dark:border-blue-900/40"
             >
               <Printer size={16} /> Imprimir
               <ChevronDown size={14} />
             </Button>
             
             {isPrintMenuOpen && (
-              <div className="absolute top-full right-0 mt-2 w-56 bg-white dark:bg-gray-900 rounded-xl shadow-lg border border-gray-100 dark:border-gray-800 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
+              <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-2 w-full sm:w-56 bg-white dark:bg-gray-900 rounded-xl shadow-lg border border-gray-100 dark:border-gray-800 z-50 overflow-hidden animate-in fade-in slide-in-from-top-2">
                 <button 
                   onClick={() => { handlePrint('current'); setIsPrintMenuOpen(false); }}
                   className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center gap-2 text-gray-700 dark:text-gray-200"
@@ -2069,10 +2069,10 @@ const SalesCalculator = () => {
             )}
           </div>
 
-          <Button variant="outline" onClick={handleOpenSaveModal} className="gap-2 bg-theme-primary text-theme-primary-foreground hover:bg-theme-primary/90 border-theme-primary dark:bg-theme-primary dark:text-theme-primary-foreground dark:hover:bg-theme-primary/90 dark:border-theme-primary">
+          <Button variant="outline" onClick={handleOpenSaveModal} className="w-full sm:w-auto gap-2 bg-theme-primary text-theme-primary-foreground hover:bg-theme-primary/90 border-theme-primary dark:bg-theme-primary dark:text-theme-primary-foreground dark:hover:bg-theme-primary/90 dark:border-theme-primary">
             <Save size={16} /> Salvar Simulação
           </Button>
-          <Button variant="outline" onClick={() => navigate('/entrar-99x-log/products')} className="gap-2 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
+          <Button variant="outline" onClick={() => navigate('/entrar-99x-log/products')} className="w-full sm:w-auto gap-2 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
             <ArrowLeft size={16} /> Voltar para Produtos
           </Button>
         </div>

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -529,6 +529,15 @@ const Header = ({
       const scrollY = window.scrollY || 0;
       setIsHeaderCompact(scrollY > 40);
       setIsHeaderPinned(scrollY > 0);
+      setIsSearchFocused(false);
+      const activeElement = document.activeElement;
+      if (activeElement instanceof HTMLElement) {
+        const isDesktopSearchActive = searchContainerRef.current?.contains(activeElement);
+        const isMobileSearchActive = mobileSearchRef.current?.contains(activeElement);
+        if (isDesktopSearchActive || isMobileSearchActive) {
+          activeElement.blur();
+        }
+      }
       if (isNarrowViewport) {
         setIsHeaderOverlayHovered(false);
       }
@@ -638,9 +647,19 @@ const Header = ({
   };
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
+  const allCategories = categories || [];
+  const publicCategories = allCategories.filter(isCategoryPublic);
+  const categoryByKey = allCategories.reduce((acc, category) => {
+    const idKey = normalizeId(category?.id);
+    const slugKey = normalizeId(category?.slug);
+    if (idKey) acc.set(idKey, category);
+    if (slugKey) acc.set(slugKey, category);
+    return acc;
+  }, new Map());
 
   // 1. Process configured items from settings
   const configuredItems = navItems.map(item => {
@@ -648,13 +667,7 @@ const Header = ({
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
-    const matchedCategory = normalizedIdValue
-      ? (categories || []).find(cat => {
-          const catId = normalizeId(cat.id);
-          const catSlug = normalizeId(cat.slug);
-          return catId === normalizedIdValue || catSlug === normalizedIdValue;
-        })
-      : null;
+    const matchedCategory = normalizedIdValue ? categoryByKey.get(normalizedIdValue) || null : null;
     const normalizedId = matchedCategory ? matchedCategory.slug : rawId;
     const labelValue = item.label && item.label.trim()
       ? item.label.trim()
@@ -681,8 +694,20 @@ const Header = ({
     }
 
     const resolvedIcon = isUrl ? resolveImageUrl(iconValue) : iconValue;
-    return { ...item, id: normalizedId, label: safeLabel, icon: resolvedIcon, isUrl, IconComponent };
-  }).filter(item => !hiddenIds.has(normalizeId(item.id)));
+    return {
+      ...item,
+      id: normalizedId,
+      label: safeLabel,
+      icon: resolvedIcon,
+      isUrl,
+      IconComponent,
+      _matchedCategory: matchedCategory || null
+    };
+  }).filter((item) => {
+    if (hiddenIds.has(normalizeId(item.id))) return false;
+    if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
+    return true;
+  }).map(({ _matchedCategory, ...item }) => item);
 
   // 2. Identify DB categories NOT in configured items
   const iconMapReference = {
@@ -692,7 +717,7 @@ const Header = ({
       default: Gift
   };
 
-  const missingCategories = (categories || []).filter(cat => {
+  const missingCategories = publicCategories.filter(cat => {
       // Check if category slug or id exists in configured items
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
@@ -721,7 +746,7 @@ const Header = ({
   let navigationItems = [...configuredItems, ...missingCategories];
 
   // If both are empty (initial load or no data), fallback to static NAV_ITEMS
-  if (navigationItems.length === 0 && (!categories || categories.length === 0)) {
+  if (navigationItems.length === 0 && publicCategories.length === 0) {
        navigationItems = NAV_ITEMS.map(item => ({ ...item, isUrl: false, IconComponent: item.icon }));
   }
 

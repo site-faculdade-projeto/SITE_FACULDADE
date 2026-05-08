@@ -15,10 +15,13 @@ const categoryConfig = {
 
 const Categories = ({ selectedCategory, onSelectCategory }) => {
   const { categories: dbCategories } = useData();
+  const publicCategories = (dbCategories || []).filter(
+    (cat) => !(cat?.is_active === 0 || cat?.is_active === false)
+  );
 
   const displayCategories = [
     { id: 'all', name: 'Todos os Produtos', icon: Gift, color: 'from-theme-primary to-theme-accent' },
-    ...(dbCategories || []).map(cat => {
+    ...publicCategories.map(cat => {
       const config = categoryConfig[cat.slug] || categoryConfig['default'];
       return {
         id: String(cat.slug ?? cat.id),

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 
@@ -195,7 +195,11 @@ export const DataProvider = ({ children }) => {
 
   const fetchCategories = async () => {
     try {
-      const response = await axios.get('/api/products/categories/all');
+      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+      const categoriesUrl = adminToken
+        ? '/api/products/categories/all?include_inactive=true'
+        : '/api/products/categories/all';
+      const response = await axios.get(categoriesUrl);
       if (looksLikeHtmlPayload(response.data)) {
         throw createCriticalDataError('API de categorias retornou HTML em vez de JSON.');
       }

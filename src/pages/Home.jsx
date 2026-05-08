@@ -29,6 +29,14 @@ const toBooleanSetting = (value, fallback = true) => {
 function Home() {
   const { user, logoutUser } = useAuth();
   const { products, categories: dbCategories, settings } = useData();
+  const publicDbCategories = useMemo(
+    () => (dbCategories || []).filter((cat) => !(cat?.is_active === 0 || cat?.is_active === false)),
+    [dbCategories]
+  );
+  const publicCategoryIds = useMemo(
+    () => new Set(publicDbCategories.map((cat) => String(cat.slug ?? cat.id))),
+    [publicDbCategories]
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -74,8 +82,8 @@ function Home() {
     if (!products) return { categories: [], brands: [], priceRange: [0, 1000] };
     
     let categories = [];
-    if (dbCategories && dbCategories.length > 0) {
-      categories = dbCategories.map(cat => ({ id: String(cat.slug ?? cat.id), label: cat.name }));
+    if (publicDbCategories && publicDbCategories.length > 0) {
+      categories = publicDbCategories.map(cat => ({ id: String(cat.slug ?? cat.id), label: cat.name }));
     } else {
       categories = Array.from(new Set(products.map(p => p.category)))
         .filter(Boolean)
@@ -91,7 +99,7 @@ function Home() {
     const maxPrice = Math.ceil(Math.max(...prices, 1000));
 
     return { categories, brands, priceRange: [minPrice, maxPrice] };
-  }, [products, dbCategories]);
+  }, [products, publicDbCategories]);
 
   // Reset filters when search query changes
   useEffect(() => {
@@ -142,7 +150,10 @@ function Home() {
   };
 
   const handleCategorySelect = (categoryId, scrollToProducts = true) => {
-    const normalizedId = categoryId === 'all' ? 'all' : String(categoryId);
+    const requestedId = categoryId === 'all' ? 'all' : String(categoryId);
+    const normalizedId = requestedId === 'all'
+      ? 'all'
+      : (publicCategoryIds.has(requestedId) ? requestedId : 'all');
     setSelectedCategory(normalizedId);
     setFilters(prev => ({
       ...prev,

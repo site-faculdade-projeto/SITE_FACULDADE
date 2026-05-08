@@ -141,7 +141,7 @@ router.put('/bulk/category', authenticateAdmin, async (req, res) => {
   }
 });
 
-// GET all products (Public)
+// GET all products (Public/Admin)
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -166,7 +166,7 @@ router.get('/', async (req, res) => {
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
-      WHERE (? = 1 OR p.is_active = true)
+      WHERE (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
         AND (? IS NULL OR c.slug = ?)
         AND (? IS NULL OR p.name LIKE ? OR p.description LIKE ?)
       ORDER BY p.created_at DESC
@@ -232,10 +232,36 @@ router.get('/', async (req, res) => {
 // GET Categories (Helper for dropdown)
 router.get('/categories/all', async (req, res) => {
   try {
-    const [categories] = await db.query('SELECT id, name, slug FROM categories ORDER BY name');
+    const includeInactive = req.query.include_inactive === 'true';
+    const query = includeInactive
+      ? 'SELECT id, name, slug, is_active FROM categories ORDER BY name'
+      : 'SELECT id, name, slug, is_active FROM categories WHERE is_active = 1 ORDER BY name';
+    const [categories] = await db.query(query);
     res.json(categories);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar categorias.' });
+  }
+});
+
+// Toggle category visibility in public site
+router.put('/categories/:id/status', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { is_active } = req.body;
+  if (typeof is_active !== 'boolean') {
+    return res.status(400).json({ success: false, message: 'Status inválido.' });
+  }
+
+  try {
+    const [existing] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
+    }
+
+    await db.query('UPDATE categories SET is_active = ? WHERE id = ?', [is_active ? 1 : 0, id]);
+    res.json({ success: true, message: is_active ? 'Categoria habilitada no site.' : 'Categoria mantida apenas para uso interno.' });
+  } catch (error) {
+    console.error('Erro ao atualizar status da categoria:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar status da categoria.' });
   }
 });
 
@@ -399,6 +425,7 @@ router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
+    const showAll = req.query.show_all === 'true';
     const [products] = await db.query(`
       SELECT 
         p.*, 
@@ -409,7 +436,8 @@ router.get('/:id', async (req, res) => {
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
       WHERE p.id = ?
-    `, [req.params.id]);
+        AND (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
+    `, [req.params.id, showAll ? 1 : 0]);
 
     if (products.length === 0) {
       return res.status(404).json({ success: false, message: 'Produto não encontrado.' });
