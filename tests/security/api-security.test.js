@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿// @vitest-environment node
+﻿﻿﻿﻿﻿﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,6 +81,9 @@ const dbMock = {
     if (normalized.includes('select * from wallet_transactions')) return [[]];
     if (normalized.includes('select * from admin_users where email = ?')) return [[]];
     if (normalized.includes('select id from admin_sessions')) return [[]];
+    if (normalized.includes('select id, name, slug, is_active from categories where is_active = 1 order by name')) {
+      return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos', is_active: 1 }]];
+    }
     if (normalized.includes('select id, name, slug from categories order by name')) {
       return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos' }]];
     }

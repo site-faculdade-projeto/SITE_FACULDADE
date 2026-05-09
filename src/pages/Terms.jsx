@@ -109,11 +109,10 @@ const TermsPage = () => {
           <p>A {settings?.siteName || 'Bela Amori'} atua como:</p>
           <ul className="list-disc list-inside space-y-2 text-gray-600 ml-4">
             <li>Loja com produtos próprios</li>
-            <li>Marketplace, vendendo produtos de parceiros</li>
           </ul>
-          <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 text-blue-800 text-sm italic">
-            Isso significa que alguns produtos podem ser enviados diretamente por fornecedores parceiros (modelo conhecido como dropshipping).
-          </div>
+          <p className="text-gray-600">
+            Todos os produtos anunciados no site são vendidos diretamente pela própria loja.
+          </p>
         </div>
       )
     },

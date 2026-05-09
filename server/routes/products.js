@@ -235,7 +235,7 @@ router.get('/categories/all', async (req, res) => {
     const includeInactive = req.query.include_inactive === 'true';
     const query = includeInactive
       ? 'SELECT id, name, slug, is_active FROM categories ORDER BY name'
-      : 'SELECT id, name, slug FROM categories ORDER BY name';
+      : 'SELECT id, name, slug, is_active FROM categories WHERE is_active = 1 ORDER BY name';
     const [categories] = await db.query(query);
     res.json(categories);
   } catch (error) {

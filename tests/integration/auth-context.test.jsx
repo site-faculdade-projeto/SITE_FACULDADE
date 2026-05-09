@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +10,10 @@ const { axiosMock } = vi.hoisted(() => ({
     defaults: { headers: { common: {} }, withCredentials: false },
     interceptors: {
       request: {
+        use: vi.fn(() => 1),
+        eject: vi.fn()
+      },
+      response: {
         use: vi.fn(() => 1),
         eject: vi.fn()
       }
