@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Truck, CreditCard, Tag, Percent, Star, Heart, Bell, Gift } from 'lucide-react';
 import { useData } from '@/context/DataContext';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const ICON_MAP = {
   Truck,
@@ -26,25 +27,6 @@ const TopBar = () => {
     if (typeof window === 'undefined') return true;
     return window.matchMedia('(max-width: 1023px)').matches;
   });
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    if (url.startsWith('/uploads/')) return url;
-    if (/^https?:\/\/(localhost|127\.0\.0\.1):5000\/uploads\//.test(url)) {
-      return url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, '');
-    }
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
   const isIconUrl = (value) => {
     if (!value) return false;
     return value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/');
@@ -174,13 +156,13 @@ const TopBar = () => {
   const slides = useMemo(() => {
     const fromConfig = Array.isArray(background?.slides) ? background.slides : [];
     if (fromConfig.length > 0) {
-      return fromConfig.map((slide) => ({ ...slide, image: resolveImageUrl(slide.image) }));
+      return fromConfig.map((slide) => ({ ...slide, image: resolveMediaUrl(slide.image) }));
     }
     if (selectedBackgroundImage) {
-      return [{ image: resolveImageUrl(selectedBackgroundImage), link: '' }];
+      return [{ image: resolveMediaUrl(selectedBackgroundImage), link: '' }];
     }
     return [];
-  }, [background, resolveImageUrl, selectedBackgroundImage]);
+  }, [background, selectedBackgroundImage]);
   const activeSlide = slides.length > 0 ? slides[activeSlideIndex % slides.length] : null;
 
   useEffect(() => {
@@ -297,7 +279,7 @@ const TopBar = () => {
                     <div key={index} className="flex items-center px-6">
                       {useCustomIcon ? (
                         <img
-                          src={resolveImageUrl(iconUrl)}
+                          src={resolveMediaUrl(iconUrl)}
                           alt=""
                           className="mr-2 object-contain"
                           style={{ width: `${itemSizePx}px`, height: `${itemSizePx}px` }}

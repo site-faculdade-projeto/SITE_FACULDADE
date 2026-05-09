@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -263,8 +263,45 @@ app.use((req, res, next) => {
 });
 app.use(express.json());
 app.use(cookieParser());
+const parseAllowedOrigins = (rawValue) =>
+  String(rawValue || '')
+    .split(/[,\s;]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+const explicitAllowedOrigins = parseAllowedOrigins(process.env.FRONTEND_URL);
+if (explicitAllowedOrigins.length === 0) {
+  explicitAllowedOrigins.push('http://localhost:3000');
+}
+
+const isPrivateLanHost = (host) => {
+  const normalized = String(host || '').trim();
+  return /^192\.168\.\d{1,3}\.\d{1,3}$/.test(normalized)
+    || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized)
+    || /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(normalized);
+};
+
+const isDevLocalOrigin = (origin) => {
+  try {
+    const parsed = new URL(origin);
+    const host = String(parsed.hostname || '').toLowerCase();
+    const protocolOk = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (!protocolOk) return false;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+    return isPrivateLanHost(host);
+  } catch {
+    return false;
+  }
+};
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  origin: (origin, callback) => {
+    // Requests sem Origin (curl, health checks internos) continuam permitidos.
+    if (!origin) return callback(null, true);
+    if (explicitAllowedOrigins.includes(origin)) return callback(null, true);
+    if (!isProduction && isDevLocalOrigin(origin)) return callback(null, true);
+    return callback(new Error('Origem não permitida por CORS'));
+  },
   credentials: true, // Allow cookies
 }));
 app.use((req, res, next) => {

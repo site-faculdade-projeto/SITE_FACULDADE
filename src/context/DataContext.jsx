@@ -1,6 +1,8 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
+import { isActiveFlag } from '@/lib/categoryVisibility';
+import { getApiBaseUrl } from '@/lib/mediaUrl';
 
 const DataContext = createContext({
   settings: {},
@@ -21,11 +23,7 @@ const DataContext = createContext({
 
 export const useData = () => useContext(DataContext);
 
-const envApiBase = import.meta.env.VITE_API_URL;
-const browserFallbackApiBase = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:5000`
-  : 'http://localhost:5000';
-const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+const apiBase = getApiBaseUrl();
 const hostName = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const BANNERS_API_URL = `${apiBase}/api/banners`;
 const BANNERS_LOCAL_URL = `http://${hostName}:3001/banners`;
@@ -76,6 +74,10 @@ const normalizeSettingsPayload = (raw) => {
 };
 
 const ensureArrayPayload = (value) => (Array.isArray(value) ? value : []);
+const normalizeCategoriesPayload = (value) => ensureArrayPayload(value).map((category) => ({
+  ...category,
+  is_active: isActiveFlag(category?.is_active) ? 1 : 0
+}));
 const looksLikeHtmlPayload = (value) => (
   typeof value === 'string' &&
   /<(?:!doctype|html|body|head|div)\b/i.test(value)
@@ -203,7 +205,7 @@ export const DataProvider = ({ children }) => {
       if (looksLikeHtmlPayload(response.data)) {
         throw createCriticalDataError('API de categorias retornou HTML em vez de JSON.');
       }
-      setCategories(ensureArrayPayload(response.data));
+      setCategories(normalizeCategoriesPayload(response.data));
     } catch (error) {
       flagCriticalServiceDown(error);
       console.error('Erro ao buscar categorias:', error);

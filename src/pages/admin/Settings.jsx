@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -185,6 +185,7 @@ const SettingsManager = () => {
     cartIcon: 'shopping_cart',
     cartIconUrl: '',
     cartIconSize: 36,
+    cartIconOnly: false,
     cartLabel: 'Meu Carrinho',
     cartPanelTitle: 'Carrinho de Compras',
     cartClearButtonLabel: 'Limpar carrinho',
@@ -238,6 +239,18 @@ const SettingsManager = () => {
     gradientFrom: '#f0f9ff',
     gradientTo: '#faf5ff',
     image: ''
+  });
+  const getDefaultLoginBackground = () => ({
+    type: 'gradient',
+    solid: '#f0f9ff',
+    gradientFrom: '#f0f9ff',
+    gradientTo: '#faf5ff',
+    image: '',
+    imageBaseType: 'solid',
+    imageBaseSolid: '#f0f9ff',
+    imageBaseGradientFrom: '#f0f9ff',
+    imageBaseGradientTo: '#faf5ff',
+    linksColor: '#7e22ce'
   });
   const getDefaultTitlesStyle = () => ({
     type: 'gradient',
@@ -309,6 +322,7 @@ const SettingsManager = () => {
     headerBackground: getDefaultHeaderBackground(),
     headerFrieze: getDefaultHeaderFrieze(),
     mainBackground: getDefaultMainBackground(),
+    loginBackground: getDefaultLoginBackground(),
     titlesStyle: getDefaultTitlesStyle(),
     themeColors: getDefaultThemeColors(),
     footerLogo: '',
@@ -370,6 +384,7 @@ const SettingsManager = () => {
     headerBackground: false,
     navBackground: false,
     mainBackground: false,
+    loginBackground: false,
     footerLogo: false,
     footerBackground: false,
     instagramIcon: false,
@@ -415,6 +430,7 @@ const SettingsManager = () => {
     headerLogo: 'Logo do Cabeçalho',
     navBackground: 'Fundo da Barra de Navegação',
     mainBackground: 'Fundo Principal',
+    loginBackground: 'Fundo da Tela de Login',
     footerLogo: 'Logo do Rodapé',
     headerBackground: 'Fundo do Cabeçalho',
     footerBackground: 'Fundo do Rodapé',
@@ -435,6 +451,13 @@ const SettingsManager = () => {
       return url;
     }
     return `${apiBase}${url}`;
+  };
+
+  const normalizeBackgroundConfig = (value, defaults) => {
+    if (typeof value === 'string') {
+      return { ...defaults, image: value, type: value ? 'image' : defaults.type };
+    }
+    return { ...defaults, ...(value || {}) };
   };
   const isIconUrl = (value) => {
     if (!value) return false;
@@ -672,6 +695,7 @@ const SettingsManager = () => {
         headerBackground: settings.headerBackground || getDefaultHeaderBackground(),
         headerFrieze: settings.headerFrieze || getDefaultHeaderFrieze(),
         mainBackground: settings.mainBackground || getDefaultMainBackground(),
+        loginBackground: normalizeBackgroundConfig(settings.mainBackground?.loginBackground || settings.mainBackground, getDefaultLoginBackground()),
         navBackground: normalizeNavBackground(settings.navBackground),
         footerLogo: settings.footerLogo || '',
         footerBackground: settings.footerBackground || getDefaultFooterBackground(),
@@ -864,13 +888,23 @@ const SettingsManager = () => {
   const updateMainBackground = (value) => {
     setFormData((prev) => {
       const currentBg = prev.mainBackground;
-      const normalizedBg = (typeof currentBg === 'string')
-        ? { ...getDefaultMainBackground(), image: currentBg, type: currentBg ? 'image' : 'gradient' }
-        : { ...getDefaultMainBackground(), ...(currentBg || {}) };
+      const normalizedBg = normalizeBackgroundConfig(currentBg, getDefaultMainBackground());
 
       return {
         ...prev,
         mainBackground: {
+          ...normalizedBg,
+          ...value
+        }
+      };
+    });
+  };
+  const updateLoginBackground = (value) => {
+    setFormData((prev) => {
+      const normalizedBg = normalizeBackgroundConfig(prev.loginBackground, getDefaultLoginBackground());
+      return {
+        ...prev,
+        loginBackground: {
           ...normalizedBg,
           ...value
         }
@@ -952,6 +986,42 @@ const SettingsManager = () => {
 
     const previousPath = getVisualPath(normalizedBg.image);
     updateMainBackground({ image: '' });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem:', error);
+      }
+    }
+  };
+  const handleLoginBackgroundUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const normalizedBg = normalizeBackgroundConfig(formData.loginBackground, getDefaultLoginBackground());
+    const previousPath = getVisualPath(normalizedBg.image);
+    updateVisualUploading('loginBackground', true);
+    try {
+      const imageUrl = await uploadVisualFile('loginBackground', file);
+      updateLoginBackground({ image: imageUrl, type: 'image' });
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem.');
+    } finally {
+      updateVisualUploading('loginBackground', false);
+      event.target.value = '';
+    }
+  };
+  const handleLoginBackgroundRemove = async () => {
+    const normalizedBg = normalizeBackgroundConfig(formData.loginBackground, getDefaultLoginBackground());
+    const previousPath = getVisualPath(normalizedBg.image);
+    updateLoginBackground({ image: '' });
     if (previousPath) {
       try {
         await axios.delete('/api/upload/visual', { data: { path: previousPath } });
@@ -1542,6 +1612,10 @@ const SettingsManager = () => {
     }
   };
   const saveVisualSettings = async () => {
+    const mainBackgroundPayload = {
+      ...normalizeBackgroundConfig(formData.mainBackground, getDefaultMainBackground()),
+      loginBackground: normalizeBackgroundConfig(formData.loginBackground, getDefaultLoginBackground())
+    };
     const nextSettings = {
       ...settings,
       siteName: formData.siteName,
@@ -1550,7 +1624,7 @@ const SettingsManager = () => {
       headerLogo: formData.headerLogo,
       headerBackground: formData.headerBackground,
       headerFrieze: formData.headerFrieze,
-      mainBackground: formData.mainBackground,
+      mainBackground: mainBackgroundPayload,
       navBackground: formData.navBackground,
       footerLogo: formData.footerLogo,
       footerBackground: formData.footerBackground,
@@ -1587,6 +1661,7 @@ const SettingsManager = () => {
       headerBackground: nextSettings.headerBackground || getDefaultHeaderBackground(),
       headerFrieze: nextSettings.headerFrieze || getDefaultHeaderFrieze(),
       mainBackground: nextSettings.mainBackground || getDefaultMainBackground(),
+      loginBackground: normalizeBackgroundConfig(nextSettings.mainBackground?.loginBackground || nextSettings.mainBackground, getDefaultLoginBackground()),
       navBackground: nextSettings.navBackground || getDefaultNavBackground(),
       footerLogo: nextSettings.footerLogo || '',
       footerBackground: nextSettings.footerBackground || getDefaultFooterBackground(),
@@ -3073,7 +3148,7 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
-            <div className="flex justify-end">
+            <div className="flex justify-start">
               <Button onClick={saveVisualSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
                 <Save className="w-5 h-5 mr-2" />
                 Salvar Visual
@@ -3389,6 +3464,161 @@ const SettingsManager = () => {
                           </div>
                         </div>
                       )}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* Login Background Section */}
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Fundo da Tela de Login</h3>
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-1 dark:text-gray-200">Plano de fundo exclusivo da página de login</label>
+                {(() => {
+                  const normalizedBg = normalizeBackgroundConfig(formData.loginBackground, getDefaultLoginBackground());
+                  const bgType = normalizedBg.type || 'solid';
+
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <select
+                          value={bgType}
+                          onChange={(e) => updateLoginBackground({ type: e.target.value })}
+                          className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="image">Imagem</option>
+                          <option value="solid">Cor sólida</option>
+                          <option value="gradient">Gradiente</option>
+                        </select>
+                      </div>
+
+                      {bgType === 'image' && (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-3">
+                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/10 to-white text-theme-primary dark:from-theme-primary/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark ${visualUploading.loginBackground ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/20 hover:to-white hover:border-theme-primary/50 dark:hover:from-theme-primary/30 dark:hover:to-gray-900'}`}>
+                              <Upload className="w-3.5 h-3.5" />
+                              {visualUploading.loginBackground ? 'Enviando...' : 'Selecionar'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={handleLoginBackgroundUpload}
+                                disabled={visualUploading.loginBackground}
+                              />
+                            </label>
+                            {normalizedBg.image && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={handleLoginBackgroundRemove}
+                                className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">Deixe vazio para herdar o fundo principal.</p>
+                          {normalizedBg.image && (
+                            <div className="mt-2 p-4 rounded-lg flex justify-center h-32 items-center bg-cover bg-center" style={{ backgroundImage: `url(${resolveImageUrl(normalizedBg.image)})` }} />
+                          )}
+
+                          <div className="pt-2 border-t border-gray-200 dark:border-gray-800 space-y-3">
+                            <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200">Fundo de apoio (atrás da imagem)</label>
+                            <select
+                              value={normalizedBg.imageBaseType || 'solid'}
+                              onChange={(e) => updateLoginBackground({ imageBaseType: e.target.value })}
+                              className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              <option value="solid">Cor sólida</option>
+                              <option value="gradient">Gradiente</option>
+                            </select>
+
+                            {(normalizedBg.imageBaseType || 'solid') === 'solid' && (
+                              <div className="flex items-center gap-4">
+                                <label className="text-sm text-gray-600 dark:text-gray-300">Cor de apoio</label>
+                                <input
+                                  type="color"
+                                  value={normalizedBg.imageBaseSolid || '#f3f4f6'}
+                                  onChange={(e) => updateLoginBackground({ imageBaseSolid: e.target.value })}
+                                  className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                                />
+                              </div>
+                            )}
+
+                            {(normalizedBg.imageBaseType || 'solid') === 'gradient' && (
+                              <div className="flex flex-wrap items-center gap-4">
+                                <div className="flex items-center gap-2">
+                                  <label className="text-sm text-gray-600 dark:text-gray-300">Cor 1</label>
+                                  <input
+                                    type="color"
+                                    value={normalizedBg.imageBaseGradientFrom || '#f3f4f6'}
+                                    onChange={(e) => updateLoginBackground({ imageBaseGradientFrom: e.target.value })}
+                                    className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <label className="text-sm text-gray-600 dark:text-gray-300">Cor 2</label>
+                                  <input
+                                    type="color"
+                                    value={normalizedBg.imageBaseGradientTo || '#e5e7eb'}
+                                    onChange={(e) => updateLoginBackground({ imageBaseGradientTo: e.target.value })}
+                                    className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {bgType === 'solid' && (
+                        <div className="flex items-center gap-4">
+                          <label className="text-sm text-gray-600 dark:text-gray-300">Cor</label>
+                          <input
+                            type="color"
+                            value={normalizedBg.solid || '#f3f4f6'}
+                            onChange={(e) => updateLoginBackground({ solid: e.target.value })}
+                            className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                          />
+                        </div>
+                      )}
+
+                      {bgType === 'gradient' && (
+                        <div className="flex flex-wrap items-center gap-4">
+                          <div className="flex items-center gap-2">
+                            <label className="text-sm text-gray-600 dark:text-gray-300">Cor 1</label>
+                            <input
+                              type="color"
+                              value={normalizedBg.gradientFrom || '#f3f4f6'}
+                              onChange={(e) => updateLoginBackground({ gradientFrom: e.target.value })}
+                              className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <label className="text-sm text-gray-600 dark:text-gray-300">Cor 2</label>
+                            <input
+                              type="color"
+                              value={normalizedBg.gradientTo || '#e5e7eb'}
+                              onChange={(e) => updateLoginBackground({ gradientTo: e.target.value })}
+                              className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="pt-2 border-t border-gray-200 dark:border-gray-800">
+                        <div className="flex items-center gap-4">
+                          <label className="text-sm text-gray-600 dark:text-gray-300">Cor dos links inferiores</label>
+                          <input
+                            type="color"
+                            value={normalizedBg.linksColor || '#7e22ce'}
+                            onChange={(e) => updateLoginBackground({ linksColor: e.target.value })}
+                            className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                          />
+                        </div>
+                      </div>
                     </div>
                   );
                 })()}
@@ -4626,11 +4856,23 @@ const SettingsManager = () => {
                   <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Texto do botão carrinho</label>
                   <input
                     type="text"
-                    value={homeButtonsEffects.cartLabel || 'Meu Carrinho'}
+                    value={homeButtonsEffects.cartLabel ?? 'Meu Carrinho'}
                     onChange={(e) => updateHomeButtonsEffects({ cartLabel: e.target.value })}
                     className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                     placeholder="Ex: Minha Sacola"
                   />
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Exibição do botão carrinho</label>
+                  <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={toBooleanSetting(homeButtonsEffects.cartIconOnly, false)}
+                      onChange={(e) => updateHomeButtonsEffects({ cartIconOnly: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary/40"
+                    />
+                    Somente ícone (sem texto)
+                  </label>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Título do painel do carrinho (h2)</label>

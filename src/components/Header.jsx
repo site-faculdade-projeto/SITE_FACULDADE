@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -32,6 +32,8 @@ import TopBar from '@/components/TopBar';
 import { useData } from '@/context/DataContext';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { formatCurrency } from '@/lib/utils';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { isCategoryPublic } from '@/lib/categoryVisibility';
 
 const NAV_ITEMS = [
   { label: 'BRINQUEDOS', id: 'toys', icon: Blocks },
@@ -85,6 +87,7 @@ const Header = ({
   const [isHeaderPinned, setIsHeaderPinned] = useState(false);
   const [isHeaderCompact, setIsHeaderCompact] = useState(false);
   const [isHeaderOverlayHovered, setIsHeaderOverlayHovered] = useState(false);
+  const [isMobileTransparencyDismissed, setIsMobileTransparencyDismissed] = useState(false);
   const [isLogoHovered, setIsLogoHovered] = useState(false);
   const [pinnedHeaderHeight, setPinnedHeaderHeight] = useState(0);
   const [pinnedNavHeight, setPinnedNavHeight] = useState(0);
@@ -100,13 +103,7 @@ const Header = ({
   const mobileSearchRef = useRef(null);
   const pinnedHeaderRef = useRef(null);
   const pinnedNavRef = useRef(null);
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? (['localhost', '127.0.0.1'].includes(window.location.hostname)
-      ? `${window.location.protocol}//${window.location.hostname}:5000`
-      : window.location.origin)
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+  const lastOpaqueActivationAtRef = useRef(0);
   const logoSparklesBase = [
     { id: 'spark-1', top: '9%', left: '10%', size: 16, duration: 1.95, delay: 0.03, driftX: -3, driftY: 2, rotate: 7 },
     { id: 'spark-2', top: '18%', left: '80%', size: 18, duration: 2.2, delay: 0.28, driftX: 2, driftY: -3, rotate: -6 },
@@ -126,7 +123,25 @@ const Header = ({
       setIsUserMenuOpen(!isUserMenuOpen);
       return;
     }
-    onAuthClick();
+    navigateToLoginTop();
+  };
+  const activateOpaqueHeader = () => {
+    lastOpaqueActivationAtRef.current = Date.now();
+    setIsHeaderOverlayHovered(true);
+    if (isNarrowViewport) {
+      setIsMobileTransparencyDismissed(true);
+    }
+  };
+  const scrollToTop = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  };
+  const navigateToLoginTop = () => {
+    setIsUserMenuOpen(false);
+    setIsMobileMenuOpen(false);
+    scrollToTop();
+    navigate('/login');
+    window.setTimeout(scrollToTop, 0);
   };
   const userDisplayName = (user?.name || 'Cliente').trim();
   const userInitials = userDisplayName
@@ -135,16 +150,6 @@ const Header = ({
     .slice(0, 2)
     .map(part => part[0]?.toUpperCase() || '')
     .join('') || 'C';
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
   const defaultHomeButtonsEffects = {
     variant: 'classic',
     shimmerColor: '#ffffff',
@@ -155,6 +160,7 @@ const Header = ({
     cartIcon: 'shopping_cart',
     cartIconUrl: '',
     cartIconSize: 36,
+    cartIconOnly: false,
     cartLabel: 'Meu Carrinho',
     cartEmptyTitle: 'Sua sacola está vazia',
     cartEmptyMessage: 'Você ainda não adicionou nenhum produto à sacola :(',
@@ -329,7 +335,7 @@ const Header = ({
   const transparentHeaderOverCarouselEnabled = Boolean(homeButtonsEffects.transparentHeaderOverCarousel);
   const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled;
   const shouldUseTransparentHeaderOnScroll = transparentHeaderOverCarouselEnabled && isHeaderPinned;
-  const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered;
+  const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered && !isMobileTransparencyDismissed;
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
@@ -450,14 +456,19 @@ const Header = ({
       <div className="absolute bottom-0 left-0 right-0 h-1/2 opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 z-0" style={homeGlowStyle}></div>
     </>
   ) : null;
-  const cartButtonLabel = String(homeButtonsEffects.cartLabel || 'Meu Carrinho').trim() || 'Meu Carrinho';
+  const shouldShowCartLabel = !Boolean(homeButtonsEffects.cartIconOnly);
+  const cartButtonLabel = shouldShowCartLabel
+    ? (String(homeButtonsEffects.cartLabel ?? '').trim() || 'Meu Carrinho')
+    : '';
   const [cartLabelTop, ...cartLabelRest] = cartButtonLabel.split(/\s+/);
   const cartLabelBottom = cartLabelRest.join(' ').trim();
   const cartTopText = cartLabelTop || 'Meu';
   const cartBottomText = cartLabelBottom || '';
   const cartIconType = String(homeButtonsEffects.cartIcon || 'shopping_cart');
   const cartIconUrl = String(homeButtonsEffects.cartIconUrl || '').trim();
-  const cartIconSize = Math.max(16, Math.min(56, Number(homeButtonsEffects.cartIconSize) || 36));
+  const rawCartIconSize = Number(homeButtonsEffects.cartIconSize);
+  const baseCartIconSize = Number.isFinite(rawCartIconSize) ? rawCartIconSize : 36;
+  const cartIconSize = Math.max(16, Math.min(56, baseCartIconSize - 4));
   const cartEmptyIconUrl = String(homeButtonsEffects.cartEmptyIconUrl || '').trim();
   const cartEmptyTitle = String(homeButtonsEffects.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
   const cartEmptyMessage = String(homeButtonsEffects.cartEmptyMessage || 'Você ainda não adicionou nenhum produto à sacola :(').trim() || 'Você ainda não adicionou nenhum produto à sacola :(';
@@ -476,7 +487,7 @@ const Header = ({
     if (isCustomCartIcon) {
       return (
         <img
-          src={resolveImageUrl(cartIconUrl)}
+          src={resolveMediaUrl(cartIconUrl)}
           alt=""
           className={`${className} object-contain`}
           style={iconStyle}
@@ -537,17 +548,23 @@ const Header = ({
       const scrollY = window.scrollY || 0;
       setIsHeaderCompact(scrollY > 40);
       setIsHeaderPinned(scrollY > 0);
-      setIsSearchFocused(false);
-      const activeElement = document.activeElement;
-      if (activeElement instanceof HTMLElement) {
-        const isDesktopSearchActive = searchContainerRef.current?.contains(activeElement);
-        const isMobileSearchActive = mobileSearchRef.current?.contains(activeElement);
-        if (isDesktopSearchActive || isMobileSearchActive) {
-          activeElement.blur();
+      if (!isNarrowViewport) {
+        setIsSearchFocused(false);
+        const activeElement = document.activeElement;
+        if (activeElement instanceof HTMLElement) {
+          const isDesktopSearchActive = searchContainerRef.current?.contains(activeElement);
+          const isMobileSearchActive = mobileSearchRef.current?.contains(activeElement);
+          if (isDesktopSearchActive || isMobileSearchActive) {
+            activeElement.blur();
+          }
         }
       }
       if (isNarrowViewport) {
         setIsHeaderOverlayHovered(false);
+        const elapsedSinceOpaqueActivation = Date.now() - lastOpaqueActivationAtRef.current;
+        if (isMobileTransparencyDismissed && elapsedSinceOpaqueActivation > 350) {
+          setIsMobileTransparencyDismissed(false);
+        }
       }
     };
     const handleResize = () => {
@@ -566,7 +583,7 @@ const Header = ({
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
     };
-  }, [isNarrowViewport]);
+  }, [isNarrowViewport, isMobileTransparencyDismissed]);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -655,12 +672,27 @@ const Header = ({
   };
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
-  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
+  const normalizeCategoryKey = (value) => normalizeId(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '');
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
   const allCategories = categories || [];
   const publicCategories = allCategories.filter(isCategoryPublic);
+  const restrictedCategoryIds = new Set(
+    allCategories
+      .filter((category) => !isCategoryPublic(category))
+      .flatMap((category) => [
+        normalizeId(category?.id),
+        normalizeId(category?.slug),
+        normalizeCategoryKey(category?.id),
+        normalizeCategoryKey(category?.slug),
+        normalizeCategoryKey(category?.name)
+      ])
+      .filter(Boolean)
+  );
   const categoryByKey = allCategories.reduce((acc, category) => {
     const idKey = normalizeId(category?.id);
     const slugKey = normalizeId(category?.slug);
@@ -701,7 +733,7 @@ const Header = ({
         IconComponent = iconMap[normalizedId] || iconMap[iconValue] || Blocks;
     }
 
-    const resolvedIcon = isUrl ? resolveImageUrl(iconValue) : iconValue;
+    const resolvedIcon = isUrl ? resolveMediaUrl(iconValue) : iconValue;
     return {
       ...item,
       id: normalizedId,
@@ -712,6 +744,10 @@ const Header = ({
       _matchedCategory: matchedCategory || null
     };
   }).filter((item) => {
+    const itemIdKey = normalizeId(item.id);
+    const itemIdLooseKey = normalizeCategoryKey(item.id);
+    const itemLabelLooseKey = normalizeCategoryKey(item.label);
+    if (restrictedCategoryIds.has(itemIdKey) || restrictedCategoryIds.has(itemIdLooseKey) || restrictedCategoryIds.has(itemLabelLooseKey)) return false;
     if (hiddenIds.has(normalizeId(item.id))) return false;
     if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
     return true;
@@ -759,6 +795,7 @@ const Header = ({
   }
 
   const handleNavClick = (id, scrollToProducts = true) => {
+    activateOpaqueHeader();
     if (location.pathname !== '/') {
       navigate('/');
       if (id !== 'all') {
@@ -862,7 +899,7 @@ const Header = ({
       return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
     }
     if (typeof bg === 'string') {
-      return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+      return { backgroundImage: `url(${resolveMediaUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
     }
     if (bg.type === 'solid') {
       return { backgroundColor: bg.solid || '#f97316' };
@@ -871,7 +908,7 @@ const Header = ({
       return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#ec4899'}, ${bg.gradientTo || '#eab308'})` };
     }
     if (bg.type === 'image' && bg.image) {
-      return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+      return { backgroundImage: `url(${resolveMediaUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
     }
     return { backgroundImage: 'linear-gradient(90deg, #ec4899, #f97316, #eab308)' };
   };
@@ -883,7 +920,7 @@ const Header = ({
       return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
     }
     if (typeof bg === 'string') {
-      return { backgroundImage: `url(${resolveImageUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+      return { backgroundImage: `url(${resolveMediaUrl(bg)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
     }
     if (bg.type === 'solid') {
       return { backgroundColor: bg.solid || '#dc2626' };
@@ -892,7 +929,7 @@ const Header = ({
       return { backgroundImage: `linear-gradient(90deg, ${bg.gradientFrom || '#dc2626'}, ${bg.gradientTo || '#f97316'})` };
     }
     if (bg.type === 'image' && bg.image) {
-      return { backgroundImage: `url(${resolveImageUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+      return { backgroundImage: `url(${resolveMediaUrl(bg.image)})`, backgroundSize: 'cover', backgroundPosition: 'center' };
     }
     return { backgroundImage: 'linear-gradient(90deg, #dc2626, #ea580c)' };
   };
@@ -942,7 +979,7 @@ const Header = ({
              <div 
                className="absolute inset-0 pointer-events-none z-0"
                style={{
-                 backgroundImage: `url('${resolveImageUrl(headerStarsEffect.image)}')`,
+                 backgroundImage: `url('${resolveMediaUrl(headerStarsEffect.image)}')`,
                  opacity: headerStarsEffect.opacity / 100,
                  animation: `pulse ${headerStarsEffect.animationSpeed === 'slow' ? '4s' : headerStarsEffect.animationSpeed === 'fast' ? '1s' : '2s'} cubic-bezier(0.4, 0, 0.6, 1) infinite`
                }}
@@ -975,7 +1012,7 @@ const Header = ({
                   {settings?.headerLogo && (
                     <>
                       <img 
-                        src={resolveImageUrl(settings.headerLogo)}
+                        src={resolveMediaUrl(settings.headerLogo)}
                         alt={settings?.siteName || 'Bela Amori'}
                         className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
                         style={{ height: `${logoRenderHeightPx}px` }}
@@ -1093,7 +1130,10 @@ const Header = ({
                       }}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      onFocus={() => setIsSearchFocused(true)}
+                      onFocus={() => {
+                        activateOpaqueHeader();
+                        setIsSearchFocused(true);
+                      }}
                       onKeyDown={handleKeyDown}
                       autoComplete="off"
                     />
@@ -1232,7 +1272,7 @@ const Header = ({
                                       <div className="w-full h-36 bg-white rounded-lg border border-gray-100 flex items-center justify-center overflow-hidden">
                                         {product.image ? (
                                           <img
-                                            src={resolveImageUrl(product.image)}
+                                            src={resolveMediaUrl(product.image)}
                                             alt={product.name}
                                             className="w-full h-full object-contain"
                                             loading="lazy"
@@ -1275,16 +1315,17 @@ const Header = ({
                 <div className="relative">
                   <button
                     type="button"
-                    className="relative group flex flex-col items-end justify-center cursor-pointer px-1 py-1 rounded-xl h-auto overflow-hidden transition-all duration-300 select-none"
+                    className={`relative group flex items-center cursor-pointer rounded-md bg-transparent hover:bg-white/10 hover:rounded-xl px-3 py-1.5 h-10 transition-all duration-200 ${
+                      user ? 'min-w-[190px] justify-between' : 'min-w-[108px]'
+                    }`}
                     onClick={handleAccountClick}
                   >
-                    {homeButtonEffectsNodes}
-                    <div className="relative z-10 flex items-center gap-1 font-bold text-white text-xs group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300 group-hover:-translate-y-0.5 group-active:-translate-y-0.5 transition-transform">
-                      <span className="truncate max-w-[100px] select-none">{user ? `Olá, ${user.name || 'Cliente'}` : 'Entrar / Cadastrar'}</span>
-                      <div className="relative">
-                        <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 group-active:scale-150 transition-transform duration-300"></div>
-                        <User className="w-5 h-5 drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" />
-                      </div>
+                    <div className="relative z-10 flex items-center gap-2 font-semibold text-white text-base">
+                      <User className="w-6 h-6" />
+                      <span className="truncate max-w-[150px]">{user ? `Olá, ${userDisplayName}` : 'Entrar'}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : 'rotate-0'}`}
+                      />
                     </div>
                   </button>
                   <AnimatePresence>
@@ -1361,12 +1402,12 @@ const Header = ({
                     }`}
                     onClick={() => {
                       if (!user) {
-                        navigate('/login');
+                        navigateToLoginTop();
                       }
                     }}
                   >
                     <div className="relative z-10 flex items-center gap-2 font-semibold text-white text-base">
-                      <User className="w-5 h-5" />
+                      <User className="w-6 h-6" />
                       <span className="truncate max-w-[150px]">{user ? `Olá, ${userDisplayName}` : 'Entrar'}</span>
                       <ChevronDown
                         className={`w-4 h-4 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : 'rotate-0'}`}
@@ -1448,8 +1489,7 @@ const Header = ({
                               <div className="p-3 border-b border-gray-100">
                                 <button
                                   onClick={() => {
-                                    navigate('/login');
-                                    setIsUserMenuOpen(false);
+                                    navigateToLoginTop();
                                   }}
                                   className="w-full text-center px-4 py-3 text-base font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded-md transition-colors"
                                 >
@@ -1472,8 +1512,7 @@ const Header = ({
                               <div className="p-2 space-y-1">
                                 <button
                                   onClick={() => {
-                                    navigate('/login');
-                                    setIsUserMenuOpen(false);
+                                    navigateToLoginTop();
                                   }}
                                   className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
                                 >
@@ -1482,8 +1521,7 @@ const Header = ({
                                 </button>
                                 <button
                                   onClick={() => {
-                                    navigate('/login');
-                                    setIsUserMenuOpen(false);
+                                    navigateToLoginTop();
                                   }}
                                   className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
                                 >
@@ -1492,8 +1530,7 @@ const Header = ({
                                 </button>
                                 <button
                                   onClick={() => {
-                                    navigate('/login');
-                                    setIsUserMenuOpen(false);
+                                    navigateToLoginTop();
                                   }}
                                   className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
                                 >
@@ -1535,10 +1572,12 @@ const Header = ({
                       )}
                     </div>
                   </div>
-                  <div className="flex flex-col items-start text-white leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300">
-                    <span className="text-xs font-normal">{cartTopText}</span>
-                    {cartBottomText ? <span className="text-base font-bold">{cartBottomText}</span> : null}
-                  </div>
+                  {shouldShowCartLabel ? (
+                    <div className="flex flex-col items-start text-white leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300">
+                      <span className="text-xs font-normal">{cartTopText}</span>
+                      {cartBottomText ? <span className="text-base font-bold">{cartBottomText}</span> : null}
+                    </div>
+                  ) : null}
 
                   {cartItemsCount === 0 && (
                     <div className="hidden md:block absolute top-full right-0 mt-2 w-[280px] max-w-[82vw] p-4 rounded-xl bg-white border border-gray-200 shadow-2xl opacity-0 translate-y-1 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 z-[120]">
@@ -1546,7 +1585,7 @@ const Header = ({
                         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-gray-100 to-primary-50 flex items-center justify-center mb-3">
                           {hasCustomCartEmptyIcon ? (
                             <img
-                              src={resolveImageUrl(cartEmptyIconUrl)}
+                              src={resolveMediaUrl(cartEmptyIconUrl)}
                               alt=""
                               className="w-11 h-11 object-contain"
                               loading="lazy"
@@ -1590,7 +1629,10 @@ const Header = ({
                       }}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      onFocus={() => setIsSearchFocused(true)}
+                      onFocus={() => {
+                        activateOpaqueHeader();
+                        setIsSearchFocused(true);
+                      }}
                       onKeyDown={handleKeyDown}
                       autoComplete="off"
                     />
@@ -1633,7 +1675,7 @@ const Header = ({
                                           <div className="w-full h-32 bg-white rounded-lg border border-gray-100 flex items-center justify-center overflow-hidden">
                                             {product.image ? (
                                               <img
-                                                src={resolveImageUrl(product.image)}
+                                                src={resolveMediaUrl(product.image)}
                                                 alt={product.name}
                                                 className="w-full h-full object-contain"
                                                 loading="lazy"
@@ -1768,7 +1810,10 @@ const Header = ({
               
               <div
                 className={`hidden md:flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-1' : 'gap-0'} cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden`}
-                onClick={() => setIsSidebarOpen(true)}
+                onClick={() => {
+                  activateOpaqueHeader();
+                  setIsSidebarOpen(true);
+                }}
               >
                 {homeButtonEffectsNodes}
 
@@ -1787,7 +1832,10 @@ const Header = ({
                   <li className="flex-1 h-full flex items-center md:hidden">
                     <button
                       type="button"
-                      onClick={() => setIsSidebarOpen(true)}
+                      onClick={() => {
+                        activateOpaqueHeader();
+                        setIsSidebarOpen(true);
+                      }}
                       className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
                     >
                       {homeButtonEffectsNodes}

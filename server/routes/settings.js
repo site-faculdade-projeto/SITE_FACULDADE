@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -55,6 +55,44 @@ const parseIpWhitelist = (rawValue) =>
     .split(/[\n,;\r\t ]+/)
     .map((value) => value.trim())
     .filter(Boolean);
+
+const normalizeCategoryKey = (value) => String(value || '')
+  .trim()
+  .toLowerCase()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '');
+
+const isActiveCategory = (value) => {
+  if (value === null || value === undefined || value === '') return true;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  const normalized = String(value).trim().toLowerCase();
+  if (['0', 'false', 'off', 'no'].includes(normalized)) return false;
+  if (['1', 'true', 'on', 'yes'].includes(normalized)) return true;
+  return Boolean(value);
+};
+
+const filterRestrictedNavItems = (navItems, categories) => {
+  const sourceNavItems = Array.isArray(navItems) ? navItems : [];
+  const sourceCategories = Array.isArray(categories) ? categories : [];
+  const restrictedKeys = new Set(
+    sourceCategories
+      .filter((category) => !isActiveCategory(category?.is_active))
+      .flatMap((category) => [
+        normalizeCategoryKey(category?.id),
+        normalizeCategoryKey(category?.slug),
+        normalizeCategoryKey(category?.name)
+      ])
+      .filter(Boolean)
+  );
+  if (restrictedKeys.size === 0) return sourceNavItems;
+  return sourceNavItems.filter((item) => {
+    const itemIdKey = normalizeCategoryKey(item?.id);
+    const itemLabelKey = normalizeCategoryKey(item?.label);
+    return !restrictedKeys.has(itemIdKey) && !restrictedKeys.has(itemLabelKey);
+  });
+};
 
 const ensureSettingsColumns = async () => {
   if (settingsColumnsReady) return;
@@ -364,6 +402,8 @@ if (rows.length > 0) {
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
   settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
+  const [categories] = await db.query('SELECT id, name, slug, is_active FROM categories');
+  settings.navItems = filterRestrictedNavItems(settings.navItems, categories);
   settings.navBackground = parseMixedField(settings.navBackground);
   settings.headerBackground = parseMixedField(settings.headerBackground);
   settings.footerBackground = parseMixedField(settings.footerBackground);

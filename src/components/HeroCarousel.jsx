@@ -4,27 +4,13 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const HeroCarousel = ({ paused, onSelectCategory }) => {
   const { banners, settings } = useData();
   const navigate = useNavigate();
   const location = useLocation();
   const activeSlides = banners.filter(b => b.active).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
   
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
@@ -229,9 +215,9 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
               {currentSlide.type === 'video' ? (
                 <video
                   ref={(el) => (videoRefs.current[current] = el)}
-                  src={resolveImageUrl(currentSlide.videoUrl)}
-                  poster={resolveImageUrl(currentSlide.posterUrl)}
-                  className="w-full h-full object-contain select-none"
+                  src={resolveMediaUrl(currentSlide.videoUrl)}
+                  poster={resolveMediaUrl(currentSlide.posterUrl)}
+                  className="w-full h-full object-cover select-none"
                   autoPlay
                   muted
                   loop
@@ -241,9 +227,9 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                 />
               ) : (
                 <img 
-                  src={resolveImageUrl(isMobileViewport && currentSlide.mobileImage ? currentSlide.mobileImage : currentSlide.image)}
+                  src={resolveMediaUrl(isMobileViewport && currentSlide.mobileImage ? currentSlide.mobileImage : currentSlide.image)}
                   alt={currentSlide.title}
-                  className="w-full h-full object-contain select-none"
+                  className="w-full h-full object-cover select-none"
                   draggable={false}
                   onDragStart={(e) => e.preventDefault()}
                   loading="lazy"

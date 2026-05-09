@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿// @vitest-environment node
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -348,6 +348,14 @@ describe('Seguranca da API', { timeout: 15000 }, () => {
     expect(brands.status).toBe(200);
     expect(categories.body[0]).not.toHaveProperty('created_at');
     expect(brands.body[0]).not.toHaveProperty('internal_note');
+  });
+
+  it('ignora include_inactive sem sessao admin valida', async () => {
+    const app = createApp();
+    const categories = await request(app).get('/api/products/categories/all?include_inactive=true');
+    expect(categories.status).toBe(200);
+    expect(Array.isArray(categories.body)).toBe(true);
+    expect(categories.body.every((category) => Number(category.is_active) === 1)).toBe(true);
   });
 
   it('nao retorna metadados desnecessarios em regras de cashback publicas', async () => {

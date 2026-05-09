@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Gamepad2, Shirt, Watch, Smartphone, BookOpen, Gift, Percent, Package } from 'lucide-react';
 import { useData } from '../context/DataContext';
+import { isCategoryPublic } from '@/lib/categoryVisibility';
 
 const categoryConfig = {
   'toys': { icon: Gamepad2, color: 'from-sky-400 to-blue-400' },
@@ -15,9 +16,7 @@ const categoryConfig = {
 
 const Categories = ({ selectedCategory, onSelectCategory }) => {
   const { categories: dbCategories } = useData();
-  const publicCategories = (dbCategories || []).filter(
-    (cat) => !(cat?.is_active === 0 || cat?.is_active === false)
-  );
+  const publicCategories = (dbCategories || []).filter(isCategoryPublic);
 
   const displayCategories = [
     { id: 'all', name: 'Todos os Produtos', icon: Gift, color: 'from-theme-primary to-theme-accent' },

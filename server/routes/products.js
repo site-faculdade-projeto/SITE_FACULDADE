@@ -101,6 +101,40 @@ const authenticateAdmin = (req, res, next) => {
   });
 };
 
+const hasValidAdminSession = async (req) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) return false;
+
+    const decoded = await new Promise((resolve, reject) => {
+      verifyAdminJwt(token, (err, payload) => {
+        if (err) return reject(err);
+        resolve(payload);
+      });
+    });
+    if (!decoded?.isAdmin && !decoded?.adminId) return false;
+
+    const adminId = decoded.adminId || decoded.id;
+    const sessionId = decoded.sessionId;
+    if (!adminId || !sessionId) return false;
+
+    const [sessions] = await db.query(
+      'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
+      [adminId, sessionId]
+    );
+    if (sessions.length === 0) return false;
+
+    const [admins] = await db.query(
+      'SELECT id FROM admin_users WHERE id = ? AND is_active = 1',
+      [adminId]
+    );
+    return admins.length > 0;
+  } catch {
+    return false;
+  }
+};
+
 // Validation Middleware
 const productValidation = [
   body('name').notEmpty().withMessage('Nome é obrigatório'),
@@ -232,7 +266,8 @@ router.get('/', async (req, res) => {
 // GET Categories (Helper for dropdown)
 router.get('/categories/all', async (req, res) => {
   try {
-    const includeInactive = req.query.include_inactive === 'true';
+    const wantsInactive = req.query.include_inactive === 'true';
+    const includeInactive = wantsInactive ? await hasValidAdminSession(req) : false;
     const query = includeInactive
       ? 'SELECT id, name, slug, is_active FROM categories ORDER BY name'
       : 'SELECT id, name, slug, is_active FROM categories WHERE is_active = 1 ORDER BY name';

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
+import { isCategoryPublic } from '@/lib/categoryVisibility';
 
 // Default items if settings are not available
 const NAV_ITEMS = [
@@ -37,9 +38,32 @@ const NAV_ITEMS = [
 const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   const { settings, categories } = useData();
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
-  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
+  const normalizeCategoryKey = (value) => normalizeId(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '');
   const hiddenIds = new Set((settings?.navHiddenIds || []).map(normalizeId));
-  const publicCategories = (categories || []).filter(isCategoryPublic);
+  const allCategories = categories || [];
+  const publicCategories = allCategories.filter(isCategoryPublic);
+  const categoryByKey = allCategories.reduce((acc, category) => {
+    const idKey = normalizeId(category?.id);
+    const slugKey = normalizeId(category?.slug);
+    if (idKey) acc.set(idKey, category);
+    if (slugKey) acc.set(slugKey, category);
+    return acc;
+  }, new Map());
+  const restrictedCategoryIds = new Set(
+    allCategories
+      .filter((category) => !isCategoryPublic(category))
+      .flatMap((category) => [
+        normalizeId(category?.id),
+        normalizeId(category?.slug),
+        normalizeCategoryKey(category?.id),
+        normalizeCategoryKey(category?.slug),
+        normalizeCategoryKey(category?.name)
+      ])
+      .filter(Boolean)
+  );
 
   // Lock body scroll when menu is open
   useEffect(() => {
@@ -59,13 +83,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
-    const matchedCategory = normalizedIdValue
-      ? publicCategories.find(cat => {
-          const catId = normalizeId(cat.id);
-          const catSlug = normalizeId(cat.slug);
-          return catId === normalizedIdValue || catSlug === normalizedIdValue;
-        })
-      : null;
+    const matchedCategory = normalizedIdValue ? categoryByKey.get(normalizedIdValue) || null : null;
     const normalizedId = matchedCategory ? matchedCategory.slug : rawId;
     const labelValue = item.label && item.label.trim()
       ? item.label.trim()
@@ -80,8 +98,15 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
         IconComponent = iconMap[iconValue] || Blocks;
     }
 
-    return { ...item, id: normalizedId, label: labelValue, icon: iconValue, isUrl, IconComponent };
-  }).filter(item => !hiddenIds.has(normalizeId(item.id)));
+    return { ...item, id: normalizedId, label: labelValue, icon: iconValue, isUrl, IconComponent, _matchedCategory: matchedCategory || null };
+  }).filter(item => {
+    const itemIdKey = normalizeId(item.id);
+    const itemIdLooseKey = normalizeCategoryKey(item.id);
+    const itemLabelLooseKey = normalizeCategoryKey(item.label);
+    if (restrictedCategoryIds.has(itemIdKey) || restrictedCategoryIds.has(itemIdLooseKey) || restrictedCategoryIds.has(itemLabelLooseKey)) return false;
+    if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
+    return !hiddenIds.has(normalizeId(item.id));
+  }).map(({ _matchedCategory, ...item }) => item);
 
   // 2. Identify DB categories NOT in configured items
   const iconMapReference = {

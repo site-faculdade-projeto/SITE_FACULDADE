@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import { useWishlist } from '@/context/WishlistContext';
 import { useData } from '@/context/DataContext';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }) => {
   const BagPlusIcon = ({ className, style }) => (
@@ -21,11 +22,6 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
   const { settings } = useData();
   const [imageError, setImageError] = useState(false);
   const [usingFallback, setUsingFallback] = useState(false);
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
 
   useEffect(() => {
     setImageError(false);
@@ -42,16 +38,6 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
 
   const displayImage = usingFallback ? product.image : (product.imageThumb || product.image);
 
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
 
   const handleAddToCart = (e) => {
     e.stopPropagation();
@@ -88,7 +74,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     if (isCustomAddButtonIcon) {
       return (
         <img
-          src={resolveImageUrl(addButtonIconUrl)}
+          src={resolveMediaUrl(addButtonIconUrl)}
           alt=""
           className={`${className} object-contain`}
           style={iconStyle}
@@ -125,7 +111,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         <div className="relative w-40 h-40 bg-gray-50/30 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center">
           {!imageError && (displayImage) ? (
             <img
-              src={resolveImageUrl(displayImage)}
+              src={resolveMediaUrl(displayImage)}
               alt={product.name}
               onError={handleImageError}
               loading="lazy"
@@ -216,7 +202,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       <div className="relative overflow-hidden aspect-[4/3] p-2 pt-8 sm:p-4 sm:pt-12 bg-gray-50/30 flex items-center justify-center">
         {!imageError && (displayImage) ? (
           <img
-            src={resolveImageUrl(displayImage)}
+            src={resolveMediaUrl(displayImage)}
             alt={product.name}
             onError={handleImageError}
             loading="lazy"

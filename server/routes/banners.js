@@ -3,6 +3,31 @@ const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+const normalizeHost = (value) => String(value || '').trim().toLowerCase();
+const getRequestHostName = (req) => {
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  if (forwardedHost) {
+    return forwardedHost.split(':')[0];
+  }
+  return String(req.hostname || '').trim();
+};
+const rewriteLocalMediaUrlForRequest = (value, req) => {
+  const raw = String(value || '').trim();
+  if (!raw) return value;
+  if (!/^https?:\/\//i.test(raw)) return value;
+  try {
+    const parsed = new URL(raw);
+    if (!LOCAL_HOSTS.has(normalizeHost(parsed.hostname))) return value;
+    const requestHost = getRequestHostName(req);
+    if (!requestHost || LOCAL_HOSTS.has(normalizeHost(requestHost))) return value;
+    parsed.hostname = requestHost;
+    return parsed.toString();
+  } catch {
+    return value;
+  }
+};
+
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
@@ -51,14 +76,14 @@ const authenticateAdmin = (req, res, next) => {
   });
 };
 
-const mapBannerRow = (row) => ({
+const mapBannerRow = (row, req) => ({
   id: row.id,
   title: row.title,
-  image: row.image,
-  mobileImage: row.mobile_image || null,
+  image: rewriteLocalMediaUrlForRequest(row.image, req),
+  mobileImage: row.mobile_image ? rewriteLocalMediaUrlForRequest(row.mobile_image, req) : null,
   type: row.media_type || 'image',
-  videoUrl: row.video_url || null,
-  posterUrl: row.poster_url || null,
+  videoUrl: row.video_url ? rewriteLocalMediaUrlForRequest(row.video_url, req) : null,
+  posterUrl: row.poster_url ? rewriteLocalMediaUrlForRequest(row.poster_url, req) : null,
   duration: row.duration ?? null,
   active: Boolean(row.active),
   gradient: row.gradient,
@@ -102,7 +127,7 @@ router.get('/', async (req, res) => {
       const [rows] = await db.query(
         'SELECT id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners ORDER BY created_at DESC'
       );
-      res.json(rows.map(mapBannerRow));
+      res.json(rows.map((row) => mapBannerRow(row, req)));
     } catch (error) {
       if (!isMissingColumnError(error)) {
         throw error;
@@ -110,7 +135,7 @@ router.get('/', async (req, res) => {
       const [rows] = await db.query(
         'SELECT id, title, image, active, gradient, bg_gradient FROM banners ORDER BY created_at DESC'
       );
-      res.json(rows.map(mapBannerRow));
+      res.json(rows.map((row) => mapBannerRow(row, req)));
     }
   } catch (error) {
     console.error('Erro ao buscar banners:', error);
@@ -146,7 +171,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
         'SELECT id, title, image, mobile_image, media_type, video_url, poster_url, duration, active, gradient, bg_gradient, link_type, link_value FROM banners WHERE id = ?',
         [bannerId]
       );
-      res.status(201).json(mapBannerRow(rows[0]));
+      res.status(201).json(mapBannerRow(rows[0], req));
     } catch (error) {
       if (!isMissingColumnError(error)) {
         throw error;
@@ -159,7 +184,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
         'SELECT id, title, image, active, gradient, bg_gradient FROM banners WHERE id = ?',
         [bannerId]
       );
-      res.status(201).json(mapBannerRow(rows[0]));
+      res.status(201).json(mapBannerRow(rows[0], req));
     }
   } catch (error) {
     console.error('Erro ao criar banner:', error);
@@ -198,7 +223,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       if (rows.length === 0) {
         return res.status(404).json({ message: 'Banner não encontrado.' });
       }
-      res.json(mapBannerRow(rows[0]));
+      res.json(mapBannerRow(rows[0], req));
     } catch (error) {
       if (!isMissingColumnError(error)) {
         throw error;
@@ -214,7 +239,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       if (rows.length === 0) {
         return res.status(404).json({ message: 'Banner não encontrado.' });
       }
-      res.json(mapBannerRow(rows[0]));
+      res.json(mapBannerRow(rows[0], req));
     }
   } catch (error) {
     console.error('Erro ao atualizar banner:', error);

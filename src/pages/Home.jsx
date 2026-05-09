@@ -14,6 +14,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
+import { isCategoryPublic } from '@/lib/categoryVisibility';
 
 const toBooleanSetting = (value, fallback = true) => {
   if (value === undefined || value === null) return fallback;
@@ -30,7 +31,7 @@ function Home() {
   const { user, logoutUser } = useAuth();
   const { products, categories: dbCategories, settings } = useData();
   const publicDbCategories = useMemo(
-    () => (dbCategories || []).filter((cat) => !(cat?.is_active === 0 || cat?.is_active === false)),
+    () => (dbCategories || []).filter(isCategoryPublic),
     [dbCategories]
   );
   const publicCategoryIds = useMemo(
@@ -405,7 +406,7 @@ function Home() {
         <div>
             <>
               {selectedCategory === 'all' && <HeroCarousel onSelectCategory={handleCategorySelect} />}
-              <div id="products" className="max-w-[1800px] mx-auto px-1.5 sm:px-4 lg:px-6 pt-6 pb-12">
+              <div id="products" className="max-w-[1800px] mx-auto px-1.5 sm:px-4 lg:px-6 pt-2 pb-12">
                 <div className="flex flex-col lg:flex-row gap-8">
                   {/* Sidebar Filters - Visible only when a category is selected */}
                   {selectedCategory !== 'all' && (

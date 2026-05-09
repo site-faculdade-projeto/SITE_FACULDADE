@@ -171,9 +171,9 @@ const Register = () => {
         onSelectCategory={() => navigate('/')}
       />
       
-      <main className="flex-grow flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-        <div id="register-form" className="max-w-4xl w-full bg-white rounded-xl shadow-lg overflow-hidden p-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+      <main className="flex-grow flex items-center justify-center py-12 px-2 sm:px-6 lg:px-8">
+        <div id="register-form" className="max-w-5xl w-full bg-white rounded-xl shadow-lg overflow-hidden p-4 sm:p-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-12">
             
             {/* Left Column - Instructions/Welcome (Optional or just filler to match 2-col layout) 
                 Or keep it single column centered if strict registration.
@@ -196,7 +196,7 @@ const Register = () => {
             </div>
 
             {/* Right Column - Register Form */}
-            <div className="space-y-6 border-t md:border-t-0 md:border-l border-gray-200 pt-8 md:pt-0 md:pl-12">
+            <div className="space-y-6 border-t md:border-t-0 md:border-l border-gray-200 pt-8 md:pt-0 md:pl-10">
               <h2 className="text-xl font-semibold text-center text-gray-700 mb-6">
                 Criar nova conta
               </h2>
@@ -245,7 +245,7 @@ const Register = () => {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="block text-xs text-gray-500 ml-1 mb-1">Data de Nascimento</label>
                     <input

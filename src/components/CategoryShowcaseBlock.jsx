@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, St
 import ProductCard from '@/components/ProductCard';
 import { formatCurrency } from '@/lib/utils';
 import { useData } from '@/context/DataContext';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const clamp = (value, min, max, fallback) => {
   const number = Number(value);
@@ -109,7 +110,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const [activeRoundFullVideoId, setActiveRoundFullVideoId] = useState('');
   const [isRoundPlayerMuted, setIsRoundPlayerMuted] = useState(true);
   const [visibleRoundVideoIds, setVisibleRoundVideoIds] = useState({});
-  const envApiBase = import.meta.env.VITE_API_URL;
 
   useEffect(() => {
     const handleResize = () => setViewportWidth(window.innerWidth);
@@ -117,19 +117,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `${apiBase}${url}`;
-  };
 
   const extractYouTubeVideoId = (value) => {
     const raw = String(value || '').trim();
@@ -619,7 +606,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     if (isCustomAddButtonIcon) {
       return (
         <img
-          src={resolveImageUrl(addButtonIconUrl)}
+          src={resolveMediaUrl(addButtonIconUrl)}
           alt=""
           className="object-contain"
           style={iconStyle}
@@ -767,7 +754,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           title={slide.alt || 'Abrir vitrine filtrada pela marca'}
         >
           <img
-            src={resolveImageUrl(slide.image)}
+            src={resolveMediaUrl(slide.image)}
             alt={slide.alt || 'Marca da vitrine'}
             className="object-contain"
             style={{ height: `${logoHeight}px`, width: 'auto', maxWidth: `${logoMaxWidth}px` }}
@@ -845,8 +832,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   {hasRectangleVideo ? (
                     <video
                       ref={(node) => setRoundVideoRef(entry.id, node)}
-                      src={resolveImageUrl(entry.video)}
-                      poster={entry.image ? resolveImageUrl(entry.image) : undefined}
+                      src={resolveMediaUrl(entry.video)}
+                      poster={entry.image ? resolveMediaUrl(entry.image) : undefined}
                       className={`h-full w-full pointer-events-none select-none ${roundImageObjectClass}`}
                       preload="metadata"
                       muted
@@ -869,7 +856,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     />
                   ) : (
                     <img
-                      src={resolveImageUrl(entry.image)}
+                      src={resolveMediaUrl(entry.image)}
                       alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
                       className={`h-full w-full ${roundImageObjectClass}`}
                       loading="lazy"
@@ -906,8 +893,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           {activeRoundEntry.video ? (
             <video
               key={`active-player-video-${activeRoundEntry.id}-${isRoundPlayerMuted ? 'muted' : 'sound'}`}
-              src={resolveImageUrl(activeRoundEntry.video)}
-              poster={activeRoundEntry.image ? resolveImageUrl(activeRoundEntry.image) : undefined}
+              src={resolveMediaUrl(activeRoundEntry.video)}
+              poster={activeRoundEntry.image ? resolveMediaUrl(activeRoundEntry.image) : undefined}
               className="h-full w-full object-contain"
               autoPlay
               controls={false}
@@ -926,7 +913,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             />
           ) : (
             <img
-              src={resolveImageUrl(activeRoundEntry.image)}
+              src={resolveMediaUrl(activeRoundEntry.image)}
               alt={activeRoundEntry.alt || activeRoundEntry.label || 'Imagem do banner'}
               className="h-full w-full object-cover"
             />
@@ -991,7 +978,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     <img
-                      src={resolveImageUrl(product.imageThumb || product.image)}
+                      src={resolveMediaUrl(product.imageThumb || product.image)}
                       alt={product.name}
                       className="h-20 w-20 rounded-lg object-contain bg-gray-50"
                       loading="lazy"
@@ -1078,7 +1065,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     aria-label="Abrir vitrine"
                   >
                     <img
-                      src={resolveImageUrl(showcase.bannerImage)}
+                      src={resolveMediaUrl(showcase.bannerImage)}
                       alt={showcase.bannerAlt || 'Banner da vitrine'}
                       className={`h-full transition-transform duration-300 ${shouldFillBannerFrame ? 'w-full object-fill' : 'w-auto max-w-full mx-auto object-contain'}`}
                       loading="lazy"
@@ -1234,7 +1221,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               aria-label="Abrir vitrine"
             >
               <img
-                src={resolveImageUrl(showcase.bannerImage)}
+                src={resolveMediaUrl(showcase.bannerImage)}
                 alt={showcase.bannerAlt || 'Banner da vitrine'}
                 className={`transition-transform mx-auto ${shouldFillBannerFrame ? 'h-full w-full object-fill rounded-xl' : (shouldMatchBannerHeightToCards ? 'h-full w-auto max-w-full object-contain rounded-xl' : 'w-full object-contain')}`}
                 style={shouldMatchBannerHeightToCards
@@ -1270,7 +1257,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           aria-label="Abrir vitrine"
         >
           <img
-            src={resolveImageUrl(showcase.bannerImage)}
+            src={resolveMediaUrl(showcase.bannerImage)}
             alt={showcase.bannerAlt || 'Banner da vitrine'}
             className="block w-full h-auto object-contain transition-transform"
             style={{ maxWidth: '100%' }}

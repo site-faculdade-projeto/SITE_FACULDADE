@@ -1,31 +1,17 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import mercadoLivreIcon from '@/assets/mercado-livre.png';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { isCategoryPublic } from '@/lib/categoryVisibility';
 
 const Footer = ({ onSelectCategory }) => {
   const { settings, categories } = useData();
   const navigate = useNavigate();
   const location = useLocation();
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
-  const isCategoryPublic = (category) => !(category?.is_active === 0 || category?.is_active === false);
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
@@ -38,7 +24,7 @@ const Footer = ({ onSelectCategory }) => {
     if (slugKey) acc.set(slugKey, category);
     return acc;
   }, new Map());
-  const footerLogoSrc = resolveImageUrl(settings?.footerLogo);
+  const footerLogoSrc = resolveMediaUrl(settings?.footerLogo);
   const resolveExternalUrl = (url, fallback) => {
     const raw = String(url || '').trim();
     if (!raw) return fallback;
@@ -55,7 +41,7 @@ const Footer = ({ onSelectCategory }) => {
   const footerStyle = footerBackgroundType === 'image'
     ? {
         backgroundImage: footerBackground.image
-          ? `url(${resolveImageUrl(footerBackground.image)})`
+          ? `url(${resolveMediaUrl(footerBackground.image)})`
           : `linear-gradient(to bottom right, #111827, #581c87)`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
@@ -168,7 +154,7 @@ const Footer = ({ onSelectCategory }) => {
         if (settings?.instagramIcon) {
           return (
             <img 
-              src={resolveImageUrl(settings.instagramIcon)}
+              src={resolveMediaUrl(settings.instagramIcon)}
               alt="Instagram"
               className="w-full h-full object-cover"
             />
@@ -185,7 +171,7 @@ const Footer = ({ onSelectCategory }) => {
         if (settings?.tiktokIcon) {
           return (
             <img 
-              src={resolveImageUrl(settings.tiktokIcon)}
+              src={resolveMediaUrl(settings.tiktokIcon)}
               alt="TikTok"
               className="w-full h-full object-cover"
             />
@@ -206,7 +192,7 @@ const Footer = ({ onSelectCategory }) => {
         if (settings?.youtubeIcon) {
           return (
             <img 
-              src={resolveImageUrl(settings.youtubeIcon)} 
+              src={resolveMediaUrl(settings.youtubeIcon)} 
               alt="Youtube"
               className="w-full h-full object-cover"
             />
@@ -220,7 +206,7 @@ const Footer = ({ onSelectCategory }) => {
     },
     {
       icon: ({ className }) => {
-        const src = settings?.shopeeIcon ? resolveImageUrl(settings.shopeeIcon) : "https://assets.zyrosite.com/dbwjAn00lnF2YTgH/logo-shopee-2-D9lrtwm7drZpywZd.png";
+        const src = settings?.shopeeIcon ? resolveMediaUrl(settings.shopeeIcon) : "https://assets.zyrosite.com/dbwjAn00lnF2YTgH/logo-shopee-2-D9lrtwm7drZpywZd.png";
         return (
           <img 
             src={src}
@@ -235,7 +221,7 @@ const Footer = ({ onSelectCategory }) => {
     },
     {
       icon: ({ className }) => {
-        const src = settings?.mercadolivreIcon ? resolveImageUrl(settings.mercadolivreIcon) : mercadoLivreIcon;
+        const src = settings?.mercadolivreIcon ? resolveMediaUrl(settings.mercadolivreIcon) : mercadoLivreIcon;
         return (
           <img 
             src={src}
@@ -253,7 +239,7 @@ const Footer = ({ onSelectCategory }) => {
         if (settings?.amazonIcon) {
           return (
             <img 
-              src={resolveImageUrl(settings.amazonIcon)}
+              src={resolveMediaUrl(settings.amazonIcon)}
               alt="Amazon"
               className="w-full h-full object-cover"
             />
