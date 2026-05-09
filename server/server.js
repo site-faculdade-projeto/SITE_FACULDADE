@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -7,6 +7,14 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('./database');
 const { verifyAdminJwtSync } = require('./jwt');
+const { enqueueEvent, enqueuePerformanceMetric } = require('./services/eventService');
+const {
+  registerRateLimitEvent,
+  register5xxEvent,
+  registerHealthcheckFailure,
+  registerHealthcheckSuccess
+} = require('./services/alertService');
+const { buildStatusSnapshot } = require('./services/statusService');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const productRoutes = require('./routes/products');
@@ -26,6 +34,7 @@ const simulationRoutes = require('./routes/simulations');
 const uploadRoutes = require('./routes/upload');
 const searchRoutes = require('./routes/search');
 const bannerRoutes = require('./routes/banners');
+const analyticsRoutes = require('./routes/analytics');
 const path = require('path');
 const fs = require('fs');
 
@@ -201,34 +210,6 @@ const isAdminRequest = req => {
   }
 };
 
-let auditReady = false;
-const ensureAuditLogsTable = async () => {
-  if (auditReady) return;
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS audit_logs (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      admin_id INT NULL,
-      action VARCHAR(100) NOT NULL,
-      details JSON NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-  `);
-  auditReady = true;
-};
-
-const logAudit = async (action, details) => {
-  try {
-    await ensureAuditLogsTable();
-    await db.query(
-      'INSERT INTO audit_logs (admin_id, action, details) VALUES (?, ?, ?)',
-      [null, action, JSON.stringify(details || {})]
-    );
-  } catch (error) {
-    console.error('Erro ao registrar auditoria:', error);
-  }
-};
-
 app.set('trust proxy', 1);
 
 app.use(helmet({
@@ -286,6 +267,25 @@ app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:3000',
   credentials: true, // Allow cookies
 }));
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api')) return next();
+  const startedAt = process.hrtime.bigint();
+  res.on('finish', () => {
+    const elapsedNs = process.hrtime.bigint() - startedAt;
+    const durationMs = Number(elapsedNs) / 1e6;
+    enqueuePerformanceMetric({
+      metricName: 'http_request',
+      route: req.originalUrl?.split('?')[0] || req.path || '',
+      method: req.method,
+      durationMs,
+      statusCode: res.statusCode,
+      metadata: {
+        contentLength: Number(res.getHeader('content-length') || 0) || 0
+      }
+    });
+  });
+  return next();
+});
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
@@ -293,11 +293,24 @@ app.use('/api', rateLimit({
   legacyHeaders: false,
   handler: async (req, res) => {
     const ipAddress = getIpAddress(req);
-    await logAudit('RATE_LIMIT_EXCEEDED', {
+    enqueueEvent({
+      category: 'security',
+      action: 'RATE_LIMIT_EXCEEDED',
+      severity: 'warning',
+      source: 'server-rate-limit',
+      actorType: 'ip',
+      actorId: ipAddress || null,
+      ipAddress,
+      userAgent: (req.headers['user-agent'] || '').slice(0, 255),
+      details: {
+        path: req.originalUrl,
+        method: req.method
+      }
+    });
+    await registerRateLimitEvent({
       ipAddress,
       path: req.originalUrl,
-      method: req.method,
-      userAgent: (req.headers['user-agent'] || '').slice(0, 255)
+      method: req.method
     });
     res.status(429).json({ success: false, message: 'Muitas requisições. Tente novamente em alguns minutos.' });
   }
@@ -396,10 +409,56 @@ app.use('/api/simulations', simulationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
-// Basic API Health Check
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true });
+// Detailed API Health Check
+app.get('/api/health', async (req, res) => {
+  const startedAt = Date.now();
+  try {
+    await db.query('SELECT 1 AS ok');
+    registerHealthcheckSuccess();
+    return res.json({
+      ok: true,
+      uptimeSeconds: Math.floor(process.uptime()),
+      responseTimeMs: Date.now() - startedAt,
+      timestamp: new Date().toISOString(),
+      services: {
+        database: 'ok'
+      }
+    });
+  } catch (error) {
+    enqueueEvent({
+      category: 'system',
+      action: 'HEALTHCHECK_FAILED',
+      severity: 'error',
+      source: 'healthcheck',
+      actorType: 'system',
+      details: {
+        message: error?.message || 'unknown_error'
+      }
+    });
+    await registerHealthcheckFailure({
+      message: error?.message || 'healthcheck_failed'
+    });
+    return res.status(503).json({
+      ok: false,
+      uptimeSeconds: Math.floor(process.uptime()),
+      responseTimeMs: Date.now() - startedAt,
+      timestamp: new Date().toISOString(),
+      services: {
+        database: 'down'
+      }
+    });
+  }
+});
+
+// Detailed dependencies status
+app.get('/api/status', async (req, res) => {
+  const snapshot = await buildStatusSnapshot();
+  if (snapshot.ok) {
+    return res.json(snapshot);
+  }
+  return res.status(503).json(snapshot);
 });
 
 // Frontend SPA fallback for non-API routes
@@ -413,6 +472,25 @@ app.get(/^\/(?!api\/).*/, (req, res) => {
 // Error Handling Middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
+  enqueueEvent({
+    category: 'system',
+    action: 'UNHANDLED_API_ERROR',
+    severity: 'error',
+    source: 'express-error-middleware',
+    actorType: 'system',
+    ipAddress: getIpAddress(req),
+    userAgent: (req.headers['user-agent'] || '').slice(0, 255),
+    details: {
+      method: req.method,
+      path: req.originalUrl,
+      message: err?.message || 'internal_error'
+    }
+  });
+  register5xxEvent({
+    method: req.method,
+    path: req.originalUrl,
+    statusCode: 500
+  });
   res.status(500).json({ 
     success: false, 
     message: process.env.NODE_ENV === 'production' ? 'Internal Server Error' : err.message 

@@ -268,3 +268,64 @@ CREATE TABLE IF NOT EXISTS site_settings (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS system_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  action VARCHAR(120) NOT NULL,
+  severity ENUM('info', 'warning', 'error', 'critical') NOT NULL DEFAULT 'info',
+  source VARCHAR(120) NULL,
+  actor_type VARCHAR(30) NULL,
+  actor_id VARCHAR(120) NULL,
+  ip_address VARCHAR(45) NULL,
+  user_agent VARCHAR(255) NULL,
+  details JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS security_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  action VARCHAR(120) NOT NULL,
+  severity ENUM('info', 'warning', 'error', 'critical') NOT NULL DEFAULT 'warning',
+  source VARCHAR(120) NULL,
+  actor_type VARCHAR(30) NULL,
+  actor_id VARCHAR(120) NULL,
+  ip_address VARCHAR(45) NULL,
+  user_agent VARCHAR(255) NULL,
+  details JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  admin_id INT NULL,
+  action VARCHAR(120) NOT NULL,
+  entity_type VARCHAR(80) NULL,
+  entity_id VARCHAR(120) NULL,
+  old_value JSON NULL,
+  new_value JSON NULL,
+  ip_address VARCHAR(45) NULL,
+  details JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  event_name VARCHAR(120) NOT NULL,
+  actor_type VARCHAR(30) NULL,
+  actor_id VARCHAR(120) NULL,
+  session_id VARCHAR(120) NULL,
+  page VARCHAR(255) NULL,
+  metadata JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS performance_metrics (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  metric_name VARCHAR(120) NOT NULL,
+  route VARCHAR(255) NULL,
+  method VARCHAR(10) NULL,
+  duration_ms DECIMAL(10, 2) NULL,
+  status_code INT NULL,
+  metadata JSON NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

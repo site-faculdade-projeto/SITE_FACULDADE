@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
+import { trackEvent } from '@/lib/analytics';
 
 const ProductPage = () => {
   const { id } = useParams();
@@ -45,6 +46,15 @@ const ProductPage = () => {
     fetchProduct();
     window.scrollTo(0, 0);
   }, [id]);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    trackEvent('product_view', {
+      product_id: product.id,
+      category: product.category || null,
+      price: Number(product.promotionalPrice || product.price || 0)
+    });
+  }, [product?.id]);
 
   if (loading) {
     return (

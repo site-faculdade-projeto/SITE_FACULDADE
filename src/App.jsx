@@ -24,6 +24,7 @@ import SalesCalculator from '@/pages/admin/SalesCalculator';
 import ContactMessages from '@/pages/admin/ContactMessages';
 import SearchTrendsManager from '@/pages/admin/SearchTrends';
 import AuditLogs from '@/pages/admin/AuditLogs';
+import Observability from '@/pages/admin/Observability';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -41,6 +42,7 @@ import Maintenance from '@/pages/Maintenance';
 import { Toaster } from '@/components/ui/toaster';
 import GlobalStyles from '@/components/GlobalStyles';
 import CookieConsentManager from '@/components/CookieConsentManager';
+import AnalyticsTracker from '@/components/AnalyticsTracker';
 
 const RequireAuth = ({ children }) => {
   const { isAdmin } = useAuth();
@@ -89,6 +91,7 @@ const App = () => {
         <CartProvider>
           <WishlistProvider>
             <Router>
+              <AnalyticsTracker />
               <MaintenanceGate>
                 <Routes>
                 {/* Public Routes */}
@@ -131,6 +134,7 @@ const App = () => {
                 <Route path="contact-messages" element={<ContactMessages />} />
                 <Route path="search-trends" element={<SearchTrendsManager />} />
                 <Route path="audit-logs" element={<AuditLogs />} />
+                <Route path="observability" element={<Observability />} />
               </Route>
 
               {/* Fallback */}

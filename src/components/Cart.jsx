@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 import { formatCurrency } from '@/lib/utils';
+import { trackEvent } from '@/lib/analytics';
 const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -50,6 +51,10 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
   }, [isOpen]);
 
   const handleCheckout = () => {
+    trackEvent('begin_checkout', {
+      items_count: items.reduce((acc, item) => acc + Number(item.quantity || 0), 0),
+      subtotal
+    });
     onClose();
     navigate('/checkout');
   };

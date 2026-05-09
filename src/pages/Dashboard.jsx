@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   Heart,
   User,
@@ -37,6 +37,7 @@ const Dashboard = () => {
     clearCart 
   } = useCart();
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState('orders');
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -185,6 +186,15 @@ const Dashboard = () => {
   };
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const tabFromUrl = params.get('tab');
+    const validTabs = new Set(['orders', 'wallet', 'personal', 'addresses', 'wishlist', 'auth']);
+    if (tabFromUrl && validTabs.has(tabFromUrl)) {
+      setActiveTab(tabFromUrl);
+    }
+  }, [location.search]);
 
   const handleLogout = () => {
     setShowLogoutConfirm(true);

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import BackToTop from '@/components/BackToTop';
 import axios from 'axios';
+import { trackEvent } from '@/lib/analytics';
 import { 
   Truck, 
   MapPin, 
@@ -404,6 +405,13 @@ const Checkout = () => {
           if (successStatuses.includes(response.status)) {
              resolve();
              setPaymentResult(response); // Define o resultado primeiro para bloquear o redirect
+             trackEvent('checkout_completed', {
+               payment_id: response.id || null,
+               status: response.status || null,
+               payment_method_id: response.payment_method_id || null,
+               transaction_amount: Number(total || 0),
+               items_count: cartItems.reduce((acc, item) => acc + Number(item.quantity || 0), 0)
+             });
              clearCart(); // Depois limpa o carrinho
              toast({
                 title: "Pedido realizado com sucesso! 🎉",

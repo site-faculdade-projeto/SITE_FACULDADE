@@ -3,6 +3,10 @@ const router = express.Router();
 const db = require('../database');
 const bcrypt = require('bcrypt');
 const { verifyAdminJwt } = require('../jwt');
+const {
+  registerAdminMutationEvent,
+  registerAdminPermissionChangeEvent
+} = require('../services/adminSecurityService');
 
 const sanitizeText = value => {
   if (value === undefined || value === null) return value;
@@ -173,7 +177,39 @@ const logAudit = async (action, details, adminId) => {
   }
 };
 
+const isTableMissingError = (error) => {
+  const code = String(error?.code || '');
+  const message = String(error?.message || '').toLowerCase();
+  return code === 'ER_NO_SUCH_TABLE' || message.includes('doesn\'t exist');
+};
+
+const parseNumeric = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 router.use(authenticateAdmin);
+router.use((req, res, next) => {
+  const method = String(req.method || '').toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return next();
+  const path = req.path || '';
+  if (path.startsWith('/audit-logs')) return next();
+  const ipAddress = getIpAddress(req);
+  const userAgent = (req.headers['user-agent'] || '').slice(0, 255);
+
+  res.on('finish', () => {
+    if (res.statusCode >= 400) return;
+    registerAdminMutationEvent({
+      adminId: req.adminId,
+      adminRole: req.adminRole,
+      method,
+      path,
+      ipAddress,
+      userAgent
+    });
+  });
+  return next();
+});
 
 router.get('/audit-logs', async (req, res) => {
   try {
@@ -226,6 +262,152 @@ router.delete('/audit-logs/:id', async (req, res) => {
   } catch (error) {
     console.error('Erro ao excluir auditoria:', error);
     res.status(500).json({ success: false, message: 'Erro ao excluir auditoria.' });
+  }
+});
+
+router.get('/observability/overview', async (req, res) => {
+  try {
+    const [securityCountRows] = await db.query(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= NOW() - INTERVAL 24 HOUR THEN 1 ELSE 0 END) AS recent
+       FROM security_logs`
+    );
+    const [systemCountRows] = await db.query(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN severity IN ('error', 'critical') AND created_at >= NOW() - INTERVAL 24 HOUR THEN 1 ELSE 0 END) AS criticalRecent
+       FROM system_logs`
+    );
+    const [analyticsCountRows] = await db.query(
+      `SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= NOW() - INTERVAL 24 HOUR THEN 1 ELSE 0 END) AS recent
+       FROM analytics_events`
+    );
+    const [performanceCountRows] = await db.query(
+      `SELECT
+         COUNT(*) AS total,
+         AVG(duration_ms) AS avgDurationMs,
+         SUM(CASE WHEN duration_ms >= 2000 THEN 1 ELSE 0 END) AS slowCount
+       FROM performance_metrics
+       WHERE created_at >= NOW() - INTERVAL 24 HOUR`
+    );
+    const [slowRoutesRows] = await db.query(
+      `SELECT route, method, ROUND(AVG(duration_ms), 2) AS avgDurationMs, COUNT(*) AS hits
+       FROM performance_metrics
+       WHERE created_at >= NOW() - INTERVAL 24 HOUR
+       GROUP BY route, method
+       HAVING AVG(duration_ms) >= 500
+       ORDER BY avgDurationMs DESC
+       LIMIT 5`
+    );
+    const [topEventsRows] = await db.query(
+      `SELECT event_name, COUNT(*) AS total
+       FROM analytics_events
+       WHERE created_at >= NOW() - INTERVAL 24 HOUR
+       GROUP BY event_name
+       ORDER BY total DESC
+       LIMIT 8`
+    );
+
+    return res.json({
+      success: true,
+      summary: {
+        securityLogsTotal: parseNumeric(securityCountRows[0]?.total),
+        securityLogsRecent24h: parseNumeric(securityCountRows[0]?.recent),
+        systemLogsTotal: parseNumeric(systemCountRows[0]?.total),
+        systemCriticalRecent24h: parseNumeric(systemCountRows[0]?.criticalRecent),
+        analyticsEventsTotal: parseNumeric(analyticsCountRows[0]?.total),
+        analyticsEventsRecent24h: parseNumeric(analyticsCountRows[0]?.recent),
+        performanceMetricsRecent24h: parseNumeric(performanceCountRows[0]?.total),
+        performanceAvgDurationMs24h: parseNumeric(performanceCountRows[0]?.avgDurationMs),
+        performanceSlowCount24h: parseNumeric(performanceCountRows[0]?.slowCount)
+      },
+      slowRoutes: slowRoutesRows || [],
+      topAnalyticsEvents: topEventsRows || []
+    });
+  } catch (error) {
+    if (isTableMissingError(error)) {
+      return res.json({
+        success: true,
+        summary: {
+          securityLogsTotal: 0,
+          securityLogsRecent24h: 0,
+          systemLogsTotal: 0,
+          systemCriticalRecent24h: 0,
+          analyticsEventsTotal: 0,
+          analyticsEventsRecent24h: 0,
+          performanceMetricsRecent24h: 0,
+          performanceAvgDurationMs24h: 0,
+          performanceSlowCount24h: 0
+        },
+        slowRoutes: [],
+        topAnalyticsEvents: []
+      });
+    }
+    console.error('Erro ao buscar overview de observabilidade:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao buscar observabilidade.' });
+  }
+});
+
+router.get('/analytics/funnel-summary', async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT
+         SUM(CASE WHEN event_name = 'page_view' THEN 1 ELSE 0 END) AS pageViews,
+         SUM(CASE WHEN event_name = 'product_view' THEN 1 ELSE 0 END) AS productViews,
+         SUM(CASE WHEN event_name = 'add_to_cart' THEN 1 ELSE 0 END) AS addToCart,
+         SUM(CASE WHEN event_name = 'begin_checkout' THEN 1 ELSE 0 END) AS beginCheckout,
+         SUM(CASE WHEN event_name = 'checkout_completed' THEN 1 ELSE 0 END) AS checkoutCompleted
+       FROM analytics_events
+       WHERE created_at >= NOW() - INTERVAL 24 HOUR`
+    );
+    const stats = rows[0] || {};
+    const pageViews = parseNumeric(stats.pageViews);
+    const productViews = parseNumeric(stats.productViews);
+    const addToCart = parseNumeric(stats.addToCart);
+    const beginCheckout = parseNumeric(stats.beginCheckout);
+    const checkoutCompleted = parseNumeric(stats.checkoutCompleted);
+
+    const productViewRate = pageViews > 0 ? Number(((productViews / pageViews) * 100).toFixed(2)) : 0;
+    const addToCartRate = productViews > 0 ? Number(((addToCart / productViews) * 100).toFixed(2)) : 0;
+    const checkoutStartRate = addToCart > 0 ? Number(((beginCheckout / addToCart) * 100).toFixed(2)) : 0;
+    const checkoutSuccessRate = beginCheckout > 0 ? Number(((checkoutCompleted / beginCheckout) * 100).toFixed(2)) : 0;
+
+    return res.json({
+      success: true,
+      window: '24h',
+      funnel: {
+        pageViews,
+        productViews,
+        addToCart,
+        beginCheckout,
+        checkoutCompleted
+      },
+      rates: {
+        productViewRate,
+        addToCartRate,
+        checkoutStartRate,
+        checkoutSuccessRate
+      }
+    });
+  } catch (error) {
+    if (isTableMissingError(error)) {
+      return res.json({
+        success: true,
+        window: '24h',
+        funnel: {
+          pageViews: 0,
+          productViews: 0,
+          addToCart: 0,
+          beginCheckout: 0,
+          checkoutCompleted: 0
+        },
+        rates: {
+          productViewRate: 0,
+          addToCartRate: 0,
+          checkoutStartRate: 0,
+          checkoutSuccessRate: 0
+        }
+      });
+    }
+    console.error('Erro ao buscar funil analytics:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao buscar funil analytics.' });
   }
 });
 
@@ -487,10 +669,11 @@ router.put('/admins/:id', requireSuperAdmin, async (req, res) => {
   const { name, email, role, password, isActive } = req.body;
 
   try {
-    const [existing] = await db.query('SELECT id, password_hash FROM admin_users WHERE id = ?', [id]);
+    const [existing] = await db.query('SELECT id, password_hash, role, is_active FROM admin_users WHERE id = ?', [id]);
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: 'Administrador não encontrado.' });
     }
+    const beforeAdmin = existing[0];
 
     const passwordHash = password && password.trim() !== ''
       ? await bcrypt.hash(password, await bcrypt.genSalt(10))
@@ -514,6 +697,28 @@ router.put('/admins/:id', requireSuperAdmin, async (req, res) => {
         targetAdminId: id,
         ipAddress: getIpAddress(req),
         userAgent: (req.headers['user-agent'] || '').slice(0, 255)
+      }, req.adminId);
+    }
+    const roleChanged = String(beforeAdmin.role || '') !== String(role || '');
+    const activeChanged = Number(beforeAdmin.is_active) !== Number(isActive);
+    if (roleChanged || activeChanged) {
+      await registerAdminPermissionChangeEvent({
+        adminId: req.adminId,
+        actorRole: req.adminRole,
+        targetAdminId: id,
+        oldRole: beforeAdmin.role,
+        newRole: role,
+        oldIsActive: Number(beforeAdmin.is_active),
+        newIsActive: Number(isActive),
+        ipAddress: getIpAddress(req)
+      });
+      await logAudit('ADMIN_PERMISSION_CHANGE', {
+        targetAdminId: id,
+        oldRole: beforeAdmin.role,
+        newRole: role,
+        oldIsActive: Number(beforeAdmin.is_active),
+        newIsActive: Number(isActive),
+        ipAddress: getIpAddress(req)
       }, req.adminId);
     }
     res.json({ success: true, message: 'Administrador atualizado com sucesso.' });

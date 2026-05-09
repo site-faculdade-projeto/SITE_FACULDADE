@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -7,6 +7,7 @@ const rateLimit = require('express-rate-limit');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const db = require('../database');
+const { registerAdminLoginEvent } = require('../services/adminSecurityService');
 
 // Configure Nodemailer Helper
 async function getTransporter() {
@@ -821,6 +822,16 @@ router.post('/admin/login', authLimiter, [
       ipAddress: sessionIp,
       userAgent: sessionUserAgent
     });
+    const loginAnomaly = await registerAdminLoginEvent({
+      adminId: admin.id,
+      email: admin.email,
+      ipAddress: sessionIp,
+      userAgent: sessionUserAgent,
+      source: 'admin-login'
+    });
+    if (loginAnomaly.triggered) {
+      await logAudit('ADMIN_LOGIN_UNUSUAL_HOUR', loginAnomaly.details, admin.id);
+    }
 
     res.json({
       success: true,
@@ -907,6 +918,16 @@ router.post('/admin/login/verify-2fa', authLimiter, [
       ipAddress: sessionIp,
       userAgent: sessionUserAgent
     }, admin.id);
+    const loginAnomaly = await registerAdminLoginEvent({
+      adminId: admin.id,
+      email: admin.email,
+      ipAddress: sessionIp,
+      userAgent: sessionUserAgent,
+      source: 'admin-login-2fa'
+    });
+    if (loginAnomaly.triggered) {
+      await logAudit('ADMIN_LOGIN_UNUSUAL_HOUR', loginAnomaly.details, admin.id);
+    }
 
     return res.json({
       success: true,

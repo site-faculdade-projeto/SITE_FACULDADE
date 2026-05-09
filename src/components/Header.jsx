@@ -1,10 +1,11 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShoppingCart, 
   ShoppingBag,
   Package,
+  Heart,
   User, 
   Menu, 
   X, 
@@ -127,6 +128,13 @@ const Header = ({
     }
     onAuthClick();
   };
+  const userDisplayName = (user?.name || 'Cliente').trim();
+  const userInitials = userDisplayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(part => part[0]?.toUpperCase() || '')
+    .join('') || 'C';
   const resolveImageUrl = (url) => {
     if (!url) return '';
     if (url.startsWith('data:')) return url;
@@ -1271,7 +1279,6 @@ const Header = ({
                     onClick={handleAccountClick}
                   >
                     {homeButtonEffectsNodes}
-                    <span className="relative z-10 text-[10px] text-white/90 group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300 select-none">Bem-vindo(a)</span>
                     <div className="relative z-10 flex items-center gap-1 font-bold text-white text-xs group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300 group-hover:-translate-y-0.5 group-active:-translate-y-0.5 transition-transform">
                       <span className="truncate max-w-[100px] select-none">{user ? `Olá, ${user.name || 'Cliente'}` : 'Entrar / Cadastrar'}</span>
                       <div className="relative">
@@ -1319,19 +1326,19 @@ const Header = ({
                 {/* Vertical Separator */}
                 <div className="h-6 w-px bg-white/30 mx-1"></div>
 
-                <Button variant="ghost" onClick={onCartClick} className="relative group flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-hidden transition-all duration-300">
+                <Button
+                  variant="ghost"
+                  onClick={onCartClick}
+                  className="relative group flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-visible transition-all duration-300 max-[380px]:gap-0 max-[380px]:px-0.5"
+                >
                   {homeButtonEffectsNodes}
-                  <div className="relative">
+                  <div className="relative shrink-0">
                     {renderCartButtonIcon('group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300')}
                     {cartItemsCount > 0 && (
-                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white">
+                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white z-20">
                         {cartItemsCount}
                       </span>
                     )}
-                  </div>
-                  <div className="flex flex-col items-start text-white leading-tight group-hover:text-yellow-200 group-active:text-yellow-200 transition-colors duration-300">
-                    <span className="text-[10px] font-normal">{cartTopText}</span>
-                    {cartBottomText ? <span className="text-xs font-bold">{cartBottomText}</span> : null}
                   </div>
                 </Button>
               </div>
@@ -1342,66 +1349,160 @@ const Header = ({
 
 
                 {/* Account */}
-                <div 
+                <div
                   className="user-menu-container relative"
+                  onMouseEnter={() => setIsUserMenuOpen(true)}
+                  onMouseLeave={() => setIsUserMenuOpen(false)}
                 >
-                  <div
-                    className="relative group flex flex-col items-end justify-center cursor-pointer hover:bg-white/10 px-4 py-2 rounded-xl min-w-[150px] h-auto overflow-hidden transition-all duration-300"
+                  <button
+                    type="button"
+                    className={`relative group flex items-center cursor-pointer rounded-md bg-transparent hover:bg-white/10 hover:rounded-xl px-3 py-1.5 h-10 transition-all duration-200 ${
+                      user ? 'min-w-[190px] justify-between' : 'min-w-[108px]'
+                    }`}
                     onClick={() => {
-                      if (user) {
-                        setIsUserMenuOpen(!isUserMenuOpen);
-                      } else {
+                      if (!user) {
                         navigate('/login');
                       }
                     }}
                   >
-                    {homeButtonEffectsNodes}
-
-                    <span className="relative z-10 text-xs text-white/90 group-hover:text-yellow-100 transition-colors duration-300">Bem-vindo(a)</span>
-                    <div className="relative z-10 flex items-center gap-2 font-bold text-white text-base group-hover:text-yellow-200 transition-colors duration-300 group-hover:-translate-y-0.5 transition-transform">
-                      <span className="truncate max-w-[150px]">{user ? `Olá, ${user.name || 'Cliente'}` : 'Entrar / Cadastrar'}</span>
-                      <div className="relative">
-                        <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
-                        <User className="w-6 h-6 drop-shadow-sm" />
-                      </div>
+                    <div className="relative z-10 flex items-center gap-2 font-semibold text-white text-base">
+                      <User className="w-5 h-5" />
+                      <span className="truncate max-w-[150px]">{user ? `Olá, ${userDisplayName}` : 'Entrar'}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : 'rotate-0'}`}
+                      />
                     </div>
-                  </div>
+                  </button>
 
                   {/* User Dropdown Menu */}
                   <AnimatePresence>
-                    {isUserMenuOpen && user && (
+                    {isUserMenuOpen && (
                       <motion.div
                         initial={{ opacity: 0, y: 10, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
                         transition={{ duration: 0.2 }}
-                        className="absolute top-full right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 z-50"
+                        className="absolute top-full right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-100 z-50 overflow-hidden"
                       >
                         {/* Little triangle arrow pointing up */}
                         <div className="absolute -top-2 right-6 w-4 h-4 bg-white rotate-45 border-t border-l border-gray-100 z-50"></div>
                         
-                        <div className="relative z-10 flex flex-col p-2 gap-1">
-                           <button
-                             onClick={() => {
-                               navigate('/minha-conta');
-                               setIsUserMenuOpen(false);
-                             }}
-                             className="w-full text-left px-4 py-2.5 text-sm font-bold text-white bg-theme-primary hover:bg-theme-primary-dark rounded-lg transition-colors flex items-center justify-center shadow-sm"
-                           >
-                             Minha Conta
-                           </button>
-                           
-                           <div className="h-px bg-gray-100 my-1"></div>
-                           
-                           <button
-                             onClick={() => {
-                               onLogout();
-                               setIsUserMenuOpen(false);
-                             }}
-                             className="w-full text-left px-4 py-2.5 text-sm font-medium text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors flex items-center justify-center border border-gray-200"
-                           >
-                             Sair
-                           </button>
+                        <div className="relative z-10">
+                          {user ? (
+                            <>
+                              <div className="px-4 py-4 border-b border-gray-100 flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-full border-2 border-theme-primary text-theme-primary font-bold flex items-center justify-center">
+                                  {userInitials}
+                                </div>
+                                <p className="text-gray-900 font-semibold truncate">{userDisplayName}</p>
+                              </div>
+
+                              <div className="p-2 space-y-1">
+                                <button
+                                  onClick={() => {
+                                    navigate('/minha-conta?tab=personal');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <User className="w-4 h-4 text-theme-primary" />
+                                  Meus Dados
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    navigate('/minha-conta?tab=orders');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <Package className="w-4 h-4 text-theme-primary" />
+                                  Meus Pedidos
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    navigate('/minha-conta?tab=wishlist');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <Heart className="w-4 h-4 text-theme-primary" />
+                                  Favoritos
+                                </button>
+                              </div>
+
+                              <div className="border-t border-gray-100 px-4 py-3 text-sm text-gray-700">
+                                Não é {userDisplayName.split(' ')[0] || 'você'}?{' '}
+                                <button
+                                  onClick={() => {
+                                    onLogout();
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="font-semibold text-theme-primary hover:underline"
+                                >
+                                  Sair
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <div>
+                              <div className="p-3 border-b border-gray-100">
+                                <button
+                                  onClick={() => {
+                                    navigate('/login');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-center px-4 py-3 text-base font-semibold text-white bg-indigo-700 hover:bg-indigo-800 rounded-md transition-colors"
+                                >
+                                  Acessar minha conta
+                                </button>
+                                <p className="mt-3 text-base text-gray-800">
+                                  Não tem conta?{' '}
+                                  <button
+                                    onClick={() => {
+                                      navigate('/cadastro');
+                                      setIsUserMenuOpen(false);
+                                    }}
+                                    className="font-semibold text-indigo-700 hover:underline"
+                                  >
+                                    Cadastrar.
+                                  </button>
+                                </p>
+                              </div>
+
+                              <div className="p-2 space-y-1">
+                                <button
+                                  onClick={() => {
+                                    navigate('/login');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <User className="w-4 h-4 text-theme-primary" />
+                                  Meus Dados
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    navigate('/login');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <Package className="w-4 h-4 text-theme-primary" />
+                                  Meus Pedidos
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    navigate('/login');
+                                    setIsUserMenuOpen(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                >
+                                  <Heart className="w-4 h-4 text-theme-primary" />
+                                  Favoritos
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </motion.div>
                     )}

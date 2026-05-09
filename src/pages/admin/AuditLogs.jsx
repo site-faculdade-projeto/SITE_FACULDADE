@@ -5,6 +5,116 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 
+const ACTION_I18N = {
+  LOGIN_FAILED: {
+    label: 'Falha no login',
+    description: 'Alguém tentou entrar e errou as credenciais.'
+  },
+  LOGIN_FAILED_THRESHOLD: {
+    label: 'Muitas falhas de login',
+    description: 'Houve várias tentativas de login inválidas em pouco tempo.'
+  },
+  LOGIN_SUCCESS: {
+    label: 'Login realizado',
+    description: 'Um usuário entrou com sucesso.'
+  },
+  ADMIN_LOGIN_FAILED: {
+    label: 'Falha no login admin',
+    description: 'Tentativa de acesso ao painel com dados inválidos.'
+  },
+  ADMIN_LOGIN_FAILED_THRESHOLD: {
+    label: 'Muitas falhas no login admin',
+    description: 'Várias tentativas inválidas no painel admin em sequência.'
+  },
+  ADMIN_LOGIN_SUCCESS: {
+    label: 'Login admin realizado',
+    description: 'Um administrador entrou com sucesso no painel.'
+  },
+  ADMIN_LOGIN_SUCCESS_2FA: {
+    label: 'Login admin com 2FA',
+    description: 'Administrador entrou usando verificação em duas etapas.'
+  },
+  ADMIN_LOGIN_UNUSUAL_HOUR: {
+    label: 'Login admin em horário incomum',
+    description: 'Login admin detectado fora do horário padrão esperado.'
+  },
+  ADMIN_LOGIN_2FA_REQUIRED: {
+    label: '2FA exigido no admin',
+    description: 'Foi solicitado código de verificação para concluir o login admin.'
+  },
+  ADMIN_LOGIN_2FA_FAILED: {
+    label: 'Falha no 2FA admin',
+    description: 'Código de verificação do admin informado de forma incorreta.'
+  },
+  PASSWORD_CHANGED: {
+    label: 'Senha alterada',
+    description: 'A senha de uma conta foi alterada.'
+  },
+  PASSWORD_RESET: {
+    label: 'Redefinição de senha',
+    description: 'Foi solicitada ou concluída uma redefinição de senha.'
+  },
+  PROFILE_UPDATED: {
+    label: 'Perfil atualizado',
+    description: 'Dados de perfil do usuário foram atualizados.'
+  },
+  ORDER_CREATED: {
+    label: 'Pedido criado',
+    description: 'Um novo pedido foi registrado no sistema.'
+  },
+  ORDER_PAYMENT_STATUS: {
+    label: 'Status de pagamento atualizado',
+    description: 'O status do pagamento de um pedido mudou.'
+  },
+  ORDER_CANCELED: {
+    label: 'Pedido cancelado',
+    description: 'Um pedido foi cancelado.'
+  },
+  ADMIN_CREATED: {
+    label: 'Administrador criado',
+    description: 'Uma nova conta de administrador foi criada.'
+  },
+  ADMIN_UPDATED: {
+    label: 'Administrador atualizado',
+    description: 'Dados de um administrador foram alterados.'
+  },
+  ADMIN_PASSWORD_UPDATED: {
+    label: 'Senha de admin atualizada',
+    description: 'A senha de um administrador foi alterada.'
+  },
+  ADMIN_DELETED: {
+    label: 'Administrador removido',
+    description: 'Uma conta de administrador foi excluída.'
+  },
+  ADMIN_PERMISSION_CHANGE: {
+    label: 'Permissões de admin alteradas',
+    description: 'Perfil/permissões de administrador foram modificados.'
+  },
+  AUTH_RATE_LIMIT: {
+    label: 'Limite de tentativas de autenticação',
+    description: 'Muitas tentativas de autenticação em pouco tempo.'
+  },
+  RATE_LIMIT_EXCEEDED: {
+    label: 'Limite de requisições excedido',
+    description: 'Um IP fez requisições demais e foi temporariamente limitado.'
+  },
+  HEALTHCHECK_FAILED: {
+    label: 'Falha no health check',
+    description: 'Uma checagem interna de saúde do sistema falhou.'
+  },
+  UNHANDLED_API_ERROR: {
+    label: 'Erro interno da API',
+    description: 'A API registrou um erro inesperado durante uma requisição.'
+  },
+  ANTIFRAUD_CHECK: {
+    label: 'Análise antifraude',
+    description: 'O pedido passou por uma validação automática de risco.'
+  }
+};
+
+const getActionLabel = (action) => ACTION_I18N[action]?.label || action;
+const getActionDescription = (action) => ACTION_I18N[action]?.description || 'Evento interno registrado pelo sistema.';
+
 const AuditLogs = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -191,6 +301,34 @@ const AuditLogs = () => {
     return AlertTriangle;
   };
 
+  const filterOptions = [
+    '',
+    'LOGIN_FAILED',
+    'LOGIN_FAILED_THRESHOLD',
+    'LOGIN_SUCCESS',
+    'ADMIN_LOGIN_FAILED',
+    'ADMIN_LOGIN_FAILED_THRESHOLD',
+    'ADMIN_LOGIN_SUCCESS',
+    'ADMIN_LOGIN_SUCCESS_2FA',
+    'ADMIN_LOGIN_UNUSUAL_HOUR',
+    'PASSWORD_CHANGED',
+    'PASSWORD_RESET',
+    'PROFILE_UPDATED',
+    'ORDER_CREATED',
+    'ORDER_PAYMENT_STATUS',
+    'ORDER_CANCELED',
+    'ADMIN_CREATED',
+    'ADMIN_UPDATED',
+    'ADMIN_PASSWORD_UPDATED',
+    'ADMIN_DELETED',
+    'ADMIN_PERMISSION_CHANGE',
+    'AUTH_RATE_LIMIT',
+    'RATE_LIMIT_EXCEEDED',
+    'HEALTHCHECK_FAILED',
+    'UNHANDLED_API_ERROR',
+    'ANTIFRAUD_CHECK'
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -218,25 +356,11 @@ const AuditLogs = () => {
             value={actionFilter}
             onChange={(event) => setActionFilter(event.target.value)}
           >
-            <option value="">Todas as ações</option>
-            <option value="LOGIN_FAILED">LOGIN_FAILED</option>
-            <option value="LOGIN_FAILED_THRESHOLD">LOGIN_FAILED_THRESHOLD</option>
-            <option value="LOGIN_SUCCESS">LOGIN_SUCCESS</option>
-            <option value="ADMIN_LOGIN_FAILED">ADMIN_LOGIN_FAILED</option>
-            <option value="ADMIN_LOGIN_FAILED_THRESHOLD">ADMIN_LOGIN_FAILED_THRESHOLD</option>
-            <option value="ADMIN_LOGIN_SUCCESS">ADMIN_LOGIN_SUCCESS</option>
-            <option value="PASSWORD_CHANGED">PASSWORD_CHANGED</option>
-            <option value="PASSWORD_RESET">PASSWORD_RESET</option>
-            <option value="PROFILE_UPDATED">PROFILE_UPDATED</option>
-            <option value="ORDER_CREATED">ORDER_CREATED</option>
-            <option value="ORDER_PAYMENT_STATUS">ORDER_PAYMENT_STATUS</option>
-            <option value="ORDER_CANCELED">ORDER_CANCELED</option>
-            <option value="ADMIN_CREATED">ADMIN_CREATED</option>
-            <option value="ADMIN_UPDATED">ADMIN_UPDATED</option>
-            <option value="ADMIN_PASSWORD_UPDATED">ADMIN_PASSWORD_UPDATED</option>
-            <option value="ADMIN_DELETED">ADMIN_DELETED</option>
-            <option value="AUTH_RATE_LIMIT">AUTH_RATE_LIMIT</option>
-            <option value="RATE_LIMIT_EXCEEDED">RATE_LIMIT_EXCEEDED</option>
+            {filterOptions.map((option) => (
+              <option key={option || 'all'} value={option}>
+                {option ? getActionLabel(option) : 'Todas as ações'}
+              </option>
+            ))}
           </select>
           <Button
             variant="secondary"
@@ -329,9 +453,12 @@ const AuditLogs = () => {
                     )}
                     <td className="p-4 text-gray-600 dark:text-gray-300">{formatDate(log.created_at)}</td>
                     <td className="p-4">
-                      <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${getBadgeStyles(log.action)}`}>
+                      <span
+                        className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${getBadgeStyles(log.action)}`}
+                        title={getActionDescription(log.action)}
+                      >
                         <BadgeIcon className="h-3.5 w-3.5" />
-                        {log.action}
+                        {getActionLabel(log.action)}
                       </span>
                     </td>
                     <td className="p-4 text-gray-600 dark:text-gray-300">{log.admin_id ?? 'Sistema'}</td>

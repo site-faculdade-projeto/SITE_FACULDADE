@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp } from 'lucide-react';
+import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 // Configuration for Admin Layout Customization
@@ -29,6 +29,7 @@ const MENU_ITEMS = [
   { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages' },
   { icon: Mail, label: 'Newsletter', path: '/entrar-99x-log/newsletter' },
   { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs' },
+  { icon: Activity, label: 'Observabilidade', path: '/entrar-99x-log/observability' },
 ];
 
 const AdminLayout = () => {

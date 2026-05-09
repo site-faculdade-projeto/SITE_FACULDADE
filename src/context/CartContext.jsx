@@ -1,4 +1,5 @@
-﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { trackEvent } from '@/lib/analytics';
 
 const CartContext = createContext();
 
@@ -52,6 +53,11 @@ export const CartProvider = ({ children }) => {
       return [...prevItems, { ...product, quantity }];
     });
     setIsCartOpen(true);
+    trackEvent('add_to_cart', {
+      product_id: product?.id || null,
+      quantity,
+      price: Number(product?.promotionalPrice || product?.price || 0)
+    });
   };
 
   const updateCartQuantity = (productId, quantity) => {
