@@ -41,6 +41,15 @@ const ROUND_VIDEO_PREVIEW_START_FALLBACK = 0;
 const ROUND_VIDEO_PREVIEW_DURATION_MIN = 1;
 const ROUND_VIDEO_PREVIEW_DURATION_MAX = 15;
 const ROUND_VIDEO_PREVIEW_DURATION_FALLBACK = 3;
+const ROUND_AUTO_ADVANCE_SECONDS_MIN = 2;
+const ROUND_AUTO_ADVANCE_SECONDS_MAX = 30;
+const ROUND_AUTO_ADVANCE_SECONDS_FALLBACK = 5;
+const ROUND_CARDS_TOP_SPACING_MIN = 0;
+const ROUND_CARDS_TOP_SPACING_MAX = 140;
+const ROUND_CARDS_TOP_SPACING_FALLBACK = 56;
+const ROUND_CARDS_BOTTOM_SPACING_MIN = 0;
+const ROUND_CARDS_BOTTOM_SPACING_MAX = 140;
+const ROUND_CARDS_BOTTOM_SPACING_FALLBACK = 20;
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
@@ -109,7 +118,22 @@ const normalizeRoundImageLinks = (value) => {
     fitImageToCircle: source.fitImageToCircle !== false,
     rectangleWidth: clampInt(source.rectangleWidth, ROUND_RECT_WIDTH_MIN, ROUND_RECT_WIDTH_MAX, ROUND_RECT_WIDTH_FALLBACK),
     rectangleHeight: clampInt(source.rectangleHeight, ROUND_RECT_HEIGHT_MIN, ROUND_RECT_HEIGHT_MAX, ROUND_RECT_HEIGHT_FALLBACK),
+    cardsTopSpacing: clampInt(source.cardsTopSpacing, ROUND_CARDS_TOP_SPACING_MIN, ROUND_CARDS_TOP_SPACING_MAX, ROUND_CARDS_TOP_SPACING_FALLBACK),
+    cardsBottomSpacing: clampInt(source.cardsBottomSpacing, ROUND_CARDS_BOTTOM_SPACING_MIN, ROUND_CARDS_BOTTOM_SPACING_MAX, ROUND_CARDS_BOTTOM_SPACING_FALLBACK),
     showLabel: source.showLabel !== false,
+    labelColor: typeof source.labelColor === 'string' && source.labelColor.trim()
+      ? String(source.labelColor).trim().slice(0, 32)
+      : '#6a4d45',
+    labelItalic: source.labelItalic === true,
+    labelWeight: [400, 500, 600, 700, 800].includes(Number(source.labelWeight))
+      ? Number(source.labelWeight)
+      : 600,
+    labelUppercase: source.labelUppercase !== false,
+    labelInsideImage: source.labelInsideImage === true,
+    arrowButtonsEnabled: source.arrowButtonsEnabled !== false,
+    roundedCorners: source.roundedCorners !== false,
+    transitionEnabled: source.transitionEnabled !== false,
+    productPreviewEnabled: source.productPreviewEnabled !== false,
     previewOnScrollEnabled: source.previewOnScrollEnabled !== false,
     previewMuted: source.previewMuted !== false,
     previewStartSeconds: clampInt(
@@ -123,6 +147,12 @@ const normalizeRoundImageLinks = (value) => {
       ROUND_VIDEO_PREVIEW_DURATION_MIN,
       ROUND_VIDEO_PREVIEW_DURATION_MAX,
       ROUND_VIDEO_PREVIEW_DURATION_FALLBACK
+    ),
+    autoAdvanceSeconds: clampInt(
+      source.autoAdvanceSeconds,
+      ROUND_AUTO_ADVANCE_SECONDS_MIN,
+      ROUND_AUTO_ADVANCE_SECONDS_MAX,
+      ROUND_AUTO_ADVANCE_SECONDS_FALLBACK
     ),
     items
   };
@@ -913,8 +943,11 @@ const CategoryShowcaseManager = () => {
             const roundLabelSizeInputKey = `${item.id}:round-label-size`;
             const roundRectWidthInputKey = `${item.id}:round-rectangle-width`;
             const roundRectHeightInputKey = `${item.id}:round-rectangle-height`;
+            const roundCardsTopSpacingInputKey = `${item.id}:round-cards-top-spacing`;
+            const roundCardsBottomSpacingInputKey = `${item.id}:round-cards-bottom-spacing`;
             const roundPreviewStartInputKey = `${item.id}:round-preview-start`;
             const roundPreviewDurationInputKey = `${item.id}:round-preview-duration`;
+            const roundAutoAdvanceInputKey = `${item.id}:round-auto-advance-seconds`;
             return (
             <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -1307,6 +1340,104 @@ const CategoryShowcaseManager = () => {
                       />
                       Mostrar texto abaixo da imagem
                     </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.labelInsideImage === true}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            labelInsideImage: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Posicionar texto dentro da imagem
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.labelItalic === true}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            labelItalic: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Texto em itálico
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.labelUppercase !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            labelUppercase: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Texto em maiúsculas
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.arrowButtonsEnabled !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            arrowButtonsEnabled: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir botões de navegação
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.roundedCorners !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            roundedCorners: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Arredondar card retangular
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.transitionEnabled !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            transitionEnabled: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Ativar transição entre cards
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={roundImageLinks.productPreviewEnabled !== false}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            productPreviewEnabled: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir prévia de produto abaixo do card
+                    </label>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
                     {roundImageLinks.displayShape === 'rectangle' ? (
@@ -1369,8 +1500,99 @@ const CategoryShowcaseManager = () => {
                             className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                           />
                         </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Distância título ↔ cards (retangular) (px)</label>
+                          <input
+                            type="number"
+                            min={ROUND_CARDS_TOP_SPACING_MIN}
+                            max={ROUND_CARDS_TOP_SPACING_MAX}
+                            value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundCardsTopSpacingInputKey)
+                              ? numericInputDrafts[roundCardsTopSpacingInputKey]
+                              : (roundImageLinks.cardsTopSpacing ?? ROUND_CARDS_TOP_SPACING_FALLBACK)}
+                            onChange={(e) => setNumericDraft(roundCardsTopSpacingInputKey, e.target.value)}
+                            onBlur={(e) => commitNumericDraft({
+                              key: roundCardsTopSpacingInputKey,
+                              rawValue: e.target.value,
+                              min: ROUND_CARDS_TOP_SPACING_MIN,
+                              max: ROUND_CARDS_TOP_SPACING_MAX,
+                              fallback: ROUND_CARDS_TOP_SPACING_FALLBACK,
+                              onCommit: (value) => updateItem(item.id, {
+                                roundImageLinks: {
+                                  ...roundImageLinks,
+                                  cardsTopSpacing: value
+                                }
+                              })
+                            })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Distância abaixo dos cards (retangular) (px)</label>
+                          <input
+                            type="number"
+                            min={ROUND_CARDS_BOTTOM_SPACING_MIN}
+                            max={ROUND_CARDS_BOTTOM_SPACING_MAX}
+                            value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundCardsBottomSpacingInputKey)
+                              ? numericInputDrafts[roundCardsBottomSpacingInputKey]
+                              : (roundImageLinks.cardsBottomSpacing ?? ROUND_CARDS_BOTTOM_SPACING_FALLBACK)}
+                            onChange={(e) => setNumericDraft(roundCardsBottomSpacingInputKey, e.target.value)}
+                            onBlur={(e) => commitNumericDraft({
+                              key: roundCardsBottomSpacingInputKey,
+                              rawValue: e.target.value,
+                              min: ROUND_CARDS_BOTTOM_SPACING_MIN,
+                              max: ROUND_CARDS_BOTTOM_SPACING_MAX,
+                              fallback: ROUND_CARDS_BOTTOM_SPACING_FALLBACK,
+                              onCommit: (value) => updateItem(item.id, {
+                                roundImageLinks: {
+                                  ...roundImageLinks,
+                                  cardsBottomSpacing: value
+                                }
+                              })
+                            })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                        </div>
                       </>
                     ) : null}
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor do texto</label>
+                      <input
+                        type="color"
+                        value={typeof roundImageLinks.labelColor === 'string' ? roundImageLinks.labelColor : '#6a4d45'}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            labelColor: e.target.value
+                          }
+                        })}
+                        className="h-10 w-full rounded-lg border border-gray-300 bg-white p-1 dark:bg-gray-900 dark:border-gray-800"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Peso da fonte</label>
+                      <select
+                        value={[400, 500, 600, 700, 800].includes(Number(roundImageLinks.labelWeight)) ? Number(roundImageLinks.labelWeight) : 600}
+                        onChange={(e) => updateItem(item.id, {
+                          roundImageLinks: {
+                            ...roundImageLinks,
+                            labelWeight: Number(e.target.value)
+                          }
+                        })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value={400}>Normal</option>
+                        <option value={500}>Médio</option>
+                        <option value={600}>Seminegrito</option>
+                        <option value={700}>Negrito</option>
+                        <option value={800}>Extranegrito</option>
+                      </select>
+                    </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho das imagens redondas (px)</label>
                       <input
@@ -1523,6 +1745,35 @@ const CategoryShowcaseManager = () => {
                               roundImageLinks: {
                                 ...roundImageLinks,
                                 previewDurationSeconds: value
+                              }
+                            })
+                          })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Troca automática do card central (s)</label>
+                        <input
+                          type="number"
+                          min={ROUND_AUTO_ADVANCE_SECONDS_MIN}
+                          max={ROUND_AUTO_ADVANCE_SECONDS_MAX}
+                          value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundAutoAdvanceInputKey)
+                            ? numericInputDrafts[roundAutoAdvanceInputKey]
+                            : (roundImageLinks.autoAdvanceSeconds ?? ROUND_AUTO_ADVANCE_SECONDS_FALLBACK)}
+                          onChange={(e) => setNumericDraft(roundAutoAdvanceInputKey, e.target.value)}
+                          onBlur={(e) => commitNumericDraft({
+                            key: roundAutoAdvanceInputKey,
+                            rawValue: e.target.value,
+                            min: ROUND_AUTO_ADVANCE_SECONDS_MIN,
+                            max: ROUND_AUTO_ADVANCE_SECONDS_MAX,
+                            fallback: ROUND_AUTO_ADVANCE_SECONDS_FALLBACK,
+                            onCommit: (value) => updateItem(item.id, {
+                              roundImageLinks: {
+                                ...roundImageLinks,
+                                autoAdvanceSeconds: value
                               }
                             })
                           })}

@@ -311,11 +311,27 @@ function Home() {
           fitImageToCircle: item?.roundImageLinks?.fitImageToCircle !== false,
           rectangleWidth: Number.isFinite(Number(item?.roundImageLinks?.rectangleWidth)) ? Number(item.roundImageLinks.rectangleWidth) : 180,
           rectangleHeight: Number.isFinite(Number(item?.roundImageLinks?.rectangleHeight)) ? Number(item.roundImageLinks.rectangleHeight) : 260,
+          cardsTopSpacing: Number.isFinite(Number(item?.roundImageLinks?.cardsTopSpacing)) ? Number(item.roundImageLinks.cardsTopSpacing) : 56,
+          cardsBottomSpacing: Number.isFinite(Number(item?.roundImageLinks?.cardsBottomSpacing)) ? Number(item.roundImageLinks.cardsBottomSpacing) : 20,
           showLabel: item?.roundImageLinks?.showLabel !== false,
+          labelColor: typeof item?.roundImageLinks?.labelColor === 'string' && item.roundImageLinks.labelColor.trim()
+            ? String(item.roundImageLinks.labelColor).trim()
+            : '#6a4d45',
+          labelItalic: item?.roundImageLinks?.labelItalic === true,
+          labelWeight: [400, 500, 600, 700, 800].includes(Number(item?.roundImageLinks?.labelWeight))
+            ? Number(item.roundImageLinks.labelWeight)
+            : 600,
+          labelUppercase: item?.roundImageLinks?.labelUppercase !== false,
+          labelInsideImage: item?.roundImageLinks?.labelInsideImage === true,
+          arrowButtonsEnabled: item?.roundImageLinks?.arrowButtonsEnabled !== false,
+          roundedCorners: item?.roundImageLinks?.roundedCorners !== false,
+          transitionEnabled: item?.roundImageLinks?.transitionEnabled !== false,
+          productPreviewEnabled: item?.roundImageLinks?.productPreviewEnabled !== false,
           previewOnScrollEnabled: item?.roundImageLinks?.previewOnScrollEnabled !== false,
           previewMuted: item?.roundImageLinks?.previewMuted !== false,
           previewStartSeconds: Number.isFinite(Number(item?.roundImageLinks?.previewStartSeconds)) ? Number(item.roundImageLinks.previewStartSeconds) : 0,
           previewDurationSeconds: Number.isFinite(Number(item?.roundImageLinks?.previewDurationSeconds)) ? Number(item.roundImageLinks.previewDurationSeconds) : 3,
+          autoAdvanceSeconds: Number.isFinite(Number(item?.roundImageLinks?.autoAdvanceSeconds)) ? Number(item.roundImageLinks.autoAdvanceSeconds) : 5,
           items: Array.isArray(item?.roundImageLinks?.items)
             ? item.roundImageLinks.items.map((entry, entryIndex) => ({
               id: String(entry?.id || `round-option-${index}-${entryIndex}`),
@@ -392,7 +408,7 @@ function Home() {
         <meta name="description" content={`Descubra a coleção vibrante de brinquedos, roupas, acessórios e produtos educativos da ${settings?.siteName || 'Bela Amori'}. Seguro, divertido e projetado para mentes jovens e curiosas.`} />
       </Helmet>
       
-      <div className="min-h-screen">
+      <div className="min-h-screen overflow-x-hidden">
         <Header 
           cartItemsCount={cartItemsCount}
           onCartClick={() => setIsCartOpen(true)}

@@ -84,7 +84,13 @@ const ProductGrid = ({
       }
 
       entries.push(
-        <div key={`showcase-${showcase.id}`} className="w-full" style={{ gridColumn: '1 / -1' }}>
+        <div
+          key={`showcase-${showcase.id}`}
+          className="relative w-auto max-w-none -mx-1.5 sm:-mx-4 lg:-mx-6 overflow-x-clip px-1 sm:px-2 lg:px-2"
+          style={{
+            gridColumn: '1 / -1'
+          }}
+        >
           <CategoryShowcaseBlock
             showcase={showcase}
             onAddToCart={onAddToCart}

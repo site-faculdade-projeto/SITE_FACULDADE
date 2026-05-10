@@ -1,0 +1,6 @@
+﻿PACOTE COMPLETO HOSTINGER - COPIAR E SUBSTITUIR
+
+1) public_html: copie e substitua no public_html do dominio.
+2) nodejs: copie e substitua na pasta da aplicacao Node.
+3) uploads: ja incluido em nodejs/uploads.
+4) apos substituir, reinicie o app Node na Hostinger.

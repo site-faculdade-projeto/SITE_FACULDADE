@@ -56,6 +56,15 @@ const ROUND_VIDEO_PREVIEW_START_FALLBACK = 0;
 const ROUND_VIDEO_PREVIEW_DURATION_MIN = 1;
 const ROUND_VIDEO_PREVIEW_DURATION_MAX = 15;
 const ROUND_VIDEO_PREVIEW_DURATION_FALLBACK = 3;
+const ROUND_AUTO_ADVANCE_SECONDS_MIN = 2;
+const ROUND_AUTO_ADVANCE_SECONDS_MAX = 30;
+const ROUND_AUTO_ADVANCE_SECONDS_FALLBACK = 5;
+const ROUND_CARDS_TOP_SPACING_MIN = 0;
+const ROUND_CARDS_TOP_SPACING_MAX = 140;
+const ROUND_CARDS_TOP_SPACING_FALLBACK = 56;
+const ROUND_CARDS_BOTTOM_SPACING_MIN = 0;
+const ROUND_CARDS_BOTTOM_SPACING_MAX = 140;
+const ROUND_CARDS_BOTTOM_SPACING_FALLBACK = 20;
 
 const normalizeTitleStyle = (value) => {
   const source = value || {};
@@ -94,6 +103,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundCardObserverRef = useRef(null);
   const roundVideoRefs = useRef({});
   const roundCardRefs = useRef({});
+  const roundPreviewViewportRef = useRef(null);
+  const roundPreviewDragRef = useRef({
+    isDragging: false,
+    startX: 0,
+    deltaX: 0,
+    suppressClick: false
+  });
+  const roundWindowTransitionTimeoutRef = useRef(null);
   const roundPlayerProductsRailRef = useRef(null);
   const roundPlayerProductsDragRef = useRef({
     isDragging: false,
@@ -108,6 +125,12 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const [matchedBannerHeightPx, setMatchedBannerHeightPx] = useState(null);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1440);
   const [activeRoundFullVideoId, setActiveRoundFullVideoId] = useState('');
+  const [activeRoundPreviewIndex, setActiveRoundPreviewIndex] = useState(0);
+  const [roundPreviewViewportWidth, setRoundPreviewViewportWidth] = useState(0);
+  const [isRoundPreviewDragging, setIsRoundPreviewDragging] = useState(false);
+  const [roundWindowDragOffsetX, setRoundWindowDragOffsetX] = useState(0);
+  const [isRoundWindowTransitioning, setIsRoundWindowTransitioning] = useState(false);
+  const [roundWindowTransitionDirection, setRoundWindowTransitionDirection] = useState(1);
   const [isRoundPlayerMuted, setIsRoundPlayerMuted] = useState(true);
   const [visibleRoundVideoIds, setVisibleRoundVideoIds] = useState({});
 
@@ -116,7 +139,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-
 
   const extractYouTubeVideoId = (value) => {
     const raw = String(value || '').trim();
@@ -168,6 +190,11 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       query.set('start', '0');
     }
     return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${query.toString()}`;
+  };
+
+  const toYouTubeThumbnailUrl = (videoId) => {
+    if (!videoId) return '';
+    return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
   };
 
   const setRoundVideoRef = (id, node) => {
@@ -228,11 +255,23 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     fitImageToCircle: true,
     rectangleWidth: ROUND_RECT_WIDTH_FALLBACK,
     rectangleHeight: ROUND_RECT_HEIGHT_FALLBACK,
+    cardsTopSpacing: ROUND_CARDS_TOP_SPACING_FALLBACK,
+    cardsBottomSpacing: ROUND_CARDS_BOTTOM_SPACING_FALLBACK,
     showLabel: true,
+    labelColor: '#6a4d45',
+    labelItalic: false,
+    labelWeight: 600,
+    labelUppercase: true,
+    labelInsideImage: false,
+    arrowButtonsEnabled: true,
+    roundedCorners: true,
+    transitionEnabled: true,
+    productPreviewEnabled: true,
     previewOnScrollEnabled: true,
     previewMuted: true,
     previewStartSeconds: ROUND_VIDEO_PREVIEW_START_FALLBACK,
     previewDurationSeconds: ROUND_VIDEO_PREVIEW_DURATION_FALLBACK,
+    autoAdvanceSeconds: ROUND_AUTO_ADVANCE_SECONDS_FALLBACK,
     items: []
   };
   const isRectangleCardLayout = roundImageLinks?.displayShape === 'rectangle';
@@ -243,7 +282,20 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       isRectangleCardLayout ? (entry?.image || entry?.video || entry?.youtubeUrl) : entry?.image
     ));
   }, [roundImageLinks.enabled, roundImageLinks.items, isRectangleCardLayout]);
+  useEffect(() => {
+    const node = roundPreviewViewportRef.current;
+    if (!isRectangleCardLayout || !node || typeof ResizeObserver === 'undefined') return undefined;
+    const updateWidth = () => {
+      const nextWidth = Math.max(0, Math.round(node.clientWidth || 0));
+      setRoundPreviewViewportWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    };
+    updateWidth();
+    const observer = new ResizeObserver(() => updateWidth());
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isRectangleCardLayout, roundItems.length]);
   const displayedProducts = Array.isArray(showcase?.products) ? showcase.products : [];
+  const centeredRoundEntryId = String(roundItems[activeRoundPreviewIndex]?.id || '');
   const isBrandCarouselMode = brandCarousel.enabled && brandSlides.length > 0;
   const isBrandMarqueeMode = isBrandCarouselMode;
   const bannerHeight = Math.round(clamp(showcase?.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK));
@@ -378,7 +430,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const shouldShowBannerOnHome = showcase?.showBannerOnHome !== false;
   const hasBannerImage = shouldShowBannerOnHome && Boolean(showcase?.bannerImage);
   const shouldShowProductsOnHome = showcase?.showProductsOnHome !== false;
-  const shouldRenderProductsRail = shouldShowProductsOnHome && (hasProducts || !hasBannerImage);
+  const shouldHideProductsRailForRoundVideos = isRectangleCardLayout && roundItems.length > 0;
+  const shouldRenderProductsRail = !shouldHideProductsRailForRoundVideos && shouldShowProductsOnHome && (hasProducts || !hasBannerImage);
   const configuredProductsPerView = Math.min(6, Math.max(1, Number(showcase?.productsPerView) || 4));
   const titleStyle = normalizeTitleStyle(showcase?.titleStyle);
   const titleText = typeof showcase?.name === 'string' ? showcase.name.trim() : '';
@@ -503,6 +556,12 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     ROUND_VIDEO_PREVIEW_DURATION_MAX,
     ROUND_VIDEO_PREVIEW_DURATION_FALLBACK
   ));
+  const roundAutoAdvanceSeconds = Math.round(clamp(
+    roundImageLinks?.autoAdvanceSeconds,
+    ROUND_AUTO_ADVANCE_SECONDS_MIN,
+    ROUND_AUTO_ADVANCE_SECONDS_MAX,
+    ROUND_AUTO_ADVANCE_SECONDS_FALLBACK
+  ));
 
   const openRoundCard = (entryId, hasPlayableMedia) => {
     if (hasPlayableMedia && isRectangleCardLayout) {
@@ -511,6 +570,68 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       return;
     }
     openRoundItem(entryId);
+  };
+
+  const scrollRoundPreviewToIndex = (nextIndex, { animate = true } = {}) => {
+    if (!roundItems.length) return;
+    const boundedIndex = Math.max(0, Math.min(roundItems.length - 1, nextIndex));
+    if (animate && boundedIndex !== activeRoundPreviewIndex) {
+      setRoundWindowTransitionDirection(boundedIndex > activeRoundPreviewIndex ? 1 : -1);
+      setIsRoundWindowTransitioning(true);
+      if (roundWindowTransitionTimeoutRef.current) {
+        clearTimeout(roundWindowTransitionTimeoutRef.current);
+      }
+      roundWindowTransitionTimeoutRef.current = window.setTimeout(() => {
+        setIsRoundWindowTransitioning(false);
+        roundWindowTransitionTimeoutRef.current = null;
+      }, 320);
+    }
+    setActiveRoundPreviewIndex(boundedIndex);
+  };
+
+  const shiftRoundPreview = (delta) => {
+    if (!isRoundCardSwipeEnabled) return;
+    scrollRoundPreviewToIndex(activeRoundPreviewIndex + delta);
+  };
+
+  const beginRoundPreviewDrag = (clientX) => {
+    if (!isRoundCardSwipeEnabled) return;
+    roundPreviewDragRef.current.isDragging = true;
+    roundPreviewDragRef.current.startX = clientX;
+    roundPreviewDragRef.current.deltaX = 0;
+    roundPreviewDragRef.current.suppressClick = false;
+    setIsRoundPreviewDragging(true);
+    setRoundWindowDragOffsetX(0);
+  };
+
+  const moveRoundPreviewDrag = (clientX) => {
+    if (!isRoundCardSwipeEnabled) return;
+    if (!roundPreviewDragRef.current.isDragging) return;
+    const deltaX = clientX - roundPreviewDragRef.current.startX;
+    roundPreviewDragRef.current.deltaX = deltaX;
+    if (Math.abs(deltaX) > 6) {
+      roundPreviewDragRef.current.suppressClick = true;
+    }
+    setRoundWindowDragOffsetX(deltaX);
+  };
+
+  const endRoundPreviewDrag = () => {
+    if (!isRoundCardSwipeEnabled) return;
+    if (!roundPreviewDragRef.current.isDragging) return;
+    const deltaX = roundPreviewDragRef.current.deltaX;
+    const swipeThreshold = viewportWidth < 768 ? 22 : 48;
+    const shouldShift = Math.abs(deltaX) >= swipeThreshold;
+    roundPreviewDragRef.current.isDragging = false;
+    setIsRoundPreviewDragging(false);
+    setRoundWindowDragOffsetX(0);
+    if (shouldShift) {
+      shiftRoundPreview(deltaX < 0 ? 1 : -1);
+    }
+    if (roundPreviewDragRef.current.suppressClick) {
+      window.setTimeout(() => {
+        roundPreviewDragRef.current.suppressClick = false;
+      }, 120);
+    }
   };
 
   const closeRoundPlayer = () => {
@@ -571,10 +692,54 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundCardHeight = isRectangleCardLayout
     ? Math.round(clamp(roundImageLinks?.rectangleHeight, ROUND_RECT_HEIGHT_MIN, ROUND_RECT_HEIGHT_MAX, ROUND_RECT_HEIGHT_FALLBACK))
     : roundImageDiameter;
+  const roundCardsTopSpacing = Math.round(clamp(
+    roundImageLinks?.cardsTopSpacing,
+    ROUND_CARDS_TOP_SPACING_MIN,
+    ROUND_CARDS_TOP_SPACING_MAX,
+    ROUND_CARDS_TOP_SPACING_FALLBACK
+  ));
+  const roundCardsBottomSpacing = Math.round(clamp(
+    roundImageLinks?.cardsBottomSpacing,
+    ROUND_CARDS_BOTTOM_SPACING_MIN,
+    ROUND_CARDS_BOTTOM_SPACING_MAX,
+    ROUND_CARDS_BOTTOM_SPACING_FALLBACK
+  ));
   const shouldShowRoundLabel = roundImageLinks?.showLabel !== false;
+  const roundLabelColor = (typeof roundImageLinks?.labelColor === 'string' && roundImageLinks.labelColor.trim())
+    ? roundImageLinks.labelColor
+    : '#6a4d45';
+  const roundLabelWeight = [400, 500, 600, 700, 800].includes(Number(roundImageLinks?.labelWeight))
+    ? Number(roundImageLinks.labelWeight)
+    : 600;
+  const roundLabelItalic = roundImageLinks?.labelItalic === true;
+  const roundLabelUppercase = roundImageLinks?.labelUppercase !== false;
+  const shouldPlaceRoundLabelInsideImage = roundImageLinks?.labelInsideImage === true;
+  const shouldShowRoundArrowButtons = isRectangleCardLayout && roundImageLinks?.arrowButtonsEnabled !== false;
+  const isRoundCardRounded = roundImageLinks?.roundedCorners !== false;
+  const roundCardCornerRadiusPx = isRectangleCardLayout ? (isRoundCardRounded ? 18 : 0) : 9999;
+  const roundCardCornerRadiusClass = isRectangleCardLayout ? (isRoundCardRounded ? 'rounded-[18px]' : 'rounded-none') : 'rounded-full';
+  const roundCardClipPath = isRectangleCardLayout ? `inset(0 round ${roundCardCornerRadiusPx}px)` : undefined;
+  const isRoundCardTransitionEnabled = isRectangleCardLayout && roundImageLinks?.transitionEnabled !== false;
+  const isRoundCardSwipeEnabled = isRectangleCardLayout && roundItems.length > 1;
+  const shouldShowRoundProductPreview = roundImageLinks?.productPreviewEnabled !== false;
   const roundImageObjectClass = roundImageLinks?.fitImageToCircle === false ? 'object-contain' : 'object-cover';
   const roundPreviewEnabled = isRectangleCardLayout && roundImageLinks?.previewOnScrollEnabled !== false;
   const roundPreviewMuted = true;
+  useEffect(() => {
+    if (!isRoundCardSwipeEnabled || !isRoundPreviewDragging) return undefined;
+    const handleWindowMouseMove = (event) => {
+      moveRoundPreviewDrag(event.clientX);
+    };
+    const handleWindowMouseUp = () => {
+      endRoundPreviewDrag();
+    };
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, [isRoundCardSwipeEnabled, isRoundPreviewDragging]);
   const activeRoundEntry = useMemo(
     () => roundItems.find((entry) => String(entry.id) === String(activeRoundFullVideoId)) || null,
     [roundItems, activeRoundFullVideoId]
@@ -617,6 +782,22 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     const shouldFillIcon = addButtonIconType === 'shopping_cart';
     return <AddButtonIcon className={`${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
   };
+  const allProductsById = useMemo(
+    () => new Map((allProducts || []).map((product) => [String(product.id), product])),
+    [allProducts]
+  );
+  const roundPreviewProductById = useMemo(() => {
+    const map = {};
+    roundItems.forEach((entry) => {
+      const firstProduct = (entry?.productIds || [])
+        .map((productId) => allProductsById.get(String(productId)))
+        .find(Boolean);
+      if (firstProduct) {
+        map[String(entry.id)] = firstProduct;
+      }
+    });
+    return map;
+  }, [roundItems, allProductsById]);
 
   useEffect(() => {
     const rectanglePlayableItems = isRectangleCardLayout
@@ -662,7 +843,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         roundCardObserverRef.current = null;
       }
     };
-  }, [isRectangleCardLayout, roundItems]);
+  }, [isRectangleCardLayout, roundItems, activeRoundPreviewIndex]);
 
   useEffect(() => {
     const rectangleVideos = isRectangleCardLayout
@@ -674,9 +855,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       video.controls = false;
       video.loop = true;
       video.muted = roundPreviewMuted;
-      const shouldPreviewPlay = Boolean(visibleRoundVideoIds[entry.id])
-        && roundPreviewEnabled
-        && activeRoundFullVideoId !== entry.id;
+      const shouldPreviewPlay = roundPreviewEnabled
+        && activeRoundFullVideoId !== entry.id
+        && String(entry.id) === centeredRoundEntryId;
       if (shouldPreviewPlay) {
         try {
           if (Math.abs(video.currentTime - roundVideoPreviewStart) > roundVideoPreviewDuration) {
@@ -699,6 +880,48 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     roundPreviewMuted,
     roundVideoPreviewStart,
     roundVideoPreviewDuration,
+    activeRoundFullVideoId,
+    centeredRoundEntryId
+  ]);
+
+  useEffect(() => {
+    if (!isRectangleCardLayout || !roundItems.length) return;
+    const baseWindowSize = viewportWidth >= 768 && viewportWidth < 1280 ? 3 : 5;
+    const initialIndex = isRoundCardTransitionEnabled
+      ? Math.min(
+        roundItems.length - 1,
+        roundItems.length >= 7 ? 3 : Math.floor(roundItems.length / 2)
+      )
+      : Math.floor((Math.min(baseWindowSize, roundItems.length) - 1) / 2);
+    scrollRoundPreviewToIndex(initialIndex, { animate: false });
+    return undefined;
+  }, [isRectangleCardLayout, roundItems.length, isRoundCardTransitionEnabled, viewportWidth]);
+
+  useEffect(() => () => {
+    if (roundWindowTransitionTimeoutRef.current) {
+      clearTimeout(roundWindowTransitionTimeoutRef.current);
+      roundWindowTransitionTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isRectangleCardLayout || !isRoundCardTransitionEnabled) return undefined;
+    if (roundItems.length <= 1) return undefined;
+    if (activeRoundFullVideoId) return undefined;
+    const delayMs = Math.max(2000, roundAutoAdvanceSeconds * 1000);
+    const timer = window.setTimeout(() => {
+      const nextIndex = activeRoundPreviewIndex >= roundItems.length - 1
+        ? 0
+        : activeRoundPreviewIndex + 1;
+      scrollRoundPreviewToIndex(nextIndex);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    isRectangleCardLayout,
+    roundItems.length,
+    activeRoundPreviewIndex,
+    roundAutoAdvanceSeconds,
+    isRoundCardTransitionEnabled,
     activeRoundFullVideoId
   ]);
 
@@ -719,7 +942,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const handleRoundVideoTimeUpdate = (entryId) => {
     if (activeRoundFullVideoId === entryId) return;
     if (!roundPreviewEnabled) return;
-    if (!visibleRoundVideoIds[entryId]) return;
     const video = roundVideoRefs.current[entryId];
     if (!video) return;
     const previewEnd = roundVideoPreviewStart + roundVideoPreviewDuration;
@@ -737,7 +959,47 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const brandMarqueeContainerClass = isSideBannerLayout
     ? 'relative mb-3 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800'
     : 'relative mb-3 mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800';
-  const roundImageContainerClass = isSideBannerLayout ? 'relative mb-3' : 'relative mb-3 mt-2';
+  const roundImageContainerClass = isSideBannerLayout ? 'relative mb-3 w-full' : 'relative mb-3 mt-2 w-full';
+  const isMobileRoundWindow = viewportWidth < 768;
+  const isMediumRoundWindow = viewportWidth >= 768 && viewportWidth < 1280;
+  const desiredRectangleWindowSize = isMobileRoundWindow ? 3 : (isMediumRoundWindow ? 3 : 5);
+  const rectangleWindowSizeRaw = Math.min(desiredRectangleWindowSize, roundItems.length);
+  const rectangleWindowSize = isMobileRoundWindow && rectangleWindowSizeRaw > 1 && rectangleWindowSizeRaw % 2 === 0
+    ? rectangleWindowSizeRaw - 1
+    : rectangleWindowSizeRaw;
+  const rectangleCenterSlot = Math.floor(rectangleWindowSize / 2);
+  const rectangleVisibleSlots = isMobileRoundWindow ? 1.35 : rectangleWindowSize;
+  const rectangleGapPx = viewportWidth >= 640 ? 12 : 8;
+  const rectangleVisibleGapCount = isMobileRoundWindow ? 2 : Math.max(0, rectangleWindowSize - 1);
+  const shouldShowRoundNavigationButtons = isRectangleCardLayout
+    && shouldShowRoundArrowButtons
+    && roundItems.length > Math.max(1, Math.floor(rectangleVisibleSlots));
+  const rectangleFallbackWidth = Math.max(220, viewportWidth - (viewportWidth >= 640 ? 96 : 80));
+  const rectangleAvailableWidth = Math.max(220, (roundPreviewViewportWidth || rectangleFallbackWidth) - (rectangleVisibleGapCount * rectangleGapPx));
+  const rectangleCardRenderWidth = isRectangleCardLayout
+    ? Math.max(42, Math.floor(rectangleAvailableWidth / Math.max(1, rectangleVisibleSlots)))
+    : roundCardWidth;
+  const rectangleCardAspectRatio = roundCardWidth > 0 ? (roundCardHeight / roundCardWidth) : (16 / 9);
+  const rectangleCardRenderHeight = isRectangleCardLayout
+    ? Math.max(72, Math.round(rectangleCardRenderWidth * rectangleCardAspectRatio))
+    : roundCardHeight;
+  const rectangleWindowEntries = isRectangleCardLayout
+    ? Array.from({ length: rectangleWindowSize }).map((_, slotIndex) => {
+      const normalizedIndex = isRoundCardSwipeEnabled
+        ? (() => {
+          const offset = slotIndex - rectangleCenterSlot;
+          return roundItems.length
+            ? ((activeRoundPreviewIndex + offset) % roundItems.length + roundItems.length) % roundItems.length
+            : 0;
+        })()
+        : Math.min(roundItems.length - 1, slotIndex);
+      return {
+        entry: roundItems[normalizedIndex],
+        realIndex: normalizedIndex,
+        slotIndex
+      };
+    })
+    : [];
   const renderBrandTrack = (trackKey, { hidden = false, measure = false, natural = false } = {}) => (
     (() => {
       const sourceSlides = natural
@@ -792,17 +1054,74 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     </div>
   ) : null;
   const brandMediaNode = brandMarqueeNode;
+  const showcaseSectionClass = isRectangleCardLayout ? 'p-0' : 'p-0 lg:-translate-x-4';
+  const showcaseSectionStyle = undefined;
   const roundImageOptionsNode = roundItems.length > 0 ? (
-    <div className={roundImageContainerClass}>
-      <div className="flex flex-wrap items-start justify-center gap-3 sm:gap-4 md:gap-6">
-        {roundItems.map((entry, index) => {
-          const labelText = String(entry.label || entry.alt || `Item ${index + 1}`).trim();
+    <div
+      className={isRectangleCardLayout
+        ? `${roundImageContainerClass} w-full px-0`
+        : roundImageContainerClass}
+    >
+      <div className={isRectangleCardLayout ? 'relative w-full min-w-0 max-w-full overflow-visible' : 'flex flex-wrap items-start justify-center gap-3 sm:gap-4 md:gap-6'}>
+        {shouldShowRoundNavigationButtons ? (
+          <button
+            type="button"
+            onClick={() => shiftRoundPreview(-1)}
+            disabled={roundItems.length <= 1}
+            className="absolute left-1 sm:left-2 top-1/2 z-20 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-sm transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Rolar cards para esquerda"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        ) : null}
+        <div
+          ref={isRectangleCardLayout ? roundPreviewViewportRef : undefined}
+          onDragStart={isRoundCardSwipeEnabled ? (event) => event.preventDefault() : undefined}
+          onMouseDown={isRoundCardSwipeEnabled ? (event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            beginRoundPreviewDrag(event.clientX);
+          } : undefined}
+          onMouseMove={isRoundCardSwipeEnabled ? (event) => {
+            if (!roundPreviewDragRef.current.isDragging) return;
+            event.preventDefault();
+            moveRoundPreviewDrag(event.clientX);
+          } : undefined}
+          onMouseUp={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
+          onMouseLeave={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
+          onTouchStart={isRoundCardSwipeEnabled ? (event) => {
+            const touch = event.touches?.[0];
+            if (!touch) return;
+            beginRoundPreviewDrag(touch.clientX);
+          } : undefined}
+          onTouchMove={isRoundCardSwipeEnabled ? (event) => {
+            const touch = event.touches?.[0];
+            if (!touch || !roundPreviewDragRef.current.isDragging) return;
+            event.preventDefault();
+            moveRoundPreviewDrag(touch.clientX);
+          } : undefined}
+          onTouchEnd={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
+          onTouchCancel={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
+          className={isRectangleCardLayout
+            ? `flex w-full min-w-0 max-w-full flex-nowrap items-end justify-center gap-2 sm:gap-3 overflow-x-hidden overflow-y-visible select-none touch-pan-y ${isRoundCardSwipeEnabled ? (isRoundPreviewDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`
+            : 'contents'}
+          style={isRectangleCardLayout ? { paddingTop: `${roundCardsTopSpacing}px`, paddingBottom: `${roundCardsBottomSpacing}px` } : undefined}
+        >
+        {(isRectangleCardLayout
+          ? rectangleWindowEntries
+          : roundItems.map((entry, index) => ({ entry, realIndex: index, slotIndex: index }))
+        ).map(({ entry, realIndex, slotIndex }) => {
+          const labelText = String(entry.label || entry.alt || `Item ${realIndex + 1}`).trim();
           const youtubeVideoId = isRectangleCardLayout ? extractYouTubeVideoId(entry.youtubeUrl) : '';
           const hasRectangleVideo = isRectangleCardLayout && Boolean(entry.video);
           const hasRectangleYouTube = isRectangleCardLayout && Boolean(youtubeVideoId);
           const hasRectanglePlayableMedia = hasRectangleVideo || hasRectangleYouTube;
           const isFullVideoPlaying = hasRectanglePlayableMedia && activeRoundFullVideoId === entry.id;
-          const shouldPlayYouTubePreview = hasRectangleYouTube && !isFullVideoPlaying && roundPreviewEnabled && Boolean(visibleRoundVideoIds[entry.id]);
+          const shouldPlayYouTubePreview = hasRectangleYouTube
+            && !isFullVideoPlaying
+            && roundPreviewEnabled
+            && String(entry.id) === centeredRoundEntryId;
+          const previewProduct = roundPreviewProductById[String(entry.id)];
           const youtubeEmbedUrl = hasRectangleYouTube
             ? toYouTubeEmbedUrl({
               videoId: youtubeVideoId,
@@ -812,29 +1131,67 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               endAt: shouldPlayYouTubePreview ? (roundVideoPreviewStart + roundVideoPreviewDuration) : undefined
             })
             : '';
+          const youtubeThumbnailUrl = hasRectangleYouTube ? toYouTubeThumbnailUrl(youtubeVideoId) : '';
+          const isCenteredRoundCard = isRectangleCardLayout && slotIndex === rectangleCenterSlot;
+          const slotOffsetFromCenter = slotIndex - rectangleCenterSlot;
+          const slotDistanceFromCenter = Math.abs(slotOffsetFromCenter);
+          const staggerDelayMs = isRectangleCardLayout ? slotDistanceFromCenter * 30 : 0;
+          const premiumScale = isRectangleCardLayout ? (isRoundCardTransitionEnabled ? (isCenteredRoundCard ? 1.08 : 0.95) : 1) : 1;
+          const dragParallaxFactor = Math.max(0.55, 1 - (slotDistanceFromCenter * 0.18));
+          const premiumDragPx = (isRectangleCardLayout && isRoundCardSwipeEnabled) ? (roundWindowDragOffsetX * dragParallaxFactor) : 0;
+          const premiumShiftPx = isRectangleCardLayout && isRoundCardSwipeEnabled && isRoundWindowTransitioning
+            ? ((roundWindowTransitionDirection > 0 ? -1 : 1) * (4 + (slotDistanceFromCenter * 2)))
+            : 0;
           return (
             <button
               key={`round-item-${entry.id}`}
               type="button"
-              onClick={() => openRoundCard(entry.id, hasRectanglePlayableMedia)}
-              className="group flex flex-col items-center text-center"
+              onClick={() => {
+                if (isRectangleCardLayout) {
+                  if (roundPreviewDragRef.current.suppressClick) return;
+                  if (isRoundCardSwipeEnabled) {
+                    scrollRoundPreviewToIndex(realIndex);
+                  }
+                }
+                openRoundCard(entry.id, hasRectanglePlayableMedia);
+              }}
+              className={`group flex flex-col items-center text-center ${isRectangleCardLayout ? 'shrink-0 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform' : ''} ${isCenteredRoundCard ? 'z-10' : ''}`}
+              data-round-preview-index={isRectangleCardLayout ? realIndex : undefined}
               title={hasRectanglePlayableMedia ? (isFullVideoPlaying ? 'Parar vídeo completo' : 'Reproduzir vídeo completo') : (labelText || 'Abrir vitrine filtrada')}
               ref={(node) => setRoundCardRef(entry.id, node)}
               data-round-media-id={hasRectanglePlayableMedia ? entry.id : undefined}
+              style={isRectangleCardLayout
+                ? {
+                  transformOrigin: 'bottom center',
+                  width: `${rectangleCardRenderWidth}px`,
+                  transitionDelay: `${staggerDelayMs}ms`,
+                  transform: `translate3d(${premiumShiftPx + premiumDragPx}px, 0, 0) scale(${premiumScale})`
+                }
+                : undefined}
             >
               <span
                 className={isRectangleCardLayout
-                  ? 'flex items-center justify-center overflow-hidden rounded-[14px] bg-transparent transition-transform duration-200 group-hover:scale-[1.02]'
+                  ? `relative flex items-center justify-center overflow-hidden ${roundCardCornerRadiusClass} bg-transparent transition-transform duration-200 group-hover:scale-[1.02]`
                   : 'flex items-center justify-center rounded-full border border-[#d7b18a] bg-white p-1 shadow-sm transition-transform duration-200 group-hover:scale-[1.02]'}
-                style={{ width: `${roundCardWidth}px`, height: `${roundCardHeight}px` }}
+                style={isRectangleCardLayout
+                  ? {
+                    width: `${rectangleCardRenderWidth}px`,
+                    height: `${rectangleCardRenderHeight}px`,
+                    borderRadius: `${roundCardCornerRadiusPx}px`,
+                    clipPath: roundCardClipPath
+                  }
+                  : { width: `${roundCardWidth}px`, height: `${roundCardHeight}px` }}
               >
-                <span className={`block h-full w-full overflow-hidden ${isRectangleCardLayout ? 'rounded-[14px] bg-transparent' : 'rounded-full bg-white'}`}>
+                <span
+                  className={`block h-full w-full overflow-hidden ${isRectangleCardLayout ? `${roundCardCornerRadiusClass} bg-transparent` : 'rounded-full bg-white'}`}
+                  style={isRectangleCardLayout ? { borderRadius: `${roundCardCornerRadiusPx}px`, clipPath: roundCardClipPath } : undefined}
+                >
                   {hasRectangleVideo ? (
                     <video
                       ref={(node) => setRoundVideoRef(entry.id, node)}
                       src={resolveMediaUrl(entry.video)}
                       poster={entry.image ? resolveMediaUrl(entry.image) : undefined}
-                      className={`h-full w-full pointer-events-none select-none ${roundImageObjectClass}`}
+                      className={`h-full w-full ${roundCardCornerRadiusClass} pointer-events-none select-none ${roundImageObjectClass}`}
                       preload="metadata"
                       muted
                       playsInline
@@ -845,36 +1202,103 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                         }
                       }}
                     />
-                  ) : hasRectangleYouTube ? (
+                  ) : (hasRectangleYouTube && shouldPlayYouTubePreview) ? (
                     <iframe
                       src={youtubeEmbedUrl}
                       title={entry.alt || labelText || 'Vídeo do YouTube'}
-                      className="h-full w-full pointer-events-none select-none"
+                      className={`h-full w-full ${roundCardCornerRadiusClass} pointer-events-none select-none scale-y-[1.04] origin-center`}
                       loading="lazy"
                       allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                       referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  ) : hasRectangleYouTube ? (
+                    <img
+                      src={resolveMediaUrl(entry.image) || youtubeThumbnailUrl}
+                      alt={entry.alt || labelText || 'Prévia do vídeo'}
+                      className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
+                      draggable={false}
+                      loading="lazy"
                     />
                   ) : (
                     <img
                       src={resolveMediaUrl(entry.image)}
                       alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
-                      className={`h-full w-full ${roundImageObjectClass}`}
+                      className={`h-full w-full ${isRectangleCardLayout ? roundCardCornerRadiusClass : ''} ${roundImageObjectClass}`}
+                      draggable={false}
                       loading="lazy"
                     />
                   )}
                 </span>
+                {shouldShowRoundLabel && shouldPlaceRoundLabelInsideImage ? (
+                  <span
+                    className={`pointer-events-none absolute inset-x-2 bottom-2 z-10 text-center ${roundLabelUppercase ? 'uppercase tracking-[0.22em]' : 'tracking-[0.08em]'} drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]`}
+                    style={{
+                      fontSize: `${roundLabelFontSize}px`,
+                      color: roundLabelColor,
+                      fontWeight: roundLabelWeight,
+                      fontStyle: roundLabelItalic ? 'italic' : 'normal'
+                    }}
+                  >
+                    {labelText}
+                  </span>
+                ) : null}
               </span>
-              {shouldShowRoundLabel ? (
+              {shouldShowRoundLabel && !shouldPlaceRoundLabelInsideImage ? (
                 <span
-                  className="mt-2 font-semibold uppercase tracking-[0.22em] text-[#6a4d45]"
-                  style={{ fontSize: `${roundLabelFontSize}px` }}
+                  className={`mt-2 ${roundLabelUppercase ? 'uppercase tracking-[0.22em]' : 'tracking-[0.08em]'}`}
+                  style={{
+                    fontSize: `${roundLabelFontSize}px`,
+                    color: roundLabelColor,
+                    fontWeight: roundLabelWeight,
+                    fontStyle: roundLabelItalic ? 'italic' : 'normal'
+                  }}
                 >
                   {labelText}
+                </span>
+              ) : null}
+              {shouldShowRoundProductPreview && previewProduct ? (
+                <span
+                  className={`mt-2 block w-full rounded-xl border border-gray-200 bg-white p-2 shadow-sm cursor-pointer ${isRectangleCardLayout ? '' : 'max-w-[260px]'}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    navigate(`/produto/${previewProduct.id}`);
+                  }}
+                >
+                  <span className="flex items-center gap-2 text-left">
+                    <img
+                      src={resolveMediaUrl(previewProduct.imageThumb || previewProduct.image)}
+                      alt={previewProduct.name || 'Produto'}
+                      className="h-14 w-14 shrink-0 rounded-lg object-contain bg-gray-50"
+                      draggable={false}
+                      loading="lazy"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-gray-900">
+                        {previewProduct.name || 'Produto'}
+                      </span>
+                      <span className="block text-base font-black text-gray-900">
+                        {formatCurrency(previewProduct.promotionalPrice || previewProduct.price || 0)}
+                      </span>
+                    </span>
+                  </span>
                 </span>
               ) : null}
             </button>
           );
         })}
+        </div>
+        {shouldShowRoundNavigationButtons ? (
+          <button
+            type="button"
+            onClick={() => shiftRoundPreview(1)}
+            disabled={roundItems.length <= 1}
+            className="absolute right-1 sm:right-2 top-1/2 z-20 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-sm transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Rolar cards para direita"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
     </div>
   ) : null;
@@ -889,7 +1313,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundPlayerModalNode = activeRoundEntry ? (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6" onClick={closeRoundPlayer}>
       <div className="mx-auto flex max-h-[92vh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl bg-[#111] shadow-2xl sm:max-w-[390px]" onClick={(e) => e.stopPropagation()}>
-        <div className="relative w-full aspect-[9/16] bg-black">
+        <div className="relative w-full aspect-[5/8] sm:aspect-[9/16] overflow-hidden bg-black">
           {activeRoundEntry.video ? (
             <video
               key={`active-player-video-${activeRoundEntry.id}-${isRoundPlayerMuted ? 'muted' : 'sound'}`}
@@ -907,7 +1331,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               key={`active-player-yt-${activeRoundEntry.id}-${isRoundPlayerMuted ? 'muted' : 'sound'}`}
               src={activeRoundPlayerYouTubeUrl}
               title={activeRoundEntry.alt || activeRoundEntry.label || 'Player de vídeo'}
-              className="h-full w-full border-0"
+              className="h-full w-full border-0 origin-center scale-x-[1.12] sm:scale-x-[1.04]"
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
               referrerPolicy="strict-origin-when-cross-origin"
             />
@@ -939,7 +1363,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <div className="border-t border-white/10 bg-white p-2 sm:p-3">
             <div
               ref={roundPlayerProductsRailRef}
-              className="flex cursor-grab gap-2 overflow-x-auto pb-1 select-none touch-pan-x active:cursor-grabbing [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300"
+              className={`flex cursor-grab gap-2 overflow-x-auto pb-1 select-none touch-pan-x active:cursor-grabbing [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 ${activeRoundProducts.length === 1 ? 'justify-center' : ''}`}
               onMouseDown={(event) => {
                 if (event.button !== 0) return;
                 beginRoundProductsDrag(event.clientX);
@@ -966,7 +1390,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
               {activeRoundProducts.map((product) => (
                 <div
                   key={`round-player-product-${product.id}`}
-                  className="flex min-w-[300px] sm:min-w-[340px] items-stretch gap-2 rounded-xl border border-gray-200 bg-white p-2.5 text-left shadow-sm transition hover:shadow-md"
+                  className="flex w-full min-w-[calc(100vw-72px)] max-w-[360px] sm:min-w-[360px] items-stretch gap-2 rounded-xl border border-gray-200 bg-white p-2 text-left shadow-sm transition hover:shadow-md"
                 >
                   <button
                     type="button"
@@ -980,7 +1404,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     <img
                       src={resolveMediaUrl(product.imageThumb || product.image)}
                       alt={product.name}
-                      className="h-20 w-20 rounded-lg object-contain bg-gray-50"
+                      className="h-16 w-16 sm:h-16 sm:w-16 rounded-lg object-contain bg-gray-50"
                       loading="lazy"
                     />
                     <div className="min-w-0 flex-1">
@@ -988,9 +1412,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                         <span className="text-sm font-black">{Math.max(1, Math.min(5, Math.round(Number(product.rating_avg) || 5)))}</span>
                         <Star className="h-4 w-4 fill-current" />
                       </div>
-                      <p className="truncate text-[15px] font-bold text-gray-900">{product.name}</p>
-                      <p className="text-3xl font-black leading-none text-gray-900">{formatCurrency(product.promotionalPrice || product.price)}</p>
-                      <p className="text-sm text-gray-700">1x de {formatCurrency(product.promotionalPrice || product.price)}</p>
+                      <p className="truncate text-sm sm:text-[15px] font-bold text-gray-900">{product.name}</p>
+                      <p className="text-2xl sm:text-2xl font-black leading-none text-gray-900">{formatCurrency(product.promotionalPrice || product.price)}</p>
+                      <p className="text-xs sm:text-sm text-gray-700">1x de {formatCurrency(product.promotionalPrice || product.price)}</p>
                     </div>
                   </button>
                   <button
@@ -1000,7 +1424,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                       if (roundPlayerProductsDragRef.current.suppressClick) return;
                       onAddToCart?.(product);
                     }}
-                    className="self-center inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#2a1767] text-white shadow-sm transition hover:bg-[#221257]"
+                    className="self-center inline-flex h-12 w-12 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-[#2a1767] text-white shadow-sm transition hover:bg-[#221257]"
                     aria-label="Adicionar ao carrinho"
                   >
                     {renderModalAddButtonIcon()}
@@ -1185,7 +1609,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   if (isSideBannerLayout) {
     if (shouldUseUnifiedCarouselLayout) {
       return (
-        <section className="p-0 lg:-translate-x-4">
+        <section className={showcaseSectionClass} style={showcaseSectionStyle}>
           {titleNode}
           <div style={{ marginTop: shouldShowTitle ? `${titleStyle.spacingToCards}px` : 0 }}>
             {roundImageOptionsNode}
@@ -1199,7 +1623,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     }
 
     return (
-      <section className="p-0 lg:-translate-x-4">
+      <section className={showcaseSectionClass} style={showcaseSectionStyle}>
         <div
           className={`relative flex flex-col lg:flex-row items-start ${shouldMatchBannerHeightToCards ? 'lg:items-start' : 'lg:items-stretch'}`}
           style={{ gap: `${bannerGapToCards}px` }}
@@ -1247,7 +1671,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   }
 
   return (
-    <section className="p-0 lg:-translate-x-4">
+    <section className={showcaseSectionClass} style={showcaseSectionStyle}>
       {titleNode}
       {hasBannerImage ? (
         <button
@@ -1269,7 +1693,13 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         <p className="mt-1 text-xs text-gray-500 text-center">{bannerCaption}</p>
       ) : null}
 
-      <div style={{ marginTop: hasContentAfterTopBanner ? `${bannerGapToCards}px` : 0 }}>
+      <div
+        style={{
+          marginTop: hasBannerImage
+            ? (hasContentAfterTopBanner ? `${bannerGapToCards}px` : 0)
+            : (shouldShowTitle ? `${titleStyle.spacingToCards}px` : 0)
+        }}
+      >
         {roundImageOptionsNode}
         {brandMediaNode}
 

@@ -277,7 +277,7 @@ const Login = () => {
   return (
     <div className="min-h-screen">
       <main className="min-h-screen flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8" style={loginPageBackgroundStyle}>
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md -mt-8 sm:mt-0">
           <div className="mb-7 flex items-center justify-center">
             <motion.div
               className="relative"
@@ -303,7 +303,7 @@ const Login = () => {
                     <img
                       src={loginLogoSrc}
                       alt={loginLogoAlt}
-                      className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
+                      className="h-24 sm:h-28 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
                       loading="eager"
                     />
                     <AnimatePresence>
