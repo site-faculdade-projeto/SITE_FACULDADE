@@ -162,7 +162,7 @@ const ProductGrid = ({
               </h2>
           ) : null}
             {showCount && (
-              <p className="text-base text-gray-500 font-medium mt-4">
+              <p className="text-left text-base text-gray-500 font-medium mt-4">
                 {`${products.length} ${products.length === 1 ? 'Produto Encontrado' : 'Produtos Encontrados'}`}
               </p>
             )}

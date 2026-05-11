@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -33,17 +33,19 @@ const ShowcasePage = () => {
       .filter(Boolean);
   }, [showcase, products]);
 
-  const filteredShowcaseProducts = useMemo(() => {
+  const selectedRoundItem = useMemo(() => {
     const roundItemId = String(searchParams.get('roundItem') || '').trim();
-    if (roundItemId && showcase) {
-      const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
-      const matchedRoundItem = roundItems.find((entry) => String(entry?.id) === roundItemId);
-      if (matchedRoundItem && Array.isArray(matchedRoundItem.productIds)) {
+    if (!roundItemId || !showcase) return null;
+    const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+    return roundItems.find((entry) => String(entry?.id) === roundItemId) || null;
+  }, [searchParams, showcase]);
+
+  const filteredShowcaseProducts = useMemo(() => {
+    if (selectedRoundItem && Array.isArray(selectedRoundItem.productIds)) {
         const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
-        return matchedRoundItem.productIds
+        return selectedRoundItem.productIds
           .map((id) => productsMap.get(String(id)))
           .filter(Boolean);
-      }
     }
     const brandSlideId = String(searchParams.get('brandSlide') || '').trim();
     if (!brandSlideId || !showcase) return showcaseProducts;
@@ -54,7 +56,7 @@ const ShowcasePage = () => {
     return matchedSlide.productIds
       .map((id) => productsMap.get(String(id)))
       .filter(Boolean);
-  }, [searchParams, showcase, showcaseProducts, products]);
+  }, [searchParams, showcase, showcaseProducts, products, selectedRoundItem]);
 
   const sortedShowcaseProducts = useMemo(() => {
     const list = [...filteredShowcaseProducts];
@@ -118,6 +120,8 @@ const ShowcasePage = () => {
   }
 
   const showcaseName = String(showcase.name || '').trim();
+  const selectedRoundLabel = String(selectedRoundItem?.label || selectedRoundItem?.alt || '').trim();
+  const breadcrumbTitle = selectedRoundLabel || showcaseName;
   const pageTitle = showcaseName
     ? `${showcaseName} | ${settings?.siteName || 'Bela Amori'}`
     : `Produtos | ${settings?.siteName || 'Bela Amori'}`;
@@ -134,6 +138,16 @@ const ShowcasePage = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
+  const activeHeaderImageUrl = selectedRoundItem?.headerImage || showcase.titleImage || '';
+  const activeHeaderImageAlt = selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || showcase.titleImageAlt || showcaseName || 'Cabeçalho da vitrine';
+  const activeHeaderImageHeight = Number.isFinite(Number(selectedRoundItem?.headerImageHeightPx))
+    ? Number(selectedRoundItem.headerImageHeightPx)
+    : 340;
+  const shouldUseFullWidthHeaderImage = selectedRoundItem?.headerImageFullWidth === true;
+  const activeHeaderImageFitClass = 'object-contain';
+  const shouldShowActiveHeaderAltText = selectedRoundItem?.headerImageShowAltText === true
+    && Boolean(String(selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || '').trim());
+  const activeHeaderAltText = String(selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || '').trim();
 
   return (
     <div className="min-h-screen">
@@ -156,19 +170,27 @@ const ShowcasePage = () => {
           {showcaseName ? (
             <>
               <ChevronRight className="w-4 h-4" />
-              <span className="font-semibold text-gray-700">{showcaseName}</span>
+              <span className="font-semibold text-gray-700">{breadcrumbTitle}</span>
             </>
           ) : null}
         </div>
 
-        {showcase.titleImage ? (
-          <div className="mb-6">
-            <img
-              src={resolveImageUrl(showcase.titleImage)}
-              alt={showcase.titleImageAlt || showcaseName || 'Título da vitrine'}
-              className="w-full max-h-[340px] object-contain"
-              loading="lazy"
-            />
+        {activeHeaderImageUrl ? (
+          <div className={`mb-6 ${shouldUseFullWidthHeaderImage ? 'w-screen relative left-1/2 right-1/2 -mx-[50vw] px-4 sm:px-6 lg:px-8' : ''}`}>
+            <div
+              className="w-full bg-transparent overflow-visible"
+              style={{ height: `${Math.max(120, Math.min(680, activeHeaderImageHeight))}px` }}
+            >
+              <img
+                src={resolveImageUrl(activeHeaderImageUrl)}
+                alt={activeHeaderImageAlt}
+                className={`w-full h-full ${activeHeaderImageFitClass}`}
+                loading="lazy"
+              />
+            </div>
+            {shouldShowActiveHeaderAltText ? (
+              <p className="mt-1 text-center text-sm text-gray-500">{activeHeaderAltText}</p>
+            ) : null}
           </div>
         ) : null}
 

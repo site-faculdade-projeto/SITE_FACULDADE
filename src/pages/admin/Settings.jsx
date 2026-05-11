@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { 
   Save, Plus, Trash2, Truck, CreditCard, Tag, Percent, 
   Star, Heart, Bell, Gift, LayoutTemplate, Megaphone, 
-  Mail, Palette, ChevronRight, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit
+  Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CustomerManagement from '@/components/admin/CustomerManagement';
@@ -409,6 +409,8 @@ const SettingsManager = () => {
   const [navTextSizeDraft, setNavTextSizeDraft] = useState('11');
   const [navHeightDraft, setNavHeightDraft] = useState('96');
   const [headerMenuHeightDraft, setHeaderMenuHeightDraft] = useState('132');
+  const [expandedVisualBlocks, setExpandedVisualBlocks] = useState({});
+  const [expandedEmailBlocks, setExpandedEmailBlocks] = useState({});
   const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
     typeof window !== 'undefined' ? window.innerWidth : 1920
   ));
@@ -2021,6 +2023,21 @@ const SettingsManager = () => {
         transformOrigin: 'center'
       }
     : null;
+  const toggleVisualBlock = (blockId) => {
+    setExpandedVisualBlocks((prev) => ({ ...prev, [blockId]: !prev[blockId] }));
+  };
+  const isVisualBlockExpanded = (blockId) => Boolean(expandedVisualBlocks[blockId]);
+  const getVisualBlockButtonClass = (expanded) => (
+    `w-full flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
+      expanded
+        ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
+        : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
+    }`
+  );
+  const toggleEmailBlock = (blockId) => {
+    setExpandedEmailBlocks((prev) => ({ ...prev, [blockId]: !prev[blockId] }));
+  };
+  const isEmailBlockExpanded = (blockId) => Boolean(expandedEmailBlocks[blockId]);
 
   const renderContent = () => {
     switch (activeSection) {
@@ -3157,8 +3174,16 @@ const SettingsManager = () => {
 
             {/* Identity Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Identidade do Site</h3>
-              <div className="grid md:grid-cols-2 gap-6">
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-identity')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-identity'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Identidade do Site</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-identity') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-identity') ? (
+              <div className="grid md:grid-cols-2 gap-6 pt-1">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Nome do Site</label>
                   <p className="text-xs text-gray-500 mb-2 dark:text-gray-400">Substitui o nome padrão do site em textos e títulos.</p>
@@ -3193,12 +3218,21 @@ const SettingsManager = () => {
                   />
                 </div>
               </div>
+              ) : null}
             </div>
 
             {/* Header Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Cabeçalho (Header)</h3>
-              <div className="grid md:grid-cols-2 gap-6">
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-header')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-header'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Cabeçalho (Header)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-header') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-header') ? (
+              <div className="grid md:grid-cols-2 gap-6 pt-1">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Logo do Cabeçalho</label>
                   <div className="flex items-center gap-3">
@@ -3367,11 +3401,20 @@ const SettingsManager = () => {
                   })()}
                 </div>
               </div>
+              ) : null}
             </div>
 
             {/* Main Background Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Fundo Principal (Main)</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-main-background')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-main-background'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Fundo Principal (Main)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-main-background') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-main-background') ? (
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1 dark:text-gray-200">Fundo do Conteúdo Principal</label>
                 
@@ -3468,11 +3511,20 @@ const SettingsManager = () => {
                   );
                 })()}
               </div>
+              ) : null}
             </div>
 
             {/* Login Background Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Fundo da Tela de Login</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-login-background')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-login-background'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Fundo da Tela de Login</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-login-background') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-login-background') ? (
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1 dark:text-gray-200">Plano de fundo exclusivo da página de login</label>
                 {(() => {
@@ -3623,11 +3675,20 @@ const SettingsManager = () => {
                   );
                 })()}
               </div>
+              ) : null}
             </div>
 
             {/* Titles Style Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Estilo dos Títulos (Ofertas em Destaque)</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-titles-style')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-titles-style'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Estilo dos Títulos (Ofertas em Destaque)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-titles-style') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-titles-style') ? (
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1 dark:text-gray-200">Configuração do Título</label>
                 
@@ -3752,11 +3813,20 @@ const SettingsManager = () => {
                   );
                 })()}
               </div>
+              ) : null}
             </div>
 
             {/* Theme Colors Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Cores do Tema (Botões e Elementos)</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-theme-colors')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-theme-colors'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Cores do Tema (Botões e Elementos)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-theme-colors') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-theme-colors') ? (
               
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {/* Primary Button */}
@@ -4431,11 +4501,20 @@ const SettingsManager = () => {
                 </div>
 
               </div>
+              ) : null}
             </div>
 
             {/* Footer Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Rodapé (Footer)</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-footer')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-footer'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Rodapé (Footer)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-footer') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-footer') ? (
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Logo do Rodapé</label>
@@ -4584,11 +4663,20 @@ const SettingsManager = () => {
                   </div>
                 </div>
               </div>
+              ) : null}
             </div>
 
             {/* Social Icons Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Ícones de Redes Sociais</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-social-icons')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-social-icons'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Ícones de Redes Sociais</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-social-icons') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-social-icons') ? (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
                 {[
                   { key: 'instagramIcon', urlKey: 'instagramUrl', label: 'Instagram' },
@@ -4645,10 +4733,20 @@ const SettingsManager = () => {
                   </div>
                 ))}
               </div>
+              ) : null}
             </div>
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Botões da Home</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-home-buttons')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-home-buttons'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Botões da Home</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-home-buttons') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-home-buttons') ? (
+              <>
               <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
                 <input
                   type="checkbox"
@@ -5121,10 +5219,21 @@ const SettingsManager = () => {
                   />
                 </div>
               </div>
+              </>
+              ) : null}
             </div>
 
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Barra de Pesquisa</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-search-bar')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-search-bar'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Barra de Pesquisa</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-search-bar') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-search-bar') ? (
+              <>
               <div className="space-y-4 p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 border dark:border-gray-800">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm text-gray-600 dark:text-gray-300 w-24">Estilo</label>
@@ -5439,14 +5548,24 @@ const SettingsManager = () => {
                   </div>
                 </div>
               </div>
+              </>
+              ) : null}
             </div>
 
             {/* Header Stars Effect Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
-                <Star className="w-5 h-5 text-theme-primary" />
-                Efeito de Estrelas (Background)
-              </h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-header-stars')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-header-stars'))}
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
+                  <Star className="w-4 h-4 text-theme-primary" />
+                  Efeito de Estrelas (Background)
+                </span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-header-stars') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-header-stars') ? (
               
               <div className="space-y-4">
                 <div className="flex items-center gap-4">
@@ -5564,11 +5683,20 @@ const SettingsManager = () => {
                   </div>
                 )}
               </div>
+              ) : null}
             </div>
 
             {/* Scrollbar Section */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">Barra de Rolagem (Scrollbar)</h3>
+              <button
+                type="button"
+                onClick={() => toggleVisualBlock('visual-scrollbar')}
+                className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-scrollbar'))}
+              >
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Barra de Rolagem (Scrollbar)</span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-scrollbar') ? 'rotate-180' : ''}`} />
+              </button>
+              {isVisualBlockExpanded('visual-scrollbar') ? (
               
               <div className="space-y-4 p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 border dark:border-gray-800">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -5618,6 +5746,7 @@ const SettingsManager = () => {
                     </div>
                   )}
               </div>
+              ) : null}
             </div>
 
           </motion.div>
@@ -5633,11 +5762,19 @@ const SettingsManager = () => {
             className="space-y-6"
           >
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
-                <Mail className="w-5 h-5 text-theme-primary" />
-                E-mail de Contato do Site
-              </h3>
-
+              <button
+                type="button"
+                onClick={() => toggleEmailBlock('email-contact')}
+                className={getVisualBlockButtonClass(isEmailBlockExpanded('email-contact'))}
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
+                  <Mail className="w-4 h-4 text-theme-primary" />
+                  E-mail de Contato do Site
+                </span>
+                <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isEmailBlockExpanded('email-contact') ? 'rotate-180' : ''}`} />
+              </button>
+              {isEmailBlockExpanded('email-contact') ? (
+              <>
               <div className="grid md:grid-cols-2 gap-6">
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">E-mail de Contato</label>
@@ -5660,15 +5797,25 @@ const SettingsManager = () => {
                   Salvar Contato
                 </Button>
               </div>
+              </>
+              ) : null}
             </div>
 
             {/* Transactional Email Settings */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-                <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
-                    <Shield className="w-5 h-5 text-theme-primary" />
+                <button
+                  type="button"
+                  onClick={() => toggleEmailBlock('email-system')}
+                  className={getVisualBlockButtonClass(isEmailBlockExpanded('email-system'))}
+                >
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
+                    <Shield className="w-4 h-4 text-theme-primary" />
                     E-mail do Sistema (Códigos, Recuperação)
-                </h3>
-                
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isEmailBlockExpanded('email-system') ? 'rotate-180' : ''}`} />
+                </button>
+                {isEmailBlockExpanded('email-system') ? (
+                <>
                 <div className="grid md:grid-cols-2 gap-6">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Host SMTP</label>
@@ -5748,15 +5895,25 @@ const SettingsManager = () => {
                     Salvar Sistema
                   </Button>
                 </div>
+                </>
+                ) : null}
             </div>
 
             {/* Newsletter Email Settings */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-                <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
-                    <Mail className="w-5 h-5 text-theme-primary" />
+                <button
+                  type="button"
+                  onClick={() => toggleEmailBlock('email-newsletter')}
+                  className={getVisualBlockButtonClass(isEmailBlockExpanded('email-newsletter'))}
+                >
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
+                    <Mail className="w-4 h-4 text-theme-primary" />
                     E-mail de Marketing (Newsletter)
-                </h3>
-                
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isEmailBlockExpanded('email-newsletter') ? 'rotate-180' : ''}`} />
+                </button>
+                {isEmailBlockExpanded('email-newsletter') ? (
+                <>
                 <div className="grid md:grid-cols-2 gap-6">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Host SMTP</label>
@@ -5836,15 +5993,25 @@ const SettingsManager = () => {
                     Salvar Marketing
                   </Button>
                 </div>
+                </>
+                ) : null}
             </div>
 
             {/* Order Notification Email Settings */}
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
-                <h3 className="text-xl font-bold text-gray-800 border-b pb-4 flex items-center gap-2 dark:text-gray-100 dark:border-gray-800">
-                    <Bell className="w-5 h-5 text-theme-primary" />
+                <button
+                  type="button"
+                  onClick={() => toggleEmailBlock('email-orders')}
+                  className={getVisualBlockButtonClass(isEmailBlockExpanded('email-orders'))}
+                >
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-gray-800 dark:text-gray-100">
+                    <Bell className="w-4 h-4 text-theme-primary" />
                     Notificações de Pedidos (Alertas)
-                </h3>
-                
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isEmailBlockExpanded('email-orders') ? 'rotate-180' : ''}`} />
+                </button>
+                {isEmailBlockExpanded('email-orders') ? (
+                <>
                 <div className="grid md:grid-cols-2 gap-6">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Host SMTP</label>
@@ -5935,6 +6102,8 @@ const SettingsManager = () => {
                     Salvar Pedidos
                   </Button>
                 </div>
+                </>
+                ) : null}
             </div>
           </motion.div>
         );

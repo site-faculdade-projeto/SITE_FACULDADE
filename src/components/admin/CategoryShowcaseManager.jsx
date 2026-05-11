@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { AlertTriangle, Package, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Package, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
@@ -63,6 +63,12 @@ const createDefaultRoundImageOption = () => ({
   id: `round-option-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
   image: '',
   video: '',
+  headerImage: '',
+  headerImageAlt: '',
+  headerImageShowAltText: false,
+  headerImageFullWidth: false,
+  headerImageFit: 'contain',
+  headerImageHeightPx: 260,
   youtubeUrl: '',
   alt: '',
   label: '',
@@ -100,6 +106,12 @@ const normalizeRoundImageOption = (value) => {
     id: String(source.id || `round-option-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
     image: String(source.image || ''),
     video: String(source.video || ''),
+    headerImage: String(source.headerImage || ''),
+    headerImageAlt: String(source.headerImageAlt || '').slice(0, 120),
+    headerImageShowAltText: source.headerImageShowAltText === true,
+    headerImageFullWidth: source.headerImageFullWidth === true,
+    headerImageFit: source.headerImageFit === 'cover' ? 'cover' : 'contain',
+    headerImageHeightPx: clampInt(source.headerImageHeightPx, 120, 680, 260),
     youtubeUrl: String(source.youtubeUrl || '').trim(),
     alt: String(source.alt || '').slice(0, 120),
     label: String(source.label || '').slice(0, 80),
@@ -133,6 +145,7 @@ const normalizeRoundImageLinks = (value) => {
     arrowButtonsEnabled: source.arrowButtonsEnabled !== false,
     roundedCorners: source.roundedCorners !== false,
     transitionEnabled: source.transitionEnabled !== false,
+    lockDesktopCardReorder: source.lockDesktopCardReorder === true,
     productPreviewEnabled: source.productPreviewEnabled !== false,
     previewOnScrollEnabled: source.previewOnScrollEnabled !== false,
     previewMuted: source.previewMuted !== false,
@@ -330,6 +343,8 @@ const CategoryShowcaseManager = () => {
   const [searchByRoundOption, setSearchByRoundOption] = useState({});
   const [categoryFilterByRoundOption, setCategoryFilterByRoundOption] = useState({});
   const [expandedRoundProducts, setExpandedRoundProducts] = useState({});
+  const [expandedRoundOptionCards, setExpandedRoundOptionCards] = useState({});
+  const [expandedShowcases, setExpandedShowcases] = useState({});
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
 
   useEffect(() => {
@@ -338,7 +353,27 @@ const CategoryShowcaseManager = () => {
       source.map((item, index) => normalizeShowcase(item, index))
     );
     setItems(normalized);
+    setExpandedShowcases((prev) => {
+      const next = {};
+      normalized.forEach((item) => {
+        next[item.id] = Boolean(prev[item.id]);
+      });
+      return next;
+    });
   }, [settings]);
+
+  useEffect(() => {
+    setExpandedRoundOptionCards((prev) => {
+      const next = {};
+      items.forEach((item) => {
+        const links = normalizeRoundImageLinks(item.roundImageLinks);
+        links.items.forEach((entry) => {
+          next[entry.id] = Object.prototype.hasOwnProperty.call(prev, entry.id) ? prev[entry.id] : false;
+        });
+      });
+      return next;
+    });
+  }, [items]);
 
   const productOptions = useMemo(
     () => (products || []).map((product) => ({
@@ -464,6 +499,14 @@ const CategoryShowcaseManager = () => {
     setExpandedRoundProducts((prev) => ({ ...prev, [optionId]: !prev[optionId] }));
   };
 
+  const toggleRoundOptionCard = (optionId) => {
+    setExpandedRoundOptionCards((prev) => ({ ...prev, [optionId]: !prev[optionId] }));
+  };
+
+  const toggleShowcasePanel = (showcaseId) => {
+    setExpandedShowcases((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
+  };
+
   const addBrandSlide = (showcaseId) => {
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
@@ -549,12 +592,15 @@ const CategoryShowcaseManager = () => {
     const roundImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
       .map((entry) => toVisualPath(entry.image))
       .filter(Boolean);
+    const roundHeaderImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .map((entry) => toVisualPath(entry.headerImage))
+      .filter(Boolean);
     const roundVideoPaths = normalizeRoundImageLinks(target.roundImageLinks).items
       .map((entry) => toVisualPath(entry.video))
       .filter(Boolean);
     setItems((prev) => normalizeOrders(prev.filter((item) => item.id !== id)));
     setConfirmDeleteId('');
-    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths, ...roundImagePaths, ...roundVideoPaths].filter(Boolean);
+    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths, ...roundImagePaths, ...roundHeaderImagePaths, ...roundVideoPaths].filter(Boolean);
     for (const path of toDelete) {
       try {
         await axios.delete('/api/upload/visual', { data: { path } });
@@ -587,6 +633,27 @@ const CategoryShowcaseManager = () => {
         roundImageLinks: {
           ...current,
           items: current.items.map((entry) => (entry.id === optionId ? { ...entry, ...patch } : entry))
+        }
+      };
+    }));
+  };
+
+  const reorderRoundImageOption = (showcaseId, optionId, uiPosition) => {
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeRoundImageLinks(item.roundImageLinks);
+      const nextItems = [...current.items];
+      const currentIndex = nextItems.findIndex((entry) => entry.id === optionId);
+      if (currentIndex < 0) return item;
+      const nextIndex = clampInt(uiPosition, 1, Math.max(1, nextItems.length), currentIndex + 1) - 1;
+      if (nextIndex === currentIndex) return item;
+      const [moved] = nextItems.splice(currentIndex, 1);
+      nextItems.splice(nextIndex, 0, moved);
+      return {
+        ...item,
+        roundImageLinks: {
+          ...current,
+          items: nextItems
         }
       };
     }));
@@ -714,6 +781,46 @@ const CategoryShowcaseManager = () => {
     }
   };
 
+  const uploadRoundHeaderImageOption = async (showcaseId, optionId, file) => {
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === showcaseId);
+    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(targetOption?.headerImage);
+    setUploadingId(`round-header:${showcaseId}:${optionId}`);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('type', 'category-showcase-round');
+      const response = await axios.post('/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedUrl = extractUploadedFileUrl(response.data);
+      if (!response.data?.success || !uploadedUrl) {
+        throw new Error('Falha no upload');
+      }
+      updateRoundImageOption(showcaseId, optionId, { headerImage: uploadedUrl });
+      if (previousPath && previousPath !== uploadedUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar imagem de cabeçalho da opção.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
   const removeRoundVideoOption = async (showcaseId, optionId) => {
     const target = items.find((item) => item.id === showcaseId);
     const current = normalizeRoundImageLinks(target?.roundImageLinks);
@@ -735,6 +842,7 @@ const CategoryShowcaseManager = () => {
     const option = current.items.find((entry) => entry.id === optionId);
     const previousPath = toVisualPath(option?.image);
     const previousVideoPath = toVisualPath(option?.video);
+    const previousHeaderPath = toVisualPath(option?.headerImage);
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
       const links = normalizeRoundImageLinks(item.roundImageLinks);
@@ -758,6 +866,13 @@ const CategoryShowcaseManager = () => {
         await axios.delete('/api/upload/visual', { data: { path: previousVideoPath } });
       } catch (error) {
         console.error('Erro ao remover vídeo do card retangular:', error);
+      }
+    }
+    if (previousHeaderPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousHeaderPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem de cabeçalho da opção:', error);
       }
     }
   };
@@ -932,6 +1047,7 @@ const CategoryShowcaseManager = () => {
           {items.map((item) => {
             const brandCarousel = normalizeBrandCarousel(item.brandCarousel);
             const roundImageLinks = normalizeRoundImageLinks(item.roundImageLinks);
+            const isShowcaseExpanded = Boolean(expandedShowcases[item.id]);
             const bannerCaptionPreview = String(item.bannerAlt || '').trim() || String(item.titleImageAlt || '').trim();
             const scrollDurationInputKey = `${item.id}:brand-scroll-duration`;
             const logoHeightInputKey = `${item.id}:brand-logo-height`;
@@ -950,16 +1066,26 @@ const CategoryShowcaseManager = () => {
             const roundAutoAdvanceInputKey = `${item.id}:round-auto-advance-seconds`;
             return (
             <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
-                  <input
-                    type="checkbox"
-                    checked={item.active !== false}
-                    onChange={(e) => updateItem(item.id, { active: e.target.checked })}
-                    className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
-                  />
-                  Vitrine ativa
-                </label>
+              <div className="flex items-center gap-2 mb-4">
+                <button
+                  type="button"
+                  onClick={() => toggleShowcasePanel(item.id)}
+                  className={`flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
+                    isShowcaseExpanded
+                      ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
+                      : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                      {String(item.name || '').trim() || 'Vitrine sem nome'}
+                    </span>
+                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                      {item.active !== false ? 'Ativa' : 'Inativa'} • Clique para {isShowcaseExpanded ? 'ocultar' : 'expandir'}
+                    </span>
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isShowcaseExpanded ? 'rotate-180' : ''}`} />
+                </button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -970,8 +1096,20 @@ const CategoryShowcaseManager = () => {
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {isShowcaseExpanded ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={item.active !== false}
+                      onChange={(e) => updateItem(item.id, { active: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                    />
+                    Vitrine ativa
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Nome Interno da Vitrine</label>
                   <input
@@ -1424,6 +1562,20 @@ const CategoryShowcaseManager = () => {
                       />
                       Ativar transição entre cards
                     </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={roundImageLinks.lockDesktopCardReorder === true}
+                          onChange={(e) => updateItem(item.id, {
+                            roundImageLinks: {
+                              ...roundImageLinks,
+                              lockDesktopCardReorder: e.target.checked
+                            }
+                          })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Travar troca por arrasto no desktop (quando todos os cards estiverem visíveis)
+                      </label>
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
                         type="checkbox"
@@ -1786,9 +1938,47 @@ const CategoryShowcaseManager = () => {
                     </div>
                   ) : null}
                   <div className="space-y-3">
-                    {roundImageLinks.items.map((entry, roundIndex) => (
+                    {roundImageLinks.items.map((entry, roundIndex) => {
+                      const roundHeaderImageHeightInputKey = `${item.id}:${entry.id}:round-header-image-height`;
+                      const isRoundOptionExpanded = Boolean(expandedRoundOptionCards[entry.id]);
+                      return (
                       <div key={entry.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleRoundOptionCard(entry.id)}
+                          className={`w-full flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
+                            isRoundOptionExpanded
+                              ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
+                              : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                              {String(entry.label || '').trim() || `Opção ${roundIndex + 1}`}
+                            </span>
+                            <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                              {(entry.productIds || []).length} produtos • Clique para {isRoundOptionExpanded ? 'ocultar' : 'expandir'}
+                            </span>
+                          </span>
+                          <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isRoundOptionExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+                        {isRoundOptionExpanded ? (
+                        <>
+                        <div className="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <div className="lg:col-span-2">
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Sequência de exibição desta opção</label>
+                            <select
+                              value={roundIndex + 1}
+                              onChange={(e) => reorderRoundImageOption(item.id, entry.id, Number(e.target.value))}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              {Array.from({ length: Math.max(1, roundImageLinks.items.length) }).map((_, index) => (
+                                <option key={`${item.id}-${entry.id}-position-${index + 1}`} value={index + 1}>
+                                  {index + 1}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           <div>
                             <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Título abaixo da imagem</label>
                             <input
@@ -1807,6 +1997,71 @@ const CategoryShowcaseManager = () => {
                               onChange={(e) => updateRoundImageOption(item.id, entry.id, { alt: e.target.value })}
                               className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                               placeholder={`Imagem ${roundIndex + 1}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Texto alternativo da imagem de cabeçalho</label>
+                            <input
+                              type="text"
+                              value={entry.headerImageAlt || ''}
+                              onChange={(e) => updateRoundImageOption(item.id, entry.id, { headerImageAlt: e.target.value })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                              placeholder={`Cabeçalho ${roundIndex + 1}`}
+                            />
+                          </div>
+                          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                              <input
+                                type="checkbox"
+                                checked={entry.headerImageShowAltText === true}
+                                onChange={(e) => updateRoundImageOption(item.id, entry.id, { headerImageShowAltText: e.target.checked })}
+                                className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                              />
+                              Exibir texto alternativo abaixo da imagem de cabeçalho
+                            </label>
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                              <input
+                                type="checkbox"
+                                checked={entry.headerImageFullWidth === true}
+                                onChange={(e) => updateRoundImageOption(item.id, entry.id, { headerImageFullWidth: e.target.checked })}
+                                className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                              />
+                              Imagem de cabeçalho ocupa largura total
+                            </label>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Ajuste da imagem de cabeçalho</label>
+                            <select
+                              value={entry.headerImageFit === 'cover' ? 'cover' : 'contain'}
+                              onChange={(e) => updateRoundImageOption(item.id, entry.id, { headerImageFit: e.target.value === 'cover' ? 'cover' : 'contain' })}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              <option value="contain">Mostrar imagem inteira (contain)</option>
+                              <option value="cover">Preencher área (cover)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Altura da imagem de cabeçalho (px)</label>
+                            <input
+                              type="number"
+                              min={120}
+                              max={680}
+                              value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundHeaderImageHeightInputKey)
+                                ? numericInputDrafts[roundHeaderImageHeightInputKey]
+                                : (Number.isFinite(Number(entry.headerImageHeightPx)) ? Number(entry.headerImageHeightPx) : 260)}
+                              onChange={(e) => setNumericDraft(roundHeaderImageHeightInputKey, e.target.value)}
+                              onBlur={(e) => commitNumericDraft({
+                                key: roundHeaderImageHeightInputKey,
+                                rawValue: e.target.value,
+                                min: 120,
+                                max: 680,
+                                fallback: 260,
+                                onCommit: (value) => updateRoundImageOption(item.id, entry.id, { headerImageHeightPx: value })
+                              })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.currentTarget.blur();
+                              }}
+                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                             />
                           </div>
                           {roundImageLinks.displayShape === 'rectangle' ? (
@@ -1832,6 +2087,20 @@ const CategoryShowcaseManager = () => {
                                 onChange={(e) => {
                                   const file = e.target.files?.[0];
                                   uploadRoundImageOption(item.id, entry.id, file);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-header:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                              <Upload className="w-3.5 h-3.5" />
+                              {uploadingId === `round-header:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar imagem de cabeçalho'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  uploadRoundHeaderImageOption(item.id, entry.id, file);
                                   e.target.value = '';
                                 }}
                               />
@@ -1870,6 +2139,21 @@ const CategoryShowcaseManager = () => {
                               alt={entry.alt || entry.label || `Opção ${roundIndex + 1}`}
                               className="mx-auto h-24 w-24 rounded-full object-cover border border-gray-200"
                             />
+                          </div>
+                        ) : null}
+                        {entry.headerImage ? (
+                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                            <img
+                              src={resolveImageUrl(entry.headerImage)}
+                              alt={entry.headerImageAlt || entry.alt || entry.label || `Cabeçalho ${roundIndex + 1}`}
+                              className="mx-auto w-full rounded-lg border border-gray-200 object-contain"
+                              style={{ maxHeight: `${clampInt(entry.headerImageHeightPx, 120, 680, 260)}px` }}
+                            />
+                            {entry.headerImageShowAltText && (entry.headerImageAlt || entry.alt) ? (
+                              <p className="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
+                                {entry.headerImageAlt || entry.alt}
+                              </p>
+                            ) : null}
                           </div>
                         ) : null}
                         {roundImageLinks.displayShape === 'rectangle' && entry.video ? (
@@ -2009,8 +2293,11 @@ const CategoryShowcaseManager = () => {
                             </div>
                           ) : null}
                         </div>
+                        </>
+                        ) : null}
                       </div>
-                    ))}
+                      );
+                    })}
                     {roundImageLinks.items.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-gray-200 p-3 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
                         Nenhuma opção redonda cadastrada. Clique em "Adicionar Opção Redonda".
@@ -2518,6 +2805,8 @@ const CategoryShowcaseManager = () => {
                   </div>
                 ) : null}
               </div>
+              </div>
+              ) : null}
             </div>
           );
           })}

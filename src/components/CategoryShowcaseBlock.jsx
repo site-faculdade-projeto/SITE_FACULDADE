@@ -266,6 +266,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     arrowButtonsEnabled: true,
     roundedCorners: true,
     transitionEnabled: true,
+    lockDesktopCardReorder: false,
     productPreviewEnabled: true,
     previewOnScrollEnabled: true,
     previewMuted: true,
@@ -715,12 +716,25 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundLabelUppercase = roundImageLinks?.labelUppercase !== false;
   const shouldPlaceRoundLabelInsideImage = roundImageLinks?.labelInsideImage === true;
   const shouldShowRoundArrowButtons = isRectangleCardLayout && roundImageLinks?.arrowButtonsEnabled !== false;
+  const isMobileRoundWindow = viewportWidth < 768;
+  const isMediumRoundWindow = viewportWidth >= 768 && viewportWidth < 1280;
+  const desiredRectangleWindowSize = isMobileRoundWindow ? 3 : (isMediumRoundWindow ? 3 : 5);
+  const rectangleWindowSizeRaw = Math.min(desiredRectangleWindowSize, roundItems.length);
+  const rectangleWindowSize = isMobileRoundWindow && rectangleWindowSizeRaw > 1 && rectangleWindowSizeRaw % 2 === 0
+    ? rectangleWindowSizeRaw - 1
+    : rectangleWindowSizeRaw;
+  const rectangleCenterSlot = Math.floor(rectangleWindowSize / 2);
+  const shouldLockDesktopCardReorder = isRectangleCardLayout
+    && roundImageLinks?.lockDesktopCardReorder === true
+    && viewportWidth >= 1024
+    && roundItems.length > 0
+    && roundItems.length <= rectangleWindowSize;
   const isRoundCardRounded = roundImageLinks?.roundedCorners !== false;
   const roundCardCornerRadiusPx = isRectangleCardLayout ? (isRoundCardRounded ? 18 : 0) : 9999;
   const roundCardCornerRadiusClass = isRectangleCardLayout ? (isRoundCardRounded ? 'rounded-[18px]' : 'rounded-none') : 'rounded-full';
   const roundCardClipPath = isRectangleCardLayout ? `inset(0 round ${roundCardCornerRadiusPx}px)` : undefined;
   const isRoundCardTransitionEnabled = isRectangleCardLayout && roundImageLinks?.transitionEnabled !== false;
-  const isRoundCardSwipeEnabled = isRectangleCardLayout && roundItems.length > 1;
+  const isRoundCardSwipeEnabled = isRectangleCardLayout && roundItems.length > 1 && !shouldLockDesktopCardReorder;
   const shouldShowRoundProductPreview = roundImageLinks?.productPreviewEnabled !== false;
   const roundImageObjectClass = roundImageLinks?.fitImageToCircle === false ? 'object-contain' : 'object-cover';
   const roundPreviewEnabled = isRectangleCardLayout && roundImageLinks?.previewOnScrollEnabled !== false;
@@ -886,16 +900,10 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   useEffect(() => {
     if (!isRectangleCardLayout || !roundItems.length) return;
-    const baseWindowSize = viewportWidth >= 768 && viewportWidth < 1280 ? 3 : 5;
-    const initialIndex = isRoundCardTransitionEnabled
-      ? Math.min(
-        roundItems.length - 1,
-        roundItems.length >= 7 ? 3 : Math.floor(roundItems.length / 2)
-      )
-      : Math.floor((Math.min(baseWindowSize, roundItems.length) - 1) / 2);
+    const initialIndex = Math.min(roundItems.length - 1, rectangleCenterSlot);
     scrollRoundPreviewToIndex(initialIndex, { animate: false });
     return undefined;
-  }, [isRectangleCardLayout, roundItems.length, isRoundCardTransitionEnabled, viewportWidth]);
+  }, [isRectangleCardLayout, roundItems.length, rectangleCenterSlot]);
 
   useEffect(() => () => {
     if (roundWindowTransitionTimeoutRef.current) {
@@ -960,14 +968,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     ? 'relative mb-3 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800'
     : 'relative mb-3 mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800';
   const roundImageContainerClass = isSideBannerLayout ? 'relative mb-3 w-full' : 'relative mb-3 mt-2 w-full';
-  const isMobileRoundWindow = viewportWidth < 768;
-  const isMediumRoundWindow = viewportWidth >= 768 && viewportWidth < 1280;
-  const desiredRectangleWindowSize = isMobileRoundWindow ? 3 : (isMediumRoundWindow ? 3 : 5);
-  const rectangleWindowSizeRaw = Math.min(desiredRectangleWindowSize, roundItems.length);
-  const rectangleWindowSize = isMobileRoundWindow && rectangleWindowSizeRaw > 1 && rectangleWindowSizeRaw % 2 === 0
-    ? rectangleWindowSizeRaw - 1
-    : rectangleWindowSizeRaw;
-  const rectangleCenterSlot = Math.floor(rectangleWindowSize / 2);
   const rectangleVisibleSlots = isMobileRoundWindow ? 1.35 : rectangleWindowSize;
   const rectangleGapPx = viewportWidth >= 640 ? 12 : 8;
   const rectangleVisibleGapCount = isMobileRoundWindow ? 2 : Math.max(0, rectangleWindowSize - 1);
