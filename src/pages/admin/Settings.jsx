@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -206,7 +206,7 @@ const SettingsManager = () => {
     radius: 999,
     textColor: '#4b5563',
     placeholderColor: '#9ca3af',
-    placeholderText: 'Encontre aqui um mundo de diversão...',
+    placeholderText: 'Buscar produtos...',
     shadowStrength: 20,
     glowColor: '#f59e0b',
     glowStrength: 50,
@@ -258,7 +258,7 @@ const SettingsManager = () => {
     gradientFrom: '#9333ea',
     gradientTo: '#4f46e5',
     baseColor: '#1f2937',
-    text: 'Ofertas em Destaque',
+    text: 'Produtos',
     align: 'left'
   });
   const getDefaultThemeColors = () => ({
@@ -3685,7 +3685,7 @@ const SettingsManager = () => {
                 onClick={() => toggleVisualBlock('visual-titles-style')}
                 className={getVisualBlockButtonClass(isVisualBlockExpanded('visual-titles-style'))}
               >
-                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Estilo dos Títulos (Ofertas em Destaque)</span>
+                <span className="text-sm font-bold text-gray-800 dark:text-gray-100">Estilo dos Títulos (Produtos)</span>
                 <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isVisualBlockExpanded('visual-titles-style') ? 'rotate-180' : ''}`} />
               </button>
               {isVisualBlockExpanded('visual-titles-style') ? (
@@ -3695,7 +3695,7 @@ const SettingsManager = () => {
                 {(() => {
                   const style = formData.titlesStyle || getDefaultTitlesStyle();
                   const styleType = style.type || 'gradient';
-                  const titleText = style.text || 'Ofertas em Destaque';
+                  const titleText = style.text || 'Produtos';
                   const titleAlign = ['left', 'center', 'right'].includes(style.align) ? style.align : 'left';
                   
                   return (
@@ -3721,7 +3721,7 @@ const SettingsManager = () => {
                           value={titleText}
                           onChange={(e) => updateTitlesStyle({ text: e.target.value })}
                           className="w-full p-2 border rounded-lg bg-white dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                          placeholder="Ex: Ofertas em Destaque"
+                          placeholder="Ex: Produtos"
                         />
                       </div>
 
@@ -5290,7 +5290,7 @@ const SettingsManager = () => {
                   <label className="text-sm text-gray-600 dark:text-gray-300">Texto do Placeholder</label>
                   <input
                     type="text"
-                    value={searchBarStyle.placeholderText || 'Encontre aqui um mundo de diversão...'}
+                    value={searchBarStyle.placeholderText || 'Buscar produtos...'}
                     onChange={(e) => updateSearchBarStyle({ placeholderText: e.target.value })}
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                   />

@@ -23,18 +23,6 @@ import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
 
-// Default items if settings are not available
-const NAV_ITEMS = [
-  { label: 'BRINQUEDOS', id: 'toys', icon: Blocks },
-  { label: 'BRINQUEDOS\nEDUCATIVOS', id: 'educational', icon: Puzzle },
-  { label: 'INSTRUMENTOS\nMUSICAIS', id: 'music', icon: Music },
-  { label: 'JOGOS E\nDESAFIOS', id: 'games', icon: Dices },
-  { label: 'MÓVEIS E\nDECORAÇÃO', id: 'furniture', icon: Sofa },
-  { label: 'PROMOÇÕES', id: 'promo', icon: Percent },
-  { label: 'CARRINHOS', id: 'cars', icon: Car },
-  { label: 'POR IDADE', id: 'age', icon: Baby },
-];
-
 const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   const { settings, categories } = useData();
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
@@ -132,13 +120,8 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
       IconComponent: iconMapReference[cat.slug] || iconMapReference.default
   }));
 
-  // 3. Merge
+  // 3. Merge configured items with discovered public categories
   let navigationItems = [...configuredItems, ...missingCategories];
-
-  // Fallback
-  if (navigationItems.length === 0 && publicCategories.length === 0) {
-       navigationItems = NAV_ITEMS.map(item => ({ ...item, isUrl: false, IconComponent: item.icon }));
-  }
 
   return (
     <AnimatePresence>

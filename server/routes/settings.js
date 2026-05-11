@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -172,13 +172,33 @@ const ensureSettingsColumns = async () => {
     { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" }
   ];
   for (const column of columns) {
+    let columnExists = false;
+    try {
+      const [existing] = await db.query(`SHOW COLUMNS FROM site_settings LIKE ?`, [column.name]);
+      columnExists = Array.isArray(existing) && existing.length > 0;
+    } catch (probeError) {
+      const code = String(probeError?.code || '');
+      const msg = String(probeError?.message || '').toLowerCase();
+      const tableMissing = code === 'ER_NO_SUCH_TABLE' || msg.includes('doesn\'t exist');
+      if (tableMissing) {
+        throw probeError;
+      }
+      // Se não conseguir verificar existência por permissão, segue para tentativa de ALTER
+      // e deixa o tratamento padrão decidir.
+    }
+    if (columnExists) continue;
+
     try {
       await db.query(`ALTER TABLE site_settings ADD COLUMN ${column.name} ${column.ddl}`);
     } catch (error) {
       const code = String(error?.code || '');
       const msg = String(error?.message || '').toLowerCase();
       const alreadyExists = code === 'ER_DUP_FIELDNAME' || msg.includes('duplicate column name');
-      if (!alreadyExists) {
+      const noAlterPermission =
+        code === 'ER_TABLEACCESS_DENIED_ERROR' ||
+        code === 'ER_DBACCESS_DENIED_ERROR' ||
+        msg.includes('alter command denied');
+      if (!alreadyExists && !noAlterPermission) {
         throw error;
       }
     }

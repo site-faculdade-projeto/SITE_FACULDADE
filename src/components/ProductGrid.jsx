@@ -9,7 +9,7 @@ import { useData } from '@/context/DataContext';
 const ProductGrid = ({ 
   products, 
   onAddToCart, 
-  title = "Ofertas em Destaque",
+  title = "Produtos",
   sortBy,
   onSortChange,
   showCount = false,

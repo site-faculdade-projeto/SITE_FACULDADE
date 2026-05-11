@@ -133,6 +133,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const [roundWindowTransitionDirection, setRoundWindowTransitionDirection] = useState(1);
   const [isRoundPlayerMuted, setIsRoundPlayerMuted] = useState(true);
   const [visibleRoundVideoIds, setVisibleRoundVideoIds] = useState({});
+  const [stableRoundYouTubePreviewEntryId, setStableRoundYouTubePreviewEntryId] = useState('');
 
   useEffect(() => {
     const handleResize = () => setViewportWidth(window.innerWidth);
@@ -189,7 +190,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       query.set('loop', '0');
       query.set('start', '0');
     }
-    return `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?${query.toString()}`;
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${query.toString()}`;
   };
 
   const toYouTubeThumbnailUrl = (videoId) => {
@@ -740,6 +741,26 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundPreviewEnabled = isRectangleCardLayout && roundImageLinks?.previewOnScrollEnabled !== false;
   const roundPreviewMuted = true;
   useEffect(() => {
+    if (!isRectangleCardLayout || !roundPreviewEnabled) {
+      setStableRoundYouTubePreviewEntryId('');
+      return undefined;
+    }
+    if (isRoundPreviewDragging || isRoundWindowTransitioning || !centeredRoundEntryId) {
+      setStableRoundYouTubePreviewEntryId('');
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => {
+      setStableRoundYouTubePreviewEntryId(centeredRoundEntryId);
+    }, 220);
+    return () => window.clearTimeout(timeoutId);
+  }, [
+    isRectangleCardLayout,
+    roundPreviewEnabled,
+    centeredRoundEntryId,
+    isRoundPreviewDragging,
+    isRoundWindowTransitioning
+  ]);
+  useEffect(() => {
     if (!isRoundCardSwipeEnabled || !isRoundPreviewDragging) return undefined;
     const handleWindowMouseMove = (event) => {
       moveRoundPreviewDrag(event.clientX);
@@ -1120,15 +1141,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           const shouldPlayYouTubePreview = hasRectangleYouTube
             && !isFullVideoPlaying
             && roundPreviewEnabled
-            && String(entry.id) === centeredRoundEntryId;
+            && String(entry.id) === stableRoundYouTubePreviewEntryId;
           const previewProduct = roundPreviewProductById[String(entry.id)];
           const youtubeEmbedUrl = hasRectangleYouTube
             ? toYouTubeEmbedUrl({
               videoId: youtubeVideoId,
               autoplay: shouldPlayYouTubePreview,
               muted: shouldPlayYouTubePreview ? roundPreviewMuted : false,
-              startAt: shouldPlayYouTubePreview ? roundVideoPreviewStart : 0,
-              endAt: shouldPlayYouTubePreview ? (roundVideoPreviewStart + roundVideoPreviewDuration) : undefined
+              startAt: shouldPlayYouTubePreview ? roundVideoPreviewStart : 0
             })
             : '';
           const youtubeThumbnailUrl = hasRectangleYouTube ? toYouTubeThumbnailUrl(youtubeVideoId) : '';

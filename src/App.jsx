@@ -56,7 +56,8 @@ const MaintenanceGate = ({ children }) => {
   const { settings, criticalServiceDown, isBootstrapping } = useData();
   const { isAdmin } = useAuth();
   const location = useLocation();
-  const shouldEnforceCriticalMaintenance = import.meta.env.PROD;
+  const shouldEnforceCriticalMaintenance =
+    import.meta.env.VITE_DISABLE_CRITICAL_MAINTENANCE !== 'true';
 
   const maintenanceEnabled = Boolean(settings?.maintenanceActive ?? settings?.maintenanceEnabled);
   const maintenanceBypass = Boolean(settings?.maintenanceBypass);

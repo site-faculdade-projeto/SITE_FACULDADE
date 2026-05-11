@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -34,17 +34,6 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
-
-const NAV_ITEMS = [
-  { label: 'BRINQUEDOS', id: 'toys', icon: Blocks },
-  { label: 'BRINQUEDOS\nEDUCATIVOS', id: 'educational', icon: Puzzle },
-  { label: 'INSTRUMENTOS\nMUSICAIS', id: 'music', icon: Music },
-  { label: 'JOGOS E\nDESAFIOS', id: 'games', icon: Dices },
-  { label: 'MÓVEIS E\nDECORAÇÃO', id: 'furniture', icon: Sofa },
-  { label: 'PROMOÇÕES', id: 'promo', icon: Percent },
-  { label: 'CARRINHOS', id: 'cars', icon: Car },
-  { label: 'POR IDADE', id: 'age', icon: Baby },
-];
 
 const BagPlusIcon = ({ className, style }) => (
   <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -216,7 +205,7 @@ const Header = ({
     radius: 999,
     textColor: '#4b5563',
     placeholderColor: '#9ca3af',
-    placeholderText: 'Encontre aqui um mundo de diversão...',
+    placeholderText: 'Buscar produtos...',
     shadowStrength: 20,
     glowColor: settings?.themeColors?.accent?.background || '#f59e0b',
     glowStrength: 50,
@@ -786,13 +775,8 @@ const Header = ({
       };
   });
 
-  // 3. Merge: Configured items first, then new categories
+  // 3. Merge: Configured items first, then discovered public categories.
   let navigationItems = [...configuredItems, ...missingCategories];
-
-  // If both are empty (initial load or no data), fallback to static NAV_ITEMS
-  if (navigationItems.length === 0 && publicCategories.length === 0) {
-       navigationItems = NAV_ITEMS.map(item => ({ ...item, isUrl: false, IconComponent: item.icon }));
-  }
 
   const handleNavClick = (id, scrollToProducts = true) => {
     activateOpaqueHeader();

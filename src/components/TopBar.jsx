@@ -32,13 +32,6 @@ const TopBar = () => {
     return value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/');
   };
   
-  const defaultItems = [
-    { icon: 'Truck', text: "Frete Grátis acima de R$ 250 para Sul e Sudeste" },
-    { icon: 'Percent', text: "5% OFF no PIX" },
-    { icon: 'Tag', text: "10% OFF Cupom: PRIMEIRACOMPRA" },
-    { icon: 'CreditCard', text: "Parcelamento até 4x sem juros!" },
-  ];
-
   const defaultBackground = {
     type: 'gradient',
     solid: '#dc2626',
@@ -113,12 +106,12 @@ const TopBar = () => {
           itemSizePx: Number.isFinite(Number(config.itemSizePx)) ? Number(config.itemSizePx) : defaultItemSizePx
         }
       : null;
-  const items = resolved ? resolved.items : defaultItems;
-  const background = resolved ? resolved.background : defaultBackground;
-  const textColor = resolved ? resolved.textColor : defaultTextColor;
-  const textStyle = resolved ? { ...defaultTextStyle, ...(resolved.textStyle || {}) } : defaultTextStyle;
-  const speed = resolved ? resolved.speed : defaultSpeed;
-  const heightPx = resolved ? resolved.heightPx : defaultHeightPx;
+  const items = resolved?.items || [];
+  const background = resolved?.background || defaultBackground;
+  const textColor = resolved?.textColor || defaultTextColor;
+  const textStyle = { ...defaultTextStyle, ...(resolved?.textStyle || {}) };
+  const speed = resolved?.speed || defaultSpeed;
+  const heightPx = resolved?.heightPx || defaultHeightPx;
   const itemSizePx = Math.max(10, Math.min(40, Number(resolved?.itemSizePx) || defaultItemSizePx));
   const showWhenEmpty = Boolean(background?.showWhenEmpty);
   const topBarBackgroundFit = ['cover', 'contain', 'auto'].includes(background?.backgroundFit)
@@ -231,7 +224,7 @@ const TopBar = () => {
     };
   }
 
-  if (resolved && resolved.enabled === false) return null;
+  if (!resolved || resolved.enabled === false) return null;
   if (items.length === 0 && !((background?.type === 'image' || background?.type === 'avif') && slides.length > 0 && showWhenEmpty)) return null;
 
   const currentLink = (activeSlide?.link || '').trim();

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -27,7 +27,8 @@ const apiBase = getApiBaseUrl();
 const hostName = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
 const BANNERS_API_URL = `${apiBase}/api/banners`;
 const BANNERS_LOCAL_URL = `http://${hostName}:3001/banners`;
-const ENABLE_LOCAL_BANNERS_FALLBACK = import.meta.env.VITE_ENABLE_BANNERS_LOCAL_FALLBACK === 'true';
+const ENABLE_LOCAL_BANNERS_FALLBACK =
+  import.meta.env.DEV && import.meta.env.VITE_ENABLE_BANNERS_LOCAL_FALLBACK === 'true';
 const SETTINGS_PUBLIC_URL = '/api/settings/public';
 const SETTINGS_ADMIN_URL = '/api/settings';
 const PRODUCTS_API_URL = '/api/products';
@@ -147,22 +148,7 @@ export const DataProvider = ({ children }) => {
       } else {
         console.error('Erro ao buscar banners:', error);
       }
-      const saved = localStorage.getItem('Bela AmoriBanners');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setBanners(parsed);
-          } else {
-            setBanners([]);
-            localStorage.removeItem('Bela AmoriBanners');
-          }
-        } catch (e) {
-          console.error('Error parsing banners from localStorage', e);
-          setBanners([]);
-          localStorage.removeItem('Bela AmoriBanners');
-        }
-      }
+      setBanners([]);
     }
   };
 
@@ -173,7 +159,8 @@ export const DataProvider = ({ children }) => {
         throw createCriticalDataError('API de configurações retornou HTML em vez de JSON.');
       }
       if (response.data) {
-        setSettings(normalizeSettingsPayload(response.data));
+        const normalized = normalizeSettingsPayload(response.data);
+        setSettings(normalized);
       }
     } catch (error) {
       flagCriticalServiceDown(error);
@@ -205,7 +192,8 @@ export const DataProvider = ({ children }) => {
       if (looksLikeHtmlPayload(response.data)) {
         throw createCriticalDataError('API de categorias retornou HTML em vez de JSON.');
       }
-      setCategories(normalizeCategoriesPayload(response.data));
+      const normalized = normalizeCategoriesPayload(response.data);
+      setCategories(normalized);
     } catch (error) {
       flagCriticalServiceDown(error);
       console.error('Erro ao buscar categorias:', error);

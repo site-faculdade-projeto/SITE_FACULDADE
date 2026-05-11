@@ -257,7 +257,7 @@ function Home() {
       const cat = filterOptions.categories.find(c => c.id === selectedCategory);
       return cat ? cat.label : "Ofertas";
     }
-    return settings?.titlesStyle?.text || "Ofertas em Destaque";
+    return settings?.titlesStyle?.text || "Produtos";
   }, [selectedCategory, filters.categories, filterOptions.categories, searchQuery, settings]);
 
   const inlineCategoryShowcases = useMemo(() => {
