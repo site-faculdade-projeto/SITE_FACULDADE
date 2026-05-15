@@ -576,7 +576,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   const scrollRoundPreviewToIndex = (nextIndex, { animate = true } = {}) => {
     if (!roundItems.length) return;
-    const boundedIndex = Math.max(0, Math.min(roundItems.length - 1, nextIndex));
+    const boundedIndex = Math.max(roundPreviewMinIndex, Math.min(roundPreviewMaxIndex, nextIndex));
     if (animate && boundedIndex !== activeRoundPreviewIndex) {
       setRoundWindowTransitionDirection(boundedIndex > activeRoundPreviewIndex ? 1 : -1);
       setIsRoundWindowTransitioning(true);
@@ -609,7 +609,15 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const moveRoundPreviewDrag = (clientX) => {
     if (!isRoundCardSwipeEnabled) return;
     if (!roundPreviewDragRef.current.isDragging) return;
-    const deltaX = clientX - roundPreviewDragRef.current.startX;
+    const rawDeltaX = clientX - roundPreviewDragRef.current.startX;
+    let deltaX = rawDeltaX;
+    if (shouldLockEdgeDragAtBounds) {
+      const isAtFirstCard = activeRoundPreviewIndex <= roundPreviewMinIndex;
+      const isAtLastCard = activeRoundPreviewIndex >= roundPreviewMaxIndex;
+      if ((isAtFirstCard && rawDeltaX > 0) || (isAtLastCard && rawDeltaX < 0)) {
+        deltaX = 0;
+      }
+    }
     roundPreviewDragRef.current.deltaX = deltaX;
     if (Math.abs(deltaX) > 6) {
       roundPreviewDragRef.current.suppressClick = true;
@@ -730,6 +738,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     && viewportWidth >= 1024
     && roundItems.length > 0
     && roundItems.length <= rectangleWindowSize;
+  const shouldDisableRoundEdgeWrap = isRectangleCardLayout && roundImageLinks?.lockDesktopCardReorder === true;
+  const shouldLockEdgeDragAtBounds = shouldDisableRoundEdgeWrap && rectangleWindowSize === 3;
+  const roundPreviewMinIndex = (shouldDisableRoundEdgeWrap && rectangleWindowSize === 3 && roundItems.length > rectangleWindowSize)
+    ? rectangleCenterSlot
+    : 0;
+  const roundPreviewMaxIndex = (shouldDisableRoundEdgeWrap && rectangleWindowSize === 3 && roundItems.length > rectangleWindowSize)
+    ? (roundItems.length - 1 - rectangleCenterSlot)
+    : Math.max(0, roundItems.length - 1);
   const isRoundCardRounded = roundImageLinks?.roundedCorners !== false;
   const roundCardCornerRadiusPx = isRectangleCardLayout ? (isRoundCardRounded ? 18 : 0) : 9999;
   const roundCardCornerRadiusClass = isRectangleCardLayout ? (isRoundCardRounded ? 'rounded-[18px]' : 'rounded-none') : 'rounded-full';
@@ -774,7 +790,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       window.removeEventListener('mousemove', handleWindowMouseMove);
       window.removeEventListener('mouseup', handleWindowMouseUp);
     };
-  }, [isRoundCardSwipeEnabled, isRoundPreviewDragging]);
+  }, [isRoundCardSwipeEnabled, isRoundPreviewDragging, shouldLockEdgeDragAtBounds, activeRoundPreviewIndex, roundItems.length]);
   const activeRoundEntry = useMemo(
     () => roundItems.find((entry) => String(entry.id) === String(activeRoundFullVideoId)) || null,
     [roundItems, activeRoundFullVideoId]
@@ -921,10 +937,10 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   useEffect(() => {
     if (!isRectangleCardLayout || !roundItems.length) return;
-    const initialIndex = Math.min(roundItems.length - 1, rectangleCenterSlot);
+    const initialIndex = Math.max(roundPreviewMinIndex, Math.min(roundPreviewMaxIndex, rectangleCenterSlot));
     scrollRoundPreviewToIndex(initialIndex, { animate: false });
     return undefined;
-  }, [isRectangleCardLayout, roundItems.length, rectangleCenterSlot]);
+  }, [isRectangleCardLayout, roundItems.length, rectangleCenterSlot, roundPreviewMinIndex, roundPreviewMaxIndex]);
 
   useEffect(() => () => {
     if (roundWindowTransitionTimeoutRef.current) {
@@ -1009,13 +1025,18 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       const normalizedIndex = isRoundCardSwipeEnabled
         ? (() => {
           const offset = slotIndex - rectangleCenterSlot;
+          if (shouldDisableRoundEdgeWrap) {
+            const candidateIndex = activeRoundPreviewIndex + offset;
+            if (candidateIndex < 0 || candidateIndex >= roundItems.length) return -1;
+            return candidateIndex;
+          }
           return roundItems.length
             ? ((activeRoundPreviewIndex + offset) % roundItems.length + roundItems.length) % roundItems.length
             : 0;
         })()
         : Math.min(roundItems.length - 1, slotIndex);
       return {
-        entry: roundItems[normalizedIndex],
+        entry: (shouldDisableRoundEdgeWrap && normalizedIndex < 0) ? null : roundItems[normalizedIndex],
         realIndex: normalizedIndex,
         slotIndex
       };
@@ -1132,6 +1153,19 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           ? rectangleWindowEntries
           : roundItems.map((entry, index) => ({ entry, realIndex: index, slotIndex: index }))
         ).map(({ entry, realIndex, slotIndex }) => {
+          if (!entry && shouldDisableRoundEdgeWrap) {
+            return (
+              <span
+                key={`round-item-empty-${slotIndex}-${activeRoundPreviewIndex}`}
+                className="pointer-events-none shrink-0"
+                aria-hidden="true"
+                style={{
+                  width: `${rectangleCardRenderWidth}px`,
+                  height: `${rectangleCardRenderHeight}px`
+                }}
+              />
+            );
+          }
           const labelText = String(entry.label || entry.alt || `Item ${realIndex + 1}`).trim();
           const youtubeVideoId = isRectangleCardLayout ? extractYouTubeVideoId(entry.youtubeUrl) : '';
           const hasRectangleVideo = isRectangleCardLayout && Boolean(entry.video);

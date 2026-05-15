@@ -136,7 +136,7 @@ const ProductGrid = ({
             className="w-full md:flex-1"
             style={{ textAlign: titleAlign }}
           >
-          {String(title || '').trim() ? (
+          {titlesStyle.enabled !== false && String(title || '').trim() ? (
             <h2 
               className="text-3xl md:text-4xl font-black mb-2"
               style={{ color: titlesStyle.baseColor || '#1f2937' }}

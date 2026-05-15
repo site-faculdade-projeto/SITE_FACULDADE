@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -160,8 +160,11 @@ const AdminProducts = () => {
   const [isBulkCategoryModalOpen, setIsBulkCategoryModalOpen] = useState(false);
   const [bulkCategoryId, setBulkCategoryId] = useState('');
   const [printImageMode, setPrintImageMode] = useState('with');
+  const [printLayoutMode, setPrintLayoutMode] = useState('list');
+  const [printGridColumns, setPrintGridColumns] = useState(4);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
+  const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
 
   // Sync with URL params
   useEffect(() => {
@@ -318,10 +321,10 @@ const AdminProducts = () => {
       // Initial state from list (fallback)
       const initialData = {
         name: product.name,
-        brand_id: product.brandId || '',
+        brand_id: product.brandId ? String(product.brandId) : '',
         price: product.price,
         promotional_price: product.promotionalPrice || '',
-        category_id: product.categoryId || '',
+        category_id: product.categoryId ? String(product.categoryId) : '',
         stock: product.stock || 0,
         sku: product.sku || '',
         description: product.description || '',
@@ -344,6 +347,21 @@ const AdminProducts = () => {
     setInitialFormData(initialData);
 
     setActiveTab('general');
+
+    setTimeout(() => {
+        if (categoryListRef.current) {
+            const selectedCategory = categoryListRef.current.querySelector('.border-indigo-200');
+            if (selectedCategory) {
+                selectedCategory.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+        if (brandListRef.current) {
+            const selectedBrand = brandListRef.current.querySelector('.border-indigo-200');
+            if (selectedBrand) {
+                selectedBrand.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        }
+    }, 100);
     setConfirmDeleteProduct(false);
     setConfirmSkuGen(false);
     setIsModalOpen(true);
@@ -538,14 +556,58 @@ const AdminProducts = () => {
     return false;
   };
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.sku?.toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredProducts = React.useMemo(() => {
+    let result = products.filter(p => {
+      const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.sku?.toLowerCase().includes(searchTerm.toLowerCase());
 
-    const matchesCategory = matchesCategoryFilter(p);
+      const matchesCategory = matchesCategoryFilter(p);
 
-    return matchesSearch && matchesCategory;
-  });
+      return matchesSearch && matchesCategory;
+    });
+
+    if (sortConfig.key) {
+      result.sort((a, b) => {
+        let aValue = a[sortConfig.key];
+        let bValue = b[sortConfig.key];
+
+        if (sortConfig.key === 'supplierPrice' || sortConfig.key === 'supplier_price') {
+            aValue = a.supplierPrice ?? a.supplier_price ?? 0;
+            bValue = b.supplierPrice ?? b.supplier_price ?? 0;
+        } else if (sortConfig.key === 'promotionalPrice') {
+            aValue = a.promotionalPrice ?? 0;
+            bValue = b.promotionalPrice ?? 0;
+        } else if (sortConfig.key === 'price') {
+            aValue = a.price ?? 0;
+            bValue = b.price ?? 0;
+        } else if (sortConfig.key === 'stock') {
+            aValue = Number(a.stock) ?? 0;
+            bValue = Number(b.stock) ?? 0;
+        } else if (typeof aValue === 'string') {
+            aValue = aValue.toLowerCase();
+            bValue = (bValue || '').toLowerCase();
+        }
+
+        if (aValue < bValue) {
+          return sortConfig.direction === 'asc' ? -1 : 1;
+        }
+        if (aValue > bValue) {
+          return sortConfig.direction === 'asc' ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+
+    return result;
+  }, [products, searchTerm, selectedCategory, sortConfig, categoryFilterOptions]);
+
+  const handleSort = (key) => {
+    let direction = 'desc';
+    if (sortConfig.key === key && sortConfig.direction === 'desc') {
+      direction = 'asc';
+    }
+    setSortConfig({ key, direction });
+  };
 
   const escapeHtml = (value) => String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -559,7 +621,7 @@ const AdminProducts = () => {
     currency: 'BRL'
   }).format(Number(value) || 0);
 
-  const buildProductsPrintHtml = (includeImage, autoPrint = false) => {
+  const buildProductsPrintHtml = (includeImage, autoPrint = false, layoutMode = 'list', columns = 4) => {
     const selectedCategoryObj = categoryFilterOptions.find(
       (category) => normalizeId(category.slug) === normalizeId(selectedCategory)
     );
@@ -573,6 +635,37 @@ const AdminProducts = () => {
           : `<div class="product-img-placeholder">Sem imagem</div>`)
         : '';
 
+      if (layoutMode === 'grid') {
+        return `
+          <div class="product-card">
+            ${includeImage ? `<div class="product-card-image-container">${imageCell}</div>` : ''}
+            <div class="product-card-details">
+              <div class="product-card-title">${escapeHtml(product.name)}</div>
+              <div class="product-card-sku">SKU: ${escapeHtml(product.sku || '-')}</div>
+              <div class="product-card-category">${escapeHtml(product.categoryName || '-')}</div>
+              <div class="product-card-prices">
+                <div class="price-item admin-cost" style="color: #ca8a04;">
+                  <span class="price-label">Custo:</span>
+                  <span class="price-value">${formatPrice(product.supplierPrice || product.supplier_price || 0)}</span>
+                </div>
+                <div class="price-item">
+                  <span class="price-label">Base:</span>
+                  <span class="price-value">${formatPrice(product.price)}</span>
+                </div>
+                ${product.promotionalPrice ? `
+                <div class="price-item promo">
+                  <span class="price-label">Promo:</span>
+                  <span class="price-value">${formatPrice(product.promotionalPrice)}</span>
+                </div>` : ''}
+              </div>
+              <div class="product-card-stock">
+                <span class="stock-label">Estoque:</span> ${escapeHtml(String(product.stock ?? 0))} un
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       return `
         <tr>
           <td>${index + 1}</td>
@@ -581,7 +674,8 @@ const AdminProducts = () => {
           <td>${escapeHtml(product.sku || '-')}</td>
           <td>${escapeHtml(product.categoryName || '-')}</td>
           <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
-          <td>${formatPrice(product.promotionalPrice ?? product.price)}</td>
+          <td>${formatPrice(product.price)}</td>
+          <td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>
           <td>${escapeHtml(String(product.stock ?? 0))} un</td>
         </tr>
       `;
@@ -599,10 +693,24 @@ const AdminProducts = () => {
             table { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; }
             th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; vertical-align: middle; }
             th { background: #f9fafb; font-weight: 700; }
-            .product-img, .product-img-placeholder { width: 56px; height: 56px; border-radius: 8px; border: 1px solid #e5e7eb; display: block; }
-            .product-img { object-fit: cover; }
+            .product-img, .product-img-placeholder { width: 80px; height: 80px; border-radius: 8px; border: 1px solid #e5e7eb; display: block; }
+            .product-img { object-fit: contain; }
             .product-img-placeholder { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #9ca3af; background: #f3f4f6; }
             .subtitle { position: fixed; bottom: 0; left: 0; width: 100%; text-align: left; padding: 10px 20px; font-size: 12px; color: #9ca3af; background: white; }
+            
+            /* Grid Layout Styles */
+            .grid-container { display: grid; grid-template-columns: repeat(${columns}, 1fr); gap: 16px; margin-bottom: 40px; }
+            .product-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; background: #fff; display: flex; flex-direction: column; gap: 12px; break-inside: avoid; }
+            .product-card-image-container { display: flex; justify-content: center; }
+            .product-card .product-img, .product-card .product-img-placeholder { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+            .product-card-details { display: flex; flex-direction: column; gap: 4px; }
+            .product-card-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+            .product-card-sku, .product-card-category { font-size: 11px; color: #6b7280; }
+            .product-card-prices { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f3f4f6; display: flex; flex-direction: column; gap: 2px; }
+            .price-item { display: flex; justify-content: space-between; font-size: 12px; }
+            .price-item.promo { color: #16a34a; font-weight: 700; }
+            .product-card-stock { margin-top: 4px; font-size: 12px; font-weight: 700; color: #1f2937; }
+            
             @media print {
               body { padding: 0; transform: none !important; }
               .subtitle { padding: 10px 0; }
@@ -616,23 +724,30 @@ const AdminProducts = () => {
             <span><strong>Total:</strong> ${filteredProducts.length} produto(s)</span>
           </div>
 
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                ${includeImage ? '<th>Foto</th>' : ''}
-                <th>Produto</th>
-                <th>SKU</th>
-                <th>Categoria</th>
-                <th>Custo do Produto</th>
-                <th>Preço</th>
-                <th>Estoque</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows || `<tr><td colspan="${includeImage ? 8 : 7}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
-            </tbody>
-          </table>
+          ${layoutMode === 'grid' ? `
+            <div class="grid-container">
+              ${rows || `<div style="text-align:center; grid-column: 1 / -1;">Nenhum produto para imprimir.</div>`}
+            </div>
+          ` : `
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  ${includeImage ? '<th>Foto</th>' : ''}
+                  <th>Produto</th>
+                  <th>SKU</th>
+                  <th>Categoria</th>
+                  <th>Custo do Produto</th>
+                  <th>Preço Base</th>
+                  <th>Preço Promocional</th>
+                  <th>Estoque</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows || `<tr><td colspan="${includeImage ? 9 : 8}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
+              </tbody>
+            </table>
+          `}
 
           <p class="subtitle">${generatedAt}</p>
 
@@ -717,13 +832,13 @@ const AdminProducts = () => {
 
   const handleOpenProductsPrintPreview = () => {
     const includeImage = printImageMode === 'with';
-    setPrintPreviewHtml(buildProductsPrintHtml(includeImage, false));
+    setPrintPreviewHtml(buildProductsPrintHtml(includeImage, false, printLayoutMode, printGridColumns));
     setIsPrintPreviewOpen(true);
   };
 
   const handleConfirmProductsPrint = () => {
     const includeImage = printImageMode === 'with';
-    const html = buildProductsPrintHtml(includeImage, true);
+    const html = buildProductsPrintHtml(includeImage, true, printLayoutMode, printGridColumns);
     const printWindow = window.open('', '', 'width=1200,height=900');
     if (!printWindow) return;
     printWindow.document.write(html);
@@ -734,6 +849,9 @@ const AdminProducts = () => {
   useEffect(() => {
     setSelectedProducts([]);
   }, [searchTerm, selectedCategory]);
+
+  const categoryListRef = useRef(null);
+  const brandListRef = useRef(null);
 
   const getYouTubeId = (url) => {
     if (!url) return null;
@@ -1171,6 +1289,28 @@ const AdminProducts = () => {
         <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
           <select
             className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+            value={printLayoutMode}
+            onChange={(e) => setPrintLayoutMode(e.target.value)}
+          >
+            <option value="list">Em lista</option>
+            <option value="grid">Em blocos</option>
+          </select>
+          {printLayoutMode === 'grid' && (
+            <select
+              className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+              value={printGridColumns}
+              onChange={(e) => setPrintGridColumns(Number(e.target.value))}
+            >
+              <option value={1}>1 coluna</option>
+              <option value={2}>2 colunas</option>
+              <option value={3}>3 colunas</option>
+              <option value={4}>4 colunas</option>
+              <option value={5}>5 colunas</option>
+              <option value={6}>6 colunas</option>
+            </select>
+          )}
+          <select
+            className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
             value={printImageMode}
             onChange={(e) => setPrintImageMode(e.target.value)}
           >
@@ -1233,22 +1373,48 @@ const AdminProducts = () => {
                   onChange={toggleSelectAll}
                 />
               </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Preço</th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Estoque</th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('name')}>
+                <div className="flex items-center gap-2">
+                  Produto
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'name' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('categoryName')}>
+                <div className="flex items-center gap-2">
+                  Categoria
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'categoryName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('price')}>
+                <div className="flex items-center gap-2">
+                  Preço Base
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'price' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('promotionalPrice')}>
+                <div className="flex items-center gap-2">
+                  Preço Promocional
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'promotionalPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('stock')}>
+                <div className="flex items-center gap-2">
+                  Estoque
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'stock' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {loading ? (
               <tr>
-                <td colSpan="4" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan="6" className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Carregando produtos...
                 </td>
               </tr>
             ) : filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="4" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan="6" className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Nenhum produto encontrado.
                 </td>
               </tr>
@@ -1268,10 +1434,10 @@ const AdminProducts = () => {
                     className="flex items-center gap-3 cursor-pointer group"
                     onClick={() => handleEdit(product)}
                   >
-                    <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center relative transition-all group-hover:ring-2 group-hover:ring-theme-primary dark:bg-gray-800">
+                    <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center relative transition-all group-hover:ring-2 group-hover:ring-theme-primary dark:bg-gray-800 shrink-0">
                       {product.imageThumb || product.image ? (
                         <>
-                          <img src={resolveImageUrl(product.imageThumb || product.image)} alt="" className="w-full h-full object-cover" loading="lazy" />
+                          <img src={resolveImageUrl(product.imageThumb || product.image)} alt="" className="w-full h-full object-contain" loading="lazy" />
                           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
                         </>
                       ) : (
@@ -1297,12 +1463,14 @@ const AdminProducts = () => {
                 </td>
                 <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
                 <td className="p-4">
-                  <div className="flex flex-col">
-                    <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
-                    {product.promotionalPrice && (
-                      <span className="text-xs text-green-600 font-bold dark:text-green-400">Promo: R$ {product.promotionalPrice.toFixed(2)}</span>
-                    )}
-                  </div>
+                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
+                </td>
+                <td className="p-4">
+                  {product.promotionalPrice ? (
+                    <span className="text-sm text-green-600 font-bold dark:text-green-400">R$ {product.promotionalPrice.toFixed(2)}</span>
+                  ) : (
+                    <span className="text-sm text-gray-400 dark:text-gray-500">-</span>
+                  )}
                 </td>
                 <td className="p-4">
                   <span className={`px-2 py-1 rounded-full text-xs font-bold ${product.stock > 10 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
@@ -1376,109 +1544,42 @@ const AdminProducts = () => {
 
                 {/* Content */}
                 <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-900 relative">
-                    <form onSubmit={handleSubmit} className="p-8 pb-24 max-w-4xl mx-auto space-y-8">
+                    <div className="p-8 pb-0 max-w-7xl mx-auto flex justify-start items-center">
+                        {/* Active Status Toggle */}
+                        <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800 self-start">
+                            <div className="relative inline-flex items-center cursor-pointer">
+                              <input 
+                                type="checkbox" 
+                                id="is_active_toggle"
+                                className="sr-only peer"
+                                checked={formData.is_active}
+                                onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
+                              />
+                              <label htmlFor="is_active_toggle" className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500 cursor-pointer dark:bg-gray-800 dark:after:bg-gray-100 dark:after:border-gray-700"></label>
+                            </div>
+                            <div className="flex flex-col">
+                                <span className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                                    {formData.is_active ? 'Ativo' : 'Inativo'}
+                                </span>
+                                <span className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+                                    {formData.is_active ? 'Visível na loja.' : 'Oculto na loja.'}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    <form onSubmit={handleSubmit} className="flex flex-col xl:flex-row p-8 pt-4 pb-24 gap-8 mx-auto max-w-7xl">
                         
-                        {/* Tab: General */}
-                        <div className={activeTab === 'general' ? 'block space-y-6' : 'hidden'}>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Nome do Produto <span className="text-red-500">*</span></label>
-                                    <input type="text" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                        value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ex: Boneca de Pano" />
-                                </div>
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center">
-                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Marca</label>
-                                        <div className="flex gap-2">
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="outline"
-                                                onClick={handleStartAddBrand}
-                                                title="Adicionar"
-                                                disabled={isAddingBrand || isEditingBrand}
-                                                className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <Plus className="w-4 h-4" />
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="outline"
-                                                onClick={handleStartEditBrand}
-                                                title="Editar"
-                                                disabled={isAddingBrand || isEditingBrand}
-                                                className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <Edit className="w-4 h-4" />
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="outline"
-                                                onClick={handleDeleteBrand}
-                                                title="Excluir"
-                                                disabled={isAddingBrand || isEditingBrand}
-                                                className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </Button>
-                                        </div>
+                        <div className="flex-1 space-y-8 min-w-0">
+                            {/* Tab: General */}
+                            <div className={activeTab === 'general' ? 'block space-y-6' : 'hidden'}>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div className="space-y-2">
+                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Nome do Produto <span className="text-red-500">*</span></label>
+                                        <input type="text" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                            value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ex: Boneca de Pano" />
                                     </div>
-                                    {isAddingBrand || isEditingBrand ? (
-                                        <div className="flex gap-2">
-                                            <input
-                                                type="text"
-                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
-                                                value={brandNameDraft}
-                                                onChange={e => setBrandNameDraft(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                  if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    if (isEditingBrand) {
-                                                      confirmUpdateBrand();
-                                                    } else {
-                                                      confirmAddBrand();
-                                                    }
-                                                  }
-                                                }}
-                                                placeholder="Ex: Mattel"
-                                            />
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
-                                                title="Salvar"
-                                                className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <Check className="w-4 h-4" />
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="outline"
-                                                onClick={cancelBrandForm}
-                                                title="Cancelar"
-                                                className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </Button>
-                                        </div>
-                                    ) : (
-                                        <select
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                            value={formData.brand_id}
-                                            onChange={e => setFormData({ ...formData, brand_id: e.target.value })}
-                                        >
-                                            <option value="">Selecione...</option>
-                                            {brands.map(brand => (
-                                                <option key={brand.id} value={brand.id}>{brand.name}</option>
-                                            ))}
-                                        </select>
-                                    )}
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">SKU (Código)</label>
+                                    <div className="space-y-2">
+                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">SKU (Código)</label>
                                     <div className="flex gap-2">
                                         <input type="text" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none placeholder:text-gray-400 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500" 
                                             value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} placeholder="Deixe vazio para gerar automaticamente" />
@@ -1553,43 +1654,119 @@ const AdminProducts = () => {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Categoria <span className="text-red-500">*</span></label>
-                                    <select className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        value={formData.category_id} onChange={e => setFormData({...formData, category_id: e.target.value})}>
-                                        <option value="">Selecione...</option>
-                                        {visibleCategories.map(c => (
-                                        <option key={c.id} value={c.id}>{c.name}</option>
-                                        ))}
-                                    </select>
-
-                                    {/* Active Status Toggle */}
-                                    <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 mt-2 dark:bg-gray-950 dark:border-gray-800">
-                                        <div className="relative inline-flex items-center cursor-pointer">
-                                          <input 
-                                            type="checkbox" 
-                                            id="is_active_toggle"
-                                            className="sr-only peer"
-                                            checked={formData.is_active}
-                                            onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
-                                          />
-                                          <label htmlFor="is_active_toggle" className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500 cursor-pointer dark:bg-gray-800 dark:after:bg-gray-100 dark:after:border-gray-700"></label>
-                                        </div>
-                                        <div className="flex flex-col">
-                                            <span className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                                                {formData.is_active ? 'Ativo' : 'Inativo'}
-                                            </span>
-                                            <span className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                                                {formData.is_active ? 'Visível na loja.' : 'Oculto na loja.'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="space-y-2">
                                     <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Estoque <span className="text-red-500">*</span></label>
                                     <input type="number" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
                                         value={formData.stock} onChange={e => setFormData({...formData, stock: e.target.value})} placeholder="0" />
+                                </div>
+                            </div>
+                            
+                            {/* Brand Selection inside General Tab */}
+                            <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6" ref={brandListRef}>
+                                <div className="flex justify-between items-center mb-4 shrink-0">
+                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Marca</label>
+                                    <div className="flex gap-2">
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            onClick={handleStartAddBrand}
+                                            title="Adicionar"
+                                            disabled={isAddingBrand || isEditingBrand}
+                                            className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                        >
+                                            <Plus className="w-4 h-4" />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            onClick={handleStartEditBrand}
+                                            title="Editar"
+                                            disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
+                                            className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                        >
+                                            <Edit className="w-4 h-4" />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            onClick={handleDeleteBrand}
+                                            title="Excluir"
+                                            disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
+                                            className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </Button>
+                                    </div>
+                                </div>
+                                
+                                {isAddingBrand || isEditingBrand ? (
+                                    <div className="flex gap-2 mb-4">
+                                        <input
+                                            type="text"
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                            value={brandNameDraft}
+                                            onChange={e => setBrandNameDraft(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                if (isEditingBrand) {
+                                                    confirmUpdateBrand();
+                                                } else {
+                                                    confirmAddBrand();
+                                                }
+                                                }
+                                            }}
+                                            placeholder="Ex: Mattel"
+                                        />
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
+                                            title="Salvar"
+                                            className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
+                                        >
+                                            <Check className="w-4 h-4" />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="outline"
+                                            onClick={cancelBrandForm}
+                                            title="Cancelar"
+                                            className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </Button>
+                                    </div>
+                                ) : null}
+
+                                <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
+                                    <div 
+                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.brand_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                        onClick={() => setFormData({...formData, brand_id: ''})}
+                                    >
+                                        <span className={`text-sm font-medium ${!formData.brand_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
+                                            Sem marca
+                                        </span>
+                                        {!formData.brand_id && <Check className="w-4 h-4 text-indigo-500" />}
+                                    </div>
+                                    
+                                    {brands.map(brand => (
+                                        <div 
+                                            key={brand.id}
+                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                            onClick={() => setFormData({...formData, brand_id: String(brand.id)})}
+                                        >
+                                            <span className={`text-sm font-medium truncate pr-2 ${formData.brand_id === String(brand.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                                {brand.name}
+                                            </span>
+                                            {formData.brand_id === String(brand.id) && <Check className="w-4 h-4 shrink-0 text-indigo-500" />}
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         </div>
@@ -2163,8 +2340,45 @@ const AdminProducts = () => {
                                         }}
                                         placeholder="Descreva o produto com detalhes..."
                                     />
-                                </div>
+                                 </div>
                              </div>
+                        </div>
+
+                        </div>
+
+                        {/* Right Sidebar for Categories */}
+                        <div className="w-full xl:w-80 shrink-0 flex flex-col gap-6 max-h-[calc(100vh-12rem)] sticky top-4">
+                            {/* Sidebar Category List */}
+                            <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col flex-1 min-h-[250px]" ref={categoryListRef}>
+                                <div className="flex justify-between items-center mb-4 shrink-0">
+                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Categoria <span className="text-red-500">*</span></label>
+                                </div>
+                                
+                                <div className="space-y-2 overflow-y-auto pr-2 custom-scrollbar flex-1">
+                                    <div 
+                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.category_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                        onClick={() => setFormData({...formData, category_id: ''})}
+                                    >
+                                        <span className={`text-sm font-medium ${!formData.category_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
+                                            Sem categoria
+                                        </span>
+                                        {!formData.category_id && <Check className="w-4 h-4 text-indigo-500" />}
+                                    </div>
+                                    
+                                    {visibleCategories.map(category => (
+                                        <div 
+                                            key={category.id}
+                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.category_id === String(category.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                            onClick={() => setFormData({...formData, category_id: String(category.id)})}
+                                        >
+                                            <span className={`text-sm font-medium ${formData.category_id === String(category.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                                {category.name}
+                                            </span>
+                                            {formData.category_id === String(category.id) && <Check className="w-4 h-4 text-indigo-500" />}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
 
                         {/* Floating Action Bar */}
