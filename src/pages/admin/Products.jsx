@@ -642,7 +642,8 @@ const AdminProducts = () => {
             <div class="product-card-details">
               <div class="product-card-title">${escapeHtml(product.name)}</div>
               <div class="product-card-sku">SKU: ${escapeHtml(product.sku || '-')}</div>
-              <div class="product-card-category">${escapeHtml(product.categoryName || '-')}</div>
+              <div class="product-card-category">Categoria: ${escapeHtml(product.categoryName || '-')}</div>
+              <div class="product-card-category">Marca: ${escapeHtml(product.brandName || '-')}</div>
               <div class="product-card-prices">
                 <div class="price-item admin-cost" style="color: #ca8a04;">
                   <span class="price-label">Custo:</span>
@@ -673,6 +674,7 @@ const AdminProducts = () => {
           <td>${escapeHtml(product.name)}</td>
           <td>${escapeHtml(product.sku || '-')}</td>
           <td>${escapeHtml(product.categoryName || '-')}</td>
+          <td>${escapeHtml(product.brandName || '-')}</td>
           <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
           <td>${formatPrice(product.price)}</td>
           <td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>
@@ -737,6 +739,7 @@ const AdminProducts = () => {
                   <th>Produto</th>
                   <th>SKU</th>
                   <th>Categoria</th>
+                  <th>Marca</th>
                   <th>Custo do Produto</th>
                   <th>Preço Base</th>
                   <th>Preço Promocional</th>
@@ -744,7 +747,7 @@ const AdminProducts = () => {
                 </tr>
               </thead>
               <tbody>
-                ${rows || `<tr><td colspan="${includeImage ? 9 : 8}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
+                ${rows || `<tr><td colspan="${includeImage ? 10 : 9}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
               </tbody>
             </table>
           `}
@@ -1385,6 +1388,12 @@ const AdminProducts = () => {
                   <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'categoryName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </div>
               </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('brandName')}>
+                <div className="flex items-center gap-2">
+                  Marca
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'brandName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
               <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('price')}>
                 <div className="flex items-center gap-2">
                   Preço Base
@@ -1408,13 +1417,13 @@ const AdminProducts = () => {
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {loading ? (
               <tr>
-                <td colSpan="6" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan="7" className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Carregando produtos...
                 </td>
               </tr>
             ) : filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="6" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan="7" className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Nenhum produto encontrado.
                 </td>
               </tr>
@@ -1462,6 +1471,7 @@ const AdminProducts = () => {
                   </div>
                 </td>
                 <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
+                <td className="p-4 text-gray-600 dark:text-gray-300">{product.brandName || '-'}</td>
                 <td className="p-4">
                   <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
                 </td>
