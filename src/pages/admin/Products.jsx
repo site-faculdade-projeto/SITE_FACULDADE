@@ -1290,46 +1290,51 @@ const AdminProducts = () => {
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
-          <select
-            className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-            value={printLayoutMode}
-            onChange={(e) => setPrintLayoutMode(e.target.value)}
-          >
-            <option value="list">Em lista</option>
-            <option value="grid">Em blocos</option>
-          </select>
-          {printLayoutMode === 'grid' && (
+        <div className="flex flex-col sm:flex-row items-center gap-2 w-full sm:w-auto sm:ml-auto">
+          <div className="flex gap-2 w-full sm:w-auto">
             <select
-              className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-              value={printGridColumns}
-              onChange={(e) => setPrintGridColumns(Number(e.target.value))}
+              className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+              value={printLayoutMode}
+              onChange={(e) => setPrintLayoutMode(e.target.value)}
             >
-              <option value={1}>1 coluna</option>
-              <option value={2}>2 colunas</option>
-              <option value={3}>3 colunas</option>
-              <option value={4}>4 colunas</option>
-              <option value={5}>5 colunas</option>
-              <option value={6}>6 colunas</option>
+              <option value="list">Em lista</option>
+              <option value="grid">Em blocos</option>
             </select>
-          )}
-          <select
-            className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-            value={printImageMode}
-            onChange={(e) => setPrintImageMode(e.target.value)}
-          >
-            <option value="with">Imprimir com foto</option>
-            <option value="without">Imprimir sem foto</option>
-          </select>
-          <Button
-            variant="outline"
-            className="gap-2"
-            onClick={handleOpenProductsPrintPreview}
-            disabled={filteredProducts.length === 0}
-          >
-            <Printer size={16} />
-            Prévia de Impressão
-          </Button>
+            {printLayoutMode === 'grid' && (
+              <select
+                className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+                value={printGridColumns}
+                onChange={(e) => setPrintGridColumns(Number(e.target.value))}
+              >
+                <option value={1}>1 coluna</option>
+                <option value={2}>2 colunas</option>
+                <option value={3}>3 colunas</option>
+                <option value={4}>4 colunas</option>
+                <option value={5}>5 colunas</option>
+                <option value={6}>6 colunas</option>
+              </select>
+            )}
+          </div>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <select
+              className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+              value={printImageMode}
+              onChange={(e) => setPrintImageMode(e.target.value)}
+            >
+              <option value="with">Com foto</option>
+              <option value="without">Sem foto</option>
+            </select>
+            <Button
+              variant="outline"
+              className="gap-2 flex-1 sm:flex-none"
+              onClick={handleOpenProductsPrintPreview}
+              disabled={filteredProducts.length === 0}
+            >
+              <Printer size={16} />
+              <span className="hidden sm:inline">Prévia de Impressão</span>
+              <span className="sm:hidden">Imprimir</span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -1365,8 +1370,8 @@ const AdminProducts = () => {
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
-        <table className="w-full">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900 dark:border-gray-800 custom-scrollbar">
+        <table className="w-full min-w-[800px]">
           <thead className="bg-gray-50 text-left dark:bg-gray-950">
             <tr>
               <th className="p-4 w-10">
