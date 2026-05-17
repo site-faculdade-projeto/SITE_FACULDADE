@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   MessageSquare,
@@ -219,7 +219,7 @@ const QAManager = () => {
             />
           </div>
 
-          <div className="flex bg-gray-50 p-1 rounded-xl dark:bg-gray-950">
+          <div className="flex bg-gray-50 p-1 rounded-xl dark:bg-gray-950 overflow-x-auto custom-scrollbar">
             {['ALL', 'PENDING', 'PUBLISHED', 'REJECTED'].map((status) => (
               <button
                 key={status}
@@ -227,7 +227,7 @@ const QAManager = () => {
                   setStatusFilter(status);
                   fetchQuestions(status);
                 }}
-                className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${
+                className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all whitespace-nowrap ${
                   statusFilter === status
                     ? 'bg-theme-primary text-theme-primary-foreground shadow-sm'
                     : 'text-theme-primary hover:bg-theme-primary hover:text-theme-primary-foreground'
