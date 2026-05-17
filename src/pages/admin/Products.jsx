@@ -393,7 +393,8 @@ const AdminProducts = () => {
 
         const mergedData = {
           ...initialData,
-          brand_id: freshData.brandId || product.brandId || '',
+          brand_id: freshData.brand_id ? String(freshData.brand_id) : initialData.brand_id,
+          category_id: freshData.category_id ? String(freshData.category_id) : initialData.category_id,
           description: freshData.description || '',
           images: normalizeImages(imagesToUse),
           videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
