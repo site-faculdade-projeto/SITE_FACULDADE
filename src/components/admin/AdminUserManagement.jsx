@@ -231,8 +231,8 @@ const AdminUserManagement = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Gerenciar Administradores</h2>
-        <div className="flex flex-row items-center gap-2 sm:gap-4 w-full sm:w-auto overflow-x-auto pb-1 custom-scrollbar">
-          <div className="relative flex-1 min-w-[200px] sm:w-72">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
+          <div className="relative w-full sm:w-72">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-gray-500" />
             <Input
               placeholder="Buscar por nome ou email..."
@@ -241,7 +241,7 @@ const AdminUserManagement = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Button onClick={handleCreateClick} className="bg-theme-primary hover:bg-theme-primary-dark shrink-0 whitespace-nowrap">
+          <Button onClick={handleCreateClick} className="bg-theme-primary hover:bg-theme-primary-dark w-full sm:w-auto whitespace-nowrap">
             <Plus className="w-4 h-4 mr-2" /> Novo Admin
           </Button>
         </div>
