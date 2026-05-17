@@ -79,7 +79,7 @@ const Observability = () => {
         </div>
         <Button variant="secondary" className="gap-2 shrink-0" onClick={fetchOverview} disabled={loading}>
           <RefreshCw className="h-4 w-4" />
-          <span className="hidden sm:inline">Atualizar</span>
+          Atualizar
         </Button>
       </div>
 

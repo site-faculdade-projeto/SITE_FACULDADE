@@ -369,7 +369,7 @@ const AuditLogs = () => {
             disabled={loading}
           >
             <RefreshCw className="h-4 w-4" />
-            <span className="hidden sm:inline">Atualizar</span>
+            Atualizar
           </Button>
           {controlsVisible && (
             <Button
@@ -404,8 +404,9 @@ const AuditLogs = () => {
         </div>
       )}
 
-      <div className="bg-white rounded-lg border border-gray-100 overflow-hidden shadow-sm dark:bg-gray-900 dark:border-gray-800">
-        <table className="w-full text-left text-sm">
+      <div className="bg-white rounded-lg border border-gray-100 overflow-hidden shadow-sm dark:bg-gray-900 dark:border-gray-800 w-full max-w-full">
+        <div className="overflow-x-auto custom-scrollbar w-full">
+          <table className="w-full min-w-[800px] text-left text-sm">
           <thead className="bg-gray-50 border-b border-gray-100 dark:bg-gray-950 dark:border-gray-800">
             <tr>
               {controlsVisible && (
@@ -485,6 +486,7 @@ const AuditLogs = () => {
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       {hasMore && !loading && (

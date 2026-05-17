@@ -1370,7 +1370,7 @@ const AdminProducts = () => {
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900 dark:border-gray-800 custom-scrollbar">
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900 dark:border-gray-800 custom-scrollbar w-full max-w-full">
         <table className="w-full min-w-[800px]">
           <thead className="bg-gray-50 text-left dark:bg-gray-950">
             <tr>
