@@ -144,7 +144,7 @@ const Dashboard = () => {
 
     // Format CPF from digits only to 000.000.000-00
     let formattedCpf = user.cpf || '';
-    if (formattedCpf.length === 11) {
+    if (formattedCpf.length === 11 && /^\d+$/.test(formattedCpf)) {
       formattedCpf = formattedCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
     }
 

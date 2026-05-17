@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -1203,8 +1203,8 @@ router.post('/google', async (req, res) => {
       const passwordHash = await bcrypt.hash(randomPassword, salt);
       
       // Default values
-      // Use the last 11 digits of Date.now() to ensure a unique placeholder CPF
-      const cpf = String(Date.now()).slice(-11);
+      // Leave CPF as null since it's not provided by Google. User can fill it later in their profile.
+      const cpf = null;
       const gender = 'nao_informar';
       const birthDate = null; // Let user fill it later
 

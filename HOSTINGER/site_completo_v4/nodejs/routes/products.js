@@ -1,0 +1,739 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../database');
+const { verifyAdminJwt } = require('../jwt');
+const { body, validationResult } = require('express-validator');
+const fs = require('fs');
+const path = require('path');
+
+const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+const uploadsBase = path.resolve(uploadsRoot, 'products');
+const getUrlPath = (value) => {
+  if (typeof value !== 'string') return '';
+  if (value.startsWith('http')) {
+    try {
+      return new URL(value).pathname || value;
+    } catch {
+      return value;
+    }
+  }
+  return value;
+};
+const toFilePath = (value) => {
+  const urlPath = getUrlPath(value);
+  if (!urlPath || !urlPath.startsWith('/uploads/')) return null;
+  const relative = urlPath.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relative);
+  if (!resolved.startsWith(uploadsBase)) return null;
+  return resolved;
+};
+const safeDeleteFile = async (filePath) => {
+  if (!filePath) return;
+  try {
+    await fs.promises.unlink(filePath);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error;
+    }
+  }
+};
+const cleanupEmptyDirs = async (startDir) => {
+  let currentDir = startDir;
+  while (currentDir && currentDir.startsWith(uploadsBase) && currentDir !== uploadsBase) {
+    try {
+      const entries = await fs.promises.readdir(currentDir);
+      if (entries.length > 0) break;
+      await fs.promises.rmdir(currentDir);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
+    }
+    currentDir = path.dirname(currentDir);
+  }
+};
+
+const authenticateAdmin = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
+  }
+
+  verifyAdminJwt(token, async (err, decoded) => {
+    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (!decoded.isAdmin && !decoded.adminId) {
+      return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
+    }
+
+    try {
+      const adminId = decoded.adminId || decoded.id;
+      const sessionId = decoded.sessionId;
+      if (!sessionId) {
+        return res.status(403).json({ success: false, message: 'Sessão inválida.' });
+      }
+
+      const [sessions] = await db.query(
+        'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
+        [adminId, sessionId]
+      );
+      if (sessions.length === 0) {
+        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
+      }
+
+      await db.query(
+        'UPDATE admin_sessions SET last_active = CURRENT_TIMESTAMP WHERE admin_id = ? AND session_token = ?',
+        [adminId, sessionId]
+      );
+
+      const [admins] = await db.query('SELECT id FROM admin_users WHERE id = ? AND is_active = 1', [adminId]);
+      if (admins.length === 0) {
+        return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
+      }
+
+      req.adminId = adminId;
+      next();
+    } catch (dbError) {
+      console.error('Database error in auth middleware:', dbError);
+      return res.status(500).json({ success: false, message: 'Erro interno no servidor.' });
+    }
+  });
+};
+
+const hasValidAdminSession = async (req) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (!token) return false;
+
+    const decoded = await new Promise((resolve, reject) => {
+      verifyAdminJwt(token, (err, payload) => {
+        if (err) return reject(err);
+        resolve(payload);
+      });
+    });
+    if (!decoded?.isAdmin && !decoded?.adminId) return false;
+
+    const adminId = decoded.adminId || decoded.id;
+    const sessionId = decoded.sessionId;
+    if (!adminId || !sessionId) return false;
+
+    const [sessions] = await db.query(
+      'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
+      [adminId, sessionId]
+    );
+    if (sessions.length === 0) return false;
+
+    const [admins] = await db.query(
+      'SELECT id FROM admin_users WHERE id = ? AND is_active = 1',
+      [adminId]
+    );
+    return admins.length > 0;
+  } catch {
+    return false;
+  }
+};
+
+// Validation Middleware
+const productValidation = [
+  body('name').notEmpty().withMessage('Nome é obrigatório'),
+  body('price').isFloat({ min: 0 }).withMessage('Preço inválido'),
+  body('category_id').isInt().withMessage('Categoria inválida'),
+  body('stock').isInt({ min: 0 }).withMessage('Estoque inválido')
+];
+
+// BULK UPDATE Category
+router.put('/bulk/category', authenticateAdmin, async (req, res) => {
+  const { productIds, categoryId } = req.body;
+  
+  if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
+    return res.status(400).json({ success: false, message: 'Nenhum produto selecionado.' });
+  }
+  
+  if (!categoryId) {
+    return res.status(400).json({ success: false, message: 'Categoria inválida.' });
+  }
+
+  try {
+    // Verify category exists
+    const [categories] = await db.query('SELECT id FROM categories WHERE id = ?', [categoryId]);
+    if (categories.length === 0) {
+      return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
+    }
+
+    // Update products
+    await db.query(
+      'UPDATE products SET category_id = ? WHERE id IN (?)',
+      [categoryId, productIds]
+    );
+
+    res.json({ success: true, message: `${productIds.length} produtos atualizados com sucesso.` });
+  } catch (error) {
+    console.error('Erro ao atualizar produtos em massa:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar produtos.' });
+  }
+});
+
+// GET all products (Public/Admin)
+router.get('/', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const { category, search, featured, show_all } = req.query;
+    
+    // Increase group_concat_max_len for this session to avoid truncated images
+    await db.query('SET SESSION group_concat_max_len = 100000');
+
+    const query = `
+      SELECT 
+        p.*, 
+        c.name as category_name, 
+        c.slug as category_slug,
+        b.name as brand_name,
+        (SELECT image_path FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image,
+        (SELECT thumb_path FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image_thumb,
+        (SELECT alt_text FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image_alt,
+        (SELECT GROUP_CONCAT(image_path ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_images,
+        (SELECT GROUP_CONCAT(COALESCE(thumb_path, '') ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_thumbs,
+        (SELECT GROUP_CONCAT(COALESCE(alt_text, '') ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_alts,
+        (SELECT GROUP_CONCAT(video_url SEPARATOR '|||') FROM product_videos WHERE product_id = p.id) as all_videos
+      FROM products p
+      LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN brands b ON p.brand_id = b.id
+      WHERE (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
+        AND (? IS NULL OR c.slug = ?)
+        AND (? IS NULL OR p.name LIKE ? OR p.description LIKE ?)
+      ORDER BY p.created_at DESC
+    `;
+    
+    const showAll = show_all === 'true';
+    const categoryFilter = category && category !== 'all' ? category : null;
+    const searchTerm = search ? `%${search}%` : null;
+
+    const [products] = await db.query(query, [
+      showAll ? 1 : 0,
+      categoryFilter,
+      categoryFilter,
+      searchTerm,
+      searchTerm,
+      searchTerm
+    ]);
+
+    // Format for frontend
+    const formattedProducts = products.map(p => ({
+      id: p.id,
+      name: p.name,
+      brand: p.brand_name || p.brand || '',
+      brandId: p.brand_id || null,
+      category: p.category_slug,
+      categoryId: p.category_id,
+      categoryName: p.category_name,
+      price: parseFloat(p.price),
+      discount: (p.promotional_price && p.price > 0) ? Math.round(((p.price - p.promotional_price) / p.price) * 100) : 0,
+      promotionalPrice: p.promotional_price ? parseFloat(p.promotional_price) : null,
+      stock: p.stock,
+      sku: p.sku,
+      image: p.main_image || '',
+      imageThumb: p.main_image_thumb || '',
+      imageAlt: p.main_image_alt || '',
+      images: p.all_images ? p.all_images.split('|||') : [],
+      imagesThumbs: p.all_thumbs ? p.all_thumbs.split('|||') : [],
+      imagesAlt: p.all_alts ? p.all_alts.split('|||') : [],
+      videos: p.all_videos ? p.all_videos.split('|||') : [],
+      description: p.description,
+      specs: p.specs || null,
+      rating_avg: p.rating_avg || 0,
+      rating_count: p.rating_count || 0,
+      weight: p.weight,
+      width: p.width,
+      height: p.height,
+      depth: p.depth,
+      origin: p.origin,
+      productType: p.product_type,
+      shippingCategory: p.shipping_category,
+      fiscalClass: p.fiscal_class,
+      supplierPrice: p.supplier_price ? parseFloat(p.supplier_price) : null,
+      isActive: !!p.is_active
+    }));
+
+    res.json(formattedProducts);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar produtos.' });
+  }
+});
+
+// GET Categories (Helper for dropdown)
+router.get('/categories/all', async (req, res) => {
+  try {
+    const wantsInactive = req.query.include_inactive === 'true';
+    const includeInactive = wantsInactive ? await hasValidAdminSession(req) : false;
+    const query = includeInactive
+      ? 'SELECT id, name, slug, is_active FROM categories ORDER BY name'
+      : 'SELECT id, name, slug, is_active FROM categories WHERE is_active = 1 ORDER BY name';
+    const [categories] = await db.query(query);
+    res.json(categories);
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Erro ao buscar categorias.' });
+  }
+});
+
+// Toggle category visibility in public site
+router.put('/categories/:id/status', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { is_active } = req.body;
+  if (typeof is_active !== 'boolean') {
+    return res.status(400).json({ success: false, message: 'Status inválido.' });
+  }
+
+  try {
+    const [existing] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
+    }
+
+    await db.query('UPDATE categories SET is_active = ? WHERE id = ?', [is_active ? 1 : 0, id]);
+    res.json({ success: true, message: is_active ? 'Categoria habilitada no site.' : 'Categoria mantida apenas para uso interno.' });
+  } catch (error) {
+    console.error('Erro ao atualizar status da categoria:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar status da categoria.' });
+  }
+});
+
+// GET Brands (Helper for dropdown)
+router.get('/brands/all', async (req, res) => {
+  try {
+    const [brands] = await db.query('SELECT id, name FROM brands ORDER BY name');
+    res.json(brands);
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Erro ao buscar marcas.' });
+  }
+});
+
+// CHECK Category Usage (by slug)
+router.get('/categories/check-usage/:slug', async (req, res) => {
+  const { slug } = req.params;
+  try {
+    // 1. Find category by slug
+    const [categories] = await db.query('SELECT id FROM categories WHERE slug = ?', [slug]);
+    
+    if (categories.length === 0) {
+      return res.json({ inUse: false, count: 0 });
+    }
+
+    const categoryId = categories[0].id;
+
+    // 2. Check products
+    const [products] = await db.query('SELECT COUNT(*) as count FROM products WHERE category_id = ?', [categoryId]);
+    const count = products[0].count;
+
+    res.json({ inUse: count > 0, count });
+  } catch (error) {
+    console.error('Erro ao verificar uso da categoria:', error);
+    res.status(500).json({ success: false, message: 'Erro ao verificar categoria.' });
+  }
+});
+
+// ADD Category
+router.post('/categories', authenticateAdmin, async (req, res) => {
+  const { name } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+  }
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const tempSlug = `temp_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const [result] = await connection.query('INSERT INTO categories (name, slug) VALUES (?, ?)', [name.trim(), tempSlug]);
+    const categoryId = result.insertId;
+    await connection.query('UPDATE categories SET slug = ? WHERE id = ?', [String(categoryId), categoryId]);
+    await connection.commit();
+    res.json({ success: true, message: 'Categoria criada com sucesso.' });
+  } catch (error) {
+    await connection.rollback();
+    console.error('Erro ao criar categoria:', error);
+    res.status(500).json({ success: false, message: 'Erro ao criar categoria.' });
+  } finally {
+    connection.release();
+  }
+});
+
+// DELETE Category
+router.delete('/categories/:id', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    // 1. Check if category exists
+    const [categories] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
+    if (categories.length === 0) {
+      return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
+    }
+
+    // 2. Check for products (Double check for safety)
+    const [products] = await db.query('SELECT COUNT(*) as count FROM products WHERE category_id = ?', [id]);
+    if (products[0].count > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Não é possível excluir: Existem produtos associados a esta categoria.',
+        inUse: true,
+        count: products[0].count
+      });
+    }
+
+    // 3. Delete
+    await db.query('DELETE FROM categories WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Categoria excluída com sucesso.' });
+  } catch (error) {
+    console.error('Erro ao excluir categoria:', error);
+    res.status(500).json({ success: false, message: 'Erro ao excluir categoria.' });
+  }
+});
+
+// ADD Brand
+router.post('/brands', authenticateAdmin, async (req, res) => {
+  const { name } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+  }
+  try {
+    await db.query('INSERT INTO brands (name) VALUES (?)', [name.trim()]);
+    res.json({ success: true, message: 'Marca criada com sucesso.' });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ success: false, message: 'Marca já existe.' });
+    }
+    console.error('Erro ao criar marca:', error);
+    res.status(500).json({ success: false, message: 'Erro ao criar marca.' });
+  }
+});
+
+// UPDATE Brand
+router.put('/brands/:id', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { name } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+  }
+  try {
+    const [brands] = await db.query('SELECT id FROM brands WHERE id = ?', [id]);
+    if (brands.length === 0) {
+      return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
+    }
+    await db.query('UPDATE brands SET name = ? WHERE id = ?', [name.trim(), id]);
+    res.json({ success: true, message: 'Marca atualizada com sucesso.' });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ success: false, message: 'Marca já existe.' });
+    }
+    console.error('Erro ao atualizar marca:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar marca.' });
+  }
+});
+
+// DELETE Brand
+router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const [brands] = await db.query('SELECT id FROM brands WHERE id = ?', [id]);
+    if (brands.length === 0) {
+      return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
+    }
+
+    const [products] = await db.query('SELECT COUNT(*) as count FROM products WHERE brand_id = ?', [id]);
+    if (products[0].count > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Não é possível excluir: Existem produtos associados a esta marca.',
+        inUse: true,
+        count: products[0].count
+      });
+    }
+
+    await db.query('DELETE FROM brands WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Marca excluída com sucesso.' });
+  } catch (error) {
+    console.error('Erro ao excluir marca:', error);
+    res.status(500).json({ success: false, message: 'Erro ao excluir marca.' });
+  }
+});
+
+// GET single product by ID (Public)
+router.get('/:id', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const showAll = req.query.show_all === 'true';
+    const [products] = await db.query(`
+      SELECT 
+        p.*, 
+        c.name as category_name, 
+        c.slug as category_slug,
+        b.name as brand_name
+      FROM products p
+      LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN brands b ON p.brand_id = b.id
+      WHERE p.id = ?
+        AND (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
+    `, [req.params.id, showAll ? 1 : 0]);
+
+    if (products.length === 0) {
+      return res.status(404).json({ success: false, message: 'Produto não encontrado.' });
+    }
+
+    const product = products[0];
+
+    // Get images
+    const [images] = await db.query('SELECT image_path, thumb_path, alt_text, is_main FROM product_images WHERE product_id = ? ORDER BY is_main DESC, id ASC', [product.id]);
+    
+    // Get videos
+    const [videos] = await db.query('SELECT video_url FROM product_videos WHERE product_id = ?', [product.id]);
+
+    res.json({
+      id: product.id,
+      name: product.name,
+      category: product.category_slug,
+      categoryId: product.category_id,
+      categoryName: product.category_name,
+      price: parseFloat(product.price),
+      discount: (product.promotional_price && product.price > 0) ? Math.round(((product.price - product.promotional_price) / product.price) * 100) : 0,
+      promotionalPrice: product.promotional_price ? parseFloat(product.promotional_price) : null,
+      stock: product.stock,
+      sku: product.sku,
+      description: product.description,
+      brand: product.brand_name || product.brand || '',
+      brandId: product.brand_id || null,
+      specs: product.specs || null,
+      rating_avg: product.rating_avg || 0,
+      rating_count: product.rating_count || 0,
+      weight: product.weight,
+      width: product.width,
+      height: product.height,
+      depth: product.depth,
+      origin: product.origin,
+      productType: product.product_type,
+      shippingCategory: product.shipping_category,
+      fiscalClass: product.fiscal_class,
+      supplierPrice: product.supplier_price ? parseFloat(product.supplier_price) : null,
+      isActive: !!product.is_active,
+      images: images.map(img => img.image_path),
+      imageThumbs: images.map(img => img.thumb_path || ''),
+      imageAlts: images.map(img => img.alt_text || ''),
+      imagesDetailed: images.map(img => ({
+        url: img.image_path,
+        thumb: img.thumb_path || '',
+        alt: img.alt_text || '',
+        isMain: !!img.is_main
+      })),
+      videos: videos.map(v => v.video_url)
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar produto.' });
+  }
+});
+
+// POST Create Product (Admin)
+router.post('/', authenticateAdmin, productValidation, async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, errors: errors.array() });
+  }
+
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active } = req.body;
+  const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
+
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    // Generate temporary SKU if not provided, to satisfy NOT NULL constraint if it exists
+    // We will update it to BBM-{ID} after insertion
+    let finalSku = sku;
+    if (!finalSku) {
+      finalSku = 'TEMP-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+    }
+
+    const [result] = await connection.query(
+      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, is_active !== undefined ? is_active : false]
+    );
+
+    const productId = result.insertId;
+
+    // If SKU was auto-generated, update it to the final format BBM-{ID}
+    if (!sku) {
+        finalSku = `BBM-${productId.toString().padStart(6, '0')}`;
+        await connection.query(
+            'UPDATE products SET sku = ? WHERE id = ?',
+            [finalSku, productId]
+        );
+    }
+
+    if (images && images.length > 0) {
+      const imageValues = images
+        .map((img, index) => {
+          if (typeof img === 'string') {
+                  return [productId, img, null, null, index === 0];
+                }
+                const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
+                return [
+                  productId,
+                  imagePath,
+                  img.alt || img.alt_text || null,
+                  img.thumb || img.thumb_path || null,
+                  index === 0
+                ];
+              })
+              .filter((values) => values[1]); // Ensure image_path is not empty
+            
+            if (imageValues.length > 0) {
+        await connection.query(
+          'INSERT INTO product_images (product_id, image_path, alt_text, thumb_path, is_main) VALUES ?',
+          [imageValues]
+        );
+      }
+    }
+
+    if (videos && videos.length > 0) {
+      const videoValues = videos.map(v => [productId, v]);
+      await connection.query(
+        'INSERT INTO product_videos (product_id, video_url) VALUES ?',
+        [videoValues]
+      );
+    }
+
+    await connection.commit();
+    res.status(201).json({ success: true, message: 'Produto criado com sucesso!', id: productId });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error(error);
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ success: false, message: 'SKU ou Slug já existe.' });
+    }
+    res.status(500).json({ success: false, message: 'Erro ao criar produto.' });
+  } finally {
+    connection.release();
+  }
+});
+
+// UPDATE Product (Admin)
+router.put('/:id', authenticateAdmin, async (req, res) => {
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active } = req.body;
+  const productId = req.params.id;
+
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [existingImages] = await connection.query(
+      'SELECT image_path, thumb_path FROM product_images WHERE product_id = ?',
+      [productId]
+    );
+    const existingPaths = new Set();
+    existingImages.forEach((img) => {
+      if (img.image_path) existingPaths.add(img.image_path);
+      if (img.thumb_path) existingPaths.add(img.thumb_path);
+    });
+
+    // If SKU is empty, fallback to BBM-{ID}
+    let finalSku = sku;
+    if (!finalSku) {
+        finalSku = `BBM-${productId.toString().padStart(6, '0')}`;
+    }
+
+    // Update Product Info
+    await connection.query(
+      `UPDATE products 
+       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, is_active = ?
+       WHERE id = ?`,
+      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, is_active, productId]
+    );
+
+    // Update Images
+    if (images) {
+      await connection.query('DELETE FROM product_images WHERE product_id = ?', [productId]);
+      
+      if (images.length > 0) {
+        const imageValues = images
+          .map((img, index) => {
+            if (typeof img === 'string') {
+              return [productId, img, null, null, index === 0];
+            }
+            const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
+            return [
+              productId,
+              imagePath,
+              img.alt || img.alt_text || null,
+              img.thumb || img.thumb_path || null,
+              index === 0
+            ];
+          })
+          .filter((values) => values[1]);
+        if (imageValues.length > 0) {
+          await connection.query(
+            'INSERT INTO product_images (product_id, image_path, alt_text, thumb_path, is_main) VALUES ?',
+            [imageValues]
+          );
+        }
+      }
+    }
+
+    if (videos) {
+      await connection.query('DELETE FROM product_videos WHERE product_id = ?', [productId]);
+      
+      const validVideos = videos.filter(v => v && v.trim() !== '');
+      if (validVideos.length > 0) {
+        const videoValues = validVideos.map(v => [productId, v]);
+        await connection.query(
+          'INSERT INTO product_videos (product_id, video_url) VALUES ?',
+          [videoValues]
+        );
+      }
+    }
+
+    await connection.commit();
+    if (images) {
+      const incomingPaths = new Set();
+      images.forEach((img) => {
+        if (typeof img === 'string') {
+          if (img) incomingPaths.add(img);
+          return;
+        }
+        const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
+        const thumbPath = img.thumb || img.thumb_path || '';
+        if (imagePath) incomingPaths.add(imagePath);
+        if (thumbPath) incomingPaths.add(thumbPath);
+      });
+      const removedPaths = [...existingPaths].filter((p) => !incomingPaths.has(p));
+      for (const removedPath of removedPaths) {
+        const resolved = toFilePath(removedPath);
+        if (resolved) {
+          await safeDeleteFile(resolved);
+          await cleanupEmptyDirs(path.dirname(resolved));
+        }
+      }
+    }
+    res.json({ success: true, message: 'Produto atualizado com sucesso!' });
+
+  } catch (error) {
+    await connection.rollback();
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar produto.' });
+  } finally {
+    connection.release();
+  }
+});
+
+// DELETE Product (Admin)
+router.delete('/:id', authenticateAdmin, async (req, res) => {
+  try {
+    // Soft delete usually, but schema supports ON DELETE CASCADE for images
+    await db.query('DELETE FROM products WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: 'Produto removido com sucesso.' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao remover produto.' });
+  }
+});
+
+module.exports = router;

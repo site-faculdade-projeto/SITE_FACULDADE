@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS users (
   last_name VARCHAR(100) NOT NULL,
   email VARCHAR(150) UNIQUE NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
-  cpf CHAR(11) UNIQUE NOT NULL,
+  cpf CHAR(11) UNIQUE NULL,
   role ENUM('cliente', 'vendedor') DEFAULT 'cliente',
   gender ENUM('masculino', 'feminino', 'outro', 'nao_informar') DEFAULT 'nao_informar',
   birth_date DATE,
