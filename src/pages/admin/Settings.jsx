@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -6527,9 +6527,9 @@ const SettingsManager = () => {
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Sidebar */}
         <aside className="lg:w-64 shrink-0">
-           <div className="sticky top-8 bg-white p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4 dark:text-gray-500">Configurações</p>
-              <div className="space-y-2">
+           <div className="sticky top-8 bg-white p-2 lg:p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 overflow-hidden">
+              <p className="hidden lg:block text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4 dark:text-gray-500">Configurações</p>
+              <div className="flex overflow-x-auto lg:flex-col gap-2 lg:gap-0 lg:space-y-2 pb-2 lg:pb-0 custom-scrollbar">
                  {SECTIONS.map(section => {
                     const Icon = section.icon;
                     const isActive = activeSection === section.id;
@@ -6537,16 +6537,16 @@ const SettingsManager = () => {
                         <button
                             key={section.id}
                             onClick={() => setActiveSection(section.id)}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group ${
+                            className={`flex-none lg:w-full flex items-center gap-2 lg:gap-3 px-3 lg:px-4 py-2.5 lg:py-3 rounded-xl lg:rounded-2xl transition-all duration-300 group ${
                                 isActive 
-                                    ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 translate-x-2 dark:shadow-theme-primary/30' 
+                                    ? 'bg-theme-primary text-theme-primary-foreground shadow-md lg:shadow-lg shadow-theme-primary/20 lg:translate-x-2 dark:shadow-theme-primary/30' 
                                     : 'text-gray-600 hover:bg-theme-primary/10 hover:text-theme-sidebar-hover-text dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
                             }`}
                             style={!isActive ? { backgroundColor: 'var(--color-sidebar-inactive-bg, transparent)' } : undefined}
                         >
-                            <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-sidebar-hover-text dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
-                            <span className="font-bold text-sm text-left">{section.label}</span>
-                            <ChevronRight className={`w-4 h-4 ml-auto transition-transform ${isActive ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`} />
+                            <Icon className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-sidebar-hover-text dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
+                            <span className="font-bold text-sm text-left whitespace-nowrap">{section.label}</span>
+                            <ChevronRight className={`hidden lg:block w-4 h-4 ml-auto transition-transform ${isActive ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`} />
                         </button>
                     );
                  })}

@@ -644,7 +644,7 @@ const AdminProducts = () => {
               <div class="product-card-title">${escapeHtml(product.name)}</div>
               <div class="product-card-sku">SKU: ${escapeHtml(product.sku || '-')}</div>
               <div class="product-card-category">Categoria: ${escapeHtml(product.categoryName || '-')}</div>
-              <div class="product-card-category">Marca: ${escapeHtml(product.brandName || '-')}</div>
+              <div class="product-card-category">Marca: ${escapeHtml(product.brand || '-')}</div>
               <div class="product-card-prices">
                 <div class="price-item admin-cost" style="color: #ca8a04;">
                   <span class="price-label">Custo:</span>
@@ -675,7 +675,7 @@ const AdminProducts = () => {
           <td>${escapeHtml(product.name)}</td>
           <td>${escapeHtml(product.sku || '-')}</td>
           <td>${escapeHtml(product.categoryName || '-')}</td>
-          <td>${escapeHtml(product.brandName || '-')}</td>
+          <td>${escapeHtml(product.brand || '-')}</td>
           <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
           <td>${formatPrice(product.price)}</td>
           <td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>
@@ -1472,7 +1472,7 @@ const AdminProducts = () => {
                   </div>
                 </td>
                 <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
-                <td className="p-4 text-gray-600 dark:text-gray-300">{product.brandName || '-'}</td>
+                <td className="p-4 text-gray-600 dark:text-gray-300">{product.brand || '-'}</td>
                 <td className="p-4">
                   <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
                 </td>
@@ -2358,7 +2358,7 @@ const AdminProducts = () => {
                         </div>
 
                         {/* Right Sidebar for Categories */}
-                        <div className="w-full xl:w-80 shrink-0 flex flex-col gap-6 max-h-[calc(100vh-12rem)] sticky top-4">
+                        <div className={`w-full xl:w-80 shrink-0 flex-col gap-6 max-h-[calc(100vh-12rem)] sticky top-4 ${activeTab === 'general' ? 'flex' : 'hidden'}`}>
                             {/* Sidebar Category List */}
                             <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col flex-1 min-h-[250px]" ref={categoryListRef}>
                                 <div className="flex justify-between items-center mb-4 shrink-0">
