@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -449,6 +449,21 @@ app.use('/api/banners', bannerRoutes);
 app.use('/api/analytics', analyticsRoutes);
 
 // Detailed API Health Check
+// Initialize and patch DB on startup
+const initializeDb = async () => {
+  try {
+    // Ensure cpf column is nullable
+    await db.query('ALTER TABLE users MODIFY cpf CHAR(11) UNIQUE NULL');
+    console.log('[Startup] Verified/Updated users.cpf to be nullable.');
+    
+    // Clear existing dummy CPFs
+    await db.query('UPDATE users SET cpf = NULL WHERE cpf = "00000000000" OR (cpf LIKE "17%" AND length(cpf) = 11)');
+  } catch (error) {
+    console.log('[Startup] DB Patching info/error:', error.message);
+  }
+};
+initializeDb();
+
 app.get('/api/health', async (req, res) => {
   const startedAt = Date.now();
   try {
