@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Mail, Users, Send, CheckCircle, AlertCircle, Loader2, Edit2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -198,10 +198,10 @@ const NewsletterManager = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex space-x-1 bg-gray-100 p-1 rounded-xl w-fit dark:bg-gray-900">
+      <div className="flex space-x-1 bg-gray-100 p-1 rounded-xl w-full sm:w-fit overflow-x-auto custom-scrollbar dark:bg-gray-900">
         <button
           onClick={() => setActiveTab('campaign')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
             activeTab === 'campaign' 
               ? 'bg-theme-primary text-theme-primary-foreground shadow-sm dark:bg-theme-primary dark:text-theme-primary-foreground' 
               : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-300 dark:hover:text-gray-100 dark:hover:bg-gray-800'
@@ -211,7 +211,7 @@ const NewsletterManager = () => {
         </button>
         <button
           onClick={() => setActiveTab('subscribers')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
             activeTab === 'subscribers' 
               ? 'bg-white text-theme-primary shadow-sm dark:bg-gray-800 dark:text-theme-primary' 
               : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-300 dark:hover:text-gray-100 dark:hover:bg-gray-800'
@@ -221,7 +221,7 @@ const NewsletterManager = () => {
         </button>
         <button
           onClick={() => setActiveTab('history')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
             activeTab === 'history' 
               ? 'bg-white text-theme-primary shadow-sm dark:bg-gray-800 dark:text-theme-primary' 
               : 'text-gray-600 hover:text-gray-900 hover:bg-gray-200 dark:text-gray-300 dark:hover:text-gray-100 dark:hover:bg-gray-800'

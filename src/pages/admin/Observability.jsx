@@ -77,9 +77,9 @@ const Observability = () => {
           <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Observabilidade</h2>
           <p className="text-sm text-gray-500 dark:text-gray-400">Visão consolidada de segurança, performance e analytics.</p>
         </div>
-        <Button variant="secondary" className="gap-2" onClick={fetchOverview} disabled={loading}>
+        <Button variant="secondary" className="gap-2 shrink-0" onClick={fetchOverview} disabled={loading}>
           <RefreshCw className="h-4 w-4" />
-          Atualizar
+          <span className="hidden sm:inline">Atualizar</span>
         </Button>
       </div>
 

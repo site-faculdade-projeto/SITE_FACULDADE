@@ -364,12 +364,12 @@ const AuditLogs = () => {
           </select>
           <Button
             variant="secondary"
-            className="gap-2"
+            className="gap-2 shrink-0"
             onClick={() => fetchLogs({ reset: true })}
             disabled={loading}
           >
             <RefreshCw className="h-4 w-4" />
-            Atualizar
+            <span className="hidden sm:inline">Atualizar</span>
           </Button>
           {controlsVisible && (
             <Button

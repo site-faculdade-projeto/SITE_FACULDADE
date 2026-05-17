@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useState } from 'react';
+﻿﻿﻿﻿﻿﻿import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Mail, Search, Clock, CheckCircle, XCircle, AlertCircle, Phone } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
@@ -177,7 +177,7 @@ const ContactMessages = () => {
             />
           </div>
 
-          <div className="flex bg-gray-50 p-1 rounded-xl dark:bg-gray-950">
+          <div className="flex bg-gray-50 p-1 rounded-xl dark:bg-gray-950 overflow-x-auto custom-scrollbar">
             {['ALL', 'NEW', 'OPEN', 'CLOSED'].map((status) => (
               <button
                 key={status}
@@ -185,7 +185,7 @@ const ContactMessages = () => {
                   setStatusFilter(status);
                   fetchMessages(status);
                 }}
-                className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${
+                className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all whitespace-nowrap ${
                   statusFilter === status
                     ? 'bg-theme-primary text-theme-primary-foreground shadow-sm'
                     : 'text-theme-primary hover:bg-theme-primary hover:text-theme-primary-foreground'
