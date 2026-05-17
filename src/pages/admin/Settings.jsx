@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -2476,8 +2476,9 @@ const SettingsManager = () => {
                   </Button>
               </div>
 
-              <div className="space-y-4">
-                  {formData.navItems.map((item, index) => (
+              <div className="overflow-x-auto custom-scrollbar">
+                <div className="space-y-4 min-w-[700px]">
+                    {formData.navItems.map((item, index) => (
                       <div key={index} className="flex gap-4 items-start bg-gray-50 p-4 rounded-xl dark:bg-gray-950">
                           <div className="w-1/4">
                               <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Ícone (Upload)</label>
@@ -2555,9 +2556,9 @@ const SettingsManager = () => {
                   {formData.navItems.length === 0 && (
                       <p className="text-center text-gray-400 py-4 italic dark:text-gray-500">Nenhum item na navegação.</p>
                   )}
+                </div>
               </div>
             </div>
-
 
           </motion.div>
         );
@@ -3036,7 +3037,8 @@ const SettingsManager = () => {
                   </Button>
               </div>
 
-              <div className="space-y-4">
+              <div className="overflow-x-auto custom-scrollbar">
+                <div className="space-y-4 min-w-[700px]">
                   {formData.topBarItems.map((item, index) => {
                       const iconType = item.iconType || (isIconUrl(item.iconUrl) || isIconUrl(item.icon) ? 'custom' : 'lucide');
                       const iconColor = item.iconColor || '#facc15';
@@ -3151,6 +3153,7 @@ const SettingsManager = () => {
                   {formData.topBarItems.length === 0 && (
                       <p className="text-center text-gray-400 py-4 italic dark:text-gray-500">Nenhum item na barra de avisos.</p>
                   )}
+                </div>
               </div>
             </div>
 

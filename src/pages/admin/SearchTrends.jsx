@@ -181,8 +181,8 @@ const SearchTrendsManager = () => {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm dark:bg-gray-900 dark:border-gray-800">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto custom-scrollbar">
+          <table className="w-full min-w-[800px] text-left text-sm">
             <thead className="bg-gray-50 border-b border-gray-100 dark:bg-gray-950 dark:border-gray-800">
               <tr>
                 <th className="p-4 font-medium text-gray-500 dark:text-gray-400">Termo</th>

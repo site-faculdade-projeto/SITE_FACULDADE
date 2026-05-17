@@ -166,8 +166,8 @@ const AdminOrders = () => {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
-        <table className="w-full text-left">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto custom-scrollbar dark:bg-gray-900 dark:border-gray-800">
+        <table className="w-full min-w-[800px] text-left">
           <thead className="bg-gray-50 text-gray-500 text-xs uppercase font-bold dark:bg-gray-950 dark:text-gray-400">
             <tr>
               <th className="px-6 py-4">ID / Data</th>
