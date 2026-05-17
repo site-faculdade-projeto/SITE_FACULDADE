@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -1203,7 +1203,8 @@ router.post('/google', async (req, res) => {
       const passwordHash = await bcrypt.hash(randomPassword, salt);
       
       // Default values
-      const cpf = '00000000000'; // Placeholder or ask user later
+      // Use the last 11 digits of Date.now() to ensure a unique placeholder CPF
+      const cpf = String(Date.now()).slice(-11);
       const gender = 'nao_informar';
       const birthDate = null; // Let user fill it later
 
@@ -1292,7 +1293,7 @@ router.post('/google', async (req, res) => {
 
   } catch (error) {
     console.error("Google Login Error:", error);
-    res.status(500).json({ success: false, message: 'Erro no servidor durante login com Google.' });
+    res.status(500).json({ success: false, message: `Erro no servidor durante login com Google: ${error.message}` });
   }
 });
 
