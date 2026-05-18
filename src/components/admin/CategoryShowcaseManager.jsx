@@ -2074,9 +2074,24 @@ const CategoryShowcaseManager = () => {
                                 className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                                 placeholder="Ex.: https://www.youtube.com/watch?v=..."
                               />
+                              {entry.youtubeUrl ? (() => {
+                                const youtubeId = (entry.youtubeUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))((\w|-){11})/) || [])[1];
+                                if (!youtubeId) return null;
+                                return (
+                                  <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800 overflow-hidden max-w-sm">
+                                    <iframe
+                                      className="w-full aspect-video rounded border border-gray-200"
+                                      src={`https://www.youtube.com/embed/${youtubeId}`}
+                                      title="YouTube preview"
+                                      frameBorder="0"
+                                      allowFullScreen
+                                    ></iframe>
+                                  </div>
+                                );
+                              })() : null}
                             </div>
                           ) : null}
-                          <div className="flex items-end justify-between gap-2">
+                          <div className="lg:col-span-2 flex flex-wrap items-end justify-between gap-2">
                             <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
                               <Upload className="w-3.5 h-3.5" />
                               {uploadingId === `round:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar imagem'}
@@ -2126,58 +2141,63 @@ const CategoryShowcaseManager = () => {
                               variant="ghost"
                               size="icon"
                               onClick={() => removeRoundImageOption(item.id, entry.id)}
-                              className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                              className="text-red-500 hover:bg-red-50 hover:text-red-600 ml-auto"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
                           </div>
-                        </div>
-                        {entry.image ? (
-                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
-                            <img
-                              src={resolveImageUrl(entry.image)}
-                              alt={entry.alt || entry.label || `Opção ${roundIndex + 1}`}
-                              className="mx-auto h-24 w-24 rounded-full object-cover border border-gray-200"
-                            />
-                          </div>
-                        ) : null}
-                        {entry.headerImage ? (
-                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
-                            <img
-                              src={resolveImageUrl(entry.headerImage)}
-                              alt={entry.headerImageAlt || entry.alt || entry.label || `Cabeçalho ${roundIndex + 1}`}
-                              className="mx-auto w-full rounded-lg border border-gray-200 object-contain"
-                              style={{ maxHeight: `${clampInt(entry.headerImageHeightPx, 120, 680, 260)}px` }}
-                            />
-                            {entry.headerImageShowAltText && (entry.headerImageAlt || entry.alt) ? (
-                              <p className="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
-                                {entry.headerImageAlt || entry.alt}
-                              </p>
+                          <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {entry.image ? (
+                              <div className="p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                                <p className="text-center text-[10px] text-gray-500 mb-1">Prévia Imagem</p>
+                                <img
+                                  src={resolveImageUrl(entry.image)}
+                                  alt={entry.alt || entry.label || `Opção ${roundIndex + 1}`}
+                                  className="mx-auto h-24 w-24 rounded-full object-cover border border-gray-200"
+                                />
+                              </div>
+                            ) : null}
+                            {entry.headerImage ? (
+                              <div className="p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                                <p className="text-center text-[10px] text-gray-500 mb-1">Prévia Cabeçalho</p>
+                                <img
+                                  src={resolveImageUrl(entry.headerImage)}
+                                  alt={entry.headerImageAlt || entry.alt || entry.label || `Cabeçalho ${roundIndex + 1}`}
+                                  className="mx-auto w-full rounded-lg border border-gray-200 object-contain"
+                                  style={{ maxHeight: `${clampInt(entry.headerImageHeightPx, 120, 680, 260)}px` }}
+                                />
+                                {entry.headerImageShowAltText && (entry.headerImageAlt || entry.alt) ? (
+                                  <p className="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
+                                    {entry.headerImageAlt || entry.alt}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : null}
+                            {roundImageLinks.displayShape === 'rectangle' && entry.video ? (
+                              <div className="p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                                <p className="text-center text-[10px] text-gray-500 mb-1">Prévia Vídeo Local</p>
+                                <video
+                                  src={resolveImageUrl(entry.video)}
+                                  className="mx-auto h-24 w-24 rounded-lg object-cover border border-gray-200"
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                />
+                                <div className="mt-2 flex justify-center">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => removeRoundVideoOption(item.id, entry.id)}
+                                    className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                                  >
+                                    Remover vídeo
+                                  </Button>
+                                </div>
+                              </div>
                             ) : null}
                           </div>
-                        ) : null}
-                        {roundImageLinks.displayShape === 'rectangle' && entry.video ? (
-                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
-                            <video
-                              src={resolveImageUrl(entry.video)}
-                              className="mx-auto h-24 w-24 rounded-lg object-cover border border-gray-200"
-                              muted
-                              playsInline
-                              preload="metadata"
-                            />
-                            <div className="mt-2 flex justify-center">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => removeRoundVideoOption(item.id, entry.id)}
-                                className="text-red-500 hover:bg-red-50 hover:text-red-600"
-                              >
-                                Remover vídeo
-                              </Button>
-                            </div>
-                          </div>
-                        ) : null}
+                        </div>
                         <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
                           <button
                             type="button"

@@ -253,6 +253,8 @@ router.get('/', async (req, res) => {
       shippingCategory: p.shipping_category,
       fiscalClass: p.fiscal_class,
       supplierPrice: p.supplier_price ? parseFloat(p.supplier_price) : null,
+      boxValue: p.box_value ? parseFloat(p.box_value) : null,
+      boxQuantity: p.box_quantity ? parseInt(p.box_quantity) : null,
       isActive: !!p.is_active
     }));
 
@@ -358,7 +360,27 @@ router.post('/categories', authenticateAdmin, async (req, res) => {
   }
 });
 
-// DELETE Category
+// UPDATE Category
+  router.put('/categories/:id', authenticateAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { name } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+    }
+    try {
+      const [existing] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
+      if (existing.length === 0) {
+        return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
+      }
+      await db.query('UPDATE categories SET name = ? WHERE id = ?', [name.trim(), id]);
+      res.json({ success: true, message: 'Categoria atualizada com sucesso.' });
+    } catch (error) {
+      console.error('Erro ao atualizar categoria:', error);
+      res.status(500).json({ success: false, message: 'Erro ao atualizar categoria.' });
+    }
+  });
+
+  // DELETE Category
 router.delete('/categories/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
@@ -512,6 +534,8 @@ router.get('/:id', async (req, res) => {
       shippingCategory: product.shipping_category,
       fiscalClass: product.fiscal_class,
       supplierPrice: product.supplier_price ? parseFloat(product.supplier_price) : null,
+      boxValue: product.box_value ? parseFloat(product.box_value) : null,
+      boxQuantity: product.box_quantity ? parseInt(product.box_quantity) : null,
       isActive: !!product.is_active,
       images: images.map(img => img.image_path),
       imageThumbs: images.map(img => img.thumb_path || ''),
@@ -538,7 +562,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active } = req.body;
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
@@ -553,9 +577,9 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     }
 
     const [result] = await connection.query(
-      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, is_active !== undefined ? is_active : false]
+      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false]
     );
 
     const productId = result.insertId;
@@ -619,7 +643,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, is_active } = req.body;
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -644,9 +668,9 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // Update Product Info
     await connection.query(
       `UPDATE products 
-       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, is_active = ?
+       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?
        WHERE id = ?`,
-      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, is_active, productId]
+      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, productId]
     );
 
     // Update Images

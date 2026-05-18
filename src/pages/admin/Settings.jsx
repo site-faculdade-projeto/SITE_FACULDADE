@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -6529,10 +6529,10 @@ const SettingsManager = () => {
 
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Sidebar */}
-        <aside className="lg:w-64 shrink-0">
+        <aside className="lg:w-80 shrink-0">
            <div className="sticky top-8 bg-white p-2 lg:p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 overflow-hidden">
               <p className="hidden lg:block text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4 dark:text-gray-500">Configurações</p>
-              <div className="flex overflow-x-auto lg:flex-col gap-2 lg:gap-0 lg:space-y-2 pb-2 lg:pb-0 custom-scrollbar">
+              <div className="flex overflow-x-auto lg:overflow-x-visible lg:flex-col gap-2 lg:gap-0 lg:space-y-2 pb-2 lg:pb-0 custom-scrollbar">
                  {SECTIONS.map(section => {
                     const Icon = section.icon;
                     const isActive = activeSection === section.id;

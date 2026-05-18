@@ -14,6 +14,9 @@ const CategoryManager = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [statusLoadingId, setStatusLoadingId] = useState(null);
   
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState('');
+  
   // Deletion state
   const [deleteConfirmation, setDeleteConfirmation] = useState(null); // { category, inUse, count }
 
@@ -24,6 +27,27 @@ const CategoryManager = () => {
   const handleNameChange = (e) => {
     const name = e.target.value;
     setNewCategory({ name });
+  };
+
+  const handleUpdate = async (categoryId) => {
+    if (!editName || !editName.trim()) return;
+
+    setLoading(true);
+    try {
+      await axios.put(`/api/products/categories/${categoryId}`, { name: editName.trim() });
+      toast({ title: "Sucesso", description: "Categoria atualizada com sucesso!" });
+      setEditingId(null);
+      setEditName('');
+      fetchCategories();
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: error.response?.data?.message || "Erro ao atualizar categoria.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreate = async () => {
@@ -159,7 +183,31 @@ const CategoryManager = () => {
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {categories.map((cat) => (
               <tr key={cat.id} className="hover:bg-gray-50 group dark:hover:bg-gray-900/60">
-                <td className="p-3 font-medium text-gray-800 dark:text-gray-100">{cat.name}</td>
+                <td className="p-3 font-medium text-gray-800 dark:text-gray-100">
+                  {editingId === cat.id ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="border rounded-md p-1.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 w-full max-w-xs"
+                        autoFocus
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleUpdate(cat.id);
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                      />
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-green-600 hover:text-green-700 hover:bg-green-50" onClick={() => handleUpdate(cat.id)} disabled={loading}>
+                        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-gray-500 hover:bg-gray-100" onClick={() => setEditingId(null)} disabled={loading}>
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ) : (
+                    cat.name
+                  )}
+                </td>
                 <td className="p-3">
                   <Button
                     variant={cat.is_active ? 'default' : 'outline'}
@@ -179,9 +227,20 @@ const CategoryManager = () => {
                   </Button>
                 </td>
                 <td className="p-3 text-right">
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-theme-primary hover:bg-theme-primary/10 mr-2"
+                    onClick={() => {
+                      setEditingId(cat.id);
+                      setEditName(cat.name);
+                    }}
+                  >
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20"
                     onClick={() => handleDeleteClick(cat)}
                   >

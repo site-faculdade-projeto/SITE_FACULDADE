@@ -23,6 +23,8 @@ const AdminProducts = () => {
   const [previewVideoUrl, setPreviewVideoUrl] = useState(null);
   const [confirmDeleteVideoIndex, setConfirmDeleteVideoIndex] = useState(null);
   const [activeTab, setActiveTab] = useState('general');
+  const [boxValue, setBoxValue] = useState('');
+  const [boxQuantity, setBoxQuantity] = useState('');
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isAddingProductType, setIsAddingProductType] = useState(false);
@@ -145,6 +147,8 @@ const AdminProducts = () => {
     shipping_category: 'normal',
     fiscal_class: 'normal',
     supplier_price: '',
+    box_value: '',
+    box_quantity: '',
     is_active: false
   });
 
@@ -240,8 +244,10 @@ const AdminProducts = () => {
   };
 
   const handleNewProduct = () => {
-    setEditingProduct(null);
-    const emptyData = {
+      setEditingProduct(null);
+      setBoxValue('');
+      setBoxQuantity('');
+      const emptyData = {
       name: '',
       brand_id: '',
       price: '',
@@ -262,6 +268,8 @@ const AdminProducts = () => {
       shipping_category: 'normal',
       fiscal_class: 'normal',
       supplier_price: '',
+      box_value: '',
+      box_quantity: '',
       is_active: false
     };
     setFormData(emptyData);
@@ -308,8 +316,10 @@ const AdminProducts = () => {
   };
 
   const handleEdit = async (product) => {
-    setEditingProduct(product);
-    let parsedInitialSpecs = [{ label: '', value: '' }];
+      setEditingProduct(product);
+      setBoxValue('');
+      setBoxQuantity('');
+      let parsedInitialSpecs = [{ label: '', value: '' }];
       if (product.specs) {
         if (typeof product.specs === 'string') {
           try { parsedInitialSpecs = JSON.parse(product.specs); } catch (e) { parsedInitialSpecs = [{ label: '', value: '' }]; }
@@ -339,7 +349,9 @@ const AdminProducts = () => {
       product_type: product.productType || 'standard',
       shipping_category: product.shippingCategory || 'normal',
       fiscal_class: product.fiscalClass || 'normal',
-      supplier_price: product.supplierPrice || '',
+      supplier_price: product.supplierPrice || product.supplier_price || '',
+      box_value: product.boxValue || product.box_value || '',
+      box_quantity: product.boxQuantity || product.box_quantity || '',
       is_active: product.isActive !== undefined ? product.isActive : true
     };
 
@@ -408,6 +420,8 @@ const AdminProducts = () => {
         shipping_category: freshData.shippingCategory || product.shippingCategory || 'normal',
         fiscal_class: freshData.fiscalClass || product.fiscalClass || 'normal',
         supplier_price: freshData.supplierPrice || product.supplierPrice || '',
+        box_value: freshData.boxValue || product.boxValue || freshData.box_value || product.box_value || '',
+        box_quantity: freshData.boxQuantity || product.boxQuantity || freshData.box_quantity || product.box_quantity || '',
         is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true)
       };
 
@@ -489,6 +503,8 @@ const AdminProducts = () => {
         price: parseFloat(formData.price),
         promotional_price: formData.promotional_price ? parseFloat(formData.promotional_price) : null,
         supplier_price: formData.supplier_price ? parseFloat(formData.supplier_price) : null,
+        box_value: formData.box_value ? parseFloat(formData.box_value) : null,
+        box_quantity: formData.box_quantity ? parseInt(formData.box_quantity) : null,
         stock: parseInt(formData.stock),
         category_id: parseInt(formData.category_id),
         images: formData.images
@@ -517,6 +533,8 @@ const AdminProducts = () => {
       }
       setIsModalOpen(false);
       setEditingProduct(null);
+      setBoxValue('');
+      setBoxQuantity('');
       const emptyData = {
       name: '', brand_id: '', price: '', promotional_price: '', category_id: '', 
         stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
@@ -575,6 +593,12 @@ const AdminProducts = () => {
         if (sortConfig.key === 'supplierPrice' || sortConfig.key === 'supplier_price') {
             aValue = a.supplierPrice ?? a.supplier_price ?? 0;
             bValue = b.supplierPrice ?? b.supplier_price ?? 0;
+        } else if (sortConfig.key === 'boxValue' || sortConfig.key === 'box_value') {
+            aValue = a.boxValue ?? a.box_value ?? 0;
+            bValue = b.boxValue ?? b.box_value ?? 0;
+        } else if (sortConfig.key === 'boxQuantity' || sortConfig.key === 'box_quantity') {
+            aValue = a.boxQuantity ?? a.box_quantity ?? 0;
+            bValue = b.boxQuantity ?? b.box_quantity ?? 0;
         } else if (sortConfig.key === 'promotionalPrice') {
             aValue = a.promotionalPrice ?? 0;
             bValue = b.promotionalPrice ?? 0;
@@ -647,7 +671,15 @@ const AdminProducts = () => {
               <div class="product-card-category">Marca: ${escapeHtml(product.brand || '-')}</div>
               <div class="product-card-prices">
                 <div class="price-item admin-cost" style="color: #ca8a04;">
-                  <span class="price-label">Custo:</span>
+                  <span class="price-label">Valor do Box:</span>
+                  <span class="price-value">${formatPrice(product.boxValue || product.box_value || 0)}</span>
+                </div>
+                <div class="price-item admin-cost" style="color: #ca8a04;">
+                  <span class="price-label">Qtd. Box:</span>
+                  <span class="price-value">${product.boxQuantity || product.box_quantity || 0} un</span>
+                </div>
+                <div class="price-item admin-cost" style="color: #ca8a04;">
+                  <span class="price-label">Custo Unit.:</span>
                   <span class="price-value">${formatPrice(product.supplierPrice || product.supplier_price || 0)}</span>
                 </div>
                 <div class="price-item">
@@ -676,6 +708,8 @@ const AdminProducts = () => {
           <td>${escapeHtml(product.sku || '-')}</td>
           <td>${escapeHtml(product.categoryName || '-')}</td>
           <td>${escapeHtml(product.brand || '-')}</td>
+          <td>${formatPrice(product.boxValue ?? product.box_value)}</td>
+          <td>${escapeHtml(String(product.boxQuantity ?? product.box_quantity ?? 0))} un</td>
           <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
           <td>${formatPrice(product.price)}</td>
           <td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>
@@ -741,8 +775,10 @@ const AdminProducts = () => {
                   <th>SKU</th>
                   <th>Categoria</th>
                   <th>Marca</th>
-                  <th>Custo do Produto</th>
-                  <th>Preço Base</th>
+                    <th>Valor do Box</th>
+                    <th>Qtd. Box</th>
+                    <th>Valor Unitário</th>
+                    <th>Preço Base</th>
                   <th>Preço Promocional</th>
                   <th>Estoque</th>
                 </tr>
@@ -1371,7 +1407,7 @@ const AdminProducts = () => {
 
       {/* Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900 dark:border-gray-800 custom-scrollbar w-full max-w-full">
-        <table className="w-full min-w-[800px]">
+        <table className="w-full min-w-[1200px]">
           <thead className="bg-gray-50 text-left dark:bg-gray-950">
             <tr>
               <th className="p-4 w-10">
@@ -1398,6 +1434,24 @@ const AdminProducts = () => {
                 <div className="flex items-center gap-2">
                   Marca
                   <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'brandName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('boxValue')}>
+                <div className="flex items-center gap-2">
+                  Valor do Box
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxValue' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('boxQuantity')}>
+                <div className="flex items-center gap-2">
+                  Qtd. Box
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxQuantity' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                </div>
+              </th>
+              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('supplierPrice')}>
+                <div className="flex items-center gap-2">
+                  Custo Unit.
+                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'supplierPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
                 </div>
               </th>
               <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('price')}>
@@ -1478,6 +1532,13 @@ const AdminProducts = () => {
                 </td>
                 <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
                 <td className="p-4 text-gray-600 dark:text-gray-300">{product.brand || '-'}</td>
+                <td className="p-4">
+                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.boxValue ? product.boxValue.toFixed(2) : '-'}</span>
+                </td>
+                <td className="p-4 text-gray-600 dark:text-gray-300">{product.boxQuantity || '-'} un</td>
+                <td className="p-4">
+                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.supplierPrice ? product.supplierPrice.toFixed(2) : '-'}</span>
+                </td>
                 <td className="p-4">
                   <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
                 </td>
@@ -1648,35 +1709,79 @@ const AdminProducts = () => {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Preço Promocional</label>
-                                    <MoneyInput 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                        value={formData.promotional_price} 
-                                        onChange={val => setFormData({...formData, promotional_price: val})} 
-                                        placeholder="R$ 0,00" 
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300 flex items-center gap-2">
-                                      Custo do Produto
-                                      <span className="text-[10px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded border border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700">Admin</span>
-                                    </label>
-                                    <MoneyInput 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-yellow-50/30 border-yellow-200 dark:bg-yellow-900/10 dark:border-yellow-800/60 dark:text-gray-100" 
-                                        value={formData.supplier_price} 
-                                        onChange={val => setFormData({...formData, supplier_price: val})} 
-                                        placeholder="R$ 0,00" 
-                                    />
-                                </div>
-                            </div>
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Preço Promocional</label>
+                                      <MoneyInput
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          value={formData.promotional_price}
+                                          onChange={val => setFormData({...formData, promotional_price: val})}
+                                          placeholder="R$ 0,00"
+                                      />
+                                  </div>
+                                  <div className="space-y-2">
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Estoque <span className="text-red-500">*</span></label>
+                                      <input 
+                                          type="number" 
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                          value={formData.stock} 
+                                          onChange={e => setFormData({...formData, stock: e.target.value})} 
+                                          onFocus={e => e.target.select()}
+                                          placeholder="0" 
+                                      />
+                                  </div>
+                              </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Estoque <span className="text-red-500">*</span></label>
-                                    <input type="number" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                        value={formData.stock} onChange={e => setFormData({...formData, stock: e.target.value})} placeholder="0" />
-                                </div>
-                            </div>
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6 p-4 rounded-xl border border-yellow-200 bg-yellow-50/30 dark:bg-yellow-900/10 dark:border-yellow-800/60">
+                                  <div className="space-y-2">
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Valor do Box</label>
+                                      <MoneyInput
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          value={formData.box_value}
+                                          onChange={val => {
+                                              setFormData(prev => {
+                                                  const newBoxValue = val;
+                                                  const newData = { ...prev, box_value: newBoxValue };
+                                                  if (newBoxValue && prev.box_quantity) {
+                                                      newData.supplier_price = newBoxValue / prev.box_quantity;
+                                                  }
+                                                  return newData;
+                                              });
+                                          }}
+                                          placeholder="R$ 0,00"
+                                      />
+                                  </div>
+                                  <div className="space-y-2">
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Quantidade do Box</label>
+                                      <input
+                                          type="number"
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          value={formData.box_quantity}
+                                          onChange={e => {
+                                              const qty = parseFloat(e.target.value);
+                                              setFormData(prev => {
+                                                  const newData = { ...prev, box_quantity: e.target.value };
+                                                  if (prev.box_value && qty) {
+                                                      newData.supplier_price = prev.box_value / qty;
+                                                  }
+                                                  return newData;
+                                              });
+                                          }}
+                                          onFocus={e => e.target.select()}
+                                          placeholder="0"
+                                      />
+                                  </div>
+                                  <div className="space-y-2">
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300 flex items-center gap-2">
+                                        Valor Unitário
+                                        <span className="text-[10px] bg-yellow-200 text-yellow-800 px-1.5 py-0.5 rounded border border-yellow-300 dark:bg-yellow-800 dark:text-yellow-200 dark:border-yellow-700">Admin</span>
+                                      </label>
+                                      <MoneyInput
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          value={formData.supplier_price}
+                                          onChange={val => setFormData({...formData, supplier_price: val})}
+                                          placeholder="R$ 0,00"
+                                      />
+                                  </div>
+                              </div>
                             
                             {/* Brand Selection inside General Tab */}
                             <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6" ref={brandListRef}>

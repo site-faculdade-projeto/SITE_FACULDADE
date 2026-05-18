@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -1766,7 +1766,7 @@ const SalesCalculator = () => {
                 ${getPlatformDetails(item.platform)}
                 
                 <div class="row"><span>Preço de Venda:</span> <span>R$ ${item.metrics.price.toFixed(2)}</span></div>
-                <div class="row"><span>Custo do Produto:</span> <span>R$ ${item.metrics.cost.toFixed(2)}</span></div>
+                <div class="row"><span>Valor Unitário:</span> <span>R$ ${item.metrics.cost.toFixed(2)}</span></div>
                 
                 <div class="section-title">Deduções</div>
                 <div class="row"><span>Impostos (${rates.tax.invoiceTax}%):</span> <span>- R$ ${item.metrics.invoiceTax.toFixed(2)}</span></div>
@@ -2231,7 +2231,7 @@ const SalesCalculator = () => {
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Custo do Produto</label>
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Valor Unitário</label>
                 <MoneyInput 
                   value={calcData.costPrice}
                   onChange={(val) => setCalcData({...calcData, costPrice: val})}
@@ -4352,7 +4352,7 @@ const SalesCalculator = () => {
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-white/70">- Custo do Produto</span>
+                  <span className="text-white/70">- Valor Unitário</span>
                   <span className={getCostValueClass(results.cost)}>
                     {results.cost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </span>
