@@ -3,6 +3,7 @@ import { Star, X, Camera, Send, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { Button } from './ui/button';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const ReviewModal = ({ isOpen, onClose, product, orderId, onSuccess }) => {
     const [rating, setRating] = useState(0);
@@ -11,22 +12,7 @@ const ReviewModal = ({ isOpen, onClose, product, orderId, onSuccess }) => {
     const [comment, setComment] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const envApiBase = import.meta.env.VITE_API_URL;
-    const browserFallbackApiBase = typeof window !== 'undefined'
-        ? `${window.location.protocol}//${window.location.hostname}:5000`
-        : 'http://localhost:5000';
-    const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-
-    const resolveImageUrl = (url) => {
-        if (!url) return '';
-        if (url.startsWith('data:')) return url;
-        const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-        if (normalizedUrl !== url) return normalizedUrl;
-        if (url.startsWith('http://') || url.startsWith('https://')) {
-            return url;
-        }
-        return `${apiBase}${url}`;
-    };
+    const resolveImageUrl = resolveMediaUrl;
 
     const handleSubmit = async (e) => {
         e.preventDefault();

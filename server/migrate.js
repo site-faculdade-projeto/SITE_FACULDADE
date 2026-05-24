@@ -37,10 +37,47 @@ async function migrate() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS product_color_options (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        product_id INT NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        color_hex VARCHAR(20) NULL,
+        price DECIMAL(10, 2) NULL,
+        promotional_price DECIMAL(10, 2) NULL,
+        image_path VARCHAR(255) NULL,
+        linked_image_path VARCHAR(255) NULL,
+        thumb_path VARCHAR(255) NULL,
+        alt_text VARCHAR(255) NULL,
+        sort_order INT DEFAULT 0,
+        is_text_only BOOLEAN DEFAULT false,
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
     await ensureColumn('product_images', 'thumb_path', 'VARCHAR(255)');
     await ensureColumn('product_images', 'alt_text', 'VARCHAR(255)');
     await ensureColumn('products', 'brand', 'VARCHAR(120)');
     await ensureColumn('products', 'brand_id', 'INT NULL');
+    await ensureColumn('products', 'virtual_try_on_enabled', 'BOOLEAN DEFAULT true');
+    await ensureColumn('products', 'virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'");
+    await ensureColumn('product_color_options', 'color_hex', 'VARCHAR(20) NULL');
+    await ensureColumn('product_color_options', 'price', 'DECIMAL(10, 2) NULL');
+    await ensureColumn('product_color_options', 'promotional_price', 'DECIMAL(10, 2) NULL');
+    await ensureColumn('product_color_options', 'image_path', 'VARCHAR(255) NULL');
+    await ensureColumn('product_color_options', 'linked_image_path', 'VARCHAR(255) NULL');
+    await ensureColumn('product_color_options', 'thumb_path', 'VARCHAR(255) NULL');
+    await ensureColumn('product_color_options', 'alt_text', 'VARCHAR(255) NULL');
+    await ensureColumn('product_color_options', 'sort_order', 'INT DEFAULT 0');
+    await ensureColumn('product_color_options', 'is_text_only', 'BOOLEAN DEFAULT false');
+    await ensureColumn('product_color_options', 'is_active', 'BOOLEAN DEFAULT true');
+    await ensureColumn('order_items', 'color_option_id', 'INT NULL');
+    await ensureColumn('order_items', 'color_name', 'VARCHAR(120) NULL');
+    await ensureColumn('order_items', 'color_hex', 'VARCHAR(20) NULL');
+    await ensureColumn('order_items', 'color_image', 'VARCHAR(255) NULL');
     await ensureColumn('banners', 'link_type', 'VARCHAR(20)');
     await ensureColumn('banners', 'link_value', 'VARCHAR(255)');
 
@@ -57,6 +94,12 @@ async function migrate() {
       JOIN brands b ON b.name = TRIM(p.brand)
       SET p.brand_id = b.id
       WHERE p.brand_id IS NULL AND p.brand IS NOT NULL AND TRIM(p.brand) <> ''
+    `);
+
+    await connection.query(`
+      UPDATE products
+      SET virtual_try_on_target = 'auto'
+      WHERE virtual_try_on_target IS NULL OR TRIM(virtual_try_on_target) = ''
     `);
 
     console.log('✅ Migração concluída com sucesso!');

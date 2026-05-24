@@ -268,6 +268,36 @@ router.post('/products', authenticateAdmin, uploadProduct.single('image'), async
   }
 });
 
+router.post('/products-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
+    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const extension = getExtension(req.file.originalname) || '.mp4';
+    const fileName = `${productSlug}-video-${uniqueSuffix}${extension}`;
+    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
+    ensureDir(uploadDir);
+    const filePath = path.join(uploadDir, fileName);
+
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const videoUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
+
+    res.json({
+      success: true,
+      message: 'Upload de vídeo realizado com sucesso',
+      videoUrl: videoUrl
+    });
+  } catch (error) {
+    console.error('Video upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
 router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
   try {
     if (!req.file) {

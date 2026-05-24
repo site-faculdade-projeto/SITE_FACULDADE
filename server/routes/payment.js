@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
@@ -267,7 +267,9 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                 id: productId,
                 title: product.name,
                 quantity,
-                unit_price: unitPrice
+                unit_price: unitPrice,
+                selected_color_id: rawItem.selected_color_id || null,
+                selected_color_name: rawItem.selected_color_name || null
             });
         }
 
@@ -473,11 +475,13 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                     orderId, 
                     item.id, 
                     item.quantity, 
-                    item.unit_price
+                    item.unit_price,
+                    item.selected_color_id || null,
+                    item.selected_color_name || null
                 ]);
                 
                 await connection.query(
-                    'INSERT INTO order_items (order_id, product_id, quantity, price_snapshot) VALUES ?',
+                    'INSERT INTO order_items (order_id, product_id, quantity, price_snapshot, selected_color_id, selected_color_name) VALUES ?',
                     [itemValues]
                 );
 
@@ -501,7 +505,10 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                                 tls: { rejectUnauthorized: false }
                             });
 
-                            const itemsHtml = normalizedItems.map(item => `<li>${item.title || 'Produto'} (x${item.quantity}) - R$ ${Number(item.unit_price).toFixed(2)}</li>`).join('');
+                            const itemsHtml = normalizedItems.map(item => {
+                                const colorText = item.selected_color_name ? ` (Cor: ${item.selected_color_name})` : '';
+                                return `<li>${item.title || 'Produto'}${colorText} (x${item.quantity}) - R$ ${Number(item.unit_price).toFixed(2)}</li>`;
+                            }).join('');
 
                             await transporter.sendMail({
                                 from: settings.orders_email_from || settings.orders_smtp_user,

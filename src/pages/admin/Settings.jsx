@@ -1,12 +1,12 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
-import { 
-  Save, Plus, Trash2, Truck, CreditCard, Tag, Percent, 
-  Star, Heart, Bell, Gift, LayoutTemplate, Megaphone, 
-  Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit
+import {
+  Save, Plus, Trash2, Truck, CreditCard, Tag, Percent,
+  Star, Heart, Bell, Gift, LayoutTemplate, Megaphone,
+  Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit, Camera, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CustomerManagement from '@/components/admin/CustomerManagement';
@@ -28,10 +28,10 @@ const ICON_OPTIONS = [
 ];
 
 const SECTIONS = [
-  { id: 'categories', label: 'Gerenciar Categorias', icon: Tag },
   { id: 'category_showcases', label: 'Vitrine de Produtos', icon: LayoutTemplate },
   { id: 'banners', label: 'Gerenciar Banners', icon: Image },
   { id: 'search_trends', label: 'Tendências de Busca', icon: TrendingUp },
+  { id: 'virtual_try_on', label: 'Provador Virtual', icon: Camera },
   { id: 'nav', label: 'Barra de Navegação', icon: LayoutTemplate },
   { id: 'topbar', label: 'Barra de Avisos', icon: Megaphone },
   { id: 'visual', label: 'Personalização Visual', icon: Palette },
@@ -54,9 +54,289 @@ const toBooleanSetting = (value, fallback = true) => {
   return Boolean(value);
 };
 
+const VIRTUAL_TRY_ON_CALIBRATION_SECTIONS = [
+  {
+    id: 'lips',
+    title: 'Lábios',
+    description: 'Refina contorno, base e limpeza ao redor da boca.',
+    sliders: [
+      {
+        key: 'lipsUpperCenterPull',
+        label: 'Centro do Lábio Superior (Arco do Cupido)',
+        min: -0.3,
+        max: 0.3,
+        step: 0.01,
+        defaultValue: 0.1,
+        leftLabel: 'Sobe',
+        rightLabel: 'Desce'
+      },
+      {
+        key: 'lipsUpperLateralPull',
+        label: 'Laterais do Lábio Superior',
+        min: -0.3,
+        max: 0.3,
+        step: 0.01,
+        defaultValue: -0.06,
+        leftLabel: 'Sobe',
+        rightLabel: 'Desce'
+      },
+      {
+        key: 'lipsUpperBottomEdgePull',
+        label: 'Base do Lábio Superior (Abertura da Boca)',
+        min: -0.3,
+        max: 0.3,
+        step: 0.01,
+        defaultValue: 0.05,
+        leftLabel: 'Sobe a base',
+        rightLabel: 'Desce a base',
+        className: 'md:col-span-2'
+      },
+      {
+        key: 'lipsLowerExpansion',
+        label: 'Base do Lábio Inferior',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: -0.07,
+        leftLabel: 'Sobe',
+        rightLabel: 'Desce'
+      },
+      {
+        key: 'lipsSkinMaskPull',
+        label: 'Limpeza da Pele ao Redor',
+        min: -0.4,
+        max: 0,
+        step: 0.01,
+        defaultValue: -0.15,
+        leftLabel: 'Limpa mais longe',
+        rightLabel: 'Limpa mais rente'
+      }
+    ]
+  },
+  {
+    id: 'cheeks',
+    title: 'Blush / Bochechas',
+    description: 'Move o blush e ajusta sua área de aplicação.',
+    sliders: [
+      {
+        key: 'cheeksHorizontalOffset',
+        label: 'Posição Horizontal',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Mais para dentro',
+        rightLabel: 'Mais para fora'
+      },
+      {
+        key: 'cheeksVerticalOffset',
+        label: 'Posição Vertical',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Sobe',
+        rightLabel: 'Desce'
+      },
+      {
+        key: 'cheeksRadiusScale',
+        label: 'Tamanho do Blush',
+        min: 0.6,
+        max: 1.5,
+        step: 0.01,
+        defaultValue: 1.15,
+        leftLabel: 'Menor',
+        rightLabel: 'Maior',
+        className: 'md:col-span-2'
+      }
+    ]
+  },
+  {
+    id: 'eyeshadow',
+    title: 'Olhos / Sombra',
+    description: 'Controla elevação e cobertura da sombra.',
+    sliders: [
+      {
+        key: 'eyeshadowLift',
+        label: 'Elevação da Sombra',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Desce',
+        rightLabel: 'Sobe'
+      },
+      {
+        key: 'eyeshadowWidthScale',
+        label: 'Largura da Sombra',
+        min: 0.6,
+        max: 1.5,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais estreita',
+        rightLabel: 'Mais larga'
+      },
+      {
+        key: 'eyeshadowHeightScale',
+        label: 'Altura da Sombra',
+        min: 0.6,
+        max: 1.5,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais baixa',
+        rightLabel: 'Mais alta',
+        className: 'md:col-span-2'
+      },
+      {
+        key: 'eyeshadowInnerBrowGap',
+        label: 'Limite Interno na Sobrancelha (Nariz)',
+        min: 0.05,
+        max: 0.45,
+        step: 0.01,
+        defaultValue: 0.18,
+        leftLabel: 'Avança mais',
+        rightLabel: 'Segura mais'
+      },
+      {
+        key: 'eyeshadowInnerSoftness',
+        label: 'Suavidade no Início do Olho',
+        min: 0,
+        max: 0.8,
+        step: 0.01,
+        defaultValue: 0.35,
+        leftLabel: 'Mais intensa',
+        rightLabel: 'Mais suave'
+      },
+      {
+        key: 'eyeshadowOuterSoftness',
+        label: 'Suavidade no Fim do Olho',
+        min: 0,
+        max: 0.8,
+        step: 0.01,
+        defaultValue: 0.3,
+        leftLabel: 'Mais intensa',
+        rightLabel: 'Mais suave'
+      },
+      {
+        key: 'eyeshadowCenterIntensity',
+        label: 'Intensidade no Meio da Sombra',
+        min: 0.4,
+        max: 1.8,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais suave',
+        rightLabel: 'Mais intensa',
+        className: 'md:col-span-2'
+      }
+    ]
+  },
+  {
+    id: 'lashes',
+    title: 'Cílios',
+    description: 'Ajusta espessura e elevação da linha aplicada.',
+    sliders: [
+      {
+        key: 'lashesThicknessScale',
+        label: 'Espessura',
+        min: 0.5,
+        max: 2,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais fina',
+        rightLabel: 'Mais grossa'
+      },
+      {
+        key: 'lashesLift',
+        label: 'Elevação',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Desce',
+        rightLabel: 'Sobe'
+      }
+    ]
+  },
+  {
+    id: 'brows',
+    title: 'Sobrancelhas',
+    description: 'Reposiciona e ajusta o corpo da sobrancelha.',
+    sliders: [
+      {
+        key: 'browsLift',
+        label: 'Elevação',
+        min: -0.2,
+        max: 0.2,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Desce',
+        rightLabel: 'Sobe'
+      },
+      {
+        key: 'browsWidthScale',
+        label: 'Largura',
+        min: 0.6,
+        max: 1.5,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais estreita',
+        rightLabel: 'Mais larga'
+      },
+      {
+        key: 'browsThicknessScale',
+        label: 'Espessura',
+        min: 0.6,
+        max: 1.6,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais fina',
+        rightLabel: 'Mais grossa',
+        className: 'md:col-span-2'
+      }
+    ]
+  },
+  {
+    id: 'face',
+    title: 'Rosto / Pele',
+    description: 'Define o alcance geral da aplicação no rosto.',
+    sliders: [
+      {
+        key: 'faceScale',
+        label: 'Cobertura',
+        min: 0.7,
+        max: 1.2,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Menor',
+        rightLabel: 'Maior'
+      },
+      {
+        key: 'faceVerticalOffset',
+        label: 'Posição Vertical',
+        min: -0.15,
+        max: 0.15,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Sobe',
+        rightLabel: 'Desce'
+      }
+    ]
+  }
+];
+
+const DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER = VIRTUAL_TRY_ON_CALIBRATION_SECTIONS.map((section) => section.id);
+
+const normalizeCalibrationSectionOrder = (order) => {
+  const incomingOrder = Array.isArray(order)
+    ? order.filter((id) => DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER.includes(id))
+    : [];
+  const missingIds = DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER.filter((id) => !incomingOrder.includes(id));
+  return [...incomingOrder, ...missingIds];
+};
+
 const SettingsManager = () => {
   const { settings, updateSettings, categories } = useData();
-  const [activeSection, setActiveSection] = useState('categories');
+  const [activeSection, setActiveSection] = useState('category_showcases');
   const location = useLocation();
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
@@ -70,7 +350,7 @@ const SettingsManager = () => {
     if (section) {
       setActiveSection(section);
     } else {
-      setActiveSection('categories');
+      setActiveSection('category_showcases');
     }
   }, [location]);
 
@@ -300,7 +580,38 @@ const SettingsManager = () => {
       whatsappButtonHover: '#16a34a',
       emailButton: '#7c3aed',
       emailButtonHover: '#6d28d9'
-    },
+    }
+  });
+
+  const getDefaultVirtualTryOnSettings = () => ({
+    lipsUpperLateralPull: -0.06,
+    lipsUpperCenterPull: 0.10,
+    lipsUpperBottomEdgePull: 0.05,
+    lipsLowerExpansion: -0.07,
+    lipsSkinMaskPull: -0.15,
+    cheeksHorizontalOffset: 0,
+    cheeksVerticalOffset: 0,
+    cheeksRadiusScale: 1.15,
+    eyeshadowLift: 0,
+    eyeshadowWidthScale: 1,
+    eyeshadowHeightScale: 1,
+    eyeshadowInnerBrowGap: 0.18,
+    eyeshadowInnerSoftness: 0.35,
+    eyeshadowOuterSoftness: 0.3,
+    eyeshadowCenterIntensity: 1,
+    lashesThicknessScale: 1,
+    lashesLift: 0,
+    browsLift: 0,
+    browsWidthScale: 1,
+    browsThicknessScale: 1,
+    faceScale: 1,
+    faceVerticalOffset: 0,
+  consentText: 'Ao iniciar o provador virtual, voce concorda com o uso da camera ou foto enviada para gerar a simulacao dos produtos. O resultado pode variar conforme iluminacao, qualidade da imagem e tom de pele.',
+  consentReferenceImage: '',
+    calibrationSectionOrder: DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER
+  });
+
+  const [visualSettings, setVisualSettings] = useState({
     customerDashboard: {
       activeBackground: '#5c3c92',
       activeText: '#ffffff',
@@ -349,7 +660,8 @@ const SettingsManager = () => {
     homeButtonsEffects: getDefaultHomeButtonsEffects(),
     homeLooseCardsEnabled: true,
     searchBarStyle: getDefaultSearchBarStyle(),
-    headerStarsEffect: getDefaultHeaderStarsEffect()
+    headerStarsEffect: getDefaultHeaderStarsEffect(),
+    virtualTryOnSettings: getDefaultVirtualTryOnSettings()
   });
   const [googleOauthSettings, setGoogleOauthSettings] = useState({
     googleOauthEnabled: true,
@@ -394,6 +706,7 @@ const SettingsManager = () => {
     shopeeIcon: false,
     mercadolivreIcon: false,
     amazonIcon: false,
+    virtualTryOnConsentReferenceImage: false,
     addButtonIcon: false,
     cartButtonIcon: false,
     cartEmptyIcon: false
@@ -730,6 +1043,7 @@ const SettingsManager = () => {
         productAddButtonMode: settings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
         searchBarStyle: settings.searchBarStyle || getDefaultSearchBarStyle(),
         headerStarsEffect: settings.headerStarsEffect || getDefaultHeaderStarsEffect(),
+        virtualTryOnSettings: { ...getDefaultVirtualTryOnSettings(), ...(settings.virtualTryOnSettings || {}) },
         titlesStyle: { ...getDefaultTitlesStyle(), ...(settings.titlesStyle || {}) },
         themeColors: normalizeThemeColors(settings.themeColors)
       });
@@ -1600,6 +1914,54 @@ const SettingsManager = () => {
       }
     }
   };
+  const handleVirtualTryOnConsentImageUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      alert('Arquivo muito grande. Limite 20MB.');
+      event.target.value = '';
+      return;
+    }
+    const previousPath = getVisualPath(formData.virtualTryOnSettings?.consentReferenceImage);
+    updateVisualUploading('virtualTryOnConsentReferenceImage', true);
+    try {
+      const imageUrl = await uploadVisualFile('virtualTryOnConsentReferenceImage', file);
+      setFormData((prev) => ({
+        ...prev,
+        virtualTryOnSettings: {
+          ...getDefaultVirtualTryOnSettings(),
+          ...(prev.virtualTryOnSettings || {}),
+          consentReferenceImage: imageUrl
+        }
+      }));
+      if (previousPath && previousPath !== imageUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      alert(error.response?.data?.message || 'Erro ao enviar imagem.');
+    } finally {
+      updateVisualUploading('virtualTryOnConsentReferenceImage', false);
+      event.target.value = '';
+    }
+  };
+  const handleVirtualTryOnConsentImageRemove = async () => {
+    const previousPath = getVisualPath(formData.virtualTryOnSettings?.consentReferenceImage);
+    setFormData((prev) => ({
+      ...prev,
+      virtualTryOnSettings: {
+        ...getDefaultVirtualTryOnSettings(),
+        ...(prev.virtualTryOnSettings || {}),
+        consentReferenceImage: ''
+      }
+    }));
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem:', error);
+      }
+    }
+  };
   const cleanupVisualFiles = async (nextSettings) => {
     const fields = ['headerLogo', 'headerBackground', 'navBackground', 'footerLogo'];
     const deletions = fields.map((field) => {
@@ -1638,6 +2000,7 @@ const SettingsManager = () => {
       productAddButtonMode: formData.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: formData.searchBarStyle,
       headerStarsEffect: formData.headerStarsEffect,
+      virtualTryOnSettings: formData.virtualTryOnSettings,
       titlesStyle: formData.titlesStyle,
       themeColors: formData.themeColors,
       instagramIcon: formData.instagramIcon,
@@ -1674,6 +2037,7 @@ const SettingsManager = () => {
       productAddButtonMode: nextSettings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: nextSettings.searchBarStyle || getDefaultSearchBarStyle(),
       headerStarsEffect: nextSettings.headerStarsEffect || getDefaultHeaderStarsEffect(),
+      virtualTryOnSettings: { ...getDefaultVirtualTryOnSettings(), ...(nextSettings.virtualTryOnSettings || {}) },
       instagramIcon: nextSettings.instagramIcon || '',
       tiktokIcon: nextSettings.tiktokIcon || '',
       youtubeIcon: nextSettings.youtubeIcon || '',
@@ -2039,6 +2403,70 @@ const SettingsManager = () => {
     setExpandedEmailBlocks((prev) => ({ ...prev, [blockId]: !prev[blockId] }));
   };
   const isEmailBlockExpanded = (blockId) => Boolean(expandedEmailBlocks[blockId]);
+  const updateVirtualTryOnSetting = (key, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      virtualTryOnSettings: {
+        ...getDefaultVirtualTryOnSettings(),
+        ...(prev.virtualTryOnSettings || {}),
+        [key]: value
+      }
+    }));
+  };
+  const moveVirtualTryOnCalibrationSection = (sectionId, direction) => {
+    setFormData((prev) => {
+      const currentSettings = {
+        ...getDefaultVirtualTryOnSettings(),
+        ...(prev.virtualTryOnSettings || {})
+      };
+      const currentOrder = normalizeCalibrationSectionOrder(currentSettings.calibrationSectionOrder);
+      const currentIndex = currentOrder.indexOf(sectionId);
+      if (currentIndex === -1) return prev;
+
+      const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+      if (targetIndex < 0 || targetIndex >= currentOrder.length) return prev;
+
+      const nextOrder = [...currentOrder];
+      [nextOrder[currentIndex], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[currentIndex]];
+
+      return {
+        ...prev,
+        virtualTryOnSettings: {
+          ...currentSettings,
+          calibrationSectionOrder: nextOrder
+        }
+      };
+    });
+  };
+  const renderVirtualTryOnSlider = (slider) => {
+    const currentValue = formData.virtualTryOnSettings?.[slider.key] ?? slider.defaultValue;
+    return (
+      <div key={slider.key} className={slider.className || ''}>
+        <label className="text-sm font-medium text-gray-600 block mb-1 dark:text-gray-300">
+          {slider.label}
+        </label>
+        <input
+          type="range"
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          value={currentValue}
+          onChange={(e) => updateVirtualTryOnSetting(slider.key, Number(e.target.value))}
+          className="w-full accent-theme-primary"
+        />
+        <div className="text-xs text-gray-400 mt-1 flex justify-between gap-3">
+          <span>{slider.leftLabel}</span>
+          <span>{currentValue}</span>
+          <span>{slider.rightLabel}</span>
+        </div>
+      </div>
+    );
+  };
+  const orderedVirtualTryOnCalibrationSections = normalizeCalibrationSectionOrder(
+    formData.virtualTryOnSettings?.calibrationSectionOrder
+  ).map((sectionId) => (
+    VIRTUAL_TRY_ON_CALIBRATION_SECTIONS.find((section) => section.id === sectionId)
+  )).filter(Boolean);
 
   const renderContent = () => {
     switch (activeSection) {
@@ -2147,6 +2575,146 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
           >
             <SearchTrendsManager />
+          </motion.div>
+        );
+
+      case 'virtual_try_on':
+        return (
+          <motion.div
+            key="virtual_try_on"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="flex justify-end">
+              <Button onClick={saveVisualSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary-dark text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
+                <Save className="w-5 h-5 mr-2" />
+                Salvar Configurações
+              </Button>
+            </div>
+            
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="rounded-2xl border border-gray-200 p-5 space-y-5 dark:border-gray-800 dark:bg-gray-950/40">
+                <div>
+                  <h4 className="font-semibold text-gray-800 dark:text-gray-100">Mensagem de consentimento</h4>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Este conteudo aparece antes de liberar o envio da foto ou o uso da camera no provador.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Texto exibido ao usuario
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={formData.virtualTryOnSettings?.consentText || ''}
+                    onChange={(event) => updateVirtualTryOnSetting('consentText', event.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+                    placeholder="Digite a mensagem de consentimento do provador virtual."
+                  />
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      Foto de referencia para posicao
+                    </label>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Use uma imagem mostrando a posicao frontal ideal do rosto para orientar a cliente.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${visualUploading.virtualTryOnConsentReferenceImage ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900'}`}>
+                      <Upload className="w-3.5 h-3.5" />
+                      {visualUploading.virtualTryOnConsentReferenceImage ? 'Enviando...' : 'Selecionar imagem'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleVirtualTryOnConsentImageUpload}
+                        disabled={visualUploading.virtualTryOnConsentReferenceImage}
+                      />
+                    </label>
+                    {formData.virtualTryOnSettings?.consentReferenceImage && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={handleVirtualTryOnConsentImageRemove}
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600 dark:text-red-400 dark:hover:bg-red-900/20"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+
+                  {formData.virtualTryOnSettings?.consentReferenceImage && (
+                    <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+                      <img
+                        src={resolveImageUrl(formData.virtualTryOnSettings.consentReferenceImage)}
+                        alt="Referencia de posicionamento do provador virtual"
+                        className="h-64 w-full rounded-xl object-contain bg-white dark:bg-gray-950"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <h3 className="text-xl font-bold text-gray-800 border-b pb-4 dark:text-gray-100 dark:border-gray-800">
+                Calibragem do Provador Virtual
+              </h3>
+              <p className="text-sm text-gray-500">
+                Organize os ajustes por área do rosto para calibrar lábios, blush, olhos, cílios, sobrancelhas e pele conforme o comportamento real do provador.
+              </p>
+              
+              <div className="space-y-6">
+                {orderedVirtualTryOnCalibrationSections.map((section, index) => (
+                  <div key={section.id} className="rounded-2xl border border-gray-200 p-5 space-y-4 dark:border-gray-800 dark:bg-gray-950/40">
+                    <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-theme-primary/10 px-2 text-xs font-bold text-theme-primary">
+                            {index + 1}
+                          </span>
+                          <h4 className="font-semibold text-gray-800 dark:text-gray-100">{section.title}</h4>
+                        </div>
+                        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{section.description}</p>
+                      </div>
+                      <div className="flex items-center gap-2 self-start">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => moveVirtualTryOnCalibrationSection(section.id, 'up')}
+                          disabled={index === 0}
+                          className="h-9 px-3"
+                        >
+                          <ArrowUp className="w-4 h-4 mr-1" />
+                          Subir
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => moveVirtualTryOnCalibrationSection(section.id, 'down')}
+                          disabled={index === orderedVirtualTryOnCalibrationSections.length - 1}
+                          className="h-9 px-3"
+                        >
+                          <ArrowDown className="w-4 h-4 mr-1" />
+                          Descer
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="grid md:grid-cols-2 gap-4">
+                      {section.sliders.map(renderVirtualTryOnSlider)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </motion.div>
         );
 

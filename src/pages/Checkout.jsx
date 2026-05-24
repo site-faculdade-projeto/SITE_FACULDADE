@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -6,6 +6,7 @@ import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 import BackToTop from '@/components/BackToTop';
 import axios from 'axios';
 import { trackEvent } from '@/lib/analytics';
@@ -73,17 +74,7 @@ const isValidBrazilianDocument = (value) => {
 const SimpleHeader = () => {
   const { settings } = useData();
   const navigate = useNavigate();
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `${apiBase}${url}`;
-  };
+  const resolveImageUrl = resolveMediaUrl;
   
   return (
     <header className="bg-white border-b border-gray-100 py-2 sticky top-0 z-50">
@@ -378,7 +369,9 @@ const Checkout = () => {
         title: item.name,
         quantity: item.quantity,
         unit_price: item.promotionalPrice || item.price,
-        image: (item.images && item.images.length > 0) ? item.images[0] : item.image
+        image: item.selectedColor?.image || ((item.images && item.images.length > 0) ? item.images[0] : item.image),
+        selected_color_id: item.selectedColor?.id,
+        selected_color_name: item.selectedColor?.name
     }));
 
     payload.shipping = {

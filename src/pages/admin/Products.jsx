@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
   ChevronLeft, ChevronRight, X, PlayCircle,
-  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer
+  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, ArrowUp, ArrowDown, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import MoneyInput from '@/components/ui/MoneyInput';
@@ -37,6 +37,7 @@ const AdminProducts = () => {
   const [isAddingBrand, setIsAddingBrand] = useState(false);
   const [isEditingBrand, setIsEditingBrand] = useState(false);
   const [brandNameDraft, setBrandNameDraft] = useState('');
+  const [brandSearchTerm, setBrandSearchTerm] = useState('');
   
   // Delete Confirmation States
   const [confirmDeleteProduct, setConfirmDeleteProduct] = useState(false);
@@ -81,16 +82,63 @@ const AdminProducts = () => {
       .replace(/(^-|-$)+/g, '') || 'produto';
   };
 
+  const createEditorId = () => `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
   const normalizeImages = (images) => {
     if (!Array.isArray(images)) return [];
     return images.map((img) => {
       if (typeof img === 'string') {
-        return { url: img, thumb: '', alt: '' };
+        return { url: img, thumb: '', alt: '', editorId: createEditorId() };
       }
       return {
         url: img.url || img.image_path || '',
         thumb: img.thumb || img.thumb_path || '',
-        alt: img.alt || img.alt_text || ''
+        alt: img.alt || img.alt_text || '',
+        editorId: img.editorId || createEditorId()
+      };
+    });
+  };
+
+  const normalizeColors = (colors, images = []) => {
+    if (!Array.isArray(colors)) return [];
+
+    return colors.map((color) => {
+      const explicitLinkedPath = color.linkedImagePath || color.linked_image_path || '';
+      const fallbackLinkedPath = color.imagePath || color.image_path || color.thumbPath || color.thumb_path || '';
+      const matchedImage = images.find((image) =>
+        [image.url, image.thumb].filter(Boolean).includes(explicitLinkedPath) ||
+        [image.url, image.thumb].filter(Boolean).includes(fallbackLinkedPath)
+      );
+
+      return {
+        ...color,
+        linkedImagePath: explicitLinkedPath || matchedImage?.url || matchedImage?.thumb || '',
+        linkedImageEditorId: matchedImage?.editorId || null
+      };
+    });
+  };
+
+  const syncColorsForImageChange = (previousImage, nextImage, colors = []) => {
+    return colors.map((color) => {
+      const isLinkedColor =
+        color.linkedImageEditorId === previousImage?.editorId ||
+        [previousImage?.url, previousImage?.thumb].filter(Boolean).includes(color.linkedImagePath);
+
+      if (!isLinkedColor) return color;
+
+      const mirrorsImagePath =
+        color.imagePath &&
+        (color.imagePath === previousImage?.url || color.imagePath === previousImage?.thumb);
+      const mirrorsThumbPath =
+        color.thumbPath &&
+        (color.thumbPath === previousImage?.thumb || color.thumbPath === previousImage?.url);
+
+      return {
+        ...color,
+        linkedImagePath: nextImage?.url || nextImage?.thumb || color.linkedImagePath || '',
+        linkedImageEditorId: previousImage?.editorId || color.linkedImageEditorId || null,
+        imagePath: mirrorsImagePath ? (nextImage?.url || nextImage?.thumb || color.imagePath || '') : color.imagePath,
+        thumbPath: mirrorsThumbPath ? (nextImage?.thumb || nextImage?.url || color.thumbPath || '') : color.thumbPath
       };
     });
   };
@@ -126,6 +174,9 @@ const AdminProducts = () => {
   ]);
 
   // Form State
+  const [expandedImageIndex, setExpandedImageIndex] = useState(0);
+  const [expandedVideoIndex, setExpandedVideoIndex] = useState(null);
+  const [expandedColorSections, setExpandedColorSections] = useState({});
   const [formData, setFormData] = useState({
     name: '',
     brand_id: '',
@@ -137,6 +188,8 @@ const AdminProducts = () => {
     description: '',
     images: [],
     videos: [],
+    colors: [],
+    color_display_shape: 'round',
     specs: [{ label: '', value: '' }],
     weight: '',
     width: '',
@@ -149,6 +202,8 @@ const AdminProducts = () => {
     supplier_price: '',
     box_value: '',
     box_quantity: '',
+    virtual_try_on_enabled: false,
+    virtual_try_on_target: 'auto',
     is_active: false
   });
 
@@ -169,6 +224,66 @@ const AdminProducts = () => {
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
+
+  // Column Visibility State
+  const [visibleColumns, setVisibleColumns] = useState({
+    name: true,
+    categoryName: true,
+    brandName: true,
+    boxValue: true,
+    boxQuantity: true,
+    supplierPrice: true,
+    price: true,
+    promotionalPrice: true,
+    stock: true
+  });
+  const [isColumnDropdownOpen, setIsColumnDropdownOpen] = useState(false);
+  const columnDropdownRef = useRef(null);
+
+  useEffect(() => {
+    // Load preferences
+    const loadPreferences = async () => {
+      try {
+        const response = await axios.get('/api/admin/preferences');
+        if (response.data?.success && response.data.preferences?.productsVisibleColumns) {
+          setVisibleColumns(prev => ({
+            ...prev,
+            ...response.data.preferences.productsVisibleColumns
+          }));
+        }
+      } catch (error) {
+        console.error('Erro ao carregar preferências', error);
+      }
+    };
+    loadPreferences();
+  }, []);
+
+  const handleColumnVisibilityChange = async (colId, checked) => {
+    const updated = { ...visibleColumns, [colId]: checked };
+    setVisibleColumns(updated);
+    
+    try {
+      await axios.put('/api/admin/preferences', {
+        preferences: {
+          productsVisibleColumns: updated
+        }
+      });
+    } catch (error) {
+      console.error('Erro ao salvar preferências', error);
+    }
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (columnDropdownRef.current && !columnDropdownRef.current.contains(event.target)) {
+        setIsColumnDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.addEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   // Sync with URL params
   useEffect(() => {
@@ -247,31 +362,17 @@ const AdminProducts = () => {
       setEditingProduct(null);
       setBoxValue('');
       setBoxQuantity('');
-      const emptyData = {
-      name: '',
-      brand_id: '',
-      price: '',
-      promotional_price: '',
-      category_id: '',
-      stock: '',
-      sku: '',
-      description: '',
-      images: [],
-      videos: [],
-      specs: [{ label: '', value: '' }],
-      weight: '',
-      width: '',
-      height: '',
-      depth: '',
-      origin: '',
-      product_type: 'standard',
-      shipping_category: 'normal',
-      fiscal_class: 'normal',
-      supplier_price: '',
-      box_value: '',
-      box_quantity: '',
-      is_active: false
-    };
+    const emptyData = {
+      name: '', brand_id: '', price: '', promotional_price: '', category_id: '', 
+        stock: '', sku: '', description: '', images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
+        weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
+        supplier_price: '',
+        box_value: '',
+        box_quantity: '',
+        virtual_try_on_enabled: false,
+        virtual_try_on_target: 'auto',
+        is_active: false
+      };
     setFormData(emptyData);
     setInitialFormData(emptyData);
     setIsModalOpen(true);
@@ -340,6 +441,7 @@ const AdminProducts = () => {
         description: product.description || '',
         images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
         videos: (product.videos && product.videos.length > 0) ? product.videos : [],
+        colors: normalizeColors(product.colors || [], normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : []))),
         specs: parsedInitialSpecs,
       weight: product.weight || '',
       width: product.width || '',
@@ -352,6 +454,9 @@ const AdminProducts = () => {
       supplier_price: product.supplierPrice || product.supplier_price || '',
       box_value: product.boxValue || product.box_value || '',
       box_quantity: product.boxQuantity || product.box_quantity || '',
+      color_display_shape: product.color_display_shape || 'round',
+      virtual_try_on_enabled: product.virtualTryOnEnabled !== undefined ? product.virtualTryOnEnabled : false,
+      virtual_try_on_target: product.virtualTryOnTarget || 'auto',
       is_active: product.isActive !== undefined ? product.isActive : true
     };
 
@@ -403,13 +508,16 @@ const AdminProducts = () => {
           }
         }
 
+        const normalizedImages = normalizeImages(imagesToUse);
         const mergedData = {
           ...initialData,
           brand_id: freshData.brand_id ? String(freshData.brand_id) : initialData.brand_id,
           category_id: freshData.category_id ? String(freshData.category_id) : initialData.category_id,
           description: freshData.description || '',
-          images: normalizeImages(imagesToUse),
+          images: normalizedImages,
           videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
+          colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages),
+          color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
           specs: parsedSpecs,
           weight: freshData.weight || product.weight || '',
         width: freshData.width || product.width || '',
@@ -422,6 +530,8 @@ const AdminProducts = () => {
         supplier_price: freshData.supplierPrice || product.supplierPrice || '',
         box_value: freshData.boxValue || product.boxValue || freshData.box_value || product.box_value || '',
         box_quantity: freshData.boxQuantity || product.boxQuantity || freshData.box_quantity || product.box_quantity || '',
+        virtual_try_on_enabled: freshData.virtualTryOnEnabled !== undefined ? freshData.virtualTryOnEnabled : (product.virtualTryOnEnabled !== undefined ? product.virtualTryOnEnabled : false),
+        virtual_try_on_target: freshData.virtualTryOnTarget || product.virtualTryOnTarget || 'auto',
         is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true)
       };
 
@@ -458,6 +568,7 @@ const AdminProducts = () => {
         // Ensure arrays are copied by value
         images: [...formData.images],
         videos: [...formData.videos],
+        colors: formData.colors.map(color => ({ ...color })),
         specs: formData.specs.map(spec => ({ ...spec })),
     };
     
@@ -486,8 +597,9 @@ const AdminProducts = () => {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, options = {}) => {
+    e?.preventDefault?.();
+    const { closeAfterSave = false } = options;
 
     // Validação Manual
     if (!formData.name || !formData.price || !formData.category_id || !formData.stock) {
@@ -515,37 +627,59 @@ const AdminProducts = () => {
           }))
           .filter(img => img.url || img.thumb), // Allow if url OR thumb exists
         videos: formData.videos.filter(v => v && v.trim() !== ''),
+        colors: formData.colors.map((c, index) => {
+          const linkedImage = formData.images.find((img) => img.editorId === c.linkedImageEditorId)
+            || formData.images.find((img) => [img.url, img.thumb].filter(Boolean).includes(c.linkedImagePath));
+
+          return {
+            ...c,
+            linkedImagePath: linkedImage?.url || linkedImage?.thumb || c.linkedImagePath || '',
+            sortOrder: index,
+            price: c.price ? parseFloat(c.price) : null,
+            promotionalPrice: c.promotionalPrice ? parseFloat(c.promotionalPrice) : null,
+          };
+        }),
         specs: formData.specs.filter(s => s.label && s.value), // Clean empty specs
         weight: formData.weight ? parseFloat(formData.weight) : null,
         width: formData.width ? parseFloat(formData.width) : null,
         height: formData.height ? parseFloat(formData.height) : null,
         depth: formData.depth ? parseFloat(formData.depth) : null,
         shipping_category: formData.shipping_category,
-        fiscal_class: formData.fiscal_class
+        fiscal_class: formData.fiscal_class,
+        virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
+        virtual_try_on_target: formData.virtual_try_on_target || 'auto'
       };
 
       if (editingProduct) {
         await axios.put(`/api/products/${editingProduct.id}`, payload);
         toast({ title: "Sucesso", description: "Produto atualizado!" });
+        // Refresh products list silently
+        const res = await axios.get('/api/products');
+        setProducts(res.data);
+        setInitialFormData(formData);
+        if (closeAfterSave) {
+          setShowCloseConfirmation(false);
+          setIsModalOpen(false);
+          setEditingProduct(null);
+        }
       } else {
         await axios.post('/api/products', payload);
         toast({ title: "Sucesso", description: "Produto criado!" });
+        setShowCloseConfirmation(false);
+        setIsModalOpen(false);
+        setEditingProduct(null);
+        setBoxValue('');
+        setBoxQuantity('');
+        const emptyData = {
+          name: '', brand_id: '', price: '', promotional_price: '', category_id: '', 
+          stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
+          weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
+          shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
+          color_display_shape: 'round', colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
+        };
+        setFormData(emptyData);
+        fetchProducts();
       }
-      setIsModalOpen(false);
-      setEditingProduct(null);
-      setBoxValue('');
-      setBoxQuantity('');
-      const emptyData = {
-      name: '', brand_id: '', price: '', promotional_price: '', category_id: '', 
-        stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
-        weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
-        supplier_price: '',
-        is_active: false
-      };
-      setFormData(emptyData);
-      setInitialFormData(emptyData);
-      await refreshAllProducts();
-      setShowCloseConfirmation(false);
     } catch (error) {
       toast({ title: "Erro", description: error.response?.data?.message || "Erro ao salvar.", variant: "destructive" });
     }
@@ -608,9 +742,26 @@ const AdminProducts = () => {
         } else if (sortConfig.key === 'stock') {
             aValue = Number(a.stock) ?? 0;
             bValue = Number(b.stock) ?? 0;
-        } else if (typeof aValue === 'string') {
-            aValue = aValue.toLowerCase();
-            bValue = (bValue || '').toLowerCase();
+        } else if (sortConfig.key === 'brandName') {
+            aValue = a.brand ?? '';
+            bValue = b.brand ?? '';
+        } else if (sortConfig.key === 'categoryName') {
+            aValue = a.categoryName ?? '';
+            bValue = b.categoryName ?? '';
+        } else if (sortConfig.key === 'name') {
+            aValue = a.name ?? '';
+            bValue = b.name ?? '';
+        }
+
+        if (aValue === null || aValue === undefined) aValue = '';
+        if (bValue === null || bValue === undefined) bValue = '';
+
+        if (typeof aValue === 'string' && typeof bValue === 'string') {
+            const cmp = aValue.localeCompare(bValue, 'pt-BR', { sensitivity: 'base' });
+            if (cmp !== 0) {
+                return sortConfig.direction === 'asc' ? cmp : -cmp;
+            }
+            return 0;
         }
 
         if (aValue < bValue) {
@@ -626,10 +777,13 @@ const AdminProducts = () => {
     return result;
   }, [products, searchTerm, selectedCategory, sortConfig, categoryFilterOptions]);
 
+  const totalBoxValue = filteredProducts.reduce((sum, p) => sum + (p.boxValue || p.box_value || 0), 0);
+  const totalSupplierPrice = filteredProducts.reduce((sum, p) => sum + (p.supplierPrice || p.supplier_price || 0), 0);
+
   const handleSort = (key) => {
-    let direction = 'desc';
-    if (sortConfig.key === key && sortConfig.direction === 'desc') {
-      direction = 'asc';
+    let direction = 'asc';
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc';
     }
     setSortConfig({ key, direction });
   };
@@ -665,36 +819,43 @@ const AdminProducts = () => {
           <div class="product-card">
             ${includeImage ? `<div class="product-card-image-container">${imageCell}</div>` : ''}
             <div class="product-card-details">
+              ${visibleColumns.name ? `
               <div class="product-card-title">${escapeHtml(product.name)}</div>
               <div class="product-card-sku">SKU: ${escapeHtml(product.sku || '-')}</div>
-              <div class="product-card-category">Categoria: ${escapeHtml(product.categoryName || '-')}</div>
-              <div class="product-card-category">Marca: ${escapeHtml(product.brand || '-')}</div>
+              ` : ''}
+              ${visibleColumns.categoryName ? `<div class="product-card-category">Categoria: ${escapeHtml(product.categoryName || '-')}</div>` : ''}
+              ${visibleColumns.brandName ? `<div class="product-card-category">Marca: ${escapeHtml(product.brand || '-')}</div>` : ''}
               <div class="product-card-prices">
+                ${visibleColumns.boxValue ? `
                 <div class="price-item admin-cost" style="color: #ca8a04;">
                   <span class="price-label">Valor do Box:</span>
                   <span class="price-value">${formatPrice(product.boxValue || product.box_value || 0)}</span>
-                </div>
+                </div>` : ''}
+                ${visibleColumns.boxQuantity ? `
                 <div class="price-item admin-cost" style="color: #ca8a04;">
                   <span class="price-label">Qtd. Box:</span>
                   <span class="price-value">${product.boxQuantity || product.box_quantity || 0} un</span>
-                </div>
+                </div>` : ''}
+                ${visibleColumns.supplierPrice ? `
                 <div class="price-item admin-cost" style="color: #ca8a04;">
                   <span class="price-label">Custo Unit.:</span>
                   <span class="price-value">${formatPrice(product.supplierPrice || product.supplier_price || 0)}</span>
-                </div>
+                </div>` : ''}
+                ${visibleColumns.price ? `
                 <div class="price-item">
                   <span class="price-label">Base:</span>
                   <span class="price-value">${formatPrice(product.price)}</span>
-                </div>
-                ${product.promotionalPrice ? `
+                </div>` : ''}
+                ${visibleColumns.promotionalPrice && product.promotionalPrice ? `
                 <div class="price-item promo">
                   <span class="price-label">Promo:</span>
                   <span class="price-value">${formatPrice(product.promotionalPrice)}</span>
                 </div>` : ''}
               </div>
+              ${visibleColumns.stock ? `
               <div class="product-card-stock">
                 <span class="stock-label">Estoque:</span> ${escapeHtml(String(product.stock ?? 0))} un
-              </div>
+              </div>` : ''}
             </div>
           </div>
         `;
@@ -703,17 +864,16 @@ const AdminProducts = () => {
       return `
         <tr>
           <td>${index + 1}</td>
-          ${includeImage ? `<td>${imageCell}</td>` : ''}
-          <td>${escapeHtml(product.name)}</td>
-          <td>${escapeHtml(product.sku || '-')}</td>
-          <td>${escapeHtml(product.categoryName || '-')}</td>
-          <td>${escapeHtml(product.brand || '-')}</td>
-          <td>${formatPrice(product.boxValue ?? product.box_value)}</td>
-          <td>${escapeHtml(String(product.boxQuantity ?? product.box_quantity ?? 0))} un</td>
-          <td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>
-          <td>${formatPrice(product.price)}</td>
-          <td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>
-          <td>${escapeHtml(String(product.stock ?? 0))} un</td>
+          ${includeImage ? `<td>${imageCell}${visibleColumns.name ? `<div style="margin-top: 4px; font-size: 11px; color: #6b7280;">SKU: ${escapeHtml(product.sku || '-')}</div>` : ''}</td>` : ''}
+          ${visibleColumns.name ? `<td>${escapeHtml(product.name)}</td>` : ''}
+          ${visibleColumns.categoryName ? `<td>${escapeHtml(product.categoryName || '-')}</td>` : ''}
+          ${visibleColumns.brandName ? `<td>${escapeHtml(product.brand || '-')}</td>` : ''}
+          ${visibleColumns.boxValue ? `<td>${formatPrice(product.boxValue ?? product.box_value)}</td>` : ''}
+          ${visibleColumns.boxQuantity ? `<td>${escapeHtml(String(product.boxQuantity ?? product.box_quantity ?? 0))} un</td>` : ''}
+          ${visibleColumns.supplierPrice ? `<td>${formatPrice(product.supplierPrice ?? product.supplier_price)}</td>` : ''}
+          ${visibleColumns.price ? `<td>${formatPrice(product.price)}</td>` : ''}
+          ${visibleColumns.promotionalPrice ? `<td>${product.promotionalPrice ? formatPrice(product.promotionalPrice) : '-'}</td>` : ''}
+          ${visibleColumns.stock ? `<td>${escapeHtml(String(product.stock ?? 0))} un</td>` : ''}
         </tr>
       `;
     }).join('');
@@ -730,7 +890,7 @@ const AdminProducts = () => {
             table { width: 100%; border-collapse: collapse; font-size: 12px; background: #fff; }
             th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; vertical-align: middle; }
             th { background: #f9fafb; font-weight: 700; }
-            .product-img, .product-img-placeholder { width: 80px; height: 80px; border-radius: 8px; border: 1px solid #e5e7eb; display: block; }
+            .product-img, .product-img-placeholder { width: 120px; height: 120px; border-radius: 8px; border: 1px solid #e5e7eb; display: block; }
             .product-img { object-fit: contain; }
             .product-img-placeholder { display: flex; align-items: center; justify-content: center; font-size: 10px; color: #9ca3af; background: #f3f4f6; }
             .subtitle { position: fixed; bottom: 0; left: 0; width: 100%; text-align: left; padding: 10px 20px; font-size: 12px; color: #9ca3af; background: white; }
@@ -741,12 +901,12 @@ const AdminProducts = () => {
             .product-card-image-container { display: flex; justify-content: center; }
             .product-card .product-img, .product-card .product-img-placeholder { width: 100%; height: auto; aspect-ratio: 1 / 1; }
             .product-card-details { display: flex; flex-direction: column; gap: 4px; }
-            .product-card-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
-            .product-card-sku, .product-card-category { font-size: 11px; color: #6b7280; }
-            .product-card-prices { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f3f4f6; display: flex; flex-direction: column; gap: 2px; }
-            .price-item { display: flex; justify-content: space-between; font-size: 12px; }
-            .price-item.promo { color: #16a34a; font-weight: 700; }
-            .product-card-stock { margin-top: 4px; font-size: 12px; font-weight: 700; color: #1f2937; }
+            .product-card-title { font-weight: 800; font-size: 16px; margin-bottom: 4px; color: #111827; }
+            .product-card-sku, .product-card-category { font-size: 13px; color: #4b5563; font-weight: 600; }
+            .product-card-prices { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f3f4f6; display: flex; flex-direction: column; gap: 4px; }
+            .price-item { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: #374151; }
+            .price-item.promo { color: #16a34a; font-weight: 800; }
+            .product-card-stock { margin-top: 4px; font-size: 14px; font-weight: 800; color: #1f2937; }
             
             @media print {
               body { padding: 0; transform: none !important; }
@@ -771,20 +931,19 @@ const AdminProducts = () => {
                 <tr>
                   <th>#</th>
                   ${includeImage ? '<th>Foto</th>' : ''}
-                  <th>Produto</th>
-                  <th>SKU</th>
-                  <th>Categoria</th>
-                  <th>Marca</th>
-                    <th>Valor do Box</th>
-                    <th>Qtd. Box</th>
-                    <th>Valor Unitário</th>
-                    <th>Preço Base</th>
-                  <th>Preço Promocional</th>
-                  <th>Estoque</th>
+                  ${visibleColumns.name ? '<th>Produto</th>' : ''}
+                  ${visibleColumns.categoryName ? '<th>Categoria</th>' : ''}
+                  ${visibleColumns.brandName ? '<th>Marca</th>' : ''}
+                  ${visibleColumns.boxValue ? '<th>Valor do Box</th>' : ''}
+                  ${visibleColumns.boxQuantity ? '<th>Qtd. Box</th>' : ''}
+                  ${visibleColumns.supplierPrice ? '<th>Custo Unit.</th>' : ''}
+                  ${visibleColumns.price ? '<th>Preço Base</th>' : ''}
+                  ${visibleColumns.promotionalPrice ? '<th>Preço Promocional</th>' : ''}
+                  ${visibleColumns.stock ? '<th>Estoque</th>' : ''}
                 </tr>
               </thead>
               <tbody>
-                ${rows || `<tr><td colspan="${includeImage ? 10 : 9}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
+                ${rows || `<tr><td colspan="${(includeImage ? 1 : 0) + 1 + Object.values(visibleColumns).filter(Boolean).length}" style="text-align:center;">Nenhum produto para imprimir.</td></tr>`}
               </tbody>
             </table>
           `}
@@ -902,21 +1061,99 @@ const AdminProducts = () => {
   };
 
   const addImage = () => {
-    setFormData({ ...formData, images: [...formData.images, { url: '', thumb: '', alt: '' }] });
+    setFormData({ ...formData, images: [...formData.images, { url: '', thumb: '', alt: '', editorId: createEditorId() }] });
+    setExpandedImageIndex(formData.images.length);
   };
 
   const updateImageField = (index, field, value) => {
     setFormData((prev) => {
       const newImages = [...prev.images];
-      newImages[index] = { ...newImages[index], [field]: value };
-      return { ...prev, images: newImages };
+      const previousImage = newImages[index];
+      const nextImage = { ...previousImage, [field]: value };
+      newImages[index] = nextImage;
+      const syncedColors = syncColorsForImageChange(previousImage, nextImage, prev.colors);
+
+      return { ...prev, images: newImages, colors: syncedColors };
+    });
+  };
+
+  const addColor = (imageIndex = 0) => {
+    setFormData((prev) => {
+      const linkedImage = prev.images[imageIndex];
+      return {
+        ...prev,
+        colors: [
+          {
+            name: '',
+            colorHex: '', // Starts empty instead of #000000
+            price: '',
+            promotionalPrice: '',
+            imagePath: '',
+            thumbPath: '',
+            linkedImagePath: linkedImage?.url || linkedImage?.thumb || '',
+            linkedImageEditorId: linkedImage?.editorId || null,
+            isTextOnly: false,
+            isActive: true
+          },
+          ...prev.colors
+        ]
+      };
+    });
+  };
+
+  const updateColorField = (index, field, value) => {
+    setFormData(prev => {
+      const newColors = [...prev.colors];
+      newColors[index] = { ...newColors[index], [field]: value };
+      return { ...prev, colors: newColors };
+    });
+  };
+
+  const removeColor = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      colors: prev.colors.filter((_, i) => i !== index)
+    }));
+  };
+
+  const moveColorUp = (index) => {
+    if (index === 0) return;
+    setFormData(prev => {
+      const newColors = [...prev.colors];
+      const temp = newColors[index - 1];
+      newColors[index - 1] = newColors[index];
+      newColors[index] = temp;
+      return { ...prev, colors: newColors };
+    });
+  };
+
+  const moveColorDown = (index) => {
+    setFormData(prev => {
+      if (index === prev.colors.length - 1) return prev;
+      const newColors = [...prev.colors];
+      const temp = newColors[index + 1];
+      newColors[index + 1] = newColors[index];
+      newColors[index] = temp;
+      return { ...prev, colors: newColors };
     });
   };
 
   const removeImage = (index) => {
+    const removedImage = formData.images[index];
     const newImages = formData.images.filter((_, i) => i !== index);
-    setFormData({ ...formData, images: newImages });
+    const newColors = formData.colors.filter((color) => {
+      const isLinkedColor =
+        color.linkedImageEditorId === removedImage?.editorId ||
+        [removedImage?.url, removedImage?.thumb].filter(Boolean).includes(color.linkedImagePath);
+      return !isLinkedColor;
+    });
+    setFormData({ ...formData, images: newImages, colors: newColors });
     setConfirmDeleteImageIndex(null);
+    if (expandedImageIndex === index) {
+      setExpandedImageIndex(null);
+    } else if (expandedImageIndex > index) {
+      setExpandedImageIndex(expandedImageIndex - 1);
+    }
   };
 
   const handleProductImageUpload = async (e, index, variant) => {
@@ -951,13 +1188,19 @@ const AdminProducts = () => {
         } else {
           setFormData((prev) => {
             const newImages = [...prev.images];
-            const current = newImages[index] || { url: '', thumb: '', alt: '' };
-            newImages[index] = {
+            const current = newImages[index] || { url: '', thumb: '', alt: '', editorId: createEditorId() };
+            const nextImage = {
               ...current,
               url: uploadedUrl || current.url,
               thumb: uploadedThumb || current.thumb
             };
-            return { ...prev, images: newImages };
+            newImages[index] = nextImage;
+
+            return {
+              ...prev,
+              images: newImages,
+              colors: syncColorsForImageChange(current, nextImage, prev.colors)
+            };
           });
         }
         toast({ title: "Imagem enviada com sucesso!" });
@@ -970,8 +1213,45 @@ const AdminProducts = () => {
     }
   };
 
+  const handleColorImageUpload = async (e, index) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const category = categories.find((cat) => cat.id === Number(formData.category_id));
+    const categorySlug = category?.slug || slugify(category?.name || 'sem-categoria');
+    const productSlug = slugify(formData.name || 'produto');
+
+    const formUpload = new FormData();
+    formUpload.append('image', file);
+    formUpload.append('category_slug', categorySlug);
+    formUpload.append('product_slug', productSlug);
+    formUpload.append('product_name', formData.name || 'produto');
+    formUpload.append('variant', 'color');
+
+    setUploadingImage(true);
+    try {
+      const response = await axios.post('/api/upload/products', formUpload, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      if (response.data.success) {
+        const uploadedUrl = response.data.imageUrl;
+        updateColorField(index, 'imagePath', uploadedUrl);
+        toast({ title: "Imagem da cor enviada com sucesso!" });
+      }
+    } catch (error) {
+      toast({ title: "Erro ao enviar imagem da cor", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
   const addVideo = () => {
     setFormData({ ...formData, videos: [...formData.videos, ''] });
+    setExpandedVideoIndex(formData.videos.length);
   };
 
   const updateVideo = (index, value) => {
@@ -983,6 +1263,301 @@ const AdminProducts = () => {
   const removeVideo = (index) => {
     const newVideos = formData.videos.filter((_, i) => i !== index);
     setFormData({ ...formData, videos: newVideos });
+    setConfirmDeleteVideoIndex(null);
+    if (expandedVideoIndex === index) {
+      setExpandedVideoIndex(null);
+    } else if (expandedVideoIndex > index) {
+      setExpandedVideoIndex(expandedVideoIndex - 1);
+    }
+  };
+
+  const handleProductVideoUpload = async (e, index) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+
+    const uploadData = new FormData();
+    uploadData.append('video', file);
+    uploadData.append('category_slug', formData.category_id ? categories.find(c => String(c.id) === String(formData.category_id))?.slug : 'sem-categoria');
+    
+    // Função local para gerar slug apenas para o nome do arquivo, igual ao que é feito no upload de imagens
+    const makeSlug = (str) => {
+      return (str || '')
+        .toString()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '') || 'produto';
+    };
+    
+    uploadData.append('product_slug', makeSlug(formData.name));
+
+    try {
+      const response = await axios.post('/api/upload/products-video', uploadData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (response.data.success) {
+        updateVideo(index, response.data.videoUrl);
+        toast({ title: "Sucesso", description: "Vídeo enviado com sucesso." });
+      } else {
+        toast({ title: "Erro", description: response.data.message || "Erro no upload", variant: "destructive" });
+      }
+    } catch (error) {
+      console.error("Upload video error:", error);
+      toast({ title: "Erro", description: error.response?.data?.message || "Falha ao enviar vídeo.", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const getColorsForImage = (image) => {
+    return (formData.colors || [])
+      .map((color, index) => ({ color, index }))
+      .filter(({ color }) => {
+        if (color.linkedImageEditorId) {
+          return color.linkedImageEditorId === image.editorId;
+        }
+
+        const fallbackPaths = [color.linkedImagePath, color.imagePath, color.thumbPath].filter(Boolean);
+        return fallbackPaths.some((path) => [image.url, image.thumb].filter(Boolean).includes(path));
+      });
+  };
+
+  const getColorSectionKey = (image, color, index) => `${image.editorId}-${color?.id || `draft-${index}`}`;
+
+  const renderColorsSectionForImage = (image, imageIndex) => {
+    const linkedColors = getColorsForImage(image);
+
+    return (
+      <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Cores e Variações</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Adicione as opções de cores vinculadas a esta imagem</p>
+          </div>
+          <div className="flex gap-4 items-center">
+            <div className="flex items-center gap-2 border border-gray-200 rounded-lg p-1 bg-white dark:bg-gray-900 dark:border-gray-800">
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, color_display_shape: 'round' })}
+                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                  formData.color_display_shape !== 'square'
+                    ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                }`}
+              >
+                Redondo
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, color_display_shape: 'square' })}
+                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                  formData.color_display_shape === 'square'
+                    ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                }`}
+              >
+                Quadrado
+              </button>
+            </div>
+            <Button type="button" onClick={() => addColor(imageIndex)} className="btn-primary">
+              <Plus className="w-4 h-4 mr-2" /> Adicionar Cor
+            </Button>
+          </div>
+        </div>
+
+        {linkedColors.length > 0 ? (
+          <div className="space-y-4">
+            {linkedColors.map(({ color, index }) => (
+              <div key={getColorSectionKey(image, color, index)} className="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedColorSections((prev) => ({
+                      ...prev,
+                      [getColorSectionKey(image, color, index)]: !(prev[getColorSectionKey(image, color, index)] ?? true)
+                    }))
+                  }
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                >
+                  <span className="min-w-0 flex items-center gap-3">
+                    <span className={`relative ${color.imagePath ? 'w-20 h-20 rounded-lg p-2' : `w-16 h-16 ${formData.color_display_shape === 'square' ? 'rounded-lg' : 'rounded-full'} p-1`} overflow-hidden border border-gray-200 shadow-inner flex items-center justify-center bg-white shrink-0`}>
+                      {color.isTextOnly || color.is_text_only ? (
+                        <span className="w-full h-full flex items-center justify-center text-xs font-bold text-gray-700 bg-gray-50 text-center px-1 break-words leading-tight">
+                          {color.name || 'TXT'}
+                        </span>
+                      ) : color.imagePath ? (
+                        <img src={resolveImageUrl(color.imagePath)} alt={color.name} className="max-w-full max-h-full object-contain" />
+                      ) : (
+                        <input
+                          type="color"
+                          className="absolute -top-4 -left-4 w-20 h-20 cursor-pointer"
+                          value={color.colorHex || '#ffffff'}
+                          onChange={(e) => updateColorField(index, 'colorHex', e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                        {color.name?.trim() || `Opção ${index + 1}`}
+                      </span>
+                      <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                        {(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'Ativa • Clique para ocultar' : 'Clique para expandir'}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'rotate-180' : ''}`} />
+                </button>
+                <div className={(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'block border-t border-gray-200 dark:border-gray-800' : 'hidden'}>
+                  <div className="p-5 space-y-5 bg-gray-50/70 dark:bg-gray-950/20">
+                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)] gap-4 items-start">
+                      <div className="space-y-4">
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-gray-500 uppercase">Descrição da opção</label>
+                          <input
+                            type="text"
+                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            placeholder="Ex: Vermelho Intenso"
+                            value={color.name}
+                            onChange={(e) => updateColorField(index, 'name', e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-gray-500 uppercase">Preço (Opcional)</label>
+                          <MoneyInput
+                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            value={color.price || ''}
+                            onChange={(val) => updateColorField(index, 'price', val)}
+                            placeholder="R$ 0,00"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold text-gray-500 uppercase">Imagem da opção</label>
+                        <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
+                          <div className="flex flex-col sm:flex-row gap-3 items-start">
+                            <div className="w-24 h-24 rounded-lg border border-gray-200 overflow-hidden flex-shrink-0 bg-white flex items-center justify-center p-2 dark:border-gray-800 dark:bg-gray-900">
+                              {color.imagePath ? (
+                                <img src={resolveImageUrl(color.imagePath)} alt={color.name} className="max-w-full max-h-full object-contain" />
+                              ) : (
+                                <Image className="w-6 h-6 text-gray-400" />
+                              )}
+                            </div>
+                            <div className="flex-1 space-y-2 w-full">
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                id={`upload-color-img-${index}`}
+                                onChange={(e) => handleColorImageUpload(e, index)}
+                                disabled={uploadingImage}
+                              />
+                              <input
+                                type="text"
+                                className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                placeholder="Ou cole a URL..."
+                                value={color.imagePath || ''}
+                                onChange={(e) => updateColorField(index, 'imagePath', e.target.value)}
+                              />
+                              <div className="flex gap-2 flex-wrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (uploadingImage) return;
+                                    const input = document.getElementById(`upload-color-img-${index}`);
+                                    if (input) input.click();
+                                  }}
+                                  disabled={uploadingImage}
+                                  className="text-[11px] font-bold px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <FileImage className="w-3.5 h-3.5" />
+                                  {color.imagePath ? 'Alterar Imagem da Opção' : 'Upload de Imagem da Opção'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateColorField(index, 'imagePath', '')}
+                                  disabled={!color.imagePath}
+                                  className="text-[11px] font-bold px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Excluir Imagem da Opção
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pt-4 border-t border-gray-200 dark:border-gray-800">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label htmlFor={`color_text_only_${index}`} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                          <input
+                            type="checkbox"
+                            id={`color_text_only_${index}`}
+                            className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                            checked={color.isTextOnly || color.is_text_only || false}
+                            onChange={(e) => updateColorField(index, 'isTextOnly', e.target.checked)}
+                          />
+                          Apenas Texto
+                        </label>
+                        <label htmlFor={`color_active_${index}`} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                          <input
+                            type="checkbox"
+                            id={`color_active_${index}`}
+                            className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                            checked={color.isActive !== false}
+                            onChange={(e) => updateColorField(index, 'isActive', e.target.checked)}
+                          />
+                          Ativo
+                        </label>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => moveColorUp(index)}
+                          disabled={index === 0}
+                          className="p-2 bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg transition-colors dark:bg-gray-800 dark:hover:bg-gray-700"
+                          title="Mover para cima"
+                        >
+                          <ArrowUp className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveColorDown(index)}
+                          disabled={index === formData.colors.length - 1}
+                          className="p-2 bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg transition-colors dark:bg-gray-800 dark:hover:bg-gray-700"
+                          title="Mover para baixo"
+                        >
+                          <ArrowDown className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeColor(index)}
+                          className="p-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-colors ml-1"
+                          title="Remover opção"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12 border-2 border-dashed border-gray-200 rounded-xl dark:border-gray-800">
+            <Layers className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-500 dark:text-gray-400 font-medium">Nenhuma cor vinculada a esta imagem.</p>
+            <p className="text-sm text-gray-400 mt-1">Clique no botão acima para adicionar variações para esta imagem.</p>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const addSpec = () => {
@@ -1370,6 +1945,44 @@ const AdminProducts = () => {
               <span className="hidden sm:inline">Prévia de Impressão</span>
               <span className="sm:hidden">Imprimir</span>
             </Button>
+            <div className="relative" ref={columnDropdownRef}>
+              <Button
+                variant="outline"
+                className="gap-2 flex-1 sm:flex-none"
+                onClick={() => setIsColumnDropdownOpen(!isColumnDropdownOpen)}
+              >
+                <Columns size={16} />
+                <span className="hidden sm:inline">Colunas</span>
+              </Button>
+              {isColumnDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-lg z-50 p-2 animate-in fade-in slide-in-from-top-2">
+                  <div className="text-xs font-bold text-gray-400 uppercase mb-2 px-2">Mostrar Colunas</div>
+                  <div className="space-y-1 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+                    {[
+                      { id: 'name', label: 'Produto' },
+                      { id: 'categoryName', label: 'Categoria' },
+                      { id: 'brandName', label: 'Marca' },
+                      { id: 'boxValue', label: 'Valor do Box' },
+                      { id: 'boxQuantity', label: 'Qtd. Box' },
+                      { id: 'supplierPrice', label: 'Custo Unit.' },
+                      { id: 'price', label: 'Preço Base' },
+                      { id: 'promotionalPrice', label: 'Preço Promocional' },
+                      { id: 'stock', label: 'Estoque' }
+                    ].map(col => (
+                      <label key={col.id} className="flex items-center gap-2 p-2 hover:bg-gray-50 dark:hover:bg-gray-800 rounded-lg cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                          checked={visibleColumns[col.id]}
+                          onChange={(e) => handleColumnVisibilityChange(col.id, e.target.checked)}
+                        />
+                        <span className="text-sm text-gray-700 dark:text-gray-300">{col.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1418,72 +2031,96 @@ const AdminProducts = () => {
                   onChange={toggleSelectAll}
                 />
               </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('name')}>
-                <div className="flex items-center gap-2">
-                  Produto
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'name' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('categoryName')}>
-                <div className="flex items-center gap-2">
-                  Categoria
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'categoryName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('brandName')}>
-                <div className="flex items-center gap-2">
-                  Marca
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'brandName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('boxValue')}>
-                <div className="flex items-center gap-2">
-                  Valor do Box
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxValue' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('boxQuantity')}>
-                <div className="flex items-center gap-2">
-                  Qtd. Box
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxQuantity' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('supplierPrice')}>
-                <div className="flex items-center gap-2">
-                  Custo Unit.
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'supplierPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('price')}>
-                <div className="flex items-center gap-2">
-                  Preço Base
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'price' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('promotionalPrice')}>
-                <div className="flex items-center gap-2">
-                  Preço Promocional
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'promotionalPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
-              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group" onClick={() => handleSort('stock')}>
-                <div className="flex items-center gap-2">
-                  Estoque
-                  <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'stock' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
-                </div>
-              </th>
+              {visibleColumns.name && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('name')}>
+                  <div className="flex items-center gap-2">
+                    Produto
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'name' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.categoryName && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('categoryName')}>
+                  <div className="flex items-center gap-2">
+                    Categoria
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'categoryName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.brandName && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('brandName')}>
+                  <div className="flex items-center gap-2">
+                    Marca
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'brandName' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.boxValue && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('boxValue')}>
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                      Valor do Box
+                      <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxValue' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                    </div>
+                    <div className="text-base font-bold text-green-600 dark:text-green-400 mt-1">{formatPrice(totalBoxValue)}</div>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.boxQuantity && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('boxQuantity')}>
+                  <div className="flex items-center gap-2">
+                    Qtd. Box
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'boxQuantity' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.supplierPrice && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('supplierPrice')}>
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                      Custo Unit.
+                      <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'supplierPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                    </div>
+                    <div className="text-base font-bold text-green-600 dark:text-green-400 mt-1">{formatPrice(totalSupplierPrice)}</div>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.price && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('price')}>
+                  <div className="flex items-center gap-2">
+                    Preço Base
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'price' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.promotionalPrice && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('promotionalPrice')}>
+                  <div className="flex items-center gap-2">
+                    Preço Promocional
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'promotionalPrice' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
+              {visibleColumns.stock && (
+                <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300 cursor-pointer select-none hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors group whitespace-nowrap" onClick={() => handleSort('stock')}>
+                  <div className="flex items-center gap-2">
+                    Estoque
+                    <span className="text-gray-400 group-hover:text-theme-primary">{sortConfig.key === 'stock' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : '↕'}</span>
+                  </div>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
             {loading ? (
               <tr>
-                <td colSpan="7" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan={Object.values(visibleColumns).filter(Boolean).length + 1} className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Carregando produtos...
                 </td>
               </tr>
             ) : filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="7" className="p-8 text-center text-gray-500 dark:text-gray-400">
+                <td colSpan={Object.values(visibleColumns).filter(Boolean).length + 1} className="p-8 text-center text-gray-500 dark:text-gray-400">
                   Nenhum produto encontrado.
                 </td>
               </tr>
@@ -1498,62 +2135,80 @@ const AdminProducts = () => {
                     onChange={() => toggleSelectProduct(product.id)}
                   />
                 </td>
-                <td className="p-4">
-                  <div 
-                    className="flex items-center gap-3 cursor-pointer group"
-                    onClick={() => handleEdit(product)}
-                  >
-                    <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center relative transition-all group-hover:ring-2 group-hover:ring-theme-primary dark:bg-gray-800 shrink-0">
-                      {product.imageThumb || product.image ? (
-                        <>
-                          <img src={resolveImageUrl(product.imageThumb || product.image)} alt="" className="w-full h-full object-contain" loading="lazy" />
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
-                        </>
-                      ) : (
-                        <Package className="text-gray-400" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <p className="font-bold text-gray-800 group-hover:text-theme-primary-foreground transition-colors dark:text-gray-100">{product.name}</p>
-                        {product.isActive ? (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-700 border border-green-200 uppercase">
-                            Ativo
-                          </span>
+                {visibleColumns.name && (
+                  <td className="p-4">
+                    <div 
+                      className="flex items-center gap-3 cursor-pointer group"
+                      onClick={() => handleEdit(product)}
+                    >
+                      <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center relative transition-all group-hover:ring-2 group-hover:ring-theme-primary dark:bg-gray-800 shrink-0">
+                        {product.imageThumb || product.image ? (
+                          <>
+                            <img src={resolveImageUrl(product.imageThumb || product.image)} alt="" className="w-full h-full object-contain" loading="lazy" />
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
+                          </>
                         ) : (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200 uppercase">
-                            Inativo
-                          </span>
+                          <Package className="text-gray-400" />
                         )}
                       </div>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-gray-800 group-hover:text-theme-primary-foreground transition-colors dark:text-gray-100">{product.name}</p>
+                          {product.isActive ? (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-700 border border-green-200 uppercase">
+                              Ativo
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 border border-red-200 uppercase">
+                              Inativo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">SKU: {product.sku}</p>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
-                <td className="p-4 text-gray-600 dark:text-gray-300">{product.brand || '-'}</td>
-                <td className="p-4">
-                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.boxValue ? product.boxValue.toFixed(2) : '-'}</span>
-                </td>
-                <td className="p-4 text-gray-600 dark:text-gray-300">{product.boxQuantity || '-'} un</td>
-                <td className="p-4">
-                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.supplierPrice ? product.supplierPrice.toFixed(2) : '-'}</span>
-                </td>
-                <td className="p-4">
-                  <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
-                </td>
-                <td className="p-4">
-                  {product.promotionalPrice ? (
-                    <span className="text-sm text-green-600 font-bold dark:text-green-400">R$ {product.promotionalPrice.toFixed(2)}</span>
-                  ) : (
-                    <span className="text-sm text-gray-400 dark:text-gray-500">-</span>
-                  )}
-                </td>
-                <td className="p-4">
-                  <span className={`px-2 py-1 rounded-full text-xs font-bold ${product.stock > 10 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                    {product.stock} un
-                  </span>
-                </td>
+                  </td>
+                )}
+                {visibleColumns.categoryName && (
+                  <td className="p-4 text-gray-600 dark:text-gray-300">{product.categoryName}</td>
+                )}
+                {visibleColumns.brandName && (
+                  <td className="p-4 text-gray-600 dark:text-gray-300">{product.brand || '-'}</td>
+                )}
+                {visibleColumns.boxValue && (
+                  <td className="p-4">
+                    <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.boxValue ? product.boxValue.toFixed(2) : '-'}</span>
+                  </td>
+                )}
+                {visibleColumns.boxQuantity && (
+                  <td className="p-4 text-gray-600 dark:text-gray-300">{product.boxQuantity || '-'} un</td>
+                )}
+                {visibleColumns.supplierPrice && (
+                  <td className="p-4">
+                    <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.supplierPrice ? product.supplierPrice.toFixed(2) : '-'}</span>
+                  </td>
+                )}
+                {visibleColumns.price && (
+                  <td className="p-4">
+                    <span className="font-bold text-gray-800 dark:text-gray-100">R$ {product.price.toFixed(2)}</span>
+                  </td>
+                )}
+                {visibleColumns.promotionalPrice && (
+                  <td className="p-4">
+                    {product.promotionalPrice ? (
+                      <span className="text-sm text-green-600 font-bold dark:text-green-400">R$ {product.promotionalPrice.toFixed(2)}</span>
+                    ) : (
+                      <span className="text-sm text-gray-400 dark:text-gray-500">-</span>
+                    )}
+                  </td>
+                )}
+                {visibleColumns.stock && (
+                  <td className="p-4">
+                    <span className={`px-2 py-1 rounded-full text-xs font-bold ${product.stock > 10 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      {product.stock} un
+                    </span>
+                  </td>
+                )}
               </tr>
             ))
           )}
@@ -1782,6 +2437,49 @@ const AdminProducts = () => {
                                       />
                                   </div>
                               </div>
+                              
+                              <div className="mt-6 rounded-2xl border border-fuchsia-200 bg-fuchsia-50/40 p-5 dark:border-fuchsia-900/60 dark:bg-fuchsia-950/20">
+                                  <div className="flex items-start gap-3 mb-4">
+                                      <div className="w-11 h-11 rounded-xl bg-white border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center dark:bg-gray-950 dark:border-fuchsia-900/60">
+                                          <Sparkles className="w-5 h-5" />
+                                      </div>
+                                      <div>
+                                          <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Provador Virtual</h3>
+                                          <p className="text-sm text-gray-600 dark:text-gray-400">Defina se o produto aparece no provador e qual area do rosto deve ser priorizada.</p>
+                                      </div>
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                      <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950">
+                                          <input
+                                              type="checkbox"
+                                              className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                                              checked={!!formData.virtual_try_on_enabled}
+                                              onChange={(e) => setFormData({ ...formData, virtual_try_on_enabled: e.target.checked })}
+                                          />
+                                          <span>
+                                              <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Exibir no produto</span>
+                                              <span className="block text-xs text-gray-500 dark:text-gray-400">Mostra o botao do provador virtual na pagina do produto.</span>
+                                          </span>
+                                      </label>
+                                      <div className="space-y-2">
+                                          <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Area principal da simulacao</label>
+                                          <select
+                                              className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                              value={formData.virtual_try_on_target || 'auto'}
+                                              onChange={(e) => setFormData({ ...formData, virtual_try_on_target: e.target.value })}
+                                          >
+                                              <option value="auto">Automatico por categoria</option>
+                                              <option value="lips">Labios</option>
+                                              <option value="cheeks">Blush / bochechas</option>
+                                              <option value="eyeshadow">Olhos / sombra</option>
+                                              <option value="lashes">Cilios</option>
+                                              <option value="brows">Sobrancelhas</option>
+                                              <option value="face">Rosto / pele</option>
+                                          </select>
+                                          <p className="text-xs text-gray-500 dark:text-gray-400">Use Automatico para deixar o sistema decidir pela categoria do produto.</p>
+                                      </div>
+                                  </div>
+                              </div>
                             
                             {/* Brand Selection inside General Tab */}
                             <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6" ref={brandListRef}>
@@ -1865,6 +2563,17 @@ const AdminProducts = () => {
                                     </div>
                                 ) : null}
 
+                                <div className="mb-3 relative shrink-0">
+                                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                                    <input
+                                        type="text"
+                                        placeholder="Buscar marca..."
+                                        className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
+                                        value={brandSearchTerm}
+                                        onChange={(e) => setBrandSearchTerm(e.target.value)}
+                                    />
+                                </div>
+
                                 <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
                                     <div 
                                         className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.brand_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
@@ -1876,7 +2585,7 @@ const AdminProducts = () => {
                                         {!formData.brand_id && <Check className="w-4 h-4 text-indigo-500" />}
                                     </div>
                                     
-                                    {brands.map(brand => (
+                                    {brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase())).map(brand => (
                                         <div 
                                             key={brand.id}
                                             className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
@@ -1907,46 +2616,80 @@ const AdminProducts = () => {
                                 <p className="text-sm text-gray-500 dark:text-gray-400 italic bg-gray-50 dark:bg-gray-950 p-4 rounded-lg text-center border border-dashed dark:border-gray-800">Nenhuma imagem adicionada.</p>
                                 )}
 
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                                <div className="flex flex-col gap-4">
                                 {formData.images.map((img, index) => (
-                                  <div key={index} className="flex flex-col rounded-xl border bg-white dark:bg-gray-900 dark:border-gray-800 shadow-sm overflow-hidden transition hover:shadow-lg">
-                                    <div className="flex items-center justify-between px-3 py-2 border-b bg-gradient-to-r from-theme-primary/5 to-white dark:from-theme-primary/20 dark:to-gray-900 dark:border-gray-800">
-                                      <div className="flex items-center gap-2">
-                                        <div className="h-6 w-6 rounded-full bg-theme-primary/10 text-theme-primary text-[11px] font-bold grid place-items-center dark:bg-theme-primary/20 dark:text-theme-primary">
-                                          {index + 1}
-                                        </div>
-                                        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Imagem</span>
-                                        {index === 0 && (
-                                          <span className="ml-1 inline-flex items-center rounded-full bg-theme-primary/90 px-2 py-0.5 text-[10px] font-bold text-white">
-                                            Principal
-                                          </span>
-                                        )}
-                                      </div>
+                                  <div key={index} className="flex flex-col rounded-xl border bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800 shadow-sm overflow-hidden transition hover:shadow-lg">
+                                    <div className="flex items-center gap-2 p-4">
+                                        <button 
+                                            type="button" 
+                                            onClick={() => setExpandedImageIndex(expandedImageIndex === index ? null : index)}
+                                            className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                        >
+                                            <span className="min-w-0">
+                                                <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                                                    Imagem {index + 1} {index === 0 && "(Principal)"}
+                                                </span>
+                                                <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                                    {expandedImageIndex === index ? 'Ativa • Clique para ocultar' : 'Clique para expandir'}
+                                                </span>
+                                            </span>
+                                            <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${expandedImageIndex === index ? 'rotate-180' : ''}`} />
+                                        </button>
+                                        <button 
+                                            type="button"
+                                            onClick={() => setConfirmDeleteImageIndex(index)}
+                                            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 w-10 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
                                     </div>
-                                    <div
-                                      className={`relative aspect-square w-full bg-gray-50 dark:bg-gray-950 border-b p-2 dark:border-gray-800 ${uploadingImage ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
-                                      role="button"
-                                      tabIndex={0}
-                                      onClick={() => {
-                                        if (uploadingImage) return;
-                                        const input = document.getElementById(`upload-main-${index}`);
-                                        if (input) input.click();
-                                      }}
-                                      onKeyDown={(e) => {
-                                        if (uploadingImage) return;
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          const input = document.getElementById(`upload-main-${index}`);
-                                          if (input) input.click();
-                                        }
-                                      }}
-                                      title="Clique para enviar a imagem principal"
-                                    >
+                                    <div className={expandedImageIndex === index ? 'block' : 'hidden'}>
+                                    <div className={`relative aspect-video w-full bg-gray-50 dark:bg-gray-950 border-y border-gray-200 dark:border-gray-800 p-2 group`}>
                                       {img.url ? (
-                                        <img src={resolveImageUrl(img.url)} alt={img.alt || ''} className="w-full h-full object-contain" loading="lazy" />
+                                        <>
+                                            <img 
+                                                src={resolveImageUrl(img.url)} 
+                                                alt={img.alt || ''} 
+                                                className="w-full h-full object-contain cursor-pointer" 
+                                                loading="lazy" 
+                                                onClick={() => window.open(resolveImageUrl(img.url), '_blank')}
+                                                title="Clique para expandir a imagem"
+                                            />
+                                            <div className="absolute top-4 right-4 flex gap-2 transition-opacity">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const input = document.getElementById(`upload-main-${index}`);
+                                                        if (input) input.click();
+                                                    }}
+                                                    className="p-2 bg-white/90 hover:bg-white dark:bg-gray-900/90 dark:hover:bg-gray-900 text-indigo-600 rounded-lg shadow-md transition-colors"
+                                                    title="Alterar Imagem"
+                                                >
+                                                    <FileImage className="w-4 h-4" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        updateImageField(index, 'url', '');
+                                                    }}
+                                                    className="p-2 bg-white/90 hover:bg-white dark:bg-gray-900/90 dark:hover:bg-gray-900 text-red-600 rounded-lg shadow-md transition-colors"
+                                                    title="Remover Imagem Principal"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </>
                                       ) : (
-                                        <div className="w-full h-full rounded-lg border border-dashed border-gray-200 dark:border-gray-800 grid place-items-center text-gray-300 dark:text-gray-600">
-                                          <Package className="w-8 h-8" />
+                                        <div 
+                                            className={`w-full h-full rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-700 flex flex-col items-center justify-center text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-900 transition-colors ${uploadingImage ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                            onClick={() => {
+                                                if (uploadingImage) return;
+                                                const input = document.getElementById(`upload-main-${index}`);
+                                                if (input) input.click();
+                                            }}
+                                        >
+                                          <FileImage className="w-8 h-8 mb-2" />
+                                          <span className="text-sm font-medium">Fazer Upload da Imagem</span>
                                         </div>
                                       )}
                                       <input
@@ -1957,36 +2700,27 @@ const AdminProducts = () => {
                                         onChange={(e) => handleProductImageUpload(e, index, 'main')}
                                       />
                                     </div>
-                                    <div
-                                      className={`flex items-center gap-3 px-3 py-2 border-b bg-gray-50/50 dark:bg-gray-950 dark:border-gray-800 ${uploadingImage ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
-                                      role="button"
-                                      tabIndex={0}
-                                      onClick={() => {
-                                        if (uploadingImage) return;
-                                        const input = document.getElementById(`upload-thumb-${index}`);
-                                        if (input) input.click();
-                                      }}
-                                      onKeyDown={(e) => {
-                                        if (uploadingImage) return;
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                          e.preventDefault();
-                                          const input = document.getElementById(`upload-thumb-${index}`);
-                                          if (input) input.click();
-                                        }
-                                      }}
-                                      title="Clique para enviar a miniatura"
-                                    >
-                                      <div className="h-12 w-12 rounded-lg border bg-white dark:bg-gray-900 dark:border-gray-800 grid place-items-center overflow-hidden">
+                                    <div className="flex items-center gap-3 px-3 py-4 border-b bg-gray-50/50 dark:bg-gray-950 dark:border-gray-800">
+                                      <div className="h-16 w-16 rounded-lg border bg-white dark:bg-gray-900 dark:border-gray-800 flex items-center justify-center overflow-hidden relative group shrink-0">
                                         {img.thumb ? (
-                                          <img src={resolveImageUrl(img.thumb)} alt="" className="w-full h-full object-contain" loading="lazy" />
+                                            <>
+                                              <img 
+                                                  src={resolveImageUrl(img.thumb)} 
+                                                  alt="" 
+                                                  className="w-full h-full object-contain cursor-pointer" 
+                                                  loading="lazy" 
+                                                  onClick={() => window.open(resolveImageUrl(img.thumb), '_blank')}
+                                                  title="Clique para expandir a miniatura"
+                                              />
+                                            </>
                                         ) : (
-                                          <Image className="w-4 h-4 text-gray-300 dark:text-gray-600" />
+                                          <Image className="w-5 h-5 text-gray-300 dark:text-gray-600" />
                                         )}
                                       </div>
                                       <div className="flex-1">
-                                        <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Miniatura</p>
-                                        <p className="text-[11px] text-gray-400 dark:text-gray-500 truncate">
-                                          {img.thumb ? 'Gerada' : 'Não enviada'}
+                                        <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Miniatura</p>
+                                        <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2">
+                                          {img.thumb ? 'Miniatura gerada' : 'Nenhuma miniatura'}
                                         </p>
                                       </div>
                                       <input
@@ -2028,7 +2762,7 @@ const AdminProducts = () => {
                                               onChange={(e) => updateImageField(index, 'url', e.target.value)}
                                             />
                                           </div>
-                                          <div className="space-y-1">
+                                          <div className="space-y-2">
                                             <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">URL da miniatura</label>
                                             <input
                                               type="text"
@@ -2037,19 +2771,36 @@ const AdminProducts = () => {
                                               value={img.thumb}
                                               onChange={(e) => updateImageField(index, 'thumb', e.target.value)}
                                             />
+                                            <div className="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-white/90 p-2 dark:border-gray-800 dark:bg-gray-900/90">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  if (uploadingImage) return;
+                                                  const input = document.getElementById(`upload-thumb-${index}`);
+                                                  if (input) input.click();
+                                                }}
+                                                disabled={uploadingImage}
+                                                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                              >
+                                                <FileImage className="w-4.5 h-4.5" />
+                                                {img.thumb ? 'Alterar Miniatura' : 'Upload de Miniatura'}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => updateImageField(index, 'thumb', '')}
+                                                disabled={!img.thumb}
+                                                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                title="Apagar Miniatura"
+                                              >
+                                                <Trash2 className="w-4.5 h-4.5" />
+                                                Apagar Miniatura
+                                              </button>
+                                            </div>
                                           </div>
                                         </div>
                                       </details>
-                                      <div className="pt-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => setConfirmDeleteImageIndex(index)}
-                                          className="w-full inline-flex items-center justify-center gap-2 h-9 rounded-lg bg-red-600 text-white text-xs font-semibold shadow-sm transition transform-gpu hover:scale-105 hover:bg-red-700 hover:shadow-[0_0_16px_rgba(239,68,68,0.6)]"
-                                        >
-                                          <X className="w-3.5 h-3.5" />
-                                          Excluir
-                                        </button>
-                                      </div>
+                                      {renderColorsSectionForImage(img, index)}
+                                    </div>
                                     </div>
                                   </div>
                                 ))}
@@ -2071,44 +2822,106 @@ const AdminProducts = () => {
                                 <p className="text-sm text-gray-500 dark:text-gray-400 italic bg-gray-50 dark:bg-gray-950 p-4 rounded-lg text-center border border-dashed dark:border-gray-800">Nenhum vídeo adicionado.</p>
                                 )}
 
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                                <div className="flex flex-col gap-4">
                                 {formData.videos.map((video, index) => (
-                                    <div key={index} className="flex flex-col border rounded-lg overflow-hidden relative group bg-gray-50 dark:bg-gray-950 dark:border-gray-800 shadow-sm">
-                                    <div className="aspect-square w-full bg-slate-900 flex items-center justify-center border-b p-1 relative">
-                                        {video ? (
-                                        <div 
-                                            className="relative w-full h-full flex items-center justify-center group/video cursor-pointer"
-                                            onClick={() => setPreviewVideoUrl(video)}
-                                        >
-                                            <PlayCircle className="text-white w-10 h-10 opacity-70 group-hover/video:opacity-100 transition-opacity z-10" />
-                                            <div className="absolute inset-0 bg-black/30"></div>
-                                            {/* Hint */}
-                                            {video.includes('youtube.com') || video.includes('youtu.be') ? (
-                                            <span className="absolute bottom-2 right-2 text-[10px] text-white bg-red-600 px-1.5 py-0.5 rounded font-bold">YOUTUBE</span>
-                                            ) : (
-                                            <span className="absolute bottom-2 right-2 text-[10px] text-white bg-blue-600 px-1.5 py-0.5 rounded font-bold">VIDEO</span>
-                                            )}
-                                        </div>
-                                        ) : (
-                                        <PlayCircle className="text-gray-600 w-8 h-8" />
-                                        )}
-                                    </div>
-                                    <div className="p-2 flex gap-1 items-center bg-white dark:bg-gray-900">
-                                        <input
-                                        type="text"
-                                        placeholder="Link..."
-                                        className="flex-1 border rounded p-1.5 text-xs bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-theme-primary"
-                                        value={video}
-                                        onChange={(e) => updateVideo(index, e.target.value)}
-                                        />
-                                        <button 
-                                        type="button" 
-                                        onClick={() => setConfirmDeleteVideoIndex(index)}
-                                        className="p-1.5 bg-red-100 text-red-600 rounded hover:bg-red-200 transition-colors dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50"
-                                        >
-                                        <X className="w-3 h-3" />
-                                        </button>
-                                    </div>
+                                    <div key={index} className="flex flex-col rounded-xl border bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800 shadow-sm overflow-hidden transition hover:shadow-lg">
+                                      <div className="flex items-center gap-2 p-4">
+                                          <button 
+                                              type="button" 
+                                              onClick={() => setExpandedVideoIndex(expandedVideoIndex === index ? null : index)}
+                                              className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                          >
+                                              <span className="min-w-0">
+                                                  <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                                                      Vídeo {index + 1}
+                                                  </span>
+                                                  <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                                      {expandedVideoIndex === index ? 'Ativo • Clique para ocultar' : 'Clique para expandir'}
+                                                  </span>
+                                              </span>
+                                              <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${expandedVideoIndex === index ? 'rotate-180' : ''}`} />
+                                          </button>
+                                          <button 
+                                              type="button"
+                                              onClick={() => setConfirmDeleteVideoIndex(index)}
+                                              className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 w-10 text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                                          >
+                                              <Trash2 className="w-4 h-4" />
+                                          </button>
+                                      </div>
+                                      
+                                      <div className={expandedVideoIndex === index ? 'block' : 'hidden'}>
+                                          <div className="aspect-video w-full bg-slate-900 flex items-center justify-center border-y border-gray-200 dark:border-gray-800 relative overflow-hidden">
+                                              {video ? (
+                                              <div 
+                                                  className="relative w-full h-full flex items-center justify-center group/video cursor-pointer"
+                                                  onClick={() => setPreviewVideoUrl(video)}
+                                              >
+                                                  {(() => {
+                                                      const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+                                                      const match = video.match(regExp);
+                                                      const ytId = (match && match[2].length === 11) ? match[2] : null;
+                                                      
+                                                      if (ytId) {
+                                                          return <img src={`https://img.youtube.com/vi/${ytId}/hqdefault.jpg`} alt="Video Cover" className="absolute inset-0 w-full h-full object-contain bg-black" />;
+                                                      } else {
+                                                          return <video src={video} className="absolute inset-0 w-full h-full object-contain bg-black" preload="metadata" muted playsInline />;
+                                                      }
+                                                  })()}
+                                                  
+                                                  <div className="absolute inset-0 bg-black/40 group-hover/video:bg-black/20 transition-colors"></div>
+                                                  <PlayCircle className="text-white w-12 h-12 opacity-80 group-hover/video:opacity-100 group-hover/video:scale-110 transition-all z-10 drop-shadow-lg" />
+                                                  
+                                                  {/* Hint */}
+                                                  {video.includes('youtube.com') || video.includes('youtu.be') ? (
+                                                  <span className="absolute bottom-2 right-2 text-[10px] text-white bg-red-600 px-1.5 py-0.5 rounded font-bold z-10 shadow">YOUTUBE</span>
+                                                  ) : (
+                                                  <span className="absolute bottom-2 right-2 text-[10px] text-white bg-blue-600 px-1.5 py-0.5 rounded font-bold z-10 shadow">VIDEO</span>
+                                                  )}
+                                              </div>
+                                              ) : (
+                                              <PlayCircle className="text-gray-600 w-8 h-8" />
+                                              )}
+                                          </div>
+                                          <div className="p-4 flex flex-col gap-3 bg-white dark:bg-gray-900">
+                                            <div className="space-y-2">
+                                                <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">URL ou Enviar Vídeo</label>
+                                                <div className="flex gap-3 items-center">
+                                                    <div 
+                                                        className={`h-12 px-4 rounded-lg border-2 border-dashed border-indigo-300 flex gap-2 items-center justify-center flex-shrink-0 bg-indigo-50 hover:bg-indigo-100 hover:border-indigo-400 text-indigo-600 transition-all shadow-sm ${uploadingImage ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                        onClick={() => {
+                                                            if (uploadingImage) return;
+                                                            const input = document.getElementById(`upload-video-${index}`);
+                                                            if (input) input.click();
+                                                        }}
+                                                        title="Fazer Upload de Vídeo do Computador"
+                                                    >
+                                                        <Video className="w-5 h-5" />
+                                                        <span className="text-xs font-bold hidden sm:inline">Upload</span>
+                                                    </div>
+                                                    <div className="flex-1 relative">
+                                                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                                            <LinkIcon className="h-4 w-4 text-gray-400" />
+                                                        </div>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Ou cole o link (Youtube/MP4)..."
+                                                            className="w-full border rounded-lg py-2.5 pl-9 pr-3 text-sm bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-theme-primary transition-all shadow-sm"
+                                                            value={video}
+                                                            onChange={(e) => updateVideo(index, e.target.value)}
+                                                        />
+                                                    </div>
+                                                    <input
+                                                        id={`upload-video-${index}`}
+                                                        type="file"
+                                                        accept="video/mp4,video/webm,video/ogg"
+                                                        className="hidden"
+                                                        onChange={(e) => handleProductVideoUpload(e, index)}
+                                                    />
+                                                </div>
+                                            </div>
+                                          </div>
+                                      </div>
                                     </div>
                                 ))}
                                 </div>
@@ -2411,7 +3224,7 @@ const AdminProducts = () => {
                             </div>
                         </div>
 
-                        {/* Tab: Details */}
+                            {/* Tab: Details */}
                         <div className={activeTab === 'details' ? 'block space-y-8' : 'hidden'}>
                              {/* Specs */}
                              <div className="space-y-4">
@@ -2500,6 +3313,7 @@ const AdminProducts = () => {
                                     ))}
                                 </div>
                             </div>
+
                         </div>
 
                         {/* Floating Action Bar */}
@@ -2818,8 +3632,7 @@ const AdminProducts = () => {
              <div className="flex flex-col gap-3">
                 <Button 
                     onClick={() => {
-                        setShowCloseConfirmation(false);
-                        handleSubmit({ preventDefault: () => {} });
+                        handleSubmit(undefined, { closeAfterSave: true });
                     }} 
                     className="bg-theme-primary hover:bg-theme-primary/90 w-full justify-center text-base py-5"
                 >

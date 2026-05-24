@@ -412,6 +412,60 @@ router.get('/analytics/funnel-summary', async (req, res) => {
 });
 
 // ==========================================
+// PREFERENCES
+// ==========================================
+
+router.get('/preferences', async (req, res) => {
+  try {
+    const [users] = await db.query('SELECT preferences FROM admin_users WHERE id = ?', [req.adminId]);
+    if (users.length === 0) {
+      return res.status(404).json({ success: false, message: 'Administrador não encontrado.' });
+    }
+    const prefsStr = users[0].preferences;
+    let preferences = {};
+    if (typeof prefsStr === 'string') {
+      try { preferences = JSON.parse(prefsStr); } catch (e) {}
+    } else if (prefsStr) {
+      preferences = prefsStr;
+    }
+    res.json({ success: true, preferences });
+  } catch (error) {
+    console.error('Erro ao buscar preferências:', error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar preferências.' });
+  }
+});
+
+router.put('/preferences', async (req, res) => {
+  try {
+    const { preferences } = req.body;
+    if (typeof preferences !== 'object') {
+      return res.status(400).json({ success: false, message: 'Preferências inválidas.' });
+    }
+    
+    // Merge existing preferences
+    const [users] = await db.query('SELECT preferences FROM admin_users WHERE id = ?', [req.adminId]);
+    
+    let existing = {};
+    if (users.length > 0 && users[0].preferences) {
+      const prefsStr = users[0].preferences;
+      if (typeof prefsStr === 'string') {
+        try { existing = JSON.parse(prefsStr); } catch (e) {}
+      } else {
+        existing = prefsStr;
+      }
+    }
+    
+    const updatedPreferences = { ...existing, ...preferences };
+
+    await db.query('UPDATE admin_users SET preferences = ? WHERE id = ?', [JSON.stringify(updatedPreferences), req.adminId]);
+    res.json({ success: true, preferences: updatedPreferences });
+  } catch (error) {
+    console.error('Erro ao salvar preferências:', error);
+    res.status(500).json({ success: false, message: 'Erro ao salvar preferências.' });
+  }
+});
+
+// ==========================================
 // CUSTOMER MANAGEMENT
 // ==========================================
 

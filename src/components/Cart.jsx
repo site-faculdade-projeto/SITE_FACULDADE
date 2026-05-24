@@ -111,7 +111,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                 </div> : <div className="space-y-4">
                   {items.map(item => {
               const currentPrice = item.promotionalPrice || item.price;
-              return <motion.div key={item.id} initial={{
+              return <motion.div key={item.cartItemId || item.id} initial={{
                 opacity: 0,
                 y: 20
               }} animate={{
@@ -119,18 +119,29 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                 y: 0
               }} className="flex gap-4 bg-white border-b border-gray-100 p-4 relative group">
                         <img 
-                          src={(item.images && item.images.length > 0) ? item.images[0] : item.image} 
+                          src={item.selectedColor?.image || ((item.images && item.images.length > 0) ? item.images[0] : item.image)} 
                           alt={item.name} 
                           className="w-20 h-28 object-contain rounded-lg" 
                         />
                         
                         <div className="flex-1 flex flex-col">
                           <div className="flex justify-between items-start mb-2">
-                            <h3 className="font-bold text-gray-800 text-sm leading-tight line-clamp-2 pr-6">{item.name}</h3>
+                            <div className="pr-6">
+                              <h3 className="font-bold text-gray-800 text-sm leading-tight line-clamp-2">{item.name}</h3>
+                              {item.selectedColor && (
+                                <p className="text-xs text-gray-500 mt-1 flex items-center gap-1.5">
+                                  <span 
+                                    className="w-3 h-3 rounded-full border border-gray-200 inline-block"
+                                    style={{ backgroundColor: item.selectedColor.colorHex }}
+                                  />
+                                  {item.selectedColor.name}
+                                </p>
+                              )}
+                            </div>
                             <Button 
                               size="icon" 
                               variant="ghost" 
-                              onClick={() => onRemoveItem(item.id)} 
+                              onClick={() => onRemoveItem(item.cartItemId || item.id)} 
                               className="absolute top-4 right-2 w-8 h-8 rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -149,14 +160,14 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                             
                             <div className="flex items-center w-32 border border-gray-200 rounded-md overflow-hidden h-9">
                               <button 
-                                onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
+                                onClick={() => onUpdateQuantity(item.cartItemId || item.id, item.quantity - 1)}
                                 className="w-10 h-full flex items-center justify-center bg-gray-50 hover:bg-gray-100 text-gray-500 transition-colors border-r border-gray-200"
                               >
                                 <Minus className="w-3.5 h-3.5" />
                               </button>
                               <span className="flex-1 text-center font-bold text-sm text-gray-700">{item.quantity}</span>
                               <button 
-                                onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
+                                onClick={() => onUpdateQuantity(item.cartItemId || item.id, item.quantity + 1)}
                                 className="w-10 h-full flex items-center justify-center bg-white hover:bg-gray-50 text-gray-500 transition-colors border-l border-gray-200"
                               >
                                 <Plus className="w-3.5 h-3.5" />

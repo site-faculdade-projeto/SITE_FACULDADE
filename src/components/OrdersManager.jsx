@@ -108,7 +108,11 @@ const OrdersManager = () => {
                 name: item.name,
                 price: parseFloat(item.price_snapshot),
                 image: item.images && item.images.length > 0 ? item.images[0] : null,
-                quantity: item.quantity
+                quantity: item.quantity,
+                selectedColor: item.selected_color_id ? {
+                    id: item.selected_color_id,
+                    name: item.selected_color_name
+                } : null
             });
         });
         toast({
@@ -493,6 +497,9 @@ const OrdersManager = () => {
                                                     <h4 className="font-medium text-gray-800 text-sm md:text-base line-clamp-2 leading-snug mb-1">
                                                         {item.name || `Produto #${item.product_id}`}
                                                     </h4>
+                                                    {item.selected_color_name && (
+                                                        <p className="text-xs text-gray-500 mb-1">Cor: {item.selected_color_name}</p>
+                                                    )}
                                                     <p className="text-gray-500 text-sm mb-2">{formatCurrency(item.price_snapshot)} <span className="text-gray-400">x{item.quantity}</span></p>
                                                     <div className="flex items-center gap-3 text-xs text-green-600 font-medium">
                                                         <span>Envio: {order.shipping_method || 'Entrega rápida'}</span>
@@ -712,6 +719,9 @@ const OrdersManager = () => {
                                                                 </div>
                                                                 <div className="flex flex-col gap-1">
                                                                     <span className="font-medium text-gray-800 line-clamp-2">{item.name}</span>
+                                                                    {item.selected_color_name && (
+                                                                        <span className="text-xs text-gray-500">Cor: {item.selected_color_name}</span>
+                                                                    )}
                                                                     {['delivered', 'completed', 'entregue'].includes(selectedOrder.status?.toLowerCase()) && (
                                                                         <button 
                                                                             onClick={() => {

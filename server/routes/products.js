@@ -255,6 +255,9 @@ router.get('/', async (req, res) => {
       supplierPrice: p.supplier_price ? parseFloat(p.supplier_price) : null,
       boxValue: p.box_value ? parseFloat(p.box_value) : null,
       boxQuantity: p.box_quantity ? parseInt(p.box_quantity) : null,
+      color_display_shape: p.color_display_shape || 'round',
+      virtualTryOnEnabled: p.virtual_try_on_enabled !== undefined ? !!p.virtual_try_on_enabled : true,
+      virtualTryOnTarget: p.virtual_try_on_target || 'auto',
       isActive: !!p.is_active
     }));
 
@@ -505,6 +508,9 @@ router.get('/:id', async (req, res) => {
     // Get images
     const [images] = await db.query('SELECT image_path, thumb_path, alt_text, is_main FROM product_images WHERE product_id = ? ORDER BY is_main DESC, id ASC', [product.id]);
     
+    // Get colors
+    const [colors] = await db.query('SELECT * FROM product_color_options WHERE product_id = ? ORDER BY sort_order ASC, id ASC', [product.id]);
+
     // Get videos
     const [videos] = await db.query('SELECT video_url FROM product_videos WHERE product_id = ?', [product.id]);
 
@@ -536,6 +542,9 @@ router.get('/:id', async (req, res) => {
       supplierPrice: product.supplier_price ? parseFloat(product.supplier_price) : null,
       boxValue: product.box_value ? parseFloat(product.box_value) : null,
       boxQuantity: product.box_quantity ? parseInt(product.box_quantity) : null,
+      color_display_shape: product.color_display_shape || 'round',
+      virtualTryOnEnabled: product.virtual_try_on_enabled !== undefined ? !!product.virtual_try_on_enabled : true,
+      virtualTryOnTarget: product.virtual_try_on_target || 'auto',
       isActive: !!product.is_active,
       images: images.map(img => img.image_path),
       imageThumbs: images.map(img => img.thumb_path || ''),
@@ -545,6 +554,20 @@ router.get('/:id', async (req, res) => {
         thumb: img.thumb_path || '',
         alt: img.alt_text || '',
         isMain: !!img.is_main
+      })),
+      colors: colors.map(c => ({
+        id: c.id,
+        name: c.name,
+        colorHex: c.color_hex || '',
+        price: c.price ? parseFloat(c.price) : null,
+        promotionalPrice: c.promotional_price ? parseFloat(c.promotional_price) : null,
+        imagePath: c.image_path || '',
+        linkedImagePath: c.linked_image_path || '',
+        thumbPath: c.thumb_path || '',
+        altText: c.alt_text || '',
+        sortOrder: c.sort_order,
+        isTextOnly: !!c.is_text_only,
+        isActive: !!c.is_active
       })),
       videos: videos.map(v => v.video_url)
     });
@@ -562,7 +585,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active } = req.body;
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
@@ -577,9 +600,9 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     }
 
     const [result] = await connection.query(
-      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false]
+      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto']
     );
 
     const productId = result.insertId;
@@ -597,18 +620,18 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
       const imageValues = images
         .map((img, index) => {
           if (typeof img === 'string') {
-                  return [productId, img, null, null, index === 0];
-                }
-                const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
-                return [
-                  productId,
-                  imagePath,
-                  img.alt || img.alt_text || null,
-                  img.thumb || img.thumb_path || null,
-                  index === 0
-                ];
-              })
-              .filter((values) => values[1]); // Ensure image_path is not empty
+            return [productId, img, null, null, index === 0];
+          }
+          const imagePath = img.url || img.image_path || '';
+          return [
+            productId,
+            imagePath,
+            img.alt || img.alt_text || null,
+            img.thumb || img.thumb_path || null,
+            index === 0
+          ];
+        })
+        .filter((values) => values[1]); // Ensure image_path is not empty
             
             if (imageValues.length > 0) {
         await connection.query(
@@ -623,6 +646,27 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
       await connection.query(
         'INSERT INTO product_videos (product_id, video_url) VALUES ?',
         [videoValues]
+      );
+    }
+
+    if (colors && colors.length > 0) {
+      const colorValues = colors.map((c, index) => [
+        productId,
+        String(c.name || '').trim(),
+        c.colorHex && c.colorHex.trim() !== '' ? c.colorHex : null,
+        c.price !== undefined && c.price !== '' && c.price !== null ? parseFloat(c.price) : null,
+        c.promotionalPrice !== undefined && c.promotionalPrice !== '' && c.promotionalPrice !== null ? parseFloat(c.promotionalPrice) : null,
+        c.imagePath || c.image_path || null,
+        c.linkedImagePath || c.linked_image_path || null,
+        c.thumbPath || c.thumb_path || null,
+        c.altText || c.alt_text || null,
+        c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
+        c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
+        c.isActive !== undefined ? !!c.isActive : !!c.is_active
+      ]);
+      await connection.query(
+        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, sort_order, is_text_only, is_active) VALUES ?',
+        [colorValues]
       );
     }
 
@@ -643,7 +687,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active } = req.body;
+  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -668,9 +712,9 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // Update Product Info
     await connection.query(
       `UPDATE products 
-       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?
+       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?
        WHERE id = ?`,
-      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, productId]
+      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', productId]
     );
 
     // Update Images
@@ -683,7 +727,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
             if (typeof img === 'string') {
               return [productId, img, null, null, index === 0];
             }
-            const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
+            const imagePath = img.url || img.image_path || '';
             return [
               productId,
               imagePath,
@@ -715,6 +759,31 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       }
     }
 
+    if (colors) {
+      await connection.query('DELETE FROM product_color_options WHERE product_id = ?', [productId]);
+      
+      if (colors.length > 0) {
+        const colorValues = colors.map((c, index) => [
+          productId,
+          String(c.name || '').trim(),
+          c.colorHex && c.colorHex.trim() !== '' ? c.colorHex : null,
+          c.price !== undefined && c.price !== '' && c.price !== null ? parseFloat(c.price) : null,
+          c.promotionalPrice !== undefined && c.promotionalPrice !== '' && c.promotionalPrice !== null ? parseFloat(c.promotionalPrice) : null,
+          c.imagePath || c.image_path || null,
+          c.linkedImagePath || c.linked_image_path || null,
+          c.thumbPath || c.thumb_path || null,
+          c.altText || c.alt_text || null,
+          c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
+          c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
+          c.isActive !== undefined ? !!c.isActive : !!c.is_active
+        ]);
+        await connection.query(
+          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, sort_order, is_text_only, is_active) VALUES ?',
+          [colorValues]
+        );
+      }
+    }
+
     await connection.commit();
     if (images) {
       const incomingPaths = new Set();
@@ -723,7 +792,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
           if (img) incomingPaths.add(img);
           return;
         }
-        const imagePath = img.url || img.image_path || (img.thumb ? img.thumb.replace('-thumb', '') : '');
+        const imagePath = img.url || img.image_path || '';
         const thumbPath = img.thumb || img.thumb_path || '';
         if (imagePath) incomingPaths.add(imagePath);
         if (thumbPath) incomingPaths.add(thumbPath);

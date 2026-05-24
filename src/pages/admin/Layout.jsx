@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity } from 'lucide-react';
+import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity, Tag } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 // Configuration for Admin Layout Customization
@@ -17,6 +17,7 @@ const LAYOUT_CONFIG = {
 const MENU_ITEMS = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log' },
   { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products' },
+  { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories' },
   { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator' },
   { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders' },
   { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules' },

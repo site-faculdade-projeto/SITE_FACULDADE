@@ -70,7 +70,7 @@ router.get('/', authenticateToken, async (req, res) => {
             const orderIds = orders.map(o => o.id);
             const [items] = await db.query(
                 `SELECT oi.*, p.name, 
-                 (SELECT image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_main DESC LIMIT 1) as image
+                 (SELECT image_path FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_main DESC LIMIT 1) AS image
                  FROM order_items oi 
                  LEFT JOIN products p ON p.id = oi.product_id 
                  WHERE oi.order_id IN (?)`,

@@ -18,6 +18,7 @@ import ProductsManager from '@/pages/admin/Products';
 import NewsletterManager from '@/pages/admin/NewsletterManager';
 import PaymentSettings from '@/pages/admin/PaymentSettings';
 import AdminOrders from '@/pages/admin/Orders';
+import AdminCategories from '@/pages/admin/Categories';
 import ReviewsManager from '@/pages/admin/Reviews';
 import QAManager from '@/pages/admin/QAManager';
 import SalesCalculator from '@/pages/admin/SalesCalculator';
@@ -128,6 +129,7 @@ const App = () => {
                 <Route path="coupons" element={<CouponsManager />} />
                 <Route path="shipping-rules" element={<ShippingRules />} />
                 <Route path="products" element={<ProductsManager />} />
+                <Route path="categories" element={<AdminCategories />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="reviews" element={<ReviewsManager />} />
                 <Route path="qa" element={<QAManager />} />

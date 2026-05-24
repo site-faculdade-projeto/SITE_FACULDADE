@@ -230,10 +230,12 @@ const CategoryManager = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-theme-primary hover:bg-theme-primary/10 mr-2"
+                    className="text-[#809fff] hover:bg-gray-100 dark:hover:bg-gray-800 mr-2"
+                    title="Editar"
                     onClick={() => {
                       setEditingId(cat.id);
                       setEditName(cat.name);
+                      setEditSlug(cat.slug);
                     }}
                   >
                     <Edit className="w-4 h-4" />

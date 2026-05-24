@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS products (
   stock INT DEFAULT 0,
   sku VARCHAR(50) UNIQUE,
   is_active BOOLEAN DEFAULT true,
+  virtual_try_on_enabled BOOLEAN DEFAULT true,
+  virtual_try_on_target VARCHAR(30) DEFAULT 'auto',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
@@ -89,6 +91,25 @@ CREATE TABLE IF NOT EXISTS product_images (
   alt_text VARCHAR(255),
   is_main BOOLEAN DEFAULT false,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_color_options (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  color_hex VARCHAR(20) NULL,
+  price DECIMAL(10, 2) NULL,
+  promotional_price DECIMAL(10, 2) NULL,
+  image_path VARCHAR(255) NULL,
+  linked_image_path VARCHAR(255) NULL,
+  thumb_path VARCHAR(255) NULL,
+  alt_text VARCHAR(255) NULL,
+  sort_order INT DEFAULT 0,
+  is_text_only BOOLEAN DEFAULT false,
+  is_active BOOLEAN DEFAULT true,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -127,11 +148,16 @@ CREATE TABLE IF NOT EXISTS order_items (
   id INT AUTO_INCREMENT PRIMARY KEY,
   order_id INT NOT NULL,
   product_id INT,
+  color_option_id INT NULL,
+  color_name VARCHAR(120) NULL,
+  color_hex VARCHAR(20) NULL,
+  color_image VARCHAR(255) NULL,
   quantity INT NOT NULL,
   price_snapshot DECIMAL(10, 2) NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
+  FOREIGN KEY (color_option_id) REFERENCES product_color_options(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS payments (
@@ -179,6 +205,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('superadmin', 'editor', 'support') DEFAULT 'editor',
   is_active BOOLEAN DEFAULT true,
+  preferences JSON DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

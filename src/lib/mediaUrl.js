@@ -9,9 +9,12 @@ const rewriteLocalhostUrlForCurrentHost = (value) => {
   try {
     const parsed = new URL(value);
     if (!isLocalHost(parsed.hostname)) return value;
-    const currentHost = String(window.location.hostname || '').trim();
-    if (!currentHost || isLocalHost(currentHost)) return value;
-    parsed.hostname = currentHost;
+    const currentOrigin = trimTrailingSlash(window.location.origin);
+    if (!currentOrigin) return value;
+    const current = new URL(currentOrigin);
+    parsed.protocol = current.protocol;
+    parsed.hostname = current.hostname;
+    parsed.port = current.port;
     return parsed.toString();
   } catch {
     return value;
@@ -21,7 +24,7 @@ const rewriteLocalhostUrlForCurrentHost = (value) => {
 export const getApiBaseUrl = () => {
   const envApiBase = trimTrailingSlash(import.meta.env.VITE_API_URL);
   const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
+    ? trimTrailingSlash(window.location.origin)
     : 'http://localhost:5000';
   const preferredBase = envApiBase || browserFallbackApiBase;
   return trimTrailingSlash(rewriteLocalhostUrlForCurrentHost(preferredBase));

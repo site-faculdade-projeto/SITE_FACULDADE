@@ -1,20 +1,25 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, Plus, Minus, ShoppingCart, Heart, Star, Check, 
   Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, Box, Ruler, Info, PlayCircle,
-  Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, CreditCard as CreditCardIcon,
+  Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, Sparkles, CreditCard as CreditCardIcon,
   Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
+import ProductCard from './ProductCard';
+import VirtualTryOnModal from './VirtualTryOnModal';
 
 const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
+  const navigate = useNavigate();
   const [productData, setProductData] = useState(product);
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
@@ -69,28 +74,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomPos, setZoomPos] = useState({ x: 0, y: 0 });
   const [imageError, setImageError] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(null);
+  const [isColorDropdownOpen, setIsColorDropdownOpen] = useState(false);
+  const [isVirtualTryOnOpen, setIsVirtualTryOnOpen] = useState(false);
   const { toast } = useToast();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { user } = useAuth();
-  const { cashbackRules, settings } = useData();
+  const { cashbackRules, settings, products } = useData();
   const scrollContainerRef = React.useRef(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
-
-  const resolveImageUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) {
-      return url;
-    }
-    return `${apiBase}${url}`;
-  };
+  const resolveImageUrl = resolveMediaUrl;
 
   // Scroll to section handler
   const scrollToSection = (id) => {
@@ -128,6 +121,21 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       try {
         const res = await axios.get(`/api/products/${product.id}`);
         setProductData(prev => ({ ...prev, ...res.data }));
+        
+        // Auto-select first active color if available
+        if (res.data.colors && res.data.colors.length > 0) {
+          const activeColors = res.data.colors.filter(c => c.isActive !== false);
+          if (activeColors.length > 0) {
+            setSelectedColor(activeColors[0]);
+            
+            // Auto-switch to color image if available
+            const colorImg = activeColors[0].imagePath || activeColors[0].image_path;
+            if (colorImg) {
+              const imgIndex = res.data.images?.indexOf(colorImg) || -1;
+              if (imgIndex !== -1) setSelectedImage(imgIndex);
+            }
+          }
+        }
       } catch (err) {
         console.error("Erro ao carregar detalhes completos", err);
       }
@@ -247,12 +255,32 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     setZoomPos({ x, y });
   };
 
-  const handleAddToCart = () => {
-    onAddToCart(product, quantity);
+  const buildCartProduct = (baseProduct, colorOption = null) => {
+    if (!colorOption) return baseProduct;
+    return {
+      ...baseProduct,
+      selectedColor: {
+        id: colorOption.id,
+        name: colorOption.name,
+        colorHex: colorOption.colorHex || colorOption.color_hex,
+        image: colorOption.imagePath || colorOption.image_path
+      },
+      price: colorOption.price || baseProduct.price,
+      promotionalPrice: colorOption.promotionalPrice || colorOption.promotional_price || baseProduct.promotionalPrice
+    };
+  };
+
+  const addConfiguredProductToCart = (baseProduct, colorOption = null, itemQuantity = 1) => {
+    const productToAdd = buildCartProduct(baseProduct, colorOption);
+    onAddToCart(productToAdd, itemQuantity);
     toast({
       variant: "primary",
-      title: "Item adicionado ao carrinho",
+      title: "Item(ns) adicionado(s) ao carrinho",
     });
+  };
+
+  const handleAddToCart = () => {
+    addConfiguredProductToCart(productData, selectedColor, quantity);
   };
 
   const calculateFreight = async () => {
@@ -396,16 +424,23 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     }
   };
 
-  const installmentValue = (product.price / 2).toFixed(2);
-  const currentPrice = product.promotionalPrice || product.price;
+  const currentPrice = selectedColor && (selectedColor.promotionalPrice || selectedColor.promotional_price || selectedColor.price) 
+    ? (selectedColor.promotionalPrice || selectedColor.promotional_price || selectedColor.price)
+    : (productData.promotionalPrice || productData.price);
+    
+  const basePrice = selectedColor && selectedColor.price ? selectedColor.price : productData.price;
   
   // Calculate discount percentage dynamically if promotional price exists
   const discount = React.useMemo(() => {
-    if (product.promotionalPrice && product.price && product.price > product.promotionalPrice) {
-      return Math.round(((product.price - product.promotionalPrice) / product.price) * 100);
+    const promo = selectedColor && (selectedColor.promotionalPrice || selectedColor.promotional_price) 
+      ? (selectedColor.promotionalPrice || selectedColor.promotional_price) 
+      : productData.promotionalPrice;
+      
+    if (promo && basePrice && basePrice > promo) {
+      return Math.round(((basePrice - promo) / basePrice) * 100);
     }
-    return product.discount || 0;
-  }, [product.price, product.promotionalPrice, product.discount]);
+    return productData.discount || 0;
+  }, [basePrice, productData.promotionalPrice, productData.discount, selectedColor]);
 
   const activeCashbackRule = React.useMemo(() => {
     if (!cashbackRules || cashbackRules.length === 0) return null;
@@ -482,6 +517,14 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     q.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (q.answer && q.answer.toLowerCase().includes(searchTerm.toLowerCase()))
   );
+
+  const relatedProducts = React.useMemo(() => {
+    if (!products || (!productData.category && !productData.categoryName)) return [];
+    const categoryToMatch = productData.category || productData.categoryName;
+    return products
+      .filter(p => (p.category === categoryToMatch || p.categoryName === categoryToMatch) && p.id !== productData.id)
+      .slice(0, 4);
+  }, [products, productData.category, productData.categoryName, productData.id]);
 
   // Schema.org Structured Data for SEO
   const schemaData = {
@@ -666,10 +709,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             allowFullScreen
                           ></iframe>
                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
-                            <PlayCircle size={64} />
-                            <p className="font-bold">Vídeo não disponível</p>
-                          </div>
+                          <video
+                            className="w-full h-full rounded-2xl bg-black dark:bg-gray-900 object-contain"
+                            src={resolveImageUrl(videos[selectedImage - images.length])}
+                            controls
+                            autoPlay
+                            muted
+                            playsInline
+                          >
+                            <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
+                              <PlayCircle size={64} />
+                              <p className="font-bold">Vídeo não disponível</p>
+                            </div>
+                          </video>
                        )}
                      </div>
                    ) : (
@@ -775,6 +827,20 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </button>
                   ))}
                 </div>
+
+                {(productData.virtualTryOnEnabled !== false && productData.virtual_try_on_enabled !== false) && (
+                  <div className="flex justify-center pt-4">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsVirtualTryOnOpen(true)}
+                      className="rounded-none border-gray-300 px-7 py-6 text-base font-medium text-gray-700 hover:text-theme-primary hover:border-theme-primary hover:bg-theme-primary/5"
+                    >
+                      <Sparkles className="w-4 h-4 mr-2 text-theme-primary" />
+                      Provador Virtual
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Center Column: Product Info - Spans 6 cols */}
@@ -807,12 +873,159 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                   </div>
                 </div>
                 
+                {/* Color Selection */}
+                {productData.colors && productData.colors.filter(c => c.isActive !== false).length > 0 && (
+                  <div className="flex flex-col gap-3 my-2">
+                    {/* Selected Color Dropdown-like display */}
+                    <button 
+                      onClick={() => setIsColorDropdownOpen(!isColorDropdownOpen)}
+                      className="w-full border border-gray-200 rounded-xl p-3 flex justify-between items-center bg-white cursor-pointer hover:border-theme-primary transition-colors focus:outline-none focus:ring-2 focus:ring-theme-primary relative"
+                    >
+                      <div className="flex items-center gap-3">
+                        {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
+                          <div 
+                            className={`w-14 h-14 ${productData.color_display_shape === 'square' ? 'rounded-md' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden bg-white flex items-center justify-center text-center leading-tight break-words font-bold uppercase text-[10px] text-gray-700 ${(selectedColor?.imagePath || selectedColor?.image_path) ? 'p-1.5' : 'p-1'}`}
+                            style={{ backgroundColor: (selectedColor?.imagePath || selectedColor?.image_path) ? 'transparent' : (selectedColor?.colorHex || selectedColor?.color_hex || '#e5e7eb') }}
+                          >
+                            {(selectedColor?.imagePath || selectedColor?.image_path) ? (
+                              <img 
+                                src={selectedColor.imagePath || selectedColor.image_path} 
+                                alt={selectedColor.name} 
+                                className="w-full h-full object-contain drop-shadow-sm"
+                              />
+                            ) : null}
+                          </div>
+                        )}
+                        <span className="text-sm font-medium text-gray-700">{selectedColor?.name || 'Selecione...'}</span>
+                      </div>
+                      <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isColorDropdownOpen ? '-rotate-90' : 'rotate-90'}`} />
+
+                      {/* Dropdown Options (absolute positioned to overlap) */}
+                      <AnimatePresence>
+                        {isColorDropdownOpen && (
+                          <motion.div 
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden flex flex-col max-h-60 overflow-y-auto"
+                            onClick={(e) => e.stopPropagation()} // Prevent clicking inside from closing the button
+                          >
+                            {productData.colors.filter(c => c.isActive !== false).map((color, idx) => {
+                              const isSelected = selectedColor?.id === color.id;
+                              return (
+                                <div
+                                  key={`drop-${color.id || idx}`}
+                                  onClick={() => {
+                                    setSelectedColor(color);
+                                    setIsColorDropdownOpen(false);
+                                    // Try to switch image
+                                    const colorImg = color.imagePath || color.image_path;
+                                    if (colorImg) {
+                                      const imgIndex = images.findIndex(img => 
+                                        img === colorImg || 
+                                        (img.url && img.url === colorImg) || 
+                                        (img.image_path && img.image_path === colorImg)
+                                      );
+                                      if (imgIndex !== -1) setSelectedImage(imgIndex);
+                                    }
+                                  }}
+                                  className={`flex items-center gap-3 p-3 cursor-pointer transition-colors ${
+                                    isSelected ? 'bg-gray-50' : 'hover:bg-gray-50'
+                                  }`}
+                                >
+                                  <div 
+                                    className={`w-8 h-8 flex items-center justify-center text-center p-0.5 leading-tight break-words font-bold uppercase text-[8px] text-gray-700 ${productData.color_display_shape === 'square' ? 'rounded-sm' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden bg-white ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'p-[2px]' : ''}`}
+                                    style={{ backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb') }}
+                                  >
+                                    {color.isTextOnly || color.is_text_only ? (
+                                      <span>{color.name}</span>
+                                    ) : (color.imagePath || color.image_path) ? (
+                                      <img 
+                                        src={color.imagePath || color.image_path} 
+                                        alt={color.name} 
+                                        className="w-full h-full object-contain drop-shadow-sm"
+                                      />
+                                    ) : null}
+                                  </div>
+                                  <span className={`text-sm ${isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>
+                                    {color.name}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </button>
+
+                    {/* Fixed Color Options Carousel (Always visible) */}
+                    <div className="flex items-center gap-2 relative mt-4">
+                      <div className="flex gap-4 overflow-x-auto hide-scrollbar py-4 px-3 w-full">
+                        {productData.colors.filter(c => c.isActive !== false).map((color, idx) => {
+                          const isSelected = selectedColor?.id === color.id;
+                          return (
+                            <button
+                              key={color.id || idx}
+                              onClick={() => {
+                                setSelectedColor(color);
+                                // Try to switch image
+                                const colorImg = color.imagePath || color.image_path;
+                                if (colorImg) {
+                                  const imgIndex = images.findIndex(img => 
+                                    img === colorImg || 
+                                    (img.url && img.url === colorImg) || 
+                                    (img.image_path && img.image_path === colorImg)
+                                  );
+                                  if (imgIndex !== -1) setSelectedImage(imgIndex);
+                                }
+                              }}
+                              className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-10"
+                            >
+                              <div 
+                                className={`w-20 h-20 flex items-center justify-center text-center p-1 leading-tight break-words font-bold uppercase text-[10px] ${productData.color_display_shape === 'square' ? 'rounded-lg' : 'rounded-full'} transition-all duration-300 relative overflow-hidden bg-white ${
+                                  isSelected 
+                                    ? 'ring-2 ring-offset-2 ring-theme-primary border-0 scale-110 text-theme-primary' 
+                                    : 'border border-gray-200 shadow-sm hover:scale-105 text-gray-600'
+                                } ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'p-1.5' : ''}`}
+                                style={{ 
+                                  backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb')
+                                }}
+                              >
+                                {color.isTextOnly || color.is_text_only ? (
+                                  <span>{color.name}</span>
+                                ) : (color.imagePath || color.image_path) ? (
+                                  <img 
+                                    src={color.imagePath || color.image_path} 
+                                    alt={color.name} 
+                                    className="w-full h-full object-contain drop-shadow-sm"
+                                  />
+                                ) : null}
+                                {/* Cross line if out of stock */}
+                                {color.stock === 0 && (
+                                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                    <div className="w-full h-0.5 bg-red-500 -rotate-45 z-10" />
+                                  </div>
+                                )}
+                              </div>
+                              {!(color.isTextOnly || color.is_text_only) && (
+                                <span className={`mt-1.5 text-[10px] uppercase font-bold tracking-wider text-center w-20 whitespace-normal break-words leading-tight ${isSelected ? 'text-theme-primary' : 'text-gray-400 group-hover:text-gray-600'}`}>
+                                  {color.name}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
                 <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xl sticky top-24">
                   <div className="flex flex-col mb-6">
                     <div className="flex flex-col">
                         {discount > 0 && (
                           <span className="text-sm text-gray-400 line-through">
-                            {formatCurrency(product.price)}
+                            {formatCurrency(basePrice)}
                           </span>
                         )}
                         <span className="text-4xl font-black text-gray-900 leading-tight">
@@ -1006,7 +1219,30 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                  </div>
                </div>
 
-               {/* 3. Avaliações */}
+               {/* 3. Sugestões para você */}
+               {relatedProducts.length > 0 && (
+                 <div className="p-6 lg:p-10 border-b border-gray-200">
+                   <div className="flex items-center gap-3 mb-6">
+                     <h3 className="font-bold text-xl text-gray-900">Sugestões para você</h3>
+                   </div>
+                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                     {relatedProducts.map((relatedProduct, idx) => (
+                       <ProductCard 
+                         key={relatedProduct.id} 
+                         product={relatedProduct} 
+                         index={idx}
+                         onAddToCart={onAddToCart}
+                         onClick={() => {
+                           navigate(`/product/${relatedProduct.id}`);
+                           window.scrollTo(0, 0);
+                         }} 
+                       />
+                     ))}
+                   </div>
+                 </div>
+               )}
+
+               {/* 4. Avaliações */}
                <div className="p-6 lg:p-10 border-b border-gray-200">
                  <div className="flex items-center gap-3 mb-6">
                    <Star className="text-icon" size={24} />
@@ -1274,6 +1510,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </motion.button>
               )}
             </AnimatePresence>
+
+            <VirtualTryOnModal
+              isOpen={isVirtualTryOnOpen}
+              onClose={() => setIsVirtualTryOnOpen(false)}
+              product={productData}
+              selectedColor={selectedColor}
+              resolveImageUrl={resolveImageUrl}
+              catalogProducts={products}
+              onBuyProduct={(tryOnProduct, tryOnShade) => addConfiguredProductToCart(tryOnProduct, tryOnShade, 1)}
+            />
     </div>
   );
 };

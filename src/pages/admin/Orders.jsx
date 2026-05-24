@@ -297,7 +297,12 @@ const AdminOrders = () => {
                                   </div>
                                 )}
                               </div>
-                              <span className="line-clamp-2 text-base dark:text-gray-100">{item.name}</span>
+                              <div className="flex flex-col">
+                                <span className="line-clamp-2 text-base dark:text-gray-100">{item.name}</span>
+                                {item.selected_color_name && (
+                                  <span className="text-xs text-gray-500 mt-1">Cor: {item.selected_color_name}</span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-3 text-center dark:text-gray-200">x{item.quantity}</td>
                             <td className="px-4 py-3 text-right font-black text-theme-primary text-lg">{formatCurrency(item.price_snapshot)}</td>

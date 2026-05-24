@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -169,7 +169,8 @@ const ensureSettingsColumns = async () => {
     { name: 'category_showcases', ddl: "TEXT NULL" },
     { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'browser_tab_text', ddl: "VARCHAR(255) NULL" },
-    { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" }
+    { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" },
+    { name: 'virtual_try_on_settings', ddl: "TEXT NULL" }
   ];
   for (const column of columns) {
     let columnExists = false;
@@ -403,7 +404,8 @@ router.get('/public', async (req, res) => {
         top_bar_items AS topBarItems,
         nav_items AS navItems,
         nav_hidden_ids AS navHiddenIds,
-        category_showcases AS categoryShowcases
+        category_showcases AS categoryShowcases,
+        virtual_try_on_settings AS virtualTryOnSettings
   FROM site_settings
   LIMIT 1
 `);
@@ -422,6 +424,7 @@ if (rows.length > 0) {
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
   settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
+  settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
   const [categories] = await db.query('SELECT id, name, slug, is_active FROM categories');
   settings.navItems = filterRestrictedNavItems(settings.navItems, categories);
   settings.navBackground = parseMixedField(settings.navBackground);
@@ -566,6 +569,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
         nav_items AS navItems,
         nav_hidden_ids AS navHiddenIds,
         category_showcases AS categoryShowcases,
+        virtual_try_on_settings AS virtualTryOnSettings,
         created_at,
         updated_at
       FROM site_settings
@@ -582,6 +586,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
       settings.navItems = parseJsonField(settings.navItems, []);
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
       settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
+      settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
       settings.navBackground = parseMixedField(settings.navBackground);
       settings.headerBackground = parseMixedField(settings.headerBackground);
       settings.footerBackground = parseMixedField(settings.footerBackground);
@@ -638,6 +643,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
     mainBackground,
     titlesStyle,
     themeColors,
+    virtualTryOnSettings,
     maintenanceEnabled, maintenanceTitle, maintenanceMessage, maintenanceEstimatedEnd, maintenanceShowContact, maintenanceContactEmail, maintenanceContactPhone, maintenanceCtaLabel, maintenanceCtaUrl, maintenanceScheduleEnabled, maintenanceWindowStart, maintenanceWindowEnd, maintenanceIpWhitelist
     , googleOauthEnabled, googleClientId, googleSupportEmail, googleAllowedDomain
   } = req.body;
@@ -665,6 +671,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const homeButtonsEffectsJson = serializeJsonField(pickPayload('homeButtonsEffects', current.home_button_effects), null);
       const searchBarStyleJson = serializeJsonField(pickPayload('searchBarStyle', current.search_bar_style), null);
       const headerStarsEffectJson = serializeJsonField(pickPayload('headerStarsEffect', current.header_stars_effect), null);
+      const virtualTryOnSettingsJson = serializeJsonField(pickPayload('virtualTryOnSettings', current.virtual_try_on_settings), null);
       const params = [
         pickPayload('smtp_host', current.smtp_host),
         pickPayload('smtp_port', current.smtp_port),
@@ -735,6 +742,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
         pickPayload('mercadolivreUrl', current.mercadolivre_url ?? null),
         pickPayload('amazonUrl', current.amazon_url ?? null),
         categoryShowcasesJson,
+        virtualTryOnSettingsJson,
         hasField('smtp_pass') && smtp_pass ? smtp_pass : null,
         hasField('newsletter_smtp_pass') && newsletter_smtp_pass ? newsletter_smtp_pass : null,
         hasField('orders_smtp_pass') && orders_smtp_pass ? orders_smtp_pass : null,
@@ -800,6 +808,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
           mercadolivre_url=?,
           amazon_url=?,
           category_showcases=?,
+          virtual_try_on_settings=?,
           smtp_pass=COALESCE(?, smtp_pass),
           newsletter_smtp_pass=COALESCE(?, newsletter_smtp_pass),
           orders_smtp_pass=COALESCE(?, orders_smtp_pass),
@@ -823,8 +832,9 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const scrollbarJson = serializeJsonField(scrollbar, null);
       const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
+      const virtualTryOnSettingsJson = serializeJsonField(virtualTryOnSettings, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
@@ -878,11 +888,12 @@ router.put('/', authenticateAdmin, async (req, res) => {
           shopeeUrl || null,
           mercadolivreUrl || null,
           amazonUrl || null,
-          categoryShowcasesJson
+          categoryShowcasesJson,
+          virtualTryOnSettingsJson
         ]
       );
     }
-    res.json({ success: true, message: 'Configurações salvas com sucesso.' });
+    res.json({ message: 'Configurações atualizadas com sucesso.' });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Erro ao salvar configurações.', error: error.message });
