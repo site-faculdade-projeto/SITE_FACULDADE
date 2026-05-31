@@ -38,6 +38,15 @@ async function migrate() {
     `);
 
     await connection.query(`
+      CREATE TABLE IF NOT EXISTS suppliers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(120) NOT NULL UNIQUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await connection.query(`
       CREATE TABLE IF NOT EXISTS product_color_options (
         id INT AUTO_INCREMENT PRIMARY KEY,
         product_id INT NOT NULL,
@@ -62,8 +71,13 @@ async function migrate() {
     await ensureColumn('product_images', 'alt_text', 'VARCHAR(255)');
     await ensureColumn('products', 'brand', 'VARCHAR(120)');
     await ensureColumn('products', 'brand_id', 'INT NULL');
+    await ensureColumn('products', 'supplier_id', 'INT NULL');
     await ensureColumn('products', 'virtual_try_on_enabled', 'BOOLEAN DEFAULT true');
     await ensureColumn('products', 'virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'");
+    await ensureColumn('products', 'copy_image_path', 'VARCHAR(255) NULL');
+    await ensureColumn('products', 'show_description', 'BOOLEAN DEFAULT true');
+    await ensureColumn('products', 'show_details', 'BOOLEAN DEFAULT true');
+    await ensureColumn('products', 'show_copy_image', 'BOOLEAN DEFAULT true');
     await ensureColumn('product_color_options', 'color_hex', 'VARCHAR(20) NULL');
     await ensureColumn('product_color_options', 'price', 'DECIMAL(10, 2) NULL');
     await ensureColumn('product_color_options', 'promotional_price', 'DECIMAL(10, 2) NULL');
@@ -95,6 +109,12 @@ async function migrate() {
       SET p.brand_id = b.id
       WHERE p.brand_id IS NULL AND p.brand IS NOT NULL AND TRIM(p.brand) <> ''
     `);
+
+    await connection.query(`
+      ALTER TABLE products
+      ADD CONSTRAINT fk_products_supplier_id
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
+    `).catch(() => {});
 
     await connection.query(`
       UPDATE products

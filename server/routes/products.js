@@ -3,7 +3,9 @@ const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const { body, validationResult } = require('express-validator');
+const axios = require('axios');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
@@ -51,6 +53,113 @@ const cleanupEmptyDirs = async (startDir) => {
     }
     currentDir = path.dirname(currentDir);
   }
+};
+
+const hasTable = async (tableName) => {
+  const [rows] = await db.query(
+    `SELECT COUNT(*) as count
+     FROM INFORMATION_SCHEMA.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+    [tableName]
+  );
+  return rows[0].count > 0;
+};
+
+const hasColumn = async (tableName, columnName) => {
+  const [rows] = await db.query(
+    `SELECT COUNT(*) as count
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [tableName, columnName]
+  );
+  return rows[0].count > 0;
+};
+
+const ensureProductDisplaySupport = async () => {
+  const displayColumns = [
+    ['copy_image_path', 'VARCHAR(255) NULL'],
+    ['show_description', 'BOOLEAN DEFAULT true'],
+    ['show_details', 'BOOLEAN DEFAULT true'],
+    ['show_copy_image', 'BOOLEAN DEFAULT true']
+  ];
+
+  for (const [columnName, definition] of displayColumns) {
+    const exists = await hasColumn('products', columnName);
+    if (!exists) {
+      await db.query(`ALTER TABLE products ADD COLUMN ${columnName} ${definition}`);
+    }
+  }
+};
+
+const sanitizeWindowsName = (value, fallback = 'produto') => {
+  const normalized = String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/g, '');
+
+  return (normalized || fallback).slice(0, 120);
+};
+
+const ensureDir = async (dirPath) => {
+  await fs.promises.mkdir(dirPath, { recursive: true });
+};
+
+const writeRemoteAsset = async (assetUrl, targetPath) => {
+  const response = await axios.get(assetUrl, {
+    responseType: 'arraybuffer',
+    timeout: 20000
+  });
+  await fs.promises.writeFile(targetPath, response.data);
+};
+
+const copyProductAssetToFolder = async (assetPath, targetDir, fileIndex, preferredLabel) => {
+  if (!assetPath) return null;
+
+  const localSource = toFilePath(assetPath);
+  const sourceUrlPath = getUrlPath(assetPath);
+  const parsed = path.parse(sourceUrlPath || assetPath);
+  const extension = parsed.ext || '.webp';
+  const fileName = `${String(fileIndex).padStart(2, '0')}-${sanitizeWindowsName(preferredLabel || parsed.name || 'imagem')}${extension}`;
+  const destination = path.join(targetDir, fileName);
+
+  if (localSource) {
+    await fs.promises.copyFile(localSource, destination);
+    return fileName;
+  }
+
+  if (/^https?:\/\//i.test(String(assetPath))) {
+    await writeRemoteAsset(assetPath, destination);
+    return fileName;
+  }
+
+  return null;
+};
+
+const ensureSupplierSupport = async () => {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS suppliers (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(120) NOT NULL UNIQUE,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const supplierColumnExists = await hasColumn('products', 'supplier_id');
+  if (!supplierColumnExists) {
+    await db.query('ALTER TABLE products ADD COLUMN supplier_id INT NULL');
+  }
+
+  return true;
+};
+
+const hasSupplierSupport = async () => {
+  const suppliersTableExists = await hasTable('suppliers');
+  if (!suppliersTableExists) return false;
+  return hasColumn('products', 'supplier_id');
 };
 
 const authenticateAdmin = (req, res, next) => {
@@ -175,10 +284,40 @@ router.put('/bulk/category', authenticateAdmin, async (req, res) => {
   }
 });
 
+// BULK UPDATE Virtual Try On
+router.put('/bulk/virtual-try-on', authenticateAdmin, async (req, res) => {
+  const { productIds, virtualTryOnEnabled } = req.body;
+
+  if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
+    return res.status(400).json({ success: false, message: 'Nenhum produto selecionado.' });
+  }
+
+  if (typeof virtualTryOnEnabled !== 'boolean') {
+    return res.status(400).json({ success: false, message: 'Valor inválido para o provador virtual.' });
+  }
+
+  try {
+    await db.query(
+      'UPDATE products SET virtual_try_on_enabled = ? WHERE id IN (?)',
+      [virtualTryOnEnabled ? 1 : 0, productIds]
+    );
+
+    res.json({
+      success: true,
+      message: `${productIds.length} produtos atualizados com sucesso.`
+    });
+  } catch (error) {
+    console.error('Erro ao atualizar provador virtual em massa:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar produtos.' });
+  }
+});
+
 // GET all products (Public/Admin)
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
+    await ensureProductDisplaySupport();
+    const supplierSupport = await hasSupplierSupport();
     const { category, search, featured, show_all } = req.query;
     
     // Increase group_concat_max_len for this session to avoid truncated images
@@ -189,7 +328,7 @@ router.get('/', async (req, res) => {
         p.*, 
         c.name as category_name, 
         c.slug as category_slug,
-        b.name as brand_name,
+        b.name as brand_name${supplierSupport ? ',\n        s.name as supplier_name' : ''},
         (SELECT image_path FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image,
         (SELECT thumb_path FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image_thumb,
         (SELECT alt_text FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image_alt,
@@ -200,6 +339,7 @@ router.get('/', async (req, res) => {
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
+      ${supplierSupport ? 'LEFT JOIN suppliers s ON p.supplier_id = s.id' : ''}
       WHERE (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
         AND (? IS NULL OR c.slug = ?)
         AND (? IS NULL OR p.name LIKE ? OR p.description LIKE ?)
@@ -225,6 +365,12 @@ router.get('/', async (req, res) => {
       name: p.name,
       brand: p.brand_name || p.brand || '',
       brandId: p.brand_id || null,
+      supplier: supplierSupport ? (p.supplier_name || '') : '',
+      supplierId: supplierSupport ? (p.supplier_id || null) : null,
+      copyImage: p.copy_image_path || '',
+      showDescription: p.show_description !== undefined ? !!p.show_description : true,
+      showDetails: p.show_details !== undefined ? !!p.show_details : true,
+      showCopyImage: p.show_copy_image !== undefined ? !!p.show_copy_image : true,
       category: p.category_slug,
       categoryId: p.category_id,
       categoryName: p.category_name,
@@ -312,6 +458,18 @@ router.get('/brands/all', async (req, res) => {
     res.json(brands);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar marcas.' });
+  }
+});
+
+// GET Suppliers (Helper for dropdown)
+router.get('/suppliers/all', async (req, res) => {
+  try {
+    await ensureSupplierSupport();
+    const [suppliers] = await db.query('SELECT id, name FROM suppliers ORDER BY name');
+    res.json(suppliers);
+  } catch (error) {
+    console.error('Erro ao buscar fornecedores:', error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar fornecedores.' });
   }
 });
 
@@ -481,20 +639,171 @@ router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
+// ADD Supplier
+router.post('/suppliers', authenticateAdmin, async (req, res) => {
+  const { name } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+  }
+  try {
+    await ensureSupplierSupport();
+    await db.query('INSERT INTO suppliers (name) VALUES (?)', [name.trim()]);
+    res.json({ success: true, message: 'Fornecedor criado com sucesso.' });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ success: false, message: 'Fornecedor já existe.' });
+    }
+    console.error('Erro ao criar fornecedor:', error);
+    res.status(500).json({ success: false, message: 'Erro ao criar fornecedor.' });
+  }
+});
+
+// UPDATE Supplier
+router.put('/suppliers/:id', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { name } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
+  }
+  try {
+    await ensureSupplierSupport();
+    const [suppliers] = await db.query('SELECT id FROM suppliers WHERE id = ?', [id]);
+    if (suppliers.length === 0) {
+      return res.status(404).json({ success: false, message: 'Fornecedor não encontrado.' });
+    }
+    await db.query('UPDATE suppliers SET name = ? WHERE id = ?', [name.trim(), id]);
+    res.json({ success: true, message: 'Fornecedor atualizado com sucesso.' });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ success: false, message: 'Fornecedor já existe.' });
+    }
+    console.error('Erro ao atualizar fornecedor:', error);
+    res.status(500).json({ success: false, message: 'Erro ao atualizar fornecedor.' });
+  }
+});
+
+// DELETE Supplier
+router.delete('/suppliers/:id', authenticateAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    await ensureSupplierSupport();
+    const [suppliers] = await db.query('SELECT id FROM suppliers WHERE id = ?', [id]);
+    if (suppliers.length === 0) {
+      return res.status(404).json({ success: false, message: 'Fornecedor não encontrado.' });
+    }
+
+    const [products] = await db.query('SELECT COUNT(*) as count FROM products WHERE supplier_id = ?', [id]);
+    if (products[0].count > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Não é possível excluir: Existem produtos associados a este fornecedor.',
+        inUse: true,
+        count: products[0].count
+      });
+    }
+
+    await db.query('DELETE FROM suppliers WHERE id = ?', [id]);
+    res.json({ success: true, message: 'Fornecedor excluído com sucesso.' });
+  } catch (error) {
+    console.error('Erro ao excluir fornecedor:', error);
+    res.status(500).json({ success: false, message: 'Erro ao excluir fornecedor.' });
+  }
+});
+
+// CREATE Copy folders on Desktop
+router.post('/copy-folders', authenticateAdmin, async (req, res) => {
+  try {
+    await ensureProductDisplaySupport();
+    const rawIds = Array.isArray(req.body?.productIds) ? req.body.productIds : [];
+    const productIds = rawIds
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0);
+
+    if (!productIds.length) {
+      return res.status(400).json({ success: false, message: 'Nenhum produto informado para gerar as pastas.' });
+    }
+
+    const placeholders = productIds.map(() => '?').join(',');
+    const [products] = await db.query(
+      `SELECT id, name, copy_image_path FROM products WHERE id IN (${placeholders}) ORDER BY name ASC`,
+      productIds
+    );
+
+    const [images] = await db.query(
+      `SELECT product_id, image_path
+       FROM product_images
+       WHERE product_id IN (${placeholders})
+       ORDER BY product_id ASC, is_main DESC, id ASC`,
+      productIds
+    );
+
+    const imagesByProductId = images.reduce((acc, imageRow) => {
+      const key = Number(imageRow.product_id);
+      if (!acc[key]) acc[key] = [];
+      if (imageRow.image_path) acc[key].push(imageRow.image_path);
+      return acc;
+    }, {});
+
+    const desktopDir = path.join(os.homedir(), 'Desktop');
+    const rootDir = path.join(desktopDir, 'Pastas Copy');
+    await ensureDir(rootDir);
+
+    const createdFolders = [];
+
+    for (const product of products) {
+      const productFolder = path.join(rootDir, sanitizeWindowsName(product.name || `produto-${product.id}`, `produto-${product.id}`));
+      await ensureDir(productFolder);
+
+      const assetPaths = [
+        ...(imagesByProductId[Number(product.id)] || []),
+        product.copy_image_path || ''
+      ].filter(Boolean);
+
+      for (let index = 0; index < assetPaths.length; index += 1) {
+        const assetPath = assetPaths[index];
+        const preferredLabel = index === assetPaths.length - 1 && product.copy_image_path === assetPath
+          ? 'copy'
+          : `imagem-${index + 1}`;
+        await copyProductAssetToFolder(assetPath, productFolder, index + 1, preferredLabel);
+      }
+
+      createdFolders.push({
+        productId: product.id,
+        productName: product.name,
+        folderPath: productFolder,
+        imageCount: assetPaths.length
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Pastas Copy geradas com sucesso.',
+      rootPath: rootDir,
+      createdFolders
+    });
+  } catch (error) {
+    console.error('Erro ao gerar Pastas Copy:', error);
+    res.status(500).json({ success: false, message: 'Erro ao gerar as Pastas Copy.' });
+  }
+});
+
 // GET single product by ID (Public)
 router.get('/:id', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
+    await ensureProductDisplaySupport();
     const showAll = req.query.show_all === 'true';
+    const supplierSupport = await hasSupplierSupport();
     const [products] = await db.query(`
       SELECT 
         p.*, 
         c.name as category_name, 
         c.slug as category_slug,
-        b.name as brand_name
+        b.name as brand_name${supplierSupport ? ',\n        s.name as supplier_name' : ''}
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
+      ${supplierSupport ? 'LEFT JOIN suppliers s ON p.supplier_id = s.id' : ''}
       WHERE p.id = ?
         AND (? = 1 OR (p.is_active = true AND COALESCE(c.is_active, 1) = 1))
     `, [req.params.id, showAll ? 1 : 0]);
@@ -528,6 +837,12 @@ router.get('/:id', async (req, res) => {
       description: product.description,
       brand: product.brand_name || product.brand || '',
       brandId: product.brand_id || null,
+      supplier: supplierSupport ? (product.supplier_name || '') : '',
+      supplierId: supplierSupport ? (product.supplier_id || null) : null,
+      copyImage: product.copy_image_path || '',
+      showDescription: product.show_description !== undefined ? !!product.show_description : true,
+      showDetails: product.show_details !== undefined ? !!product.show_details : true,
+      showCopyImage: product.show_copy_image !== undefined ? !!product.show_copy_image : true,
       specs: product.specs || null,
       rating_avg: product.rating_avg || 0,
       rating_count: product.rating_count || 0,
@@ -585,12 +900,14 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    await ensureProductDisplaySupport();
+    const supplierSupport = await hasSupplierSupport();
 
     // Generate temporary SKU if not provided, to satisfy NOT NULL constraint if it exists
     // We will update it to BBM-{ID} after insertion
@@ -599,10 +916,19 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
       finalSku = 'TEMP-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
     }
 
+    const insertColumns = supplierSupport
+      ? 'category_id, brand_id, supplier_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
+      : 'category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
+    const insertPlaceholders = supplierSupport
+      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
+      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+    const insertValues = supplierSupport
+      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
+      : [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
+
     const [result] = await connection.query(
-      `INSERT INTO products (category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto']
+      `INSERT INTO products (${insertColumns}) VALUES (${insertPlaceholders})`,
+      insertValues
     );
 
     const productId = result.insertId;
@@ -687,12 +1013,14 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    await ensureProductDisplaySupport();
+    const supplierSupport = await hasSupplierSupport();
     const [existingImages] = await connection.query(
       'SELECT image_path, thumb_path FROM product_images WHERE product_id = ?',
       [productId]
@@ -702,6 +1030,13 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       if (img.image_path) existingPaths.add(img.image_path);
       if (img.thumb_path) existingPaths.add(img.thumb_path);
     });
+    const [[existingProduct]] = await connection.query(
+      'SELECT copy_image_path FROM products WHERE id = ? LIMIT 1',
+      [productId]
+    );
+    if (existingProduct?.copy_image_path) {
+      existingPaths.add(existingProduct.copy_image_path);
+    }
 
     // If SKU is empty, fallback to BBM-{ID}
     let finalSku = sku;
@@ -710,12 +1045,18 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     }
 
     // Update Product Info
-    await connection.query(
-      `UPDATE products 
-       SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?
-       WHERE id = ?`,
-      [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', productId]
-    );
+    const updateSql = supplierSupport
+      ? `UPDATE products 
+         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         WHERE id = ?`
+      : `UPDATE products 
+         SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         WHERE id = ?`;
+    const updateValues = supplierSupport
+      ? [category_id, brand_id || null, supplier_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
+      : [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
+
+    await connection.query(updateSql, updateValues);
 
     // Update Images
     if (images) {
@@ -797,6 +1138,9 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
         if (imagePath) incomingPaths.add(imagePath);
         if (thumbPath) incomingPaths.add(thumbPath);
       });
+      if (copy_image_path) {
+        incomingPaths.add(copy_image_path);
+      }
       const removedPaths = [...existingPaths].filter((p) => !incomingPaths.has(p));
       for (const removedPath of removedPaths) {
         const resolved = toFilePath(removedPath);
@@ -820,8 +1164,33 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
 // DELETE Product (Admin)
 router.delete('/:id', authenticateAdmin, async (req, res) => {
   try {
-    // Soft delete usually, but schema supports ON DELETE CASCADE for images
+    const [[product]] = await db.query(
+      'SELECT copy_image_path FROM products WHERE id = ? LIMIT 1',
+      [req.params.id]
+    );
+    const [images] = await db.query(
+      'SELECT image_path, thumb_path FROM product_images WHERE product_id = ?',
+      [req.params.id]
+    );
     await db.query('DELETE FROM products WHERE id = ?', [req.params.id]);
+
+    const pathsToDelete = new Set();
+    images.forEach((img) => {
+      if (img.image_path) pathsToDelete.add(img.image_path);
+      if (img.thumb_path) pathsToDelete.add(img.thumb_path);
+    });
+    if (product?.copy_image_path) {
+      pathsToDelete.add(product.copy_image_path);
+    }
+
+    for (const storedPath of pathsToDelete) {
+      const resolved = toFilePath(storedPath);
+      if (resolved) {
+        await safeDeleteFile(resolved);
+        await cleanupEmptyDirs(path.dirname(resolved));
+      }
+    }
+
     res.json({ success: true, message: 'Produto removido com sucesso.' });
   } catch (error) {
     console.error(error);

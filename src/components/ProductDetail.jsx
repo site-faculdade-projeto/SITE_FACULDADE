@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -220,12 +220,23 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const videos = (productData.videos && productData.videos.length > 0)
     ? productData.videos
     : (productData.videoUrl ? [productData.videoUrl] : []);
-  const rawDescription = typeof product.description === 'string' ? product.description.trim() : '';
+  const rawDescription = typeof productData.description === 'string' ? productData.description.trim() : '';
   const cleanedDescription = rawDescription
-    ? (rawDescription.toLowerCase().startsWith(product.name.toLowerCase())
-        ? rawDescription.substring(product.name.length).trim()
+    ? (rawDescription.toLowerCase().startsWith((productData.name || '').toLowerCase())
+        ? rawDescription.substring((productData.name || '').length).trim()
         : rawDescription)
     : '';
+  const showDetailsSection = productData.showDetails !== false && productData.show_details !== false;
+  const showDescriptionSection = productData.showDescription !== false && productData.show_description !== false;
+  const copyImageUrl = resolveImageUrl(productData.copyImage || productData.copy_image_path || '');
+  const showCopyImageSection = Boolean(copyImageUrl) && productData.showCopyImage !== false && productData.show_copy_image !== false;
+  const infoSectionId = showDetailsSection
+    ? 'details'
+    : showDescriptionSection
+      ? 'description'
+      : showCopyImageSection
+        ? 'copy-image'
+        : null;
 
   const handlePrevImage = (e) => {
     if (e?.stopPropagation) {
@@ -866,11 +877,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </p>
                   </div>
 
+                  {infoSectionId && (
                   <div className="flex flex-col gap-2 text-sm font-medium">
-                    <button onClick={() => scrollToSection('details')} className="text-left underline text-gray-500 hover:text-theme-primary transition-colors">
+                    <button onClick={() => scrollToSection(infoSectionId)} className="text-left underline text-gray-500 hover:text-theme-primary transition-colors">
                       Mais informações
                     </button>
                   </div>
+                  )}
                 </div>
                 
                 {/* Color Selection */}
@@ -884,14 +897,14 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       <div className="flex items-center gap-3">
                         {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
                           <div 
-                            className={`w-14 h-14 ${productData.color_display_shape === 'square' ? 'rounded-md' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden bg-white flex items-center justify-center text-center leading-tight break-words font-bold uppercase text-[10px] text-gray-700 ${(selectedColor?.imagePath || selectedColor?.image_path) ? 'p-1.5' : 'p-1'}`}
+                            className={`w-14 h-14 ${productData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden flex items-center justify-center text-center leading-tight break-words font-bold uppercase text-[10px] text-gray-700 ${(selectedColor?.imagePath || selectedColor?.image_path) ? 'bg-transparent' : 'bg-white p-1'}`}
                             style={{ backgroundColor: (selectedColor?.imagePath || selectedColor?.image_path) ? 'transparent' : (selectedColor?.colorHex || selectedColor?.color_hex || '#e5e7eb') }}
                           >
                             {(selectedColor?.imagePath || selectedColor?.image_path) ? (
                               <img 
-                                src={selectedColor.imagePath || selectedColor.image_path} 
+                                src={resolveImageUrl(selectedColor.imagePath || selectedColor.image_path)} 
                                 alt={selectedColor.name} 
-                                className="w-full h-full object-contain drop-shadow-sm"
+                                className="w-full h-full object-cover"
                               />
                             ) : null}
                           </div>
@@ -934,16 +947,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   }`}
                                 >
                                   <div 
-                                    className={`w-8 h-8 flex items-center justify-center text-center p-0.5 leading-tight break-words font-bold uppercase text-[8px] text-gray-700 ${productData.color_display_shape === 'square' ? 'rounded-sm' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden bg-white ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'p-[2px]' : ''}`}
+                                    className={`w-8 h-8 flex items-center justify-center text-center p-0.5 leading-tight break-words font-bold uppercase text-[8px] text-gray-700 ${productData.color_display_shape === 'square' ? 'rounded-lg' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'bg-transparent' : 'bg-white'}`}
                                     style={{ backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb') }}
                                   >
                                     {color.isTextOnly || color.is_text_only ? (
                                       <span>{color.name}</span>
                                     ) : (color.imagePath || color.image_path) ? (
                                       <img 
-                                        src={color.imagePath || color.image_path} 
+                                        src={resolveImageUrl(color.imagePath || color.image_path)} 
                                         alt={color.name} 
-                                        className="w-full h-full object-contain drop-shadow-sm"
+                                        className="w-full h-full object-cover"
                                       />
                                     ) : null}
                                   </div>
@@ -982,11 +995,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-10"
                             >
                               <div 
-                                className={`w-20 h-20 flex items-center justify-center text-center p-1 leading-tight break-words font-bold uppercase text-[10px] ${productData.color_display_shape === 'square' ? 'rounded-lg' : 'rounded-full'} transition-all duration-300 relative overflow-hidden bg-white ${
+                                className={`w-20 h-20 flex items-center justify-center text-center p-1 leading-tight break-words font-bold uppercase text-[10px] ${productData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'} transition-all duration-300 relative overflow-hidden ${
                                   isSelected 
                                     ? 'ring-2 ring-offset-2 ring-theme-primary border-0 scale-110 text-theme-primary' 
                                     : 'border border-gray-200 shadow-sm hover:scale-105 text-gray-600'
-                                } ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'p-1.5' : ''}`}
+                                } ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'bg-transparent' : 'bg-white'}`}
                                 style={{ 
                                   backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb')
                                 }}
@@ -995,9 +1008,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   <span>{color.name}</span>
                                 ) : (color.imagePath || color.image_path) ? (
                                   <img 
-                                    src={color.imagePath || color.image_path} 
+                                    src={resolveImageUrl(color.imagePath || color.image_path)} 
                                     alt={color.name} 
-                                    className="w-full h-full object-contain drop-shadow-sm"
+                                    className="w-full h-full object-cover"
                                   />
                                 ) : null}
                                 {/* Cross line if out of stock */}
@@ -1174,6 +1187,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
             <div className="border-t border-gray-100 bg-gray-50/50">
                
                {/* 1. Mais Detalhes (Especificações) */}
+               {showDetailsSection && (
                <div id="details" className="p-6 lg:p-10 border-b border-gray-200">
                  <div className="flex items-center gap-3 mb-6">
                    <Info className="text-icon" size={24} />
@@ -1207,17 +1221,33 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                    </table>
                  </div>
                </div>
+               )}
 
                {/* 2. Descrição */}
-               <div className="p-6 lg:p-10 border-b border-gray-200">
+               {showDescriptionSection && (
+               <div id="description" className="p-6 lg:p-10 border-b border-gray-200">
                  <div className="flex items-center gap-3 mb-6">
                    <Ruler className="text-icon" size={24} />
                    <h3 className="font-bold text-xl text-gray-900">Descrição</h3>
                  </div>
                  <div className="prose prose-theme-primary max-w-none text-gray-600">
-                   <p className="text-lg leading-relaxed">{product.description}</p>
+                   <p className="text-lg leading-relaxed">{productData.description}</p>
                  </div>
                </div>
+               )}
+
+               {showCopyImageSection && (
+               <div id="copy-image" className="p-6 lg:p-10 border-b border-gray-200 bg-white">
+                 <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
+                   <img
+                     src={copyImageUrl}
+                     alt={`${productData.name} - imagem copy`}
+                     className="w-full max-h-[960px] object-contain bg-white"
+                     loading="lazy"
+                   />
+                 </div>
+               </div>
+               )}
 
                {/* 3. Sugestões para você */}
                {relatedProducts.length > 0 && (

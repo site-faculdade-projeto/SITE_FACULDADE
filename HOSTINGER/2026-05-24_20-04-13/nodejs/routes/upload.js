@@ -1,0 +1,397 @@
+const express = require('express');
+const router = express.Router();
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const sharp = require('sharp');
+const { verifyAdminJwt } = require('../jwt');
+
+const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+const maxUploadSize = 20 * 1024 * 1024;
+const maxVideoUploadSize = 120 * 1024 * 1024;
+const blockedExtensions = new Set(['.php', '.js', '.exe']);
+const getExtension = (value) => path.extname(value || '').toLowerCase();
+const isAvifUpload = (file) => {
+  if (!file) return false;
+  const mime = String(file.mimetype || '').toLowerCase();
+  const extension = getExtension(file.originalname);
+  return mime === 'image/avif' || extension === '.avif';
+};
+const isBlockedExtension = (value) => blockedExtensions.has(getExtension(value));
+const fileFilter = (req, file, cb) => {
+  if (isBlockedExtension(file.originalname)) {
+    return cb(new Error('Tipo de arquivo não permitido.'), false);
+  }
+  if (file.mimetype && file.mimetype.startsWith('image/')) {
+    return cb(null, true);
+  }
+  return cb(new Error('Apenas imagens são permitidas!'), false);
+};
+const videoFileFilter = (req, file, cb) => {
+  if (isBlockedExtension(file.originalname)) {
+    return cb(new Error('Tipo de arquivo não permitido.'), false);
+  }
+  const extension = getExtension(file.originalname);
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (['video/mp4', 'video/webm', 'video/ogg'].includes(mime) || ['.mp4', '.webm', '.ogg'].includes(extension)) {
+    return cb(null, true);
+  }
+  return cb(new Error('Apenas vídeos MP4, WEBM ou OGG são permitidos!'), false);
+};
+const uploadBanner = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: fileFilter,
+  limits: {
+    fileSize: maxUploadSize
+  }
+});
+const uploadBannerVideo = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: videoFileFilter,
+  limits: {
+    fileSize: maxUploadSize
+  }
+});
+const uploadVisualVideo = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: videoFileFilter,
+  limits: {
+    fileSize: maxVideoUploadSize
+  }
+});
+
+const authenticateAdmin = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
+  }
+
+  verifyAdminJwt(token, async (err, decoded) => {
+    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (!decoded.isAdmin && !decoded.adminId) {
+      return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
+    }
+
+    try {
+      const db = require('../database');
+      const adminId = decoded.adminId || decoded.id;
+      const sessionId = decoded.sessionId;
+      if (!sessionId) {
+        return res.status(403).json({ success: false, message: 'Sessão inválida.' });
+      }
+
+      const [sessions] = await db.query(
+        'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
+        [adminId, sessionId]
+      );
+      if (sessions.length === 0) {
+        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
+      }
+
+      await db.query(
+        'UPDATE admin_sessions SET last_active = CURRENT_TIMESTAMP WHERE admin_id = ? AND session_token = ?',
+        [adminId, sessionId]
+      );
+
+      const [admins] = await db.query('SELECT id FROM admin_users WHERE id = ? AND is_active = 1', [adminId]);
+      if (admins.length === 0) {
+        return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
+      }
+
+      req.adminId = adminId;
+      next();
+    } catch (dbError) {
+      console.error('Database error in auth middleware:', dbError);
+      return res.status(500).json({ success: false, message: 'Erro interno no servidor.' });
+    }
+  });
+};
+
+router.post('/', authenticateAdmin, uploadBanner.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
+    }
+
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const uploadDir = path.join(uploadsRoot, 'banners');
+    ensureDir(uploadDir);
+    const fileName = `banner-${uniqueSuffix}.webp`;
+    const filePath = path.join(uploadDir, fileName);
+
+    await sharp(req.file.buffer)
+      .rotate()
+      .resize(2000, 2000, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toFile(filePath);
+
+    const imageUrl = `/uploads/banners/${fileName}`;
+    
+    res.json({
+      success: true,
+      message: 'Upload realizado com sucesso',
+      imageUrl: imageUrl
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem' });
+  }
+});
+
+router.post('/banner-video', authenticateAdmin, uploadBannerVideo.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const uploadDir = path.join(uploadsRoot, 'banners');
+    ensureDir(uploadDir);
+    const fileName = `banner-video-${uniqueSuffix}.mp4`;
+    const filePath = path.join(uploadDir, fileName);
+
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const videoUrl = `/uploads/banners/${fileName}`;
+
+    res.json({
+      success: true,
+      message: 'Upload realizado com sucesso',
+      videoUrl: videoUrl
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
+const slugify = (value) => {
+  return (value || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '') || 'imagem';
+};
+
+const ensureDir = (dirPath) => {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+};
+const toSafeVisualPath = (urlPath) => {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  const normalized = urlPath.startsWith('/uploads/visual/')
+    ? urlPath
+    : (urlPath.includes('/uploads/visual/') ? urlPath.substring(urlPath.indexOf('/uploads/visual/')) : '');
+  if (!normalized.startsWith('/uploads/visual/')) return '';
+  const relative = normalized.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relative);
+  const visualBase = path.resolve(uploadsRoot, 'visual');
+  if (!resolved.startsWith(visualBase)) return '';
+  return resolved;
+};
+const safeDeleteFile = async (filePath) => {
+  if (!filePath) return;
+  try {
+    await fs.promises.unlink(filePath);
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      throw error;
+    }
+  }
+};
+
+const uploadProduct = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: fileFilter,
+  limits: {
+    fileSize: maxUploadSize
+  }
+});
+
+router.post('/products', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
+    }
+
+    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
+    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const baseName = `${productSlug}-${uniqueSuffix}`;
+    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
+    ensureDir(uploadDir);
+
+    const mainFile = `${baseName}.webp`;
+    const thumbFile = `${baseName}-thumb.webp`;
+    const mainPath = path.join(uploadDir, mainFile);
+    const thumbPath = path.join(uploadDir, thumbFile);
+
+    if (req.body.variant === 'thumb') {
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 70 })
+        .toFile(thumbPath);
+    } else {
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(1000, 1000, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toFile(mainPath);
+
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 70 })
+        .toFile(thumbPath);
+    }
+
+    const imageUrl = req.body.variant === 'thumb'
+      ? ''
+      : `/uploads/products/${categorySlug}/${productSlug}/${mainFile}`;
+    const thumbUrl = `/uploads/products/${categorySlug}/${productSlug}/${thumbFile}`;
+
+    res.json({
+      success: true,
+      message: 'Upload realizado com sucesso',
+      imageUrl: imageUrl,
+      thumbUrl: thumbUrl
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem' });
+  }
+});
+
+router.post('/products-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
+    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const extension = getExtension(req.file.originalname) || '.mp4';
+    const fileName = `${productSlug}-video-${uniqueSuffix}${extension}`;
+    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
+    ensureDir(uploadDir);
+    const filePath = path.join(uploadDir, fileName);
+
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const videoUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
+
+    res.json({
+      success: true,
+      message: 'Upload de vídeo realizado com sucesso',
+      videoUrl: videoUrl
+    });
+  } catch (error) {
+    console.error('Video upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
+router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
+    }
+
+    const imageType = slugify(req.body.type || 'visual');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const baseName = `${imageType}-${uniqueSuffix}`;
+    const uploadDir = path.join(uploadsRoot, 'visual');
+    ensureDir(uploadDir);
+
+    const useAvifOutput = isAvifUpload(req.file);
+    const fileName = `${baseName}.${useAvifOutput ? 'avif' : 'webp'}`;
+    const filePath = path.join(uploadDir, fileName);
+    if (useAvifOutput) {
+      // Some AVIF files fail to decode with current sharp/libvips build.
+      // Persist original AVIF bytes to ensure upload compatibility.
+      await fs.promises.writeFile(filePath, req.file.buffer);
+    } else {
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toFile(filePath);
+    }
+
+    const imageUrl = `/uploads/visual/${fileName}`;
+
+    res.json({
+      success: true,
+      message: 'Upload realizado com sucesso',
+      imageUrl: imageUrl
+    });
+  } catch (error) {
+    console.error('Upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem' });
+  }
+});
+
+router.post('/visual-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const videoType = slugify(req.body.type || 'visual-video');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const extension = getExtension(req.file.originalname) || '.mp4';
+    const fileName = `${videoType}-${uniqueSuffix}${extension}`;
+    const uploadDir = path.join(uploadsRoot, 'visual');
+    ensureDir(uploadDir);
+    const filePath = path.join(uploadDir, fileName);
+
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const videoUrl = `/uploads/visual/${fileName}`;
+    res.json({
+      success: true,
+      message: 'Upload de vídeo realizado com sucesso',
+      videoUrl
+    });
+  } catch (error) {
+    console.error('Video upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
+router.delete('/visual', authenticateAdmin, async (req, res) => {
+  try {
+    const urlPath = req.body?.path || req.query?.path;
+    const filePath = toSafeVisualPath(urlPath);
+    if (!filePath) {
+      return res.status(400).json({ success: false, message: 'Caminho inválido' });
+    }
+    await safeDeleteFile(filePath);
+    res.json({ success: true, message: 'Imagem removida com sucesso' });
+  } catch (error) {
+    console.error('Delete error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao remover imagem' });
+  }
+});
+
+router.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+    const fileField = String(err.field || '');
+    const isVideoUpload = fileField === 'video' || String(req.path || '').includes('video');
+    const limitMB = isVideoUpload ? Math.round(maxVideoUploadSize / (1024 * 1024)) : Math.round(maxUploadSize / (1024 * 1024));
+    return res.status(413).json({ success: false, message: `Arquivo muito grande. Limite ${limitMB}MB.` });
+  }
+  if (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Erro ao fazer upload.' });
+  }
+  next();
+});
+
+module.exports = router;

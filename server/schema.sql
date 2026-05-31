@@ -62,6 +62,13 @@ CREATE TABLE IF NOT EXISTS brands (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS suppliers (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(120) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS products (
   id INT AUTO_INCREMENT PRIMARY KEY,
   category_id INT,
@@ -70,6 +77,7 @@ CREATE TABLE IF NOT EXISTS products (
   description TEXT,
   brand VARCHAR(120),
   brand_id INT,
+  supplier_id INT,
   price DECIMAL(10, 2) NOT NULL,
   promotional_price DECIMAL(10, 2),
   stock INT DEFAULT 0,
@@ -77,10 +85,15 @@ CREATE TABLE IF NOT EXISTS products (
   is_active BOOLEAN DEFAULT true,
   virtual_try_on_enabled BOOLEAN DEFAULT true,
   virtual_try_on_target VARCHAR(30) DEFAULT 'auto',
+  copy_image_path VARCHAR(255) NULL,
+  show_description BOOLEAN DEFAULT true,
+  show_details BOOLEAN DEFAULT true,
+  show_copy_image BOOLEAN DEFAULT true,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
-  FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE SET NULL
+  FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE SET NULL,
+  FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS product_images (

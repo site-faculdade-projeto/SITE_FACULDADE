@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -452,9 +452,41 @@ app.use('/api/analytics', analyticsRoutes);
 // Initialize and patch DB on startup
 const initializeDb = async () => {
   try {
+    const ensureColumn = async (table, column, definition) => {
+      const [rows] = await db.query(
+        `SELECT COUNT(*) as count
+         FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+        [table, column]
+      );
+
+      if (rows[0].count === 0) {
+        await db.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+        console.log(`[Startup] Added ${table}.${column}.`);
+      }
+    };
+
     // Ensure cpf column is nullable
     await db.query('ALTER TABLE users MODIFY cpf CHAR(11) UNIQUE NULL');
     console.log('[Startup] Verified/Updated users.cpf to be nullable.');
+
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS suppliers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(120) NOT NULL UNIQUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('[Startup] Verified suppliers table.');
+
+    await ensureColumn('products', 'supplier_id', 'INT NULL');
+
+    await db.query(`
+      ALTER TABLE products
+      ADD CONSTRAINT fk_products_supplier_id
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
+    `).catch(() => {});
     
     // Clear existing dummy CPFs
     await db.query('UPDATE users SET cpf = NULL WHERE cpf = "00000000000" OR (cpf LIKE "17%" AND length(cpf) = 11)');
