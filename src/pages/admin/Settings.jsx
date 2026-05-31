@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -419,6 +419,25 @@ const SettingsManager = () => {
     italic: false,
     uppercase: true
   });
+  const getDefaultProductCardTextStyle = (overrides = {}) => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 12,
+    color: '#111827',
+    fontWeight: 700,
+    italic: false,
+    uppercase: false,
+    ...overrides
+  });
+  const getDefaultProductCardStyle = () => ({
+    supplierText: getDefaultProductCardTextStyle({ fontSize: 12, uppercase: true }),
+    titleText: getDefaultProductCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }),
+    detailBrandText: getDefaultProductCardTextStyle({ fontSize: 14, uppercase: true, color: '#9ca3af' }),
+    detailBrandLink: {
+      url: '',
+      openInNewTab: false
+    },
+    colorSwatchSize: 32
+  });
   const getDefaultNavBackground = () => ({
     type: 'gradient',
     solid: '#dc2626',
@@ -427,6 +446,8 @@ const SettingsManager = () => {
     image: '',
     iconSize: 40,
     textSize: 11,
+    textColor: '#ffffff',
+    textHoverColor: '#fde68a',
     heightPx: 96,
     contentMode: 'both'
   });
@@ -658,6 +679,7 @@ const SettingsManager = () => {
     mercadolivreUrl: '',
     amazonUrl: '',
     homeButtonsEffects: getDefaultHomeButtonsEffects(),
+    productCardStyle: getDefaultProductCardStyle(),
     homeLooseCardsEnabled: true,
     searchBarStyle: getDefaultSearchBarStyle(),
     headerStarsEffect: getDefaultHeaderStarsEffect(),
@@ -723,6 +745,9 @@ const SettingsManager = () => {
   const [navTextSizeDraft, setNavTextSizeDraft] = useState('11');
   const [navHeightDraft, setNavHeightDraft] = useState('96');
   const [headerMenuHeightDraft, setHeaderMenuHeightDraft] = useState('132');
+  const [productCardBrandFontSizeDraft, setProductCardBrandFontSizeDraft] = useState('12');
+  const [productCardTitleFontSizeDraft, setProductCardTitleFontSizeDraft] = useState('16');
+  const [productDetailBrandFontSizeDraft, setProductDetailBrandFontSizeDraft] = useState('14');
   const [expandedVisualBlocks, setExpandedVisualBlocks] = useState({});
   const [expandedEmailBlocks, setExpandedEmailBlocks] = useState({});
   const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
@@ -898,6 +923,8 @@ const SettingsManager = () => {
         image: value.image || '',
         iconSize: Math.max(20, Math.min(64, Number(value.iconSize) || 40)),
         textSize: Math.max(9, Math.min(24, Number(value.textSize) || 11)),
+        textColor: value.textColor || '#ffffff',
+        textHoverColor: value.textHoverColor || '#fde68a',
         heightPx: Math.max(40, Math.min(180, Number(value.heightPx) || 96)),
         contentMode: ['both', 'text_only', 'icon_only'].includes(value.contentMode) ? value.contentMode : 'both'
       };
@@ -906,6 +933,33 @@ const SettingsManager = () => {
       return { ...getDefaultNavBackground(), type: 'image', image: value };
     }
     return getDefaultNavBackground();
+  };
+  const normalizeProductCardTextStyle = (value, fallback) => {
+    const base = fallback || getDefaultProductCardTextStyle();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      ...base,
+      fontFamily: value.fontFamily || base.fontFamily,
+      fontSize: Math.max(8, Math.min(40, Number(value.fontSize) || base.fontSize)),
+      color: value.color || base.color,
+      fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
+      italic: Boolean(value.italic),
+      uppercase: value.uppercase !== false
+    };
+  };
+  const normalizeProductCardStyle = (value) => {
+    const base = getDefaultProductCardStyle();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      supplierText: normalizeProductCardTextStyle(value.supplierText, base.supplierText),
+      titleText: normalizeProductCardTextStyle(value.titleText, base.titleText),
+      detailBrandText: normalizeProductCardTextStyle(value.detailBrandText, base.detailBrandText),
+      detailBrandLink: {
+        url: String(value.detailBrandLink?.url || '').trim(),
+        openInNewTab: Boolean(value.detailBrandLink?.openInNewTab)
+      },
+      colorSwatchSize: Math.max(18, Math.min(60, Number(value.colorSwatchSize) || base.colorSwatchSize))
+    };
   };
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
@@ -1039,6 +1093,7 @@ const SettingsManager = () => {
         navItems: mergeNavItemsWithCategories(settings.navItems || [], categories, settings.navHiddenIds || []),
         navHiddenIds: settings.navHiddenIds || [],
         homeButtonsEffects: settings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
+        productCardStyle: normalizeProductCardStyle(settings.productCardStyle),
         homeLooseCardsEnabled: toBooleanSetting(settings.homeLooseCardsEnabled, true),
         productAddButtonMode: settings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
         searchBarStyle: settings.searchBarStyle || getDefaultSearchBarStyle(),
@@ -1125,7 +1180,8 @@ const SettingsManager = () => {
       navItems: formData.navItems,
       navHiddenIds: formData.navHiddenIds || [],
       navBackground: formData.navBackground || getDefaultNavBackground(),
-      headerFrieze: formData.headerFrieze || getDefaultHeaderFrieze()
+      headerFrieze: formData.headerFrieze || getDefaultHeaderFrieze(),
+      homeButtonsEffects: formData.homeButtonsEffects || getDefaultHomeButtonsEffects()
     };
     await updateSettings(nextSettings);
     const previousPath = getVisualPath(getNavBackgroundImage(settings?.navBackground));
@@ -1680,6 +1736,31 @@ const SettingsManager = () => {
       }
     }));
   };
+  const updateProductCardStyle = (value) => {
+    setFormData((prev) => ({
+      ...prev,
+      productCardStyle: {
+        ...getDefaultProductCardStyle(),
+        ...(prev.productCardStyle || {}),
+        ...value
+      }
+    }));
+  };
+  const updateProductCardTextStyle = (key, value) => {
+    setFormData((prev) => {
+      const current = normalizeProductCardStyle(prev.productCardStyle);
+      return {
+        ...prev,
+        productCardStyle: {
+          ...current,
+          [key]: {
+            ...current[key],
+            ...value
+          }
+        }
+      };
+    });
+  };
   const handleAddButtonIconUpload = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1995,7 +2076,7 @@ const SettingsManager = () => {
       footerBackground: formData.footerBackground,
       footerTextColor: formData.footerTextColor,
       scrollbar: formData.scrollbar,
-      homeButtonsEffects: formData.homeButtonsEffects,
+      productCardStyle: normalizeProductCardStyle(formData.productCardStyle),
       homeLooseCardsEnabled: toBooleanSetting(formData.homeLooseCardsEnabled, true),
       productAddButtonMode: formData.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: formData.searchBarStyle,
@@ -2033,6 +2114,7 @@ const SettingsManager = () => {
       footerBackground: nextSettings.footerBackground || getDefaultFooterBackground(),
       footerTextColor: nextSettings.footerTextColor || '#ffffff',
       homeButtonsEffects: nextSettings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
+      productCardStyle: normalizeProductCardStyle(nextSettings.productCardStyle),
       homeLooseCardsEnabled: toBooleanSetting(nextSettings.homeLooseCardsEnabled, true),
       productAddButtonMode: nextSettings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
       searchBarStyle: nextSettings.searchBarStyle || getDefaultSearchBarStyle(),
@@ -2267,6 +2349,11 @@ const SettingsManager = () => {
       : { ...getDefaultHeaderBackground(), ...(bg || {}) };
   })();
   const headerMenuHeightPx = Math.max(72, Math.min(260, Number(normalizedHeaderBackgroundForDraft.menuHeightPx) || 132));
+  const productCardStyle = normalizeProductCardStyle(formData.productCardStyle);
+  const productCardSupplierTextStyle = productCardStyle.supplierText;
+  const productCardTitleTextStyle = productCardStyle.titleText;
+  const productDetailBrandTextStyle = productCardStyle.detailBrandText;
+  const productCardSwatchSize = productCardStyle.colorSwatchSize;
   useEffect(() => {
     setTopBarScaleDraft(String(topBarBackgroundScale));
   }, [topBarBackgroundScale]);
@@ -2284,6 +2371,15 @@ const SettingsManager = () => {
   useEffect(() => {
     setHeaderMenuHeightDraft(String(headerMenuHeightPx));
   }, [headerMenuHeightPx]);
+  useEffect(() => {
+    setProductCardBrandFontSizeDraft(String(productCardSupplierTextStyle.fontSize));
+  }, [productCardSupplierTextStyle.fontSize]);
+  useEffect(() => {
+    setProductCardTitleFontSizeDraft(String(productCardTitleTextStyle.fontSize));
+  }, [productCardTitleTextStyle.fontSize]);
+  useEffect(() => {
+    setProductDetailBrandFontSizeDraft(String(productDetailBrandTextStyle.fontSize));
+  }, [productDetailBrandTextStyle.fontSize]);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncViewportWidth = () => setSettingsViewportWidth(window.innerWidth || 1920);
@@ -2334,6 +2430,24 @@ const SettingsManager = () => {
     const nextValue = Number.isFinite(numeric) ? Math.max(72, Math.min(260, numeric)) : headerMenuHeightPx;
     updateHeaderBackground({ menuHeightPx: nextValue });
     setHeaderMenuHeightDraft(String(nextValue));
+  };
+  const commitProductCardBrandFontSizeDraft = () => {
+    const numeric = Number(productCardBrandFontSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(8, Math.min(40, numeric)) : productCardSupplierTextStyle.fontSize;
+    updateProductCardTextStyle('supplierText', { fontSize: nextValue });
+    setProductCardBrandFontSizeDraft(String(nextValue));
+  };
+  const commitProductCardTitleFontSizeDraft = () => {
+    const numeric = Number(productCardTitleFontSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(8, Math.min(40, numeric)) : productCardTitleTextStyle.fontSize;
+    updateProductCardTextStyle('titleText', { fontSize: nextValue });
+    setProductCardTitleFontSizeDraft(String(nextValue));
+  };
+  const commitProductDetailBrandFontSizeDraft = () => {
+    const numeric = Number(productDetailBrandFontSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(8, Math.min(40, numeric)) : productDetailBrandTextStyle.fontSize;
+    updateProductCardTextStyle('detailBrandText', { fontSize: nextValue });
+    setProductDetailBrandFontSizeDraft(String(nextValue));
   };
   const topBarTextStyle = { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) };
   const topBarTextColor = topBarTextStyle.color || formData.topBarTextColor || getDefaultTopBarTextColor();
@@ -2747,6 +2861,8 @@ const SettingsManager = () => {
                 const navIconSize = Math.max(20, Math.min(64, Number(normalizedBg.iconSize) || 40));
                 const navTextSize = Math.max(9, Math.min(24, Number(normalizedBg.textSize) || 11));
                 const navHeightPx = Math.max(40, Math.min(180, Number(normalizedBg.heightPx) || 96));
+                const navTextColor = normalizedBg.textColor || '#ffffff';
+                const navTextHoverColor = normalizedBg.textHoverColor || '#fde68a';
                 const navContentMode = ['both', 'text_only', 'icon_only'].includes(normalizedBg.contentMode) ? normalizedBg.contentMode : 'both';
 
                 return (
@@ -2912,6 +3028,27 @@ const SettingsManager = () => {
                         />
                       </div>
 
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <div className="flex items-center gap-3">
+                          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-40">Cor padrão do texto</label>
+                          <input
+                            type="color"
+                            value={navTextColor}
+                            onChange={(e) => updateNavBackground({ textColor: e.target.value })}
+                            className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                          />
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-40">Cor do texto no hover</label>
+                          <input
+                            type="color"
+                            value={navTextHoverColor}
+                            onChange={(e) => updateNavBackground({ textHoverColor: e.target.value })}
+                            className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                          />
+                        </div>
+                      </div>
+
                       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                         <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Altura da barra de navegação (px)</label>
                         <div className="w-full sm:w-72">
@@ -2943,6 +3080,86 @@ const SettingsManager = () => {
                           }}
                           className="w-20 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                         />
+                      </div>
+
+                      <div className="pt-3 border-t border-gray-200 dark:border-gray-800">
+                        <p className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">Efeitos visuais dos botões</p>
+                        <div className="space-y-4 p-4 bg-white rounded-lg border border-gray-200 dark:bg-gray-950/40 dark:border-gray-800">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                            <label className="text-sm text-gray-600 dark:text-gray-300 w-24">Estilo</label>
+                            <select
+                              value={homeButtonsEffects.variant || 'classic'}
+                              onChange={(e) => updateHomeButtonsEffects({ variant: e.target.value })}
+                              className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              <option value="classic">Clássico</option>
+                              <option value="soft">Suave</option>
+                              <option value="none">Desativado</option>
+                            </select>
+                          </div>
+
+                          <div className="grid md:grid-cols-3 gap-4">
+                            <div className="flex items-center gap-3">
+                              <label className="text-sm text-gray-600 dark:text-gray-300">Shimmer</label>
+                              <input
+                                type="color"
+                                value={homeButtonsEffects.shimmerColor || '#ffffff'}
+                                onChange={(e) => updateHomeButtonsEffects({ shimmerColor: e.target.value })}
+                                className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer"
+                              />
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <label className="text-sm text-gray-600 dark:text-gray-300">Borda</label>
+                              <input
+                                type="color"
+                                value={homeButtonsEffects.borderColor || '#facc15'}
+                                onChange={(e) => updateHomeButtonsEffects({ borderColor: e.target.value })}
+                                disabled={homeButtonsEffects.disableBorder}
+                                className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer disabled:opacity-50"
+                              />
+                              <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                                <input
+                                  type="checkbox"
+                                  checked={homeButtonsEffects.disableBorder || false}
+                                  onChange={(e) => updateHomeButtonsEffects({ disableBorder: e.target.checked })}
+                                  className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                                />
+                                Desativar
+                              </label>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <label className="text-sm text-gray-600 dark:text-gray-300">Glow</label>
+                              <input
+                                type="color"
+                                value={homeButtonsEffects.glowColor || '#f59e0b'}
+                                onChange={(e) => updateHomeButtonsEffects({ glowColor: e.target.value })}
+                                className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-4">
+                            <label className="text-sm text-gray-600 dark:text-gray-300">Intensidade</label>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={homeButtonsEffectsIntensity}
+                              onChange={(e) => updateHomeButtonsEffects({ intensity: Number(e.target.value) })}
+                              className="w-40 accent-theme-primary"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="1"
+                              value={homeButtonsEffectsIntensity}
+                              onChange={(e) => updateHomeButtonsEffects({ intensity: Number(e.target.value) })}
+                              className="w-24 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -5497,6 +5714,275 @@ const SettingsManager = () => {
                   </p>
                 </div>
               </div>
+              <div className="rounded-lg border border-gray-200 p-3 space-y-4 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Textos e cores do card do produto</p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+                    <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Marca no card</p>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={productCardSupplierTextStyle.fontFamily}
+                        onChange={(e) => updateProductCardTextStyle('supplierText', { fontFamily: e.target.value })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                        <option value='"Arial", sans-serif'>Arial</option>
+                        <option value='"Georgia", serif'>Georgia</option>
+                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                        <option value='"Poppins", sans-serif'>Poppins</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                        <input
+                          type="number"
+                          min="8"
+                          max="40"
+                          step="1"
+                          value={productCardBrandFontSizeDraft}
+                          onChange={(e) => setProductCardBrandFontSizeDraft(e.target.value)}
+                          onBlur={commitProductCardBrandFontSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                        <input
+                          type="color"
+                          value={productCardSupplierTextStyle.color}
+                          onChange={(e) => updateProductCardTextStyle('supplierText', { color: e.target.value })}
+                          className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Number(productCardSupplierTextStyle.fontWeight) >= 700}
+                          onChange={(e) => updateProductCardTextStyle('supplierText', { fontWeight: e.target.checked ? 700 : 400 })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Negrito
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productCardSupplierTextStyle.italic)}
+                          onChange={(e) => updateProductCardTextStyle('supplierText', { italic: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Itálico
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={productCardSupplierTextStyle.uppercase !== false}
+                          onChange={(e) => updateProductCardTextStyle('supplierText', { uppercase: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Maiúsculas
+                      </label>
+                    </div>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+                    <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Descrição do card (título)</p>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={productCardTitleTextStyle.fontFamily}
+                        onChange={(e) => updateProductCardTextStyle('titleText', { fontFamily: e.target.value })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                        <option value='"Arial", sans-serif'>Arial</option>
+                        <option value='"Georgia", serif'>Georgia</option>
+                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                        <option value='"Poppins", sans-serif'>Poppins</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                        <input
+                          type="number"
+                          min="8"
+                          max="40"
+                          step="1"
+                          value={productCardTitleFontSizeDraft}
+                          onChange={(e) => setProductCardTitleFontSizeDraft(e.target.value)}
+                          onBlur={commitProductCardTitleFontSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                        <input
+                          type="color"
+                          value={productCardTitleTextStyle.color}
+                          onChange={(e) => updateProductCardTextStyle('titleText', { color: e.target.value })}
+                          className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Number(productCardTitleTextStyle.fontWeight) >= 700}
+                          onChange={(e) => updateProductCardTextStyle('titleText', { fontWeight: e.target.checked ? 700 : 400 })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Negrito
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productCardTitleTextStyle.italic)}
+                          onChange={(e) => updateProductCardTextStyle('titleText', { italic: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Itálico
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productCardTitleTextStyle.uppercase)}
+                          onChange={(e) => updateProductCardTextStyle('titleText', { uppercase: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Maiúsculas
+                      </label>
+                    </div>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+                    <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Marca na página do produto</p>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={productDetailBrandTextStyle.fontFamily}
+                        onChange={(e) => updateProductCardTextStyle('detailBrandText', { fontFamily: e.target.value })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                        <option value='"Arial", sans-serif'>Arial</option>
+                        <option value='"Georgia", serif'>Georgia</option>
+                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                        <option value='"Poppins", sans-serif'>Poppins</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                        <input
+                          type="number"
+                          min="8"
+                          max="40"
+                          step="1"
+                          value={productDetailBrandFontSizeDraft}
+                          onChange={(e) => setProductDetailBrandFontSizeDraft(e.target.value)}
+                          onBlur={commitProductDetailBrandFontSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                        <input
+                          type="color"
+                          value={productDetailBrandTextStyle.color}
+                          onChange={(e) => updateProductCardTextStyle('detailBrandText', { color: e.target.value })}
+                          className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Number(productDetailBrandTextStyle.fontWeight) >= 700}
+                          onChange={(e) => updateProductCardTextStyle('detailBrandText', { fontWeight: e.target.checked ? 700 : 400 })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Negrito
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productDetailBrandTextStyle.italic)}
+                          onChange={(e) => updateProductCardTextStyle('detailBrandText', { italic: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Itálico
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productDetailBrandTextStyle.uppercase)}
+                          onChange={(e) => updateProductCardTextStyle('detailBrandText', { uppercase: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Maiúsculas
+                      </label>
+                    </div>
+                    <div className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-800">
+                      <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400">Link ao clicar na marca</label>
+                      <input
+                        type="text"
+                        value={productCardStyle.detailBrandLink?.url || ''}
+                        onChange={(e) => updateProductCardStyle({ detailBrandLink: { ...(productCardStyle.detailBrandLink || {}), url: e.target.value } })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        placeholder="Ex: /categoria/perfumes ou https://..."
+                      />
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productCardStyle.detailBrandLink?.openInNewTab)}
+                          onChange={(e) => updateProductCardStyle({ detailBrandLink: { ...(productCardStyle.detailBrandLink || {}), openInNewTab: e.target.checked } })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Abrir em nova aba
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho das cores no card (px)</label>
+                  <div className="w-full sm:w-72 flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="18"
+                      max="60"
+                      step="1"
+                      value={productCardSwatchSize}
+                      onChange={(e) => updateProductCardStyle({ colorSwatchSize: Number(e.target.value) })}
+                      className="w-full accent-theme-primary"
+                    />
+                    <input
+                      type="number"
+                      min="18"
+                      max="60"
+                      step="1"
+                      value={productCardSwatchSize}
+                      onChange={(e) => updateProductCardStyle({ colorSwatchSize: Number(e.target.value) })}
+                      className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                </div>
+              </div>
               {(homeButtonsEffects.addIcon || 'shopping_cart') === 'custom' ? (
                 <div className="rounded-lg border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
                   <label className="block text-xs font-semibold text-gray-600 mb-2 dark:text-gray-300">Upload do ícone personalizado</label>
@@ -5731,82 +6217,6 @@ const SettingsManager = () => {
                     )}
                   </div>
                 ) : null}
-              </div>
-              <div className="space-y-4 p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 border dark:border-gray-800">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <label className="text-sm text-gray-600 dark:text-gray-300 w-24">Estilo</label>
-                  <select
-                    value={homeButtonsEffects.variant || 'classic'}
-                    onChange={(e) => updateHomeButtonsEffects({ variant: e.target.value })}
-                    className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                  >
-                    <option value="classic">Clássico</option>
-                    <option value="soft">Suave</option>
-                    <option value="none">Desativado</option>
-                  </select>
-                </div>
-
-                <div className="grid md:grid-cols-3 gap-4">
-                  <div className="flex items-center gap-3">
-                    <label className="text-sm text-gray-600 dark:text-gray-300">Shimmer</label>
-                    <input
-                      type="color"
-                      value={homeButtonsEffects.shimmerColor || '#ffffff'}
-                      onChange={(e) => updateHomeButtonsEffects({ shimmerColor: e.target.value })}
-                      className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer"
-                    />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <label className="text-sm text-gray-600 dark:text-gray-300">Borda</label>
-                    <input
-                      type="color"
-                      value={homeButtonsEffects.borderColor || '#facc15'}
-                      onChange={(e) => updateHomeButtonsEffects({ borderColor: e.target.value })}
-                      disabled={homeButtonsEffects.disableBorder}
-                      className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer disabled:opacity-50"
-                    />
-                    <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                      <input
-                        type="checkbox"
-                        checked={homeButtonsEffects.disableBorder || false}
-                        onChange={(e) => updateHomeButtonsEffects({ disableBorder: e.target.checked })}
-                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
-                    />
-                      Desativar
-                    </label>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <label className="text-sm text-gray-600 dark:text-gray-300">Glow</label>
-                    <input
-                      type="color"
-                      value={homeButtonsEffects.glowColor || '#f59e0b'}
-                      onChange={(e) => updateHomeButtonsEffects({ glowColor: e.target.value })}
-                      className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800 cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="text-sm text-gray-600 dark:text-gray-300">Intensidade</label>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={homeButtonsEffectsIntensity}
-                    onChange={(e) => updateHomeButtonsEffects({ intensity: Number(e.target.value) })}
-                    className="w-40 accent-theme-primary"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="1"
-                    value={homeButtonsEffectsIntensity}
-                    onChange={(e) => updateHomeButtonsEffects({ intensity: Number(e.target.value) })}
-                    className="w-24 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                  />
-                </div>
               </div>
               </>
               ) : null}

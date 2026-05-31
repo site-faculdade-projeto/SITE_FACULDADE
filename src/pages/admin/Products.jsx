@@ -89,6 +89,31 @@ const AdminProducts = () => {
       .replace(/(^-|-$)+/g, '') || 'produto';
   };
 
+  const getColorDisplayMode = (shape, svgPath) => {
+    if (shape === 'svg' && svgPath) return 'svg';
+    return shape === 'square' ? 'square' : 'round';
+  };
+
+  const getColorImageFitClass = (fitMode) => {
+    return fitMode === 'contain' ? 'object-contain' : 'object-cover';
+  };
+
+  const getSvgMaskStyle = (svgPath) => {
+    const resolvedPath = resolveImageUrl(svgPath);
+    if (!resolvedPath) return null;
+
+    return {
+      WebkitMaskImage: `url("${resolvedPath}")`,
+      maskImage: `url("${resolvedPath}")`,
+      WebkitMaskRepeat: 'no-repeat',
+      maskRepeat: 'no-repeat',
+      WebkitMaskPosition: 'center',
+      maskPosition: 'center',
+      WebkitMaskSize: 'contain',
+      maskSize: 'contain'
+    };
+  };
+
   const createEditorId = () => `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   const normalizeImages = (images) => {
@@ -106,7 +131,7 @@ const AdminProducts = () => {
     });
   };
 
-  const normalizeColors = (colors, images = []) => {
+  const normalizeColors = (colors, images = [], displayDefaults = {}) => {
     if (!Array.isArray(colors)) return [];
 
     return colors.map((color) => {
@@ -119,6 +144,9 @@ const AdminProducts = () => {
 
       return {
         ...color,
+        displayShape: color.displayShape || color.display_shape || displayDefaults.displayShape || 'round',
+        displaySvgPath: color.displaySvgPath || color.display_svg_path || displayDefaults.displaySvgPath || '',
+        imageFit: color.imageFit || color.image_fit || displayDefaults.imageFit || 'cover',
         linkedImagePath: explicitLinkedPath || matchedImage?.url || matchedImage?.thumb || '',
         linkedImageEditorId: matchedImage?.editorId || null
       };
@@ -198,6 +226,8 @@ const AdminProducts = () => {
     videos: [],
     colors: [],
     color_display_shape: 'round',
+    color_display_svg_path: '',
+    color_image_fit: 'cover',
     specs: [{ label: '', value: '' }],
     weight: '',
     width: '',
@@ -419,6 +449,8 @@ const AdminProducts = () => {
         box_value: '',
         box_quantity: '',
       color_display_shape: 'round',
+      color_display_svg_path: '',
+      color_image_fit: 'cover',
       copy_image_path: '',
       show_description: true,
       show_details: true,
@@ -524,6 +556,8 @@ const AdminProducts = () => {
       box_value: product.boxValue || product.box_value || '',
       box_quantity: product.boxQuantity || product.box_quantity || '',
       color_display_shape: product.color_display_shape || 'round',
+      color_display_svg_path: product.color_display_svg_path || '',
+      color_image_fit: product.color_image_fit || 'cover',
       copy_image_path: product.copyImage || product.copy_image_path || '',
       show_description: product.showDescription !== undefined ? !!product.showDescription : true,
       show_details: product.showDetails !== undefined ? !!product.showDetails : true,
@@ -532,6 +566,13 @@ const AdminProducts = () => {
       virtual_try_on_target: product.virtualTryOnTarget || 'auto',
       is_active: product.isActive !== undefined ? product.isActive : true
     };
+
+    const initialColorDisplayDefaults = {
+      displayShape: initialData.color_display_shape || 'round',
+      displaySvgPath: initialData.color_display_svg_path || '',
+      imageFit: initialData.color_image_fit || 'cover'
+    };
+    initialData.colors = normalizeColors(initialData.colors, initialData.images, initialColorDisplayDefaults);
 
     setFormData(initialData);
     setInitialFormData(initialData);
@@ -567,6 +608,11 @@ const AdminProducts = () => {
         }
 
         const normalizedImages = normalizeImages(imagesToUse);
+        const mergedColorDisplayDefaults = {
+          displayShape: freshData.color_display_shape || product.color_display_shape || 'round',
+          displaySvgPath: freshData.color_display_svg_path || product.color_display_svg_path || '',
+          imageFit: freshData.color_image_fit || product.color_image_fit || 'cover'
+        };
         const mergedData = {
           ...initialData,
           brand_id: freshData.brandId ? String(freshData.brandId) : (freshData.brand_id ? String(freshData.brand_id) : initialData.brand_id),
@@ -575,8 +621,10 @@ const AdminProducts = () => {
           description: freshData.description || '',
           images: normalizedImages,
           videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
-          colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages),
+          colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages, mergedColorDisplayDefaults),
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
+          color_display_svg_path: freshData.color_display_svg_path || product.color_display_svg_path || '',
+          color_image_fit: freshData.color_image_fit || product.color_image_fit || 'cover',
           copy_image_path: freshData.copyImage || freshData.copy_image_path || product.copyImage || product.copy_image_path || '',
           show_description: freshData.showDescription !== undefined ? !!freshData.showDescription : (product.showDescription !== undefined ? !!product.showDescription : true),
           show_details: freshData.showDetails !== undefined ? !!freshData.showDetails : (product.showDetails !== undefined ? !!product.showDetails : true),
@@ -701,6 +749,9 @@ const AdminProducts = () => {
             sortOrder: index,
             price: c.price ? parseFloat(c.price) : null,
             promotionalPrice: c.promotionalPrice ? parseFloat(c.promotionalPrice) : null,
+            displayShape: c.displayShape || c.display_shape || 'round',
+            displaySvgPath: c.displaySvgPath || c.display_svg_path || '',
+            imageFit: c.imageFit || c.image_fit || 'cover',
           };
         }),
         specs: formData.specs.filter(s => s.label && s.value), // Clean empty specs
@@ -710,6 +761,9 @@ const AdminProducts = () => {
         depth: formData.depth ? parseFloat(formData.depth) : null,
         shipping_category: formData.shipping_category,
         fiscal_class: formData.fiscal_class,
+        color_display_shape: formData.color_display_shape || 'round',
+        color_display_svg_path: formData.color_display_svg_path?.trim() || '',
+        color_image_fit: formData.color_image_fit || 'cover',
         virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
         virtual_try_on_target: formData.virtual_try_on_target || 'auto'
       };
@@ -734,7 +788,7 @@ const AdminProducts = () => {
           stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', colors: [], copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -1153,6 +1207,9 @@ const AdminProducts = () => {
             promotionalPrice: '',
             imagePath: '',
             thumbPath: '',
+            displayShape: 'round',
+            displaySvgPath: '',
+            imageFit: 'cover',
             linkedImagePath: linkedImage?.url || linkedImage?.thumb || '',
             linkedImageEditorId: linkedImage?.editorId || null,
             isTextOnly: false,
@@ -1317,6 +1374,41 @@ const AdminProducts = () => {
     }
   };
 
+  const handleColorSvgUpload = async (e, index) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const category = categories.find((cat) => cat.id === Number(formData.category_id));
+    const categorySlug = category?.slug || slugify(category?.name || 'sem-categoria');
+    const productSlug = slugify(formData.name || 'produto');
+
+    const formUpload = new FormData();
+    formUpload.append('image', file);
+    formUpload.append('category_slug', categorySlug);
+    formUpload.append('product_slug', productSlug);
+    formUpload.append('product_name', formData.name || 'produto');
+
+    setUploadingImage(true);
+    try {
+      const response = await axios.post('/api/upload/products-shape-svg', formUpload, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      if (response.data.success) {
+        updateColorField(index, 'displaySvgPath', response.data.imageUrl || '');
+        updateColorField(index, 'displayShape', 'svg');
+        toast({ title: "SVG do formato enviado com sucesso!" });
+      }
+    } catch (error) {
+      toast({ title: "Erro ao enviar SVG do formato", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
   const handleCopyImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -1374,16 +1466,31 @@ const AdminProducts = () => {
     try {
       const response = await axios.post('/api/products/copy-folders', {
         productIds: filteredProducts.map((product) => product.id)
+      }, {
+        responseType: 'blob'
       });
 
+      const contentDisposition = response.headers['content-disposition'] || '';
+      const fileNameMatch = contentDisposition.match(/filename="?([^"]+)"?/i);
+      const fileName = fileNameMatch?.[1] || `pastas-copy-${Date.now()}.zip`;
+      const blob = new Blob([response.data], { type: 'application/zip' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+
       toast({
-        title: "Pastas Copy geradas",
-        description: response.data?.rootPath || "As pastas foram criadas na area de trabalho."
+        title: "Download iniciado",
+        description: "O arquivo ZIP das Pastas Copy foi baixado para este dispositivo."
       });
     } catch (error) {
       toast({
         title: "Erro",
-        description: error.response?.data?.message || "Nao foi possivel gerar as Pastas Copy.",
+        description: "Nao foi possivel gerar o arquivo ZIP das Pastas Copy.",
         variant: "destructive"
       });
     } finally {
@@ -1465,41 +1572,75 @@ const AdminProducts = () => {
 
   const getColorSectionKey = (image, color, index) => `${image.editorId}-${color?.id || `draft-${index}`}`;
 
+  const renderColorSwatch = (color, options = {}) => {
+    const fallbackShape = options.fallbackShape ?? formData.color_display_shape ?? 'round';
+    const fallbackSvgPath = options.fallbackSvgPath ?? formData.color_display_svg_path ?? '';
+    const fallbackFitMode = options.fallbackFitMode ?? formData.color_image_fit ?? 'cover';
+    const shapeMode = getColorDisplayMode(
+      options.shape ?? color?.displayShape ?? color?.display_shape ?? fallbackShape,
+      options.svgPath ?? color?.displaySvgPath ?? color?.display_svg_path ?? fallbackSvgPath
+    );
+    const fitClass = getColorImageFitClass(options.fitMode ?? color?.imageFit ?? color?.image_fit ?? fallbackFitMode);
+    const svgMaskStyle = getSvgMaskStyle(options.svgPath ?? color?.displaySvgPath ?? color?.display_svg_path ?? fallbackSvgPath);
+    const isTextOnly = Boolean(color?.isTextOnly || color?.is_text_only);
+    const imagePath = color?.imagePath || color?.image_path || '';
+    const colorHex = color?.colorHex || color?.color_hex || '#e5e7eb';
+    const sizeClass = options.sizeClass || 'w-20 h-20';
+    const roundedClass = shapeMode === 'square' ? 'rounded-xl' : 'rounded-full';
+
+    if (isTextOnly) {
+      return (
+        <span className={`relative ${sizeClass} shrink-0 flex items-center justify-center overflow-hidden border border-gray-200 bg-gray-50 px-1 text-center text-gray-700 shadow-inner ${roundedClass}`}>
+          <span className={`${options.textClass || 'text-xs'} font-bold leading-tight break-words`}>
+            {color?.name || 'TXT'}
+          </span>
+        </span>
+      );
+    }
+
+    if (shapeMode === 'svg' && svgMaskStyle) {
+      return (
+        <span className={`relative ${sizeClass} shrink-0 flex items-center justify-center overflow-hidden`}>
+          {imagePath ? (
+            <img
+              src={resolveImageUrl(imagePath)}
+              alt={color?.name || 'Cor'}
+              className={`w-full h-full ${fitClass}`}
+              style={svgMaskStyle}
+            />
+          ) : (
+            <span className="block w-full h-full" style={{ ...svgMaskStyle, backgroundColor: colorHex }} />
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <span className={`relative ${sizeClass} shrink-0 flex items-center justify-center overflow-hidden border border-gray-200 shadow-inner ${imagePath ? 'bg-transparent' : 'bg-white'} ${roundedClass}`}>
+        {imagePath ? (
+          <img
+            src={resolveImageUrl(imagePath)}
+            alt={color?.name || 'Cor'}
+            className={`w-full h-full ${fitClass}`}
+          />
+        ) : (
+          <span className="block w-full h-full" style={{ backgroundColor: colorHex }} />
+        )}
+      </span>
+    );
+  };
+
   const renderColorsSectionForImage = (image, imageIndex) => {
     const linkedColors = getColorsForImage(image);
 
     return (
       <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
-        <div className="flex justify-between items-center mb-6">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 mb-6">
           <div>
             <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Cores e Variações</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">Adicione as opções de cores vinculadas a esta imagem</p>
           </div>
           <div className="flex gap-4 items-center">
-            <div className="flex items-center gap-2 border border-gray-200 rounded-lg p-1 bg-white dark:bg-gray-900 dark:border-gray-800">
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, color_display_shape: 'round' })}
-                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                  formData.color_display_shape !== 'square'
-                    ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
-                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-                }`}
-              >
-                Redondo
-              </button>
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, color_display_shape: 'square' })}
-                className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
-                  formData.color_display_shape === 'square'
-                    ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
-                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-                }`}
-              >
-                Quadrado
-              </button>
-            </div>
             <Button type="button" onClick={() => addColor(imageIndex)} className="btn-primary">
               <Plus className="w-4 h-4 mr-2" /> Adicionar Cor
             </Button>
@@ -1521,23 +1662,10 @@ const AdminProducts = () => {
                   className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
                 >
                   <span className="min-w-0 flex items-center gap-3">
-                    <span className={`relative ${color.imagePath ? `w-20 h-20 ${formData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'}` : `w-16 h-16 ${formData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'} p-1`} overflow-hidden border border-gray-200 shadow-inner flex items-center justify-center ${color.imagePath ? 'bg-transparent' : 'bg-white'} shrink-0`}>
-                      {color.isTextOnly || color.is_text_only ? (
-                        <span className={`w-full h-full flex items-center justify-center text-xs font-bold text-gray-700 bg-gray-50 text-center px-1 break-words leading-tight ${formData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'}`}>
-                          {color.name || 'TXT'}
-                        </span>
-                      ) : color.imagePath ? (
-                        <img src={resolveImageUrl(color.imagePath)} alt={color.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <input
-                          type="color"
-                          className="absolute -top-4 -left-4 w-20 h-20 cursor-pointer"
-                          value={color.colorHex || '#ffffff'}
-                          onChange={(e) => updateColorField(index, 'colorHex', e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      )}
-                    </span>
+                    {renderColorSwatch(color, {
+                      sizeClass: color.imagePath ? 'w-20 h-20' : 'w-16 h-16',
+                      textClass: 'text-xs'
+                    })}
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
                         {color.name?.trim() || `Opção ${index + 1}`}
@@ -1572,14 +1700,35 @@ const AdminProducts = () => {
                             placeholder="R$ 0,00"
                           />
                         </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-gray-500 uppercase">Cor sólida</label>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="color"
+                              className="h-11 w-14 cursor-pointer rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-950"
+                              value={color.colorHex || '#e5e7eb'}
+                              onChange={(e) => updateColorField(index, 'colorHex', e.target.value)}
+                            />
+                            <input
+                              type="text"
+                              className="flex-1 border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                              placeholder="#e5e7eb"
+                              value={color.colorHex || ''}
+                              onChange={(e) => updateColorField(index, 'colorHex', e.target.value)}
+                            />
+                          </div>
+                        </div>
                       </div>
                       <div className="space-y-2">
                         <label className="text-xs font-bold text-gray-500 uppercase">Imagem da opção</label>
                         <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
                           <div className="flex flex-col sm:flex-row gap-3 items-start">
-                            <div className="w-24 h-24 rounded-xl border border-gray-200 overflow-hidden flex-shrink-0 bg-transparent flex items-center justify-center dark:border-gray-800 dark:bg-gray-900">
-                              {color.imagePath ? (
-                                <img src={resolveImageUrl(color.imagePath)} alt={color.name} className="w-full h-full object-cover" />
+                            <div className="w-24 h-24 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+                              {(color.imagePath || color.colorHex || color.isTextOnly || color.is_text_only) ? (
+                                renderColorSwatch(color, {
+                                  sizeClass: 'w-20 h-20',
+                                  textClass: 'text-[10px]'
+                                })
                               ) : (
                                 <Image className="w-6 h-6 text-gray-400" />
                               )}
@@ -1629,6 +1778,138 @@ const AdminProducts = () => {
                         </div>
                       </div>
                     </div>
+                    <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-4">
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da cor</label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateColorField(index, 'displayShape', 'round')}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                              (color.displayShape || 'round') === 'round'
+                                ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            Redondo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateColorField(index, 'displayShape', 'square')}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                              color.displayShape === 'square'
+                                ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            Quadrado
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateColorField(index, 'displayShape', 'svg')}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                              color.displayShape === 'svg'
+                                ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            SVG
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da cor</label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateColorField(index, 'imageFit', 'cover')}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                              (color.imageFit || 'cover') !== 'contain'
+                                ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            Expandir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateColorField(index, 'imageFit', 'contain')}
+                            className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${
+                              color.imageFit === 'contain'
+                                ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100'
+                                : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
+                            }`}
+                          >
+                            Enquadrar
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    {color.displayShape === 'svg' && (
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                        <div className="grid grid-cols-1 xl:grid-cols-[160px_minmax(0,1fr)] gap-4 items-start">
+                          <div className="space-y-2">
+                            <label className="block text-xs font-bold text-gray-500 uppercase">Previa do SVG</label>
+                            <div className="w-32 h-32 rounded-xl border border-dashed border-gray-300 bg-gray-50 flex items-center justify-center dark:border-gray-700 dark:bg-gray-950">
+                              {color.displaySvgPath ? (
+                                <img
+                                  src={resolveImageUrl(color.displaySvgPath)}
+                                  alt="Formato SVG"
+                                  className="w-full h-full object-contain p-3"
+                                />
+                              ) : (
+                                <FileImage className="w-7 h-7 text-gray-400" />
+                              )}
+                            </div>
+                          </div>
+                          <div className="space-y-3">
+                            <input
+                              id={`upload-color-shape-svg-${index}`}
+                              type="file"
+                              accept=".svg,image/svg+xml"
+                              className="hidden"
+                              onChange={(e) => handleColorSvgUpload(e, index)}
+                              disabled={uploadingImage}
+                            />
+                            <div className="space-y-2">
+                              <label className="block text-xs font-bold text-gray-500 uppercase">Arquivo SVG</label>
+                              <input
+                                type="text"
+                                className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                placeholder="Ou cole a URL do SVG..."
+                                value={color.displaySvgPath || ''}
+                                onChange={(e) => updateColorField(index, 'displaySvgPath', e.target.value)}
+                              />
+                            </div>
+                            <div className="flex gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (uploadingImage) return;
+                                  const input = document.getElementById(`upload-color-shape-svg-${index}`);
+                                  if (input) input.click();
+                                }}
+                                disabled={uploadingImage}
+                                className="text-[11px] font-bold px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                <FileImage className="w-3.5 h-3.5" />
+                                {color.displaySvgPath ? 'Trocar SVG' : 'Upload de SVG'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateColorField(index, 'displaySvgPath', '')}
+                                disabled={!color.displaySvgPath}
+                                className="text-[11px] font-bold px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Excluir SVG
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pt-4 border-t border-gray-200 dark:border-gray-800">
                       <div className="flex flex-wrap items-center gap-4">
                         <label htmlFor={`color_text_only_${index}`} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">

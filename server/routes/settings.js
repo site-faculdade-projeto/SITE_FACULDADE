@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -136,6 +136,7 @@ const ensureSettingsColumns = async () => {
     { name: 'mercadolivre_icon', ddl: "VARCHAR(500) NULL" },
     { name: 'amazon_icon', ddl: "VARCHAR(500) NULL" },
     { name: 'home_button_effects', ddl: "TEXT NULL" },
+    { name: 'product_card_style', ddl: "TEXT NULL" },
     { name: 'search_bar_style', ddl: "TEXT NULL" },
     { name: 'header_stars_effect', ddl: "TEXT NULL" },
     { name: 'main_background', ddl: "TEXT NULL" },
@@ -375,6 +376,7 @@ router.get('/public', async (req, res) => {
         mercadolivre_url AS mercadolivreUrl,
         amazon_url AS amazonUrl,
         home_button_effects AS homeButtonsEffects,
+        product_card_style AS productCardStyle,
         home_loose_cards_enabled AS homeLooseCardsEnabled,
         browser_tab_text AS browserTabText,
         product_add_button_mode AS productAddButtonMode,
@@ -433,6 +435,7 @@ if (rows.length > 0) {
   settings.headerFrieze = parseJsonField(settings.headerFrieze, null);
   settings.scrollbar = parseJsonField(settings.scrollbar, null);
   settings.homeButtonsEffects = parseJsonField(settings.homeButtonsEffects, null);
+  settings.productCardStyle = parseJsonField(settings.productCardStyle, null);
   settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
   settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
       settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
@@ -539,6 +542,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
         mercadolivre_url AS mercadolivreUrl,
         amazon_url AS amazonUrl,
         home_button_effects AS homeButtonsEffects,
+        product_card_style AS productCardStyle,
         home_loose_cards_enabled AS homeLooseCardsEnabled,
         browser_tab_text AS browserTabText,
         product_add_button_mode AS productAddButtonMode,
@@ -593,6 +597,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
       settings.headerFrieze = parseJsonField(settings.headerFrieze, null);
       settings.scrollbar = parseJsonField(settings.scrollbar, null);
       settings.homeButtonsEffects = parseJsonField(settings.homeButtonsEffects, null);
+      settings.productCardStyle = parseJsonField(settings.productCardStyle, null);
       settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
       settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
       settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
@@ -635,6 +640,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
     instagramIcon, tiktokIcon, youtubeIcon, shopeeIcon, mercadolivreIcon, amazonIcon,
     instagramUrl, tiktokUrl, youtubeUrl, shopeeUrl, mercadolivreUrl, amazonUrl,
     homeButtonsEffects,
+    productCardStyle,
     homeLooseCardsEnabled,
     browserTabText,
     productAddButtonMode,
@@ -669,6 +675,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const headerFriezeJson = serializeJsonField(pickPayload('headerFrieze', current.header_frieze), null);
       const scrollbarJson = serializeJsonField(pickPayload('scrollbar', current.scrollbar), null);
       const homeButtonsEffectsJson = serializeJsonField(pickPayload('homeButtonsEffects', current.home_button_effects), null);
+      const productCardStyleJson = serializeJsonField(pickPayload('productCardStyle', current.product_card_style), null);
       const searchBarStyleJson = serializeJsonField(pickPayload('searchBarStyle', current.search_bar_style), null);
       const headerStarsEffectJson = serializeJsonField(pickPayload('headerStarsEffect', current.header_stars_effect), null);
       const virtualTryOnSettingsJson = serializeJsonField(pickPayload('virtualTryOnSettings', current.virtual_try_on_settings), null);
@@ -715,6 +722,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
         headerFriezeJson,
         scrollbarJson,
         homeButtonsEffectsJson,
+        productCardStyleJson,
         Number(Boolean(pickPayload('homeLooseCardsEnabled', current.home_loose_cards_enabled ?? 1))),
         pickPayload('browserTabText', current.browser_tab_text ?? null),
         pickPayload('productAddButtonMode', current.product_add_button_mode ?? 'text_icon'),
@@ -781,6 +789,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
           header_frieze=?,
           scrollbar=?,
           home_button_effects=?,
+          product_card_style=?,
           home_loose_cards_enabled=?,
           browser_tab_text=?,
           product_add_button_mode=?,
@@ -831,10 +840,11 @@ router.put('/', authenticateAdmin, async (req, res) => {
       const headerFriezeJson = serializeJsonField(headerFrieze, null);
       const scrollbarJson = serializeJsonField(scrollbar, null);
       const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
+      const productCardStyleJson = serializeJsonField(productCardStyle, null);
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
       const virtualTryOnSettingsJson = serializeJsonField(virtualTryOnSettings, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
@@ -863,6 +873,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
           headerFriezeJson,
           scrollbarJson,
           homeButtonsEffectsJson,
+          productCardStyleJson,
           Number(Boolean(homeLooseCardsEnabled ?? true)),
           browserTabText || null,
           productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',

@@ -27,6 +27,17 @@ const fileFilter = (req, file, cb) => {
   }
   return cb(new Error('Apenas imagens são permitidas!'), false);
 };
+const svgFileFilter = (req, file, cb) => {
+  if (isBlockedExtension(file.originalname)) {
+    return cb(new Error('Tipo de arquivo não permitido.'), false);
+  }
+  const extension = getExtension(file.originalname);
+  const mime = String(file.mimetype || '').toLowerCase();
+  if (extension === '.svg' || mime === 'image/svg+xml') {
+    return cb(null, true);
+  }
+  return cb(new Error('Apenas arquivos SVG são permitidos!'), false);
+};
 const videoFileFilter = (req, file, cb) => {
   if (isBlockedExtension(file.originalname)) {
     return cb(new Error('Tipo de arquivo não permitido.'), false);
@@ -212,6 +223,13 @@ const uploadProduct = multer({
     fileSize: maxUploadSize
   }
 });
+const uploadSvg = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: svgFileFilter,
+  limits: {
+    fileSize: maxUploadSize
+  }
+});
 
 router.post('/products', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
   try {
@@ -295,6 +313,35 @@ router.post('/products-video', authenticateAdmin, uploadVisualVideo.single('vide
   } catch (error) {
     console.error('Video upload error:', error);
     res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
+  }
+});
+
+router.post('/products-shape-svg', authenticateAdmin, uploadSvg.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhum arquivo SVG enviado' });
+    }
+
+    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
+    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const fileName = `${productSlug}-shape-${uniqueSuffix}.svg`;
+    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
+    ensureDir(uploadDir);
+
+    const filePath = path.join(uploadDir, fileName);
+    await fs.promises.writeFile(filePath, req.file.buffer);
+
+    const imageUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
+
+    res.json({
+      success: true,
+      message: 'Upload do SVG realizado com sucesso',
+      imageUrl
+    });
+  } catch (error) {
+    console.error('SVG upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload do SVG' });
   }
 });
 

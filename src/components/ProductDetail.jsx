@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -226,6 +226,50 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
         ? rawDescription.substring((productData.name || '').length).trim()
         : rawDescription)
     : '';
+  const getDefaultDetailBrandTextStyle = (overrides = {}) => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 14,
+    color: '#9ca3af',
+    fontWeight: 700,
+    italic: false,
+    uppercase: true,
+    ...overrides
+  });
+  const normalizeDetailBrandTextStyle = (value, fallback) => {
+    const base = fallback || getDefaultDetailBrandTextStyle();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      ...base,
+      fontFamily: value.fontFamily || base.fontFamily,
+      fontSize: Math.max(8, Math.min(40, Number(value.fontSize) || base.fontSize)),
+      color: value.color || base.color,
+      fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
+      italic: Boolean(value.italic),
+      uppercase: Boolean(value.uppercase)
+    };
+  };
+  const productBrandName =
+    productData.brandName ||
+    productData.brand_name ||
+    product.brandName ||
+    product.brand_name ||
+    productData.brand ||
+    product.brand ||
+    '';
+  const detailBrandSettings = settings?.productCardStyle && typeof settings.productCardStyle === 'object'
+    ? settings.productCardStyle
+    : {};
+  const detailBrandTextStyle = normalizeDetailBrandTextStyle(detailBrandSettings.detailBrandText, getDefaultDetailBrandTextStyle());
+  const detailBrandInlineStyle = {
+    fontFamily: detailBrandTextStyle.fontFamily,
+    fontSize: `${detailBrandTextStyle.fontSize}px`,
+    color: detailBrandTextStyle.color,
+    fontWeight: detailBrandTextStyle.fontWeight,
+    fontStyle: detailBrandTextStyle.italic ? 'italic' : 'normal'
+  };
+  const detailBrandTextClass = detailBrandTextStyle.uppercase ? 'uppercase' : '';
+  const detailBrandLinkUrl = String(detailBrandSettings.detailBrandLink?.url || '').trim();
+  const detailBrandOpensNewTab = Boolean(detailBrandSettings.detailBrandLink?.openInNewTab);
   const showDetailsSection = productData.showDetails !== false && productData.show_details !== false;
   const showDescriptionSection = productData.showDescription !== false && productData.show_description !== false;
   const copyImageUrl = resolveImageUrl(productData.copyImage || productData.copy_image_path || '');
@@ -237,6 +281,93 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       : showCopyImageSection
         ? 'copy-image'
         : null;
+  const getSafeColor = (color) => (
+    color && typeof color === 'object' ? color : {}
+  );
+
+  const getColorDisplayMode = (color) => {
+    const safeColor = getSafeColor(color);
+    const shape = safeColor.displayShape || safeColor.display_shape || productData.color_display_shape || productData.colorDisplayShape || 'round';
+    const svgPath = safeColor.displaySvgPath || safeColor.display_svg_path || productData.color_display_svg_path || productData.colorDisplaySvgPath || '';
+    if (shape === 'svg' && svgPath) return 'svg';
+    return shape === 'square' ? 'square' : 'round';
+  };
+
+  const getColorSvgPath = (color) => {
+    const safeColor = getSafeColor(color);
+    return safeColor.displaySvgPath || safeColor.display_svg_path || productData.color_display_svg_path || productData.colorDisplaySvgPath || '';
+  };
+
+  const getColorImageFitClass = (color) => {
+    const safeColor = getSafeColor(color);
+    const fit = safeColor.imageFit || safeColor.image_fit || productData.color_image_fit || productData.colorImageFit || 'cover';
+    return fit === 'contain' ? 'object-contain' : 'object-cover';
+  };
+
+  const renderColorSwatch = (color, options = {}) => {
+    const safeColor = getSafeColor(color);
+    const colorDisplayMode = getColorDisplayMode(safeColor);
+    const colorSvgPath = getColorSvgPath(safeColor);
+    const colorImageFitClass = getColorImageFitClass(safeColor);
+    const colorSvgMaskStyle = colorDisplayMode === 'svg' && colorSvgPath
+      ? {
+          WebkitMaskImage: `url("${resolveImageUrl(colorSvgPath)}")`,
+          maskImage: `url("${resolveImageUrl(colorSvgPath)}")`,
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          maskPosition: 'center',
+          WebkitMaskSize: 'contain',
+          maskSize: 'contain'
+        }
+      : null;
+    const isTextOnly = Boolean(safeColor.isTextOnly || safeColor.is_text_only);
+    const imagePath = safeColor.imagePath || safeColor.image_path || '';
+    const colorHex = safeColor.colorHex || safeColor.color_hex || '#e5e7eb';
+    const sizeClass = options.sizeClass || 'w-10 h-10';
+    const roundedClass = colorDisplayMode === 'square' ? 'rounded-xl' : 'rounded-full';
+
+    if (isTextOnly) {
+      return (
+        <div className={`${sizeClass} ${roundedClass} border border-gray-200 shadow-inner flex items-center justify-center overflow-hidden bg-gray-50 px-1 text-center text-gray-700`}>
+          <span className={`${options.textClass || 'text-[8px]'} font-bold leading-tight break-words`}>
+            {safeColor.name}
+          </span>
+        </div>
+      );
+    }
+
+    if (colorDisplayMode === 'svg' && colorSvgMaskStyle) {
+      return (
+        <div className={`${sizeClass} flex items-center justify-center overflow-hidden`}>
+          {imagePath ? (
+            <img
+              src={resolveImageUrl(imagePath)}
+              alt={safeColor.name || 'Cor'}
+              className={`w-full h-full ${colorImageFitClass}`}
+              style={colorSvgMaskStyle}
+            />
+          ) : (
+            <span className="block w-full h-full" style={{ ...colorSvgMaskStyle, backgroundColor: colorHex }} />
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className={`${sizeClass} ${roundedClass} border border-gray-200 shadow-inner flex items-center justify-center overflow-hidden ${imagePath ? 'bg-transparent' : 'bg-white'}`}>
+        {imagePath ? (
+          <img
+            src={resolveImageUrl(imagePath)}
+            alt={safeColor.name || 'Cor'}
+            className={`w-full h-full ${colorImageFitClass}`}
+          />
+        ) : (
+          <span className="block w-full h-full" style={{ backgroundColor: colorHex }} />
+        )}
+      </div>
+    );
+  };
 
   const handlePrevImage = (e) => {
     if (e?.stopPropagation) {
@@ -606,39 +737,40 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
               {/* Left Column: Images (Gallery + Main) - Spans 6 cols */}
               <div className="lg:col-span-6 flex flex-col gap-4 self-start">
                 {/* Actions: Favoritar & Compartilhar */}
-                <div className="flex items-center gap-4 mb-2">
-                   <button 
-                    onClick={() => toggleWishlist(product)}
-                    className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${isInWishlist(product.id) ? 'text-red-500 hover:text-red-600' : 'text-gray-400 hover:text-red-500'}`}
-                  >
-                    <Heart className={`w-4 h-4 ${isInWishlist(product.id) ? 'fill-current' : ''}`} />
-                    <span className="underline">favoritar</span>
-                  </button>
-
-                  <div className="relative">
+                <div className="flex flex-col gap-3 mb-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-4">
                     <button 
-                      onClick={() => setShowShareMenu(!showShareMenu)}
-                      className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-theme-primary transition-colors"
+                      onClick={() => toggleWishlist(product)}
+                      className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${isInWishlist(product.id) ? 'text-red-500 hover:text-red-600' : 'text-gray-400 hover:text-red-500'}`}
                     >
-                      <Share2 className="w-4 h-4" />
-                      <span className="underline">{isSharing ? 'copiado!' : 'compartilhar'}</span>
+                      <Heart className={`w-4 h-4 ${isInWishlist(product.id) ? 'fill-current' : ''}`} />
+                      <span className="underline">favoritar</span>
                     </button>
 
-                    <AnimatePresence>
-                      {showShareMenu && (
-                        <>
-                          {/* Dark Overlay */}
-                          <motion.div 
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-[9998]" 
-                            onClick={() => setShowShareMenu(false)}
-                          />
+                    <div className="relative">
+                      <button 
+                        onClick={() => setShowShareMenu(!showShareMenu)}
+                        className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400 hover:text-theme-primary transition-colors"
+                      >
+                        <Share2 className="w-4 h-4" />
+                        <span className="underline">{isSharing ? 'copiado!' : 'compartilhar'}</span>
+                      </button>
+
+                      <AnimatePresence>
+                        {showShareMenu && (
+                          <>
+                            {/* Dark Overlay */}
+                            <motion.div 
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              className="fixed inset-0 bg-black/60 backdrop-blur-[1px] z-[9998]" 
+                              onClick={() => setShowShareMenu(false)}
+                            />
                           
-                          {/* Floating Share Buttons in Arc - Positioned relative to the share button */}
-                          <div className="absolute left-4 top-1/2 -translate-y-1/2 z-[9999] pointer-events-none">
-                            <div className="relative pointer-events-auto">
+                            {/* Floating Share Buttons in Arc - Positioned relative to the share button */}
+                            <div className="absolute left-4 top-1/2 -translate-y-1/2 z-[9999] pointer-events-none">
+                              <div className="relative pointer-events-auto">
                               {/* Facebook - Top */}
                               <motion.button
                                 initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
@@ -698,11 +830,21 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   <path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
                                 </svg>
                               </motion.button>
+                              </div>
                             </div>
-                          </div>
-                        </>
-                      )}
-                    </AnimatePresence>
+                          </>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 sm:justify-end sm:text-right">
+                    <div className="flex text-yellow-400">
+                      {[...Array(5)].map((_, i) => (
+                        <Star key={i} className={`w-4 h-4 ${(productData.rating_avg && i < Math.round(productData.rating_avg)) ? 'fill-current' : 'text-gray-200'}`} />
+                      ))}
+                    </div>
+                    <span className="text-xs text-gray-500 font-medium ml-1">({productData.rating_count || 0} avaliações)</span>
                   </div>
                 </div>
 
@@ -861,14 +1003,32 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     {product.name}
                   </h1>
 
-                  <div className="flex items-center gap-2 mb-4">
-                    <div className="flex text-yellow-400">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className={`w-4 h-4 ${(productData.rating_avg && i < Math.round(productData.rating_avg)) ? 'fill-current' : 'text-gray-200'}`} />
-                      ))}
-                    </div>
-                    <span className="text-xs text-gray-500 font-medium ml-1">({productData.rating_count || 0} avaliações)</span>
-                  </div>
+                  {productBrandName && (
+                    detailBrandLinkUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (detailBrandOpensNewTab) {
+                            window.open(detailBrandLinkUrl, '_blank', 'noopener,noreferrer');
+                            return;
+                          }
+                          if (/^https?:\/\//i.test(detailBrandLinkUrl)) {
+                            window.location.href = detailBrandLinkUrl;
+                            return;
+                          }
+                          navigate(detailBrandLinkUrl);
+                        }}
+                        className={`mb-4 transition-opacity hover:opacity-80 ${detailBrandTextClass}`}
+                        style={detailBrandInlineStyle}
+                      >
+                        {productBrandName}
+                      </button>
+                    ) : (
+                      <p className={`mb-4 ${detailBrandTextClass}`} style={detailBrandInlineStyle}>
+                        {productBrandName}
+                      </p>
+                    )
+                  )}
                   
                   <div className="prose prose-sm prose-neutral prose-a:text-theme-primary prose-strong:text-gray-900 text-gray-600 mb-6">
                     <p className="line-clamp-4">
@@ -896,18 +1056,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     >
                       <div className="flex items-center gap-3">
                         {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
-                          <div 
-                            className={`w-14 h-14 ${productData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden flex items-center justify-center text-center leading-tight break-words font-bold uppercase text-[10px] text-gray-700 ${(selectedColor?.imagePath || selectedColor?.image_path) ? 'bg-transparent' : 'bg-white p-1'}`}
-                            style={{ backgroundColor: (selectedColor?.imagePath || selectedColor?.image_path) ? 'transparent' : (selectedColor?.colorHex || selectedColor?.color_hex || '#e5e7eb') }}
-                          >
-                            {(selectedColor?.imagePath || selectedColor?.image_path) ? (
-                              <img 
-                                src={resolveImageUrl(selectedColor.imagePath || selectedColor.image_path)} 
-                                alt={selectedColor.name} 
-                                className="w-full h-full object-cover"
-                              />
-                            ) : null}
-                          </div>
+                          renderColorSwatch(selectedColor, { sizeClass: 'w-14 h-14', textClass: 'text-[10px]' })
                         )}
                         <span className="text-sm font-medium text-gray-700">{selectedColor?.name || 'Selecione...'}</span>
                       </div>
@@ -946,20 +1095,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                     isSelected ? 'bg-gray-50' : 'hover:bg-gray-50'
                                   }`}
                                 >
-                                  <div 
-                                    className={`w-8 h-8 flex items-center justify-center text-center p-0.5 leading-tight break-words font-bold uppercase text-[8px] text-gray-700 ${productData.color_display_shape === 'square' ? 'rounded-lg' : 'rounded-full'} border border-gray-200 shadow-inner flex-shrink-0 overflow-hidden ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'bg-transparent' : 'bg-white'}`}
-                                    style={{ backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb') }}
-                                  >
-                                    {color.isTextOnly || color.is_text_only ? (
-                                      <span>{color.name}</span>
-                                    ) : (color.imagePath || color.image_path) ? (
-                                      <img 
-                                        src={resolveImageUrl(color.imagePath || color.image_path)} 
-                                        alt={color.name} 
-                                        className="w-full h-full object-cover"
-                                      />
-                                    ) : null}
-                                  </div>
+                                  {renderColorSwatch(color, { sizeClass: 'w-8 h-8', textClass: 'text-[8px]' })}
                                   <span className={`text-sm ${isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>
                                     {color.name}
                                   </span>
@@ -994,25 +1130,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               }}
                               className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-10"
                             >
-                              <div 
-                                className={`w-20 h-20 flex items-center justify-center text-center p-1 leading-tight break-words font-bold uppercase text-[10px] ${productData.color_display_shape === 'square' ? 'rounded-xl' : 'rounded-full'} transition-all duration-300 relative overflow-hidden ${
-                                  isSelected 
-                                    ? 'ring-2 ring-offset-2 ring-theme-primary border-0 scale-110 text-theme-primary' 
-                                    : 'border border-gray-200 shadow-sm hover:scale-105 text-gray-600'
-                                } ${(color.imagePath || color.image_path) && !color.isTextOnly && !color.is_text_only ? 'bg-transparent' : 'bg-white'}`}
-                                style={{ 
-                                  backgroundColor: (color.imagePath || color.image_path) || color.isTextOnly || color.is_text_only ? 'transparent' : (color.colorHex || color.color_hex || '#e5e7eb')
-                                }}
-                              >
-                                {color.isTextOnly || color.is_text_only ? (
-                                  <span>{color.name}</span>
-                                ) : (color.imagePath || color.image_path) ? (
-                                  <img 
-                                    src={resolveImageUrl(color.imagePath || color.image_path)} 
-                                    alt={color.name} 
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : null}
+                              <div className={`transition-all duration-300 relative ${
+                                isSelected 
+                                  ? 'ring-2 ring-offset-2 ring-theme-primary scale-110' 
+                                  : 'hover:scale-105'
+                              }`}>
+                                {renderColorSwatch(color, { sizeClass: 'w-20 h-20', textClass: 'text-[10px]' })}
                                 {/* Cross line if out of stock */}
                                 {color.stock === 0 && (
                                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

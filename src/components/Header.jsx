@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -196,7 +196,21 @@ const Header = ({
   const showNavIcons = navContentMode !== 'text_only';
   const showNavText = navContentMode !== 'icon_only';
   const navIconStyle = { width: `${navIconSize}px`, height: `${navIconSize}px` };
-  const navTextStyle = { fontSize: `${navTextSize}px` };
+  const navTextColor = (
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.textColor
+      : '#ffffff'
+  ) || '#ffffff';
+  const navTextHoverColor = (
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.textHoverColor
+      : '#fde68a'
+  ) || '#fde68a';
+  const navTextStyle = {
+    fontSize: `${navTextSize}px`,
+    '--nav-text-color': navTextColor,
+    '--nav-text-hover-color': navTextHoverColor
+  };
   const defaultSearchBarStyle = {
     variant: 'classic',
     backgroundColor: '#ffffff',
@@ -1807,7 +1821,7 @@ const Header = ({
                   </div>
                 ) : null}
                 {showNavText ? (
-                  <span className={`relative z-10 font-bold text-center leading-tight drop-shadow-sm uppercase tracking-wide ${showNavIcons ? 'mt-1' : ''} group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300`} style={navTextStyle}>Todos os<br/>Departamentos</span>
+                  <span className={`relative z-10 font-bold text-center leading-tight text-[var(--nav-text-color)] drop-shadow-sm uppercase tracking-wide ${showNavIcons ? 'mt-1' : ''} group-hover:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300`} style={navTextStyle}>Todos os<br/>Departamentos</span>
                 ) : null}
               </div>
 
@@ -1830,7 +1844,7 @@ const Header = ({
                         </div>
                       ) : null}
                       {showNavText ? (
-                        <span className="relative z-10 leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-active:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
+                        <span className="relative z-10 leading-tight text-center font-bold text-[var(--nav-text-color)] whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-[var(--nav-text-hover-color)] group-active:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
                           Todos os<br />Departamentos
                         </span>
                       ) : null}
@@ -1859,7 +1873,7 @@ const Header = ({
                         ) : null}
                         
                         {showNavText ? (
-                          <span className="relative z-10 leading-tight text-center font-bold text-white whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-yellow-200 group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
+                          <span className="relative z-10 leading-tight text-center font-bold text-[var(--nav-text-color)] whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
                             {item.label}
                           </span>
                         ) : null}
@@ -1922,7 +1936,7 @@ const Header = ({
                                 Icon && <Icon className="w-6 h-6" />
                               )}
                           </div>
-                          <span className="text-xs font-bold text-gray-700 text-center">{item.label}</span>
+                          <span className="text-xs font-bold text-center" style={{ color: navTextColor }}>{item.label}</span>
                         </button>
                       );
                     })}

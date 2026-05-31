@@ -9,6 +9,28 @@ import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }) => {
+  const getDefaultCardTextStyle = (overrides = {}) => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 12,
+    color: '#111827',
+    fontWeight: 700,
+    italic: false,
+    uppercase: false,
+    ...overrides
+  });
+  const normalizeCardTextStyle = (value, fallback) => {
+    const base = fallback || getDefaultCardTextStyle();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      ...base,
+      fontFamily: value.fontFamily || base.fontFamily,
+      fontSize: Math.max(8, Math.min(40, Number(value.fontSize) || base.fontSize)),
+      color: value.color || base.color,
+      fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
+      italic: Boolean(value.italic),
+      uppercase: Boolean(value.uppercase)
+    };
+  };
   const BagPlusIcon = ({ className, style }) => (
     <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M7 9h10l-.8 9.5a1.5 1.5 0 0 1-1.5 1.3h-5.4a1.5 1.5 0 0 1-1.5-1.3L7 9z" />
@@ -22,11 +44,54 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
   const { settings } = useData();
   const [imageError, setImageError] = useState(false);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(null);
+  const brandLabel = String(product?.brand || '').trim();
+  const productCardStyle = settings?.productCardStyle && typeof settings.productCardStyle === 'object'
+    ? settings.productCardStyle
+    : {};
+  const supplierTextStyle = normalizeCardTextStyle(productCardStyle.supplierText, getDefaultCardTextStyle({ fontSize: 12, uppercase: true }));
+  const titleTextStyle = normalizeCardTextStyle(productCardStyle.titleText, getDefaultCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }));
+  const colorSwatchSize = Math.max(18, Math.min(60, Number(productCardStyle.colorSwatchSize) || 32));
+  const brandTextClass = supplierTextStyle.uppercase ? 'uppercase' : '';
+  const titleTextClass = titleTextStyle.uppercase ? 'uppercase' : '';
+  const brandInlineStyle = {
+    fontFamily: supplierTextStyle.fontFamily,
+    fontSize: `${supplierTextStyle.fontSize}px`,
+    color: supplierTextStyle.color,
+    fontWeight: supplierTextStyle.fontWeight,
+    fontStyle: supplierTextStyle.italic ? 'italic' : 'normal'
+  };
+  const titleInlineStyle = {
+    fontFamily: titleTextStyle.fontFamily,
+    fontSize: `${titleTextStyle.fontSize}px`,
+    color: titleTextStyle.color,
+    fontWeight: titleTextStyle.fontWeight,
+    fontStyle: titleTextStyle.italic ? 'italic' : 'normal'
+  };
+
+  const activeColors = Array.isArray(product?.colors)
+    ? product.colors.filter((color) => color && color.isActive !== false)
+    : [];
+
+  useEffect(() => {
+    if (!activeColors.length) {
+      setSelectedColor(null);
+      return;
+    }
+
+    setSelectedColor((prev) => {
+      if (prev?.id) {
+        const stillAvailable = activeColors.find((color) => String(color.id) === String(prev.id));
+        if (stillAvailable) return stillAvailable;
+      }
+      return activeColors[0];
+    });
+  }, [product?.id, product?.colors]);
 
   useEffect(() => {
     setImageError(false);
     setUsingFallback(false);
-  }, [product.id, product.image, product.imageThumb]);
+  }, [product.id, product.image, product.imageThumb, selectedColor?.id, selectedColor?.linkedImagePath, selectedColor?.imagePath, selectedColor?.thumbPath]);
 
   const handleImageError = () => {
     if (!usingFallback && product.imageThumb && product.image && product.imageThumb !== product.image) {
@@ -36,12 +101,27 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     }
   };
 
-  const displayImage = usingFallback ? product.image : (product.imageThumb || product.image);
+  const selectedColorImage = selectedColor?.linkedImagePath || selectedColor?.imagePath || selectedColor?.thumbPath || '';
+  const defaultImage = selectedColorImage || product.imageThumb || product.image;
+  const fallbackImage = selectedColorImage || product.image || product.imageThumb;
+  const displayImage = usingFallback ? fallbackImage : defaultImage;
 
 
   const handleAddToCart = (e) => {
     e.stopPropagation();
-    onAddToCart(product);
+    const productToAdd = selectedColor
+      ? {
+          ...product,
+          price: selectedBasePrice,
+          promotionalPrice: selectedPromotionalPrice,
+          discount: selectedDiscount,
+          selectedColor: {
+            ...selectedColor,
+            image: selectedColor.imagePath || selectedColor.linkedImagePath || selectedColor.thumbPath || ''
+          }
+        }
+      : product;
+    onAddToCart(productToAdd);
     toast({
       variant: "primary",
       title: "Item adicionado ao carrinho",
@@ -55,8 +135,13 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     toggleWishlist(product);
   };
 
-  const currentPrice = product.promotionalPrice || product.price;
-  const discount = product.discount || 0;
+  const selectedBasePrice = selectedColor?.price ?? product.price;
+  const selectedPromotionalPrice = selectedColor?.promotionalPrice ?? selectedColor?.promotional_price ?? product.promotionalPrice ?? null;
+  const currentPrice = selectedPromotionalPrice || selectedColor?.price || product.promotionalPrice || product.price;
+  const discount = selectedPromotionalPrice && selectedBasePrice > 0
+    ? Math.round(((selectedBasePrice - selectedPromotionalPrice) / selectedBasePrice) * 100)
+    : (product.discount || 0);
+  const selectedDiscount = discount;
   const isIconOnlyAddButton = settings?.productAddButtonMode === 'icon_only';
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
   const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
@@ -84,6 +169,76 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     }
     const shouldFillIcon = addButtonIconType === 'shopping_cart';
     return <AddButtonIcon className={`${className} ${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
+  };
+  const getSafeColor = (color) => (
+    color && typeof color === 'object' ? color : {}
+  );
+  const getColorDisplayMode = (color) => {
+    const safeColor = getSafeColor(color);
+    const shape = safeColor.displayShape || safeColor.display_shape || 'round';
+    const svgPath = safeColor.displaySvgPath || safeColor.display_svg_path || '';
+    if (shape === 'svg' && svgPath) return 'svg';
+    return shape === 'square' ? 'square' : 'round';
+  };
+  const getColorImageFitClass = (color) => (
+    ((getSafeColor(color).imageFit || getSafeColor(color).image_fit || 'cover') === 'contain') ? 'object-contain' : 'object-cover'
+  );
+  const getColorSvgMaskStyle = (color) => {
+    const safeColor = getSafeColor(color);
+    const svgPath = safeColor.displaySvgPath || safeColor.display_svg_path || '';
+    if (!svgPath) return null;
+    const resolved = resolveMediaUrl(svgPath);
+    return {
+      WebkitMaskImage: `url("${resolved}")`,
+      maskImage: `url("${resolved}")`,
+      WebkitMaskRepeat: 'no-repeat',
+      maskRepeat: 'no-repeat',
+      WebkitMaskPosition: 'center',
+      maskPosition: 'center',
+      WebkitMaskSize: 'contain',
+      maskSize: 'contain'
+    };
+  };
+  const renderColorSwatch = (color, sizePx = colorSwatchSize) => {
+    const safeColor = getSafeColor(color);
+    if (!safeColor || Object.keys(safeColor).length === 0) return null;
+    const shapeMode = getColorDisplayMode(safeColor);
+    const fitClass = getColorImageFitClass(safeColor);
+    const svgMaskStyle = getColorSvgMaskStyle(safeColor);
+    const imagePath = safeColor.imagePath || safeColor.image_path || safeColor.thumbPath || safeColor.thumb_path || '';
+    const colorHex = safeColor.colorHex || safeColor.color_hex || '#e5e7eb';
+    const roundedClass = shapeMode === 'square' ? 'rounded-xl' : 'rounded-full';
+    const swatchStyle = { width: `${sizePx}px`, height: `${sizePx}px` };
+
+    if (safeColor.isTextOnly || safeColor.is_text_only) {
+      return (
+        <span className={`${roundedClass} flex items-center justify-center overflow-hidden border border-gray-200 bg-gray-50 px-1 text-[8px] font-bold text-gray-700`} style={swatchStyle}>
+          {safeColor.name || 'TXT'}
+        </span>
+      );
+    }
+
+    if (shapeMode === 'svg' && svgMaskStyle) {
+      return (
+        <span className="block shrink-0 overflow-hidden" style={swatchStyle}>
+          {imagePath ? (
+            <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} style={svgMaskStyle} />
+          ) : (
+            <span className="block w-full h-full" style={{ ...svgMaskStyle, backgroundColor: colorHex }} />
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <span className={`${roundedClass} flex items-center justify-center overflow-hidden border border-gray-200 shadow-inner ${imagePath ? 'bg-transparent' : 'bg-white'}`} style={swatchStyle}>
+        {imagePath ? (
+          <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} />
+        ) : (
+          <span className="block w-full h-full" style={{ backgroundColor: colorHex }} />
+        )}
+      </span>
+    );
   };
   const addToCartIconButton = (
     <Button
@@ -115,7 +270,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
               alt={product.name}
               onError={handleImageError}
               loading="lazy"
-              className="w-full h-full object-contain p-4 transform group-hover:scale-105 transition-transform duration-500"
+              className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500"
             />
           ) : (
             <div className="flex flex-col items-center justify-center text-gray-400 gap-2">
@@ -126,7 +281,15 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         </div>
 
         <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
+          {brandLabel ? (
+            <p className={`mb-1 tracking-wide ${brandTextClass}`} style={brandInlineStyle}>
+              {brandLabel}
+            </p>
+          ) : null}
+          <h3 className={`mb-2 line-clamp-1 leading-tight ${titleTextClass}`} style={titleInlineStyle}>
+            {product.name}
+          </h3>
+          <div className="flex items-center gap-2 mb-3">
             <div className="flex text-yellow-400">
                {[...Array(5)].map((_, i) => (
                  <Star key={i} size={12} className={(product.rating_avg && i < Math.round(product.rating_avg)) ? 'fill-current' : 'text-gray-200'} />
@@ -134,25 +297,47 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
              </div>
             <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
           </div>
-          <h3 className="font-bold text-xl text-gray-900 mb-2 line-clamp-1">
-            {product.name}
-          </h3>
+          {activeColors.length > 0 ? (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              {activeColors.slice(0, 8).map((color) => {
+                const isSelected = String(selectedColor?.id) === String(color.id);
+                return (
+                  <button
+                    key={color.id || color.name}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedColor(color);
+                    }}
+                    className={`flex items-center justify-center rounded-full transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
+                    aria-label={color.name || 'Selecionar cor'}
+                    title={color.name || ''}
+                  >
+                    {renderColorSwatch(color)}
+                  </button>
+                );
+              })}
+              {activeColors.length > 8 ? (
+                <span className="text-xs font-semibold text-gray-500">+{activeColors.length - 8}</span>
+              ) : null}
+            </div>
+          ) : null}
           <p className="text-gray-500 text-sm mb-4 line-clamp-2">{product.description}</p>
           
           <div className="flex items-center gap-4">
             <div className="flex flex-col">
-              {discount > 0 && (
+              {selectedDiscount > 0 && (
                 <span className="text-sm text-gray-400 line-through">
-                  {formatCurrency(product.price)}
+                  {formatCurrency(selectedBasePrice)}
                 </span>
               )}
               <span className="text-2xl font-black text-gray-900">
                 {formatCurrency(currentPrice)}
               </span>
             </div>
-            {discount > 0 && (
+            {selectedDiscount > 0 && (
               <div className="bg-[#ff4433] text-white text-xs font-black px-2 py-1 rounded-md">
-                {discount}% OFF
+                {selectedDiscount}% OFF
               </div>
             )}
           </div>
@@ -199,7 +384,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         </Button>
       </div>
 
-      <div className="relative overflow-hidden aspect-[4/3] p-2 pt-8 sm:p-4 sm:pt-12 bg-gray-50/30 flex items-center justify-center">
+      <div className="relative overflow-hidden aspect-[4/3] bg-gray-50/30 flex items-center justify-center">
         {!imageError && (displayImage) ? (
           <img
             src={resolveMediaUrl(displayImage)}
@@ -217,7 +402,15 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       </div>
 
       <div className="p-3 sm:p-4 pt-0 flex-1 flex flex-col">
-        <div className="flex items-center gap-1.5 mb-1">
+        {brandLabel ? (
+          <p className={`mb-1 tracking-wide ${brandTextClass}`} style={brandInlineStyle}>
+            {brandLabel}
+          </p>
+        ) : null}
+        <h3 className={`mb-1.5 line-clamp-2 leading-tight ${titleTextClass}`} style={titleInlineStyle}>
+          {product.name}
+        </h3>
+        <div className="flex items-center gap-1.5 mb-2">
            <div className="flex text-yellow-400">
              {[...Array(5)].map((_, i) => (
                <Star key={i} size={10} className={(product.rating_avg && i < Math.round(product.rating_avg)) ? 'fill-current' : 'text-gray-200'} />
@@ -225,15 +418,37 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
            </div>
           <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
         </div>
-        <h3 className="font-bold text-sm sm:text-base text-gray-900 mb-1.5 line-clamp-2 leading-tight">
-          {product.name}
-        </h3>
+        {activeColors.length > 0 ? (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {activeColors.slice(0, 8).map((color) => {
+              const isSelected = String(selectedColor?.id) === String(color.id);
+              return (
+                <button
+                  key={color.id || color.name}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedColor(color);
+                  }}
+                  className={`flex items-center justify-center rounded-full transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
+                  aria-label={color.name || 'Selecionar cor'}
+                  title={color.name || ''}
+                >
+                  {renderColorSwatch(color)}
+                </button>
+              );
+            })}
+            {activeColors.length > 8 ? (
+              <span className="text-[11px] font-semibold text-gray-500">+{activeColors.length - 8}</span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-0 flex-1">
-          {discount > 0 ? (
+          {selectedDiscount > 0 ? (
             <>
               <span className="text-[11px] sm:text-[13px] text-gray-400 line-through">
-                {formatCurrency(product.price)}
+                {formatCurrency(selectedBasePrice)}
               </span>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-base sm:text-lg font-black text-gray-900">
@@ -241,13 +456,13 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
                 </span>
                 {isIconOnlyAddButton ? addToCartIconButton : (
                   <div className="bg-[#ff4433] text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
-                    {discount}% OFF
+                    {selectedDiscount}% OFF
                   </div>
                 )}
               </div>
               {isIconOnlyAddButton ? (
                 <div className="mt-1 self-end bg-[#ff4433] text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
-                  {discount}% OFF
+                  {selectedDiscount}% OFF
                 </div>
               ) : null}
             </>
@@ -255,13 +470,13 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
             isIconOnlyAddButton ? (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-base sm:text-lg font-black text-gray-900">
-                  {formatCurrency(product.price)}
+                  {formatCurrency(currentPrice)}
                 </span>
                 {addToCartIconButton}
               </div>
             ) : (
               <span className="text-base sm:text-lg font-black text-gray-900">
-                {formatCurrency(product.price)}
+                {formatCurrency(currentPrice)}
               </span>
             )
           )}
@@ -269,7 +484,6 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           <p className="text-[11px] sm:text-[13px] text-gray-600">
             ou 2x de {formatCurrency(currentPrice / 2)} s/ juros
           </p>
-
           {!isIconOnlyAddButton ? (
             <div className="mt-auto pt-2 sm:pt-3">
               <Button
