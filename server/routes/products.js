@@ -5,7 +5,6 @@ const { verifyAdminJwt } = require('../jwt');
 const { body, validationResult } = require('express-validator');
 const axios = require('axios');
 const fs = require('fs');
-const JSZip = require('jszip');
 const path = require('path');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
@@ -54,6 +53,25 @@ const cleanupEmptyDirs = async (startDir) => {
     currentDir = path.dirname(currentDir);
   }
 };
+const countPathReferences = async (storedPath) => {
+  const urlPath = getUrlPath(storedPath);
+  if (!urlPath) return 0;
+  const [[result]] = await db.query(
+    `SELECT (
+      (SELECT COUNT(*) FROM products WHERE copy_image_path = ?) +
+      (SELECT COUNT(*) FROM products WHERE color_display_svg_path = ?) +
+      (SELECT COUNT(*) FROM product_images WHERE image_path = ?) +
+      (SELECT COUNT(*) FROM product_images WHERE thumb_path = ?) +
+      (SELECT COUNT(*) FROM product_videos WHERE video_url = ?) +
+      (SELECT COUNT(*) FROM product_color_options WHERE image_path = ?) +
+      (SELECT COUNT(*) FROM product_color_options WHERE linked_image_path = ?) +
+      (SELECT COUNT(*) FROM product_color_options WHERE thumb_path = ?) +
+      (SELECT COUNT(*) FROM product_color_options WHERE display_svg_path = ?)
+    ) AS total`,
+    [urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath]
+  );
+  return Number(result?.total || 0);
+};
 
 const hasTable = async (tableName) => {
   const [rows] = await db.query(
@@ -82,7 +100,8 @@ const ensureProductDisplaySupport = async () => {
     ['show_details', 'BOOLEAN DEFAULT true'],
     ['show_copy_image', 'BOOLEAN DEFAULT true'],
     ['color_display_svg_path', 'VARCHAR(255) NULL'],
-    ['color_image_fit', "VARCHAR(20) DEFAULT 'cover'"]
+    ['color_image_fit', "VARCHAR(20) DEFAULT 'cover'"],
+    ['card_color_swatch_size', 'INT DEFAULT 32']
   ];
   const colorOptionDisplayColumns = [
     ['display_shape', "VARCHAR(20) DEFAULT 'round'"],
@@ -117,14 +136,6 @@ const sanitizeWindowsName = (value, fallback = 'produto') => {
   return (normalized || fallback).slice(0, 120);
 };
 
-const readRemoteAsset = async (assetUrl) => {
-  const response = await axios.get(assetUrl, {
-    responseType: 'arraybuffer',
-    timeout: 20000
-  });
-  return Buffer.from(response.data);
-};
-
 const getUniqueFolderName = (usedNames, baseName) => {
   const normalizedBase = sanitizeWindowsName(baseName, 'produto');
   let candidate = normalizedBase;
@@ -138,27 +149,192 @@ const getUniqueFolderName = (usedNames, baseName) => {
   usedNames.add(candidate.toLowerCase());
   return candidate;
 };
-
-const buildAssetZipEntry = async (assetPath, fileIndex, preferredLabel) => {
-  if (!assetPath) return null;
-
-  const localSource = toFilePath(assetPath);
-  const sourceUrlPath = getUrlPath(assetPath);
-  const parsed = path.parse(sourceUrlPath || assetPath);
-  const extension = parsed.ext || '.webp';
-  const fileName = `${String(fileIndex).padStart(2, '0')}-${sanitizeWindowsName(preferredLabel || parsed.name || 'imagem')}${extension}`;
-
-  if (localSource) {
-    const content = await fs.promises.readFile(localSource);
-    return { fileName, content };
+const duplicateLocalProductAsset = async (value, productId, cloneMap, eligiblePathsSet, options = {}) => {
+  const urlPath = getUrlPath(value);
+  if (!urlPath) return value || '';
+  if (eligiblePathsSet && eligiblePathsSet.size > 0 && !eligiblePathsSet.has(urlPath)) {
+    return urlPath;
+  }
+  if (!urlPath.startsWith('/uploads/products/')) {
+    return urlPath;
+  }
+  if (cloneMap.has(urlPath)) {
+    return cloneMap.get(urlPath);
   }
 
-  if (/^https?:\/\//i.test(String(assetPath))) {
-    const content = await readRemoteAsset(assetPath);
-    return { fileName, content };
+  const sourceFilePath = toFilePath(urlPath);
+  if (!sourceFilePath) {
+    if (options.allowMissingSource) {
+      return '';
+    }
+    throw new Error(`Arquivo de origem inválido para duplicação: ${urlPath}`);
   }
 
-  return null;
+  try {
+    await fs.promises.access(sourceFilePath, fs.constants.F_OK);
+  } catch {
+    if (options.allowMissingSource) {
+      return '';
+    }
+    throw new Error(`Arquivo de origem não encontrado para duplicação: ${urlPath}`);
+  }
+
+  const parsed = path.parse(sourceFilePath);
+  const normalizedBaseName = sanitizeWindowsName(parsed.name, 'arquivo')
+    .replace(/\s+/g, '-')
+    .toLowerCase();
+  const duplicateDir = path.join(uploadsRoot, 'products', 'duplicated', `product-${productId}`);
+  const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+  const targetFileName = `${normalizedBaseName || 'arquivo'}-${uniqueSuffix}${parsed.ext || ''}`;
+  const targetFilePath = path.join(duplicateDir, targetFileName);
+
+  await fs.promises.mkdir(duplicateDir, { recursive: true });
+  await fs.promises.copyFile(sourceFilePath, targetFilePath);
+
+  const duplicatedUrl = `/uploads/products/duplicated/product-${productId}/${targetFileName}`;
+  cloneMap.set(urlPath, duplicatedUrl);
+  return duplicatedUrl;
+};
+const cleanupDuplicatedAssets = async (duplicatedUrlPaths = []) => {
+  const uniquePaths = [...new Set((duplicatedUrlPaths || []).map((value) => getUrlPath(value)).filter(Boolean))];
+
+  for (const storedPath of uniquePaths) {
+    const resolved = toFilePath(storedPath);
+    if (!resolved) continue;
+    await safeDeleteFile(resolved);
+    await cleanupEmptyDirs(path.dirname(resolved));
+  }
+};
+const isManagedLocalProductAsset = (value) => {
+  const urlPath = getUrlPath(value);
+  return Boolean(urlPath && urlPath.startsWith('/uploads/products/'));
+};
+const doesManagedLocalProductAssetExist = async (value, existenceCache = new Map()) => {
+  const urlPath = getUrlPath(value);
+  if (!isManagedLocalProductAsset(urlPath)) return true;
+  if (existenceCache.has(urlPath)) {
+    return existenceCache.get(urlPath);
+  }
+
+  const resolved = toFilePath(urlPath);
+  if (!resolved) {
+    existenceCache.set(urlPath, false);
+    return false;
+  }
+
+  try {
+    await fs.promises.access(resolved, fs.constants.F_OK);
+    existenceCache.set(urlPath, true);
+    return true;
+  } catch {
+    existenceCache.set(urlPath, false);
+    return false;
+  }
+};
+const PRODUCT_ASSET_REFERENCE_SPECS = [
+  { table: 'products', idColumn: 'id', productIdColumn: 'id', field: 'copy_image_path' },
+  { table: 'products', idColumn: 'id', productIdColumn: 'id', field: 'color_display_svg_path' },
+  { table: 'product_images', idColumn: 'id', productIdColumn: 'product_id', field: 'image_path' },
+  { table: 'product_images', idColumn: 'id', productIdColumn: 'product_id', field: 'thumb_path' },
+  { table: 'product_videos', idColumn: 'id', productIdColumn: 'product_id', field: 'video_url' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'image_path' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'linked_image_path' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'thumb_path' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'display_svg_path' }
+];
+const listProductAssetReferences = async (connection) => {
+  const references = [];
+
+  for (const spec of PRODUCT_ASSET_REFERENCE_SPECS) {
+    const [rows] = await connection.query(
+      `SELECT ${spec.idColumn} AS row_id, ${spec.productIdColumn} AS product_id, ${spec.field} AS stored_path
+       FROM ${spec.table}
+       WHERE ${spec.field} IS NOT NULL AND TRIM(${spec.field}) <> ''`
+    );
+
+    rows.forEach((row) => {
+      const urlPath = getUrlPath(row.stored_path);
+      if (!urlPath || !urlPath.startsWith('/uploads/products/')) return;
+      references.push({
+        ...spec,
+        rowId: Number(row.row_id),
+        productId: Number(row.product_id),
+        storedPath: row.stored_path,
+        urlPath
+      });
+    });
+  }
+
+  return references;
+};
+const updateProductAssetReference = async (connection, reference, nextPath) => {
+  if (!reference?.table || !reference?.field || !reference?.rowId) {
+    throw new Error('Referencia de asset invalida para atualizacao.');
+  }
+
+  await connection.query(
+    `UPDATE ${reference.table} SET ${reference.field} = ? WHERE ${reference.idColumn} = ?`,
+    [nextPath, reference.rowId]
+  );
+};
+
+const getRequestBaseUrl = (req) => {
+  const configured = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/g, '');
+  if (configured) return configured;
+  const protocol = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim() || 'https';
+  const host = req.get('host');
+  return host ? `${protocol}://${host}` : '';
+};
+
+const buildCopyManifestText = (req, products, imagesByProductId) => {
+  const baseUrl = getRequestBaseUrl(req);
+  const usedFolderNames = new Set();
+  const lines = [
+    'Pastas Copy',
+    `Gerado em: ${new Date().toISOString()}`,
+    ''
+  ];
+  let referencedFiles = 0;
+
+  for (const product of products) {
+    const folderName = getUniqueFolderName(usedFolderNames, product.name || `produto-${product.id}`);
+    lines.push(`[${folderName}]`);
+
+    const assetPaths = [
+      ...(imagesByProductId[Number(product.id)] || []),
+      product.copy_image_path || ''
+    ].filter(Boolean);
+
+    if (assetPaths.length === 0) {
+      lines.push('SEM ARQUIVOS');
+      lines.push('');
+      continue;
+    }
+
+    for (let index = 0; index < assetPaths.length; index += 1) {
+      const assetPath = assetPaths[index];
+      const sourceUrlPath = getUrlPath(assetPath);
+      const parsed = path.parse(sourceUrlPath || assetPath);
+      const extension = parsed.ext || '.webp';
+      const preferredLabel = index === assetPaths.length - 1 && product.copy_image_path === assetPath
+        ? 'copy'
+        : `imagem-${index + 1}`;
+      const fileName = `${String(index + 1).padStart(2, '0')}-${sanitizeWindowsName(preferredLabel || parsed.name || 'imagem')}${extension}`;
+      const assetUrl = /^https?:\/\//i.test(String(assetPath))
+        ? String(assetPath)
+        : `${baseUrl}${sourceUrlPath}`;
+
+      lines.push(`${fileName} => ${assetUrl}`);
+      referencedFiles += 1;
+    }
+
+    lines.push('');
+  }
+
+  return {
+    manifestText: lines.join('\n'),
+    referencedFiles
+  };
 };
 
 const ensureSupplierSupport = async () => {
@@ -463,6 +639,7 @@ router.get('/', async (req, res) => {
       supplierPrice: p.supplier_price ? parseFloat(p.supplier_price) : null,
       boxValue: p.box_value ? parseFloat(p.box_value) : null,
       boxQuantity: p.box_quantity ? parseInt(p.box_quantity) : null,
+      cardColorSwatchSize: p.card_color_swatch_size ? parseInt(p.card_color_swatch_size, 10) : 32,
       color_display_shape: p.color_display_shape || 'round',
       color_display_svg_path: p.color_display_svg_path || '',
       color_image_fit: p.color_image_fit || 'cover',
@@ -775,7 +952,7 @@ router.delete('/suppliers/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
-// DOWNLOAD Copy folders as zip
+// DOWNLOAD Copy folders manifest (Hostinger-compatible fallback)
 router.post('/copy-folders', authenticateAdmin, async (req, res) => {
   try {
     await ensureProductDisplaySupport();
@@ -809,50 +986,300 @@ router.post('/copy-folders', authenticateAdmin, async (req, res) => {
       return acc;
     }, {});
 
-    const zip = new JSZip();
-    const rootFolder = zip.folder('Pastas Copy');
-    const usedFolderNames = new Set();
-    let addedFiles = 0;
+    const { manifestText, referencedFiles } = buildCopyManifestText(req, products, imagesByProductId);
 
-    for (const product of products) {
-      const folderName = getUniqueFolderName(usedFolderNames, product.name || `produto-${product.id}`);
-      const productFolder = rootFolder.folder(folderName);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const downloadName = `pastas-copy-${timestamp}.txt`;
+    const manifestBuffer = Buffer.from(manifestText, 'utf8');
 
-      const assetPaths = [
-        ...(imagesByProductId[Number(product.id)] || []),
-        product.copy_image_path || ''
-      ].filter(Boolean);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    res.setHeader('Content-Length', manifestBuffer.length);
+    res.setHeader('X-Copy-Files-Count', String(referencedFiles));
+    res.send(manifestBuffer);
+  } catch (error) {
+    console.error('Erro ao gerar Pastas Copy:', error);
+    res.status(500).json({ success: false, message: 'Erro ao gerar o arquivo das Pastas Copy.' });
+  }
+});
 
-      for (let index = 0; index < assetPaths.length; index += 1) {
-        const assetPath = assetPaths[index];
-        const preferredLabel = index === assetPaths.length - 1 && product.copy_image_path === assetPath
-          ? 'copy'
-          : `imagem-${index + 1}`;
-        const assetEntry = await buildAssetZipEntry(assetPath, index + 1, preferredLabel);
-        if (assetEntry) {
-          productFolder.file(assetEntry.fileName, assetEntry.content);
-          addedFiles += 1;
+router.post('/repair-independent-assets', authenticateAdmin, async (req, res) => {
+  const connection = await db.getConnection();
+  const createdAssetPaths = new Set();
+  const skippedMissingAssets = new Set();
+
+  try {
+    await connection.beginTransaction();
+    await ensureProductDisplaySupport();
+
+    const references = await listProductAssetReferences(connection);
+    const pathUsageMap = new Map();
+
+    references.forEach((reference) => {
+      if (!pathUsageMap.has(reference.urlPath)) {
+        pathUsageMap.set(reference.urlPath, new Set());
+      }
+      pathUsageMap.get(reference.urlPath).add(reference.productId);
+    });
+
+    const sharedPaths = new Set(
+      [...pathUsageMap.entries()]
+        .filter(([, productIds]) => productIds.size > 1)
+        .map(([urlPath]) => urlPath)
+    );
+
+    if (sharedPaths.size === 0) {
+      await connection.commit();
+      return res.json({
+        success: true,
+        message: 'Nenhuma dependencia entre produtos foi encontrada.',
+        scannedReferences: references.length,
+        affectedProducts: 0,
+        sharedPathsFound: 0,
+        updatedReferences: 0,
+        createdFiles: 0
+      });
+    }
+
+    const referencesByProduct = new Map();
+    references.forEach((reference) => {
+      if (!sharedPaths.has(reference.urlPath)) return;
+      if (!referencesByProduct.has(reference.productId)) {
+        referencesByProduct.set(reference.productId, []);
+      }
+      referencesByProduct.get(reference.productId).push(reference);
+    });
+
+    let updatedReferences = 0;
+    let createdFiles = 0;
+
+    for (const [productId, productReferences] of referencesByProduct.entries()) {
+      const cloneMap = new Map();
+
+      for (const reference of productReferences) {
+        const nextPath = await duplicateLocalProductAsset(
+          reference.urlPath,
+          productId,
+          cloneMap,
+          null,
+          { allowMissingSource: true }
+        );
+        if (!nextPath) {
+          skippedMissingAssets.add(reference.urlPath);
+          continue;
+        }
+        if (nextPath && nextPath !== reference.urlPath) {
+          createdAssetPaths.add(nextPath);
+        }
+        if (!nextPath || nextPath === reference.storedPath) continue;
+        await updateProductAssetReference(connection, reference, nextPath);
+        updatedReferences += 1;
+      }
+
+      createdFiles += cloneMap.size;
+    }
+
+    await connection.commit();
+    res.json({
+      success: true,
+      message: 'Dependencias de arquivos entre produtos corrigidas com sucesso.',
+      scannedReferences: references.length,
+      affectedProducts: referencesByProduct.size,
+      sharedPathsFound: sharedPaths.size,
+      updatedReferences,
+      createdFiles,
+      skippedMissingAssets: skippedMissingAssets.size
+    });
+  } catch (error) {
+    await connection.rollback();
+    if (createdAssetPaths.size > 0) {
+      try {
+        await cleanupDuplicatedAssets([...createdAssetPaths]);
+      } catch (cleanupError) {
+        console.error('Erro ao limpar arquivos gerados no reparo em lote:', cleanupError);
+      }
+    }
+    console.error('Erro ao reparar dependencias entre produtos:', error);
+    res.status(500).json({ success: false, message: 'Erro ao reparar dependencias de arquivos entre produtos.' });
+  } finally {
+    connection.release();
+  }
+});
+
+router.post('/cleanup-orphan-asset-references', authenticateAdmin, async (req, res) => {
+  const connection = await db.getConnection();
+  const existenceCache = new Map();
+  const affectedProductIds = new Set();
+
+  try {
+    await connection.beginTransaction();
+    await ensureProductDisplaySupport();
+
+    let scannedLocalPaths = 0;
+    let clearedProductFields = 0;
+    let clearedColorFields = 0;
+    let clearedImageThumbs = 0;
+    let removedImageRows = 0;
+    let removedVideoRows = 0;
+
+    const [productsRows] = await connection.query(
+      'SELECT id, copy_image_path, color_display_svg_path FROM products'
+    );
+
+    for (const row of productsRows) {
+      const updates = [];
+      const values = [];
+
+      if (isManagedLocalProductAsset(row.copy_image_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.copy_image_path, existenceCache);
+        if (!exists) {
+          updates.push('copy_image_path = NULL');
+          affectedProductIds.add(Number(row.id));
+          clearedProductFields += 1;
+        }
+      }
+
+      if (isManagedLocalProductAsset(row.color_display_svg_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.color_display_svg_path, existenceCache);
+        if (!exists) {
+          updates.push('color_display_svg_path = NULL');
+          affectedProductIds.add(Number(row.id));
+          clearedProductFields += 1;
+        }
+      }
+
+      if (updates.length > 0) {
+        await connection.query(`UPDATE products SET ${updates.join(', ')} WHERE id = ?`, [...values, row.id]);
+      }
+    }
+
+    const [imageRows] = await connection.query(
+      'SELECT id, product_id, image_path, thumb_path, is_main FROM product_images'
+    );
+
+    for (const row of imageRows) {
+      let shouldDeleteRow = false;
+
+      if (isManagedLocalProductAsset(row.image_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.image_path, existenceCache);
+        if (!exists) {
+          shouldDeleteRow = true;
+        }
+      }
+
+      if (shouldDeleteRow) {
+        await connection.query('DELETE FROM product_images WHERE id = ?', [row.id]);
+        removedImageRows += 1;
+        affectedProductIds.add(Number(row.product_id));
+
+        if (row.is_main) {
+          const [replacementRows] = await connection.query(
+            'SELECT id FROM product_images WHERE product_id = ? ORDER BY id ASC LIMIT 1',
+            [row.product_id]
+          );
+          if (replacementRows.length > 0) {
+            await connection.query('UPDATE product_images SET is_main = 1 WHERE id = ?', [replacementRows[0].id]);
+          }
+        }
+        continue;
+      }
+
+      if (isManagedLocalProductAsset(row.thumb_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.thumb_path, existenceCache);
+        if (!exists) {
+          await connection.query('UPDATE product_images SET thumb_path = NULL WHERE id = ?', [row.id]);
+          clearedImageThumbs += 1;
+          affectedProductIds.add(Number(row.product_id));
         }
       }
     }
 
-    const zipBuffer = await zip.generateAsync({
-      type: 'nodebuffer',
-      compression: 'DEFLATE',
-      compressionOptions: { level: 6 }
+    const [videoRows] = await connection.query(
+      'SELECT id, product_id, video_url FROM product_videos'
+    );
+
+    for (const row of videoRows) {
+      if (!isManagedLocalProductAsset(row.video_url)) continue;
+      scannedLocalPaths += 1;
+      const exists = await doesManagedLocalProductAssetExist(row.video_url, existenceCache);
+      if (!exists) {
+        await connection.query('DELETE FROM product_videos WHERE id = ?', [row.id]);
+        removedVideoRows += 1;
+        affectedProductIds.add(Number(row.product_id));
+      }
+    }
+
+    const [colorRows] = await connection.query(
+      'SELECT id, product_id, image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options'
+    );
+
+    for (const row of colorRows) {
+      const updates = [];
+
+      if (isManagedLocalProductAsset(row.image_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.image_path, existenceCache);
+        if (!exists) {
+          updates.push('image_path = NULL');
+          clearedColorFields += 1;
+        }
+      }
+
+      if (isManagedLocalProductAsset(row.linked_image_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.linked_image_path, existenceCache);
+        if (!exists) {
+          updates.push('linked_image_path = NULL');
+          clearedColorFields += 1;
+        }
+      }
+
+      if (isManagedLocalProductAsset(row.thumb_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.thumb_path, existenceCache);
+        if (!exists) {
+          updates.push('thumb_path = NULL');
+          clearedColorFields += 1;
+        }
+      }
+
+      if (isManagedLocalProductAsset(row.display_svg_path)) {
+        scannedLocalPaths += 1;
+        const exists = await doesManagedLocalProductAssetExist(row.display_svg_path, existenceCache);
+        if (!exists) {
+          updates.push('display_svg_path = NULL');
+          clearedColorFields += 1;
+        }
+      }
+
+      if (updates.length > 0) {
+        await connection.query(`UPDATE product_color_options SET ${updates.join(', ')} WHERE id = ?`, [row.id]);
+        affectedProductIds.add(Number(row.product_id));
+      }
+    }
+
+    await connection.commit();
+    res.json({
+      success: true,
+      message: 'Referencias orfas limpas com sucesso.',
+      affectedProducts: affectedProductIds.size,
+      scannedLocalPaths,
+      clearedProductFields,
+      clearedColorFields,
+      clearedImageThumbs,
+      removedImageRows,
+      removedVideoRows
     });
-
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const downloadName = `pastas-copy-${timestamp}.zip`;
-
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
-    res.setHeader('Content-Length', zipBuffer.length);
-    res.setHeader('X-Copy-Files-Count', String(addedFiles));
-    res.send(zipBuffer);
   } catch (error) {
-    console.error('Erro ao gerar Pastas Copy:', error);
-    res.status(500).json({ success: false, message: 'Erro ao gerar o download das Pastas Copy.' });
+    await connection.rollback();
+    console.error('Erro ao limpar referencias orfas de assets:', error);
+    res.status(500).json({ success: false, message: 'Erro ao limpar referencias orfas de arquivos.' });
+  } finally {
+    connection.release();
   }
 });
 
@@ -926,6 +1353,7 @@ router.get('/:id', async (req, res) => {
       supplierPrice: product.supplier_price ? parseFloat(product.supplier_price) : null,
       boxValue: product.box_value ? parseFloat(product.box_value) : null,
       boxQuantity: product.box_quantity ? parseInt(product.box_quantity) : null,
+      cardColorSwatchSize: product.card_color_swatch_size ? parseInt(product.card_color_swatch_size, 10) : 32,
       color_display_shape: product.color_display_shape || 'round',
       color_display_svg_path: product.color_display_svg_path || '',
       color_image_fit: product.color_image_fit || 'cover',
@@ -974,10 +1402,11 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image, duplicateSourceProductId, duplicateAssetPaths } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
+  let duplicatedAssetMap = new Map();
   try {
     await connection.beginTransaction();
     await ensureProductDisplaySupport();
@@ -991,14 +1420,14 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     }
 
     const insertColumns = supplierSupport
-      ? 'category_id, brand_id, supplier_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
-      : 'category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
+      ? 'category_id, brand_id, supplier_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
+      : 'category_id, brand_id, name, slug, description, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
     const insertPlaceholders = supplierSupport
-      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
-      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
+      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
     const insertValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
-      : [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
+      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
+      : [category_id, brand_id || null, name, slug, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
 
     const [result] = await connection.query(
       `INSERT INTO products (${insertColumns}) VALUES (${insertPlaceholders})`,
@@ -1016,8 +1445,52 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         );
     }
 
-    if (images && images.length > 0) {
-      const imageValues = images
+    const shouldDuplicateAssets = Boolean(duplicateSourceProductId) && Array.isArray(duplicateAssetPaths) && duplicateAssetPaths.length > 0;
+    const eligiblePathsSet = shouldDuplicateAssets
+      ? new Set(duplicateAssetPaths.map((value) => getUrlPath(value)).filter(Boolean))
+      : new Set();
+    const cloneMap = new Map();
+    duplicatedAssetMap = cloneMap;
+    const preparedImages = shouldDuplicateAssets
+      ? await Promise.all((images || []).map(async (img) => {
+          if (typeof img === 'string') {
+            return duplicateLocalProductAsset(img, productId, cloneMap, eligiblePathsSet);
+          }
+          return {
+            ...img,
+            url: await duplicateLocalProductAsset(img.url || img.image_path || '', productId, cloneMap, eligiblePathsSet),
+            thumb: await duplicateLocalProductAsset(img.thumb || img.thumb_path || '', productId, cloneMap, eligiblePathsSet)
+          };
+        }))
+      : (images || []);
+    const preparedVideos = shouldDuplicateAssets
+      ? await Promise.all((videos || []).map((videoUrl) => duplicateLocalProductAsset(videoUrl, productId, cloneMap, eligiblePathsSet)))
+      : (videos || []);
+    const preparedColors = shouldDuplicateAssets
+      ? await Promise.all((colors || []).map(async (color) => ({
+          ...color,
+          imagePath: await duplicateLocalProductAsset(color.imagePath || color.image_path || '', productId, cloneMap, eligiblePathsSet),
+          linkedImagePath: await duplicateLocalProductAsset(color.linkedImagePath || color.linked_image_path || '', productId, cloneMap, eligiblePathsSet),
+          thumbPath: await duplicateLocalProductAsset(color.thumbPath || color.thumb_path || '', productId, cloneMap, eligiblePathsSet),
+          displaySvgPath: await duplicateLocalProductAsset(color.displaySvgPath || color.display_svg_path || '', productId, cloneMap, eligiblePathsSet)
+        })))
+      : (colors || []);
+    const preparedCopyImagePath = shouldDuplicateAssets
+      ? await duplicateLocalProductAsset(copy_image_path || '', productId, cloneMap, eligiblePathsSet)
+      : (copy_image_path || null);
+    const preparedColorDisplaySvgPath = shouldDuplicateAssets
+      ? await duplicateLocalProductAsset(color_display_svg_path || '', productId, cloneMap, eligiblePathsSet)
+      : (color_display_svg_path || null);
+
+    if (shouldDuplicateAssets) {
+      await connection.query(
+        'UPDATE products SET copy_image_path = ?, color_display_svg_path = ? WHERE id = ?',
+        [preparedCopyImagePath || null, preparedColorDisplaySvgPath || null, productId]
+      );
+    }
+
+    if (preparedImages && preparedImages.length > 0) {
+      const imageValues = preparedImages
         .map((img, index) => {
           if (typeof img === 'string') {
             return [productId, img, null, null, index === 0];
@@ -1041,16 +1514,16 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
       }
     }
 
-    if (videos && videos.length > 0) {
-      const videoValues = videos.map(v => [productId, v]);
+    if (preparedVideos && preparedVideos.length > 0) {
+      const videoValues = preparedVideos.map(v => [productId, v]);
       await connection.query(
         'INSERT INTO product_videos (product_id, video_url) VALUES ?',
         [videoValues]
       );
     }
 
-    if (colors && colors.length > 0) {
-      const colorValues = colors.map((c, index) => [
+    if (preparedColors && preparedColors.length > 0) {
+      const colorValues = preparedColors.map((c, index) => [
         productId,
         String(c.name || '').trim(),
         c.colorHex && c.colorHex.trim() !== '' ? c.colorHex : null,
@@ -1061,7 +1534,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         c.thumbPath || c.thumb_path || null,
         c.altText || c.alt_text || null,
         c.displayShape || c.display_shape || color_display_shape || 'round',
-        c.displaySvgPath || c.display_svg_path || color_display_svg_path || null,
+        c.displaySvgPath || c.display_svg_path || preparedColorDisplaySvgPath || null,
         c.imageFit || c.image_fit || color_image_fit || 'cover',
         c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
         c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
@@ -1078,6 +1551,13 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
   } catch (error) {
     await connection.rollback();
+    if (duplicatedAssetMap.size > 0) {
+      try {
+        await cleanupDuplicatedAssets([...duplicatedAssetMap.values()]);
+      } catch (cleanupError) {
+        console.error('Erro ao limpar arquivos duplicados apos falha na criacao do produto:', cleanupError);
+      }
+    }
     console.error(error);
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ success: false, message: 'SKU ou Slug já existe.' });
@@ -1090,7 +1570,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -1103,7 +1583,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       [productId]
     );
     const [existingColors] = await connection.query(
-      'SELECT image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
+      'SELECT image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
       [productId]
     );
     const existingPaths = new Set();
@@ -1113,6 +1593,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     });
     existingColors.forEach((color) => {
       if (color.image_path) existingPaths.add(color.image_path);
+      if (color.linked_image_path) existingPaths.add(color.linked_image_path);
       if (color.thumb_path) existingPaths.add(color.thumb_path);
       if (color.display_svg_path) existingPaths.add(color.display_svg_path);
     });
@@ -1136,14 +1617,14 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // Update Product Info
     const updateSql = supplierSupport
       ? `UPDATE products 
-         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`
       : `UPDATE products 
-         SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, name = ?, description = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`;
     const updateValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
-      : [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
+      ? [category_id, brand_id || null, supplier_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
+      : [category_id, brand_id || null, name, description, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
 
     await connection.query(updateSql, updateValues);
 
@@ -1239,15 +1720,19 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       if (colors) {
         colors.forEach((color) => {
           const imagePath = color.imagePath || color.image_path || '';
+          const linkedImagePath = color.linkedImagePath || color.linked_image_path || '';
           const thumbPath = color.thumbPath || color.thumb_path || '';
           const displaySvgPath = color.displaySvgPath || color.display_svg_path || '';
           if (imagePath) incomingPaths.add(imagePath);
+          if (linkedImagePath) incomingPaths.add(linkedImagePath);
           if (thumbPath) incomingPaths.add(thumbPath);
           if (displaySvgPath) incomingPaths.add(displaySvgPath);
         });
       }
       const removedPaths = [...existingPaths].filter((p) => !incomingPaths.has(p));
       for (const removedPath of removedPaths) {
+        const referenceCount = await countPathReferences(removedPath);
+        if (referenceCount > 0) continue;
         const resolved = toFilePath(removedPath);
         if (resolved) {
           await safeDeleteFile(resolved);
@@ -1278,7 +1763,7 @@ router.delete('/:id', authenticateAdmin, async (req, res) => {
       [req.params.id]
     );
     const [colors] = await db.query(
-      'SELECT image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
+      'SELECT image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
       [req.params.id]
     );
     await db.query('DELETE FROM products WHERE id = ?', [req.params.id]);
@@ -1290,6 +1775,7 @@ router.delete('/:id', authenticateAdmin, async (req, res) => {
     });
     colors.forEach((color) => {
       if (color.image_path) pathsToDelete.add(color.image_path);
+      if (color.linked_image_path) pathsToDelete.add(color.linked_image_path);
       if (color.thumb_path) pathsToDelete.add(color.thumb_path);
       if (color.display_svg_path) pathsToDelete.add(color.display_svg_path);
     });
@@ -1301,6 +1787,8 @@ router.delete('/:id', authenticateAdmin, async (req, res) => {
     }
 
     for (const storedPath of pathsToDelete) {
+      const referenceCount = await countPathReferences(storedPath);
+      if (referenceCount > 0) continue;
       const resolved = toFilePath(storedPath);
       if (resolved) {
         await safeDeleteFile(resolved);

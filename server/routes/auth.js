@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -59,24 +59,32 @@ const getIpAddress = req => {
 };
 
 let auditReady = false;
+let auditUnavailable = false;
 const ensureAuditLogsTable = async () => {
-  if (auditReady) return;
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS audit_logs (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      admin_id INT NULL,
-      action VARCHAR(100) NOT NULL,
-      details JSON NULL,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (admin_id) REFERENCES admin_users(id) ON DELETE SET NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-  `);
-  auditReady = true;
+  if (auditReady || auditUnavailable) return auditReady;
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT NULL,
+        action VARCHAR(100) NOT NULL,
+        details JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    auditReady = true;
+    return true;
+  } catch (error) {
+    auditUnavailable = true;
+    console.warn('Auditoria desabilitada neste ambiente por falta de permissao para garantir a tabela audit_logs:', error.message);
+    return false;
+  }
 };
 
 const logAudit = async (action, details, adminId = null) => {
   try {
-    await ensureAuditLogsTable();
+    const ready = await ensureAuditLogsTable();
+    if (!ready) return;
     await db.query(
       'INSERT INTO audit_logs (admin_id, action, details) VALUES (?, ?, ?)',
       [adminId, action, JSON.stringify(details || {})]

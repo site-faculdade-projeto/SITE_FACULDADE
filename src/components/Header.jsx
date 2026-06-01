@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -679,6 +679,21 @@ const Header = ({
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '');
+  const dedupeNavigationItems = (items) => {
+    const seen = new Set();
+    return (items || []).filter((item) => {
+      const dedupeKey = [normalizeId(item?.id), normalizeCategoryKey(item?.label)].filter(Boolean).join('::');
+      if (!dedupeKey) return true;
+      if (seen.has(dedupeKey)) return false;
+      seen.add(dedupeKey);
+      return true;
+    });
+  };
+  const getNavigationItemRenderKey = (item, index) => {
+    const idPart = normalizeId(item?.id) || 'sem-id';
+    const labelPart = normalizeCategoryKey(item?.label) || 'sem-label';
+    return `nav-item-${idPart}-${labelPart}-${index}`;
+  };
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
@@ -790,7 +805,7 @@ const Header = ({
   });
 
   // 3. Merge: Configured items first, then discovered public categories.
-  let navigationItems = [...configuredItems, ...missingCategories];
+  let navigationItems = dedupeNavigationItems([...configuredItems, ...missingCategories]);
 
   const handleNavClick = (id, scrollToProducts = true) => {
     activateOpaqueHeader();
@@ -1850,8 +1865,8 @@ const Header = ({
                       ) : null}
                     </button>
                   </li>
-                  {navigationItems.map((item) => (
-                    <li key={item.id} className="flex-1 h-full flex items-center">
+                  {navigationItems.map((item, index) => (
+                    <li key={getNavigationItemRenderKey(item, index)} className="flex-1 h-full flex items-center">
                       <button
                         onClick={() => handleNavClick(item.id)}
                         className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
@@ -1921,11 +1936,11 @@ const Header = ({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 mb-6">
-                    {navigationItems.map((item) => {
+                    {navigationItems.map((item, index) => {
                        const Icon = item.IconComponent;
                        return (
                         <button
-                          key={item.id}
+                          key={getNavigationItemRenderKey(item, index)}
                           onClick={() => handleNavClick(item.id)}
                           className="flex flex-col items-center p-4 bg-gray-50 rounded-2xl hover:bg-theme-primary/10 active:scale-95 transition-all"
                         >

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -466,9 +466,39 @@ const initializeDb = async () => {
       }
     };
 
-    // Ensure cpf column is nullable
-    await db.query('ALTER TABLE users MODIFY cpf CHAR(11) UNIQUE NULL');
-    console.log('[Startup] Verified/Updated users.cpf to be nullable.');
+    const getColumnIndexes = async (table, column) => {
+      const [rows] = await db.query(
+        `SELECT INDEX_NAME as indexName, NON_UNIQUE as nonUnique
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+         ORDER BY INDEX_NAME ASC`,
+        [table, column]
+      );
+      return rows;
+    };
+
+    // Keep `users.cpf` nullable and ensure only one unique index exists.
+    const cpfIndexes = await getColumnIndexes('users', 'cpf');
+    const uniqueCpfIndexes = cpfIndexes.filter((row) => Number(row.nonUnique) === 0);
+    const primaryCpfIndex = uniqueCpfIndexes.some((row) => row.indexName === 'cpf')
+      ? 'cpf'
+      : (uniqueCpfIndexes[0]?.indexName || null);
+
+    for (const index of uniqueCpfIndexes) {
+      if (index.indexName !== primaryCpfIndex) {
+        await db.query(`ALTER TABLE users DROP INDEX ${index.indexName}`);
+        console.log(`[Startup] Removed duplicate users.cpf index: ${index.indexName}.`);
+      }
+    }
+
+    await db.query('ALTER TABLE users MODIFY cpf CHAR(11) NULL');
+
+    if (!primaryCpfIndex) {
+      await db.query('ALTER TABLE users ADD UNIQUE INDEX cpf (cpf)');
+      console.log('[Startup] Added unique index users.cpf.');
+    }
+
+    console.log('[Startup] Verified users.cpf as nullable with a single unique index.');
 
     await db.query(`
       CREATE TABLE IF NOT EXISTS suppliers (

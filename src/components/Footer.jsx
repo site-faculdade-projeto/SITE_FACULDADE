@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -12,6 +12,26 @@ const Footer = ({ onSelectCategory }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
+  const normalizeLooseKey = (value) => normalizeId(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '');
+  const dedupeFooterLinks = (items) => {
+    const seen = new Set();
+    return (items || []).filter((item) => {
+      const dedupeKey = [normalizeId(item?.id), normalizeLooseKey(item?.label), normalizeId(item?.url)].filter(Boolean).join('::');
+      if (!dedupeKey) return true;
+      if (seen.has(dedupeKey)) return false;
+      seen.add(dedupeKey);
+      return true;
+    });
+  };
+  const getFooterLinkRenderKey = (link, index) => {
+    const idPart = normalizeId(link?.id) || 'sem-id';
+    const labelPart = normalizeLooseKey(link?.label) || 'sem-label';
+    const urlPart = normalizeLooseKey(link?.url) || 'sem-url';
+    return `footer-link-${idPart}-${labelPart}-${urlPart}-${index}`;
+  };
   const navHiddenIds = Array.isArray(settings?.navHiddenIds) ? settings.navHiddenIds : [];
   const navItems = Array.isArray(settings?.navItems) ? settings.navItems : [];
   const hiddenIds = new Set(navHiddenIds.map(normalizeId));
@@ -103,7 +123,7 @@ const Footer = ({ onSelectCategory }) => {
   }));
 
   // 3. Merge
-  let shopLinks = [...configuredItems, ...missingCategories];
+  let shopLinks = dedupeFooterLinks([...configuredItems, ...missingCategories]);
 
   // Fallback
   if (shopLinks.length === 0) {
@@ -325,13 +345,13 @@ const Footer = ({ onSelectCategory }) => {
             <div key={category}>
               <h3 className="font-black text-lg mb-4" style={{ color: footerTextColor }}>{category}</h3>
               <ul className="space-y-2">
-                {links.map((link) => {
+                {links.map((link, index) => {
                   const isInternal = link.url?.startsWith('/');
                   const commonClasses = "hover:!text-theme-primary transition-colors inline-block hover:translate-x-1 transform duration-200 cursor-pointer";
                   const linkStyle = { color: footerTextColor, opacity: 0.8 };
                   
                   return (
-                    <li key={link.label}>
+                    <li key={getFooterLinkRenderKey(link, index)}>
                       {link.id ? (
                         <button 
                           onClick={(e) => handleLinkClick(e, link)}

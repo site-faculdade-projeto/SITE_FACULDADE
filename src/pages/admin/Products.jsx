@@ -52,6 +52,8 @@ const AdminProducts = () => {
   const [confirmSkuGen, setConfirmSkuGen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [creatingCopyFolders, setCreatingCopyFolders] = useState(false);
+  const [repairingAssetDependencies, setRepairingAssetDependencies] = useState(false);
+  const [cleaningOrphanAssetReferences, setCleaningOrphanAssetReferences] = useState(false);
   
   const { toast } = useToast();
   const envApiBase = import.meta.env.VITE_API_URL;
@@ -177,6 +179,49 @@ const AdminProducts = () => {
       };
     });
   };
+  const collectProductAssetPaths = (productData) => {
+    const paths = new Set();
+    const pushPath = (value) => {
+      if (typeof value !== 'string') return;
+      const trimmed = value.trim();
+      if (!trimmed) return;
+      paths.add(trimmed);
+    };
+
+    (productData?.images || []).forEach((image) => {
+      if (typeof image === 'string') {
+        pushPath(image);
+        return;
+      }
+      pushPath(image?.url);
+      pushPath(image?.image_path);
+      pushPath(image?.thumb);
+      pushPath(image?.thumb_path);
+    });
+
+    (productData?.videos || []).forEach((video) => {
+      pushPath(video);
+      pushPath(video?.video_url);
+    });
+
+    (productData?.colors || []).forEach((color) => {
+      pushPath(color?.imagePath);
+      pushPath(color?.image_path);
+      pushPath(color?.linkedImagePath);
+      pushPath(color?.linked_image_path);
+      pushPath(color?.thumbPath);
+      pushPath(color?.thumb_path);
+      pushPath(color?.displaySvgPath);
+      pushPath(color?.display_svg_path);
+    });
+
+    pushPath(productData?.copy_image_path);
+    pushPath(productData?.copyImagePath);
+    pushPath(productData?.color_display_svg_path);
+    pushPath(productData?.colorDisplaySvgPath);
+
+    return Array.from(paths);
+  };
 
   // Shipping Categories State
   const [shippingCategories, setShippingCategories] = useState([
@@ -225,6 +270,7 @@ const AdminProducts = () => {
     images: [],
     videos: [],
     colors: [],
+    card_color_swatch_size: 32,
     color_display_shape: 'round',
     color_display_svg_path: '',
     color_image_fit: 'cover',
@@ -248,6 +294,9 @@ const AdminProducts = () => {
     virtual_try_on_target: 'auto',
     is_active: false
   });
+  const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('32');
+  const [duplicateSourceProductId, setDuplicateSourceProductId] = useState(null);
+  const [duplicateAssetPaths, setDuplicateAssetPaths] = useState([]);
 
   // Track initial form state for unsaved changes detection
   const [initialFormData, setInitialFormData] = useState({});
@@ -267,6 +316,21 @@ const AdminProducts = () => {
   const [printGridColumns, setPrintGridColumns] = useState(4);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
+  const clampCardColorSwatchSize = (value) => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 32;
+    return Math.max(18, Math.min(60, Math.round(numeric)));
+  };
+
+  useEffect(() => {
+    setCardColorSwatchSizeDraft(String(clampCardColorSwatchSize(formData.card_color_swatch_size)));
+  }, [formData.card_color_swatch_size]);
+
+  const commitCardColorSwatchSizeDraft = () => {
+    const nextValue = clampCardColorSwatchSize(cardColorSwatchSizeDraft);
+    setFormData((prev) => ({ ...prev, card_color_swatch_size: nextValue }));
+    setCardColorSwatchSizeDraft(String(nextValue));
+  };
   const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
   const [shouldRefreshTableOnClose, setShouldRefreshTableOnClose] = useState(false);
 
@@ -427,6 +491,8 @@ const AdminProducts = () => {
     setIsModalOpen(false);
     setEditingProduct(null);
     setShouldRefreshTableOnClose(false);
+    setDuplicateSourceProductId(null);
+    setDuplicateAssetPaths([]);
   };
 
   const handleCloseModal = async () => {
@@ -439,6 +505,8 @@ const AdminProducts = () => {
 
   const handleNewProduct = () => {
       setEditingProduct(null);
+      setDuplicateSourceProductId(null);
+      setDuplicateAssetPaths([]);
       setBoxValue('');
       setBoxQuantity('');
     const emptyData = {
@@ -451,6 +519,7 @@ const AdminProducts = () => {
       color_display_shape: 'round',
       color_display_svg_path: '',
       color_image_fit: 'cover',
+      card_color_swatch_size: 32,
       copy_image_path: '',
       show_description: true,
       show_details: true,
@@ -518,6 +587,8 @@ const AdminProducts = () => {
 
   const handleEdit = async (product) => {
       setEditingProduct(product);
+      setDuplicateSourceProductId(null);
+      setDuplicateAssetPaths([]);
       setBoxValue('');
       setBoxQuantity('');
       let parsedInitialSpecs = [{ label: '', value: '' }];
@@ -543,6 +614,7 @@ const AdminProducts = () => {
         images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
         videos: (product.videos && product.videos.length > 0) ? product.videos : [],
         colors: normalizeColors(product.colors || [], normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : []))),
+        card_color_swatch_size: clampCardColorSwatchSize(product.cardColorSwatchSize || product.card_color_swatch_size || 32),
         specs: parsedInitialSpecs,
       weight: product.weight || '',
       width: product.width || '',
@@ -573,6 +645,7 @@ const AdminProducts = () => {
       imageFit: initialData.color_image_fit || 'cover'
     };
     initialData.colors = normalizeColors(initialData.colors, initialData.images, initialColorDisplayDefaults);
+    initialData.card_color_swatch_size = clampCardColorSwatchSize(initialData.card_color_swatch_size);
 
     setFormData(initialData);
     setInitialFormData(initialData);
@@ -622,6 +695,7 @@ const AdminProducts = () => {
           images: normalizedImages,
           videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
           colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages, mergedColorDisplayDefaults),
+          card_color_swatch_size: clampCardColorSwatchSize(freshData.cardColorSwatchSize || freshData.card_color_swatch_size || product.cardColorSwatchSize || product.card_color_swatch_size || 32),
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
           color_display_svg_path: freshData.color_display_svg_path || product.color_display_svg_path || '',
           color_image_fit: freshData.color_image_fit || product.color_image_fit || 'cover',
@@ -685,6 +759,8 @@ const AdminProducts = () => {
     
     // Reset editing state so it's treated as a NEW product
     setEditingProduct(null);
+    setDuplicateSourceProductId(editingProduct?.id || null);
+    setDuplicateAssetPaths(collectProductAssetPaths(formData));
     setFormData(duplicatedData);
     
     // Switch to general tab to focus on name
@@ -764,9 +840,15 @@ const AdminProducts = () => {
         color_display_shape: formData.color_display_shape || 'round',
         color_display_svg_path: formData.color_display_svg_path?.trim() || '',
         color_image_fit: formData.color_image_fit || 'cover',
+        card_color_swatch_size: clampCardColorSwatchSize(formData.card_color_swatch_size),
         virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
         virtual_try_on_target: formData.virtual_try_on_target || 'auto'
       };
+
+      if (!editingProduct && duplicateSourceProductId) {
+        payload.duplicateSourceProductId = duplicateSourceProductId;
+        payload.duplicateAssetPaths = duplicateAssetPaths;
+      }
 
       if (editingProduct) {
         await axios.put(`/api/products/${editingProduct.id}`, payload);
@@ -783,12 +865,14 @@ const AdminProducts = () => {
         await closeProductModal();
         setBoxValue('');
         setBoxQuantity('');
+        setDuplicateSourceProductId(null);
+        setDuplicateAssetPaths([]);
         const emptyData = {
           name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
           stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 32, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -1151,6 +1235,65 @@ const AdminProducts = () => {
     setIsPrintPreviewOpen(true);
   };
 
+  const handleRepairAssetDependencies = async () => {
+    const confirmed = window.confirm(
+      'Esse reparo vai varrer os arquivos compartilhados entre produtos e criar arquivos proprios para cada produto dependente. Deseja continuar?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setRepairingAssetDependencies(true);
+      const response = await axios.post('/api/products/repair-independent-assets');
+      const summary = response.data || {};
+      const skippedMissingAssets = summary.skippedMissingAssets || 0;
+
+      toast({
+        title: 'Reparo concluido',
+        description: `Produtos afetados: ${summary.affectedProducts || 0} | Caminhos compartilhados: ${summary.sharedPathsFound || 0} | Referencias atualizadas: ${summary.updatedReferences || 0} | Arquivos criados: ${summary.createdFiles || 0} | Caminhos ausentes pulados: ${skippedMissingAssets}`
+      });
+
+      await refreshAllProducts();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: error.response?.data?.message || 'Falha ao reparar as dependencias de arquivos entre produtos.',
+        variant: 'destructive'
+      });
+    } finally {
+      setRepairingAssetDependencies(false);
+    }
+  };
+
+  const handleCleanupOrphanAssetReferences = async () => {
+    const confirmed = window.confirm(
+      'Essa limpeza vai remover do banco as referencias para arquivos de produtos que nao existem mais na pasta uploads. Deseja continuar?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setCleaningOrphanAssetReferences(true);
+      const response = await axios.post('/api/products/cleanup-orphan-asset-references');
+      const summary = response.data || {};
+
+      toast({
+        title: 'Limpeza concluida',
+        description: `Produtos afetados: ${summary.affectedProducts || 0} | Caminhos verificados: ${summary.scannedLocalPaths || 0} | Campos do produto limpos: ${summary.clearedProductFields || 0} | Campos de cores limpos: ${summary.clearedColorFields || 0} | Thumbs limpas: ${summary.clearedImageThumbs || 0} | Imagens removidas: ${summary.removedImageRows || 0} | Videos removidos: ${summary.removedVideoRows || 0}`
+      });
+
+      await refreshAllProducts();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: error.response?.data?.message || 'Falha ao limpar referencias orfas de arquivos.',
+        variant: 'destructive'
+      });
+    } finally {
+      setCleaningOrphanAssetReferences(false);
+    }
+  };
+
   const handleConfirmProductsPrint = () => {
     const includeImage = printImageMode === 'with';
     const html = buildProductsPrintHtml(includeImage, true, printLayoutMode, printGridColumns);
@@ -1472,8 +1615,9 @@ const AdminProducts = () => {
 
       const contentDisposition = response.headers['content-disposition'] || '';
       const fileNameMatch = contentDisposition.match(/filename="?([^"]+)"?/i);
-      const fileName = fileNameMatch?.[1] || `pastas-copy-${Date.now()}.zip`;
-      const blob = new Blob([response.data], { type: 'application/zip' });
+      const fileName = fileNameMatch?.[1] || `pastas-copy-${Date.now()}.txt`;
+      const responseType = response.headers['content-type'] || 'text/plain;charset=utf-8';
+      const blob = new Blob([response.data], { type: responseType });
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
@@ -1485,12 +1629,12 @@ const AdminProducts = () => {
 
       toast({
         title: "Download iniciado",
-        description: "O arquivo ZIP das Pastas Copy foi baixado para este dispositivo."
+        description: "O arquivo das Pastas Copy foi baixado para este dispositivo."
       });
     } catch (error) {
       toast({
         title: "Erro",
-        description: "Nao foi possivel gerar o arquivo ZIP das Pastas Copy.",
+        description: "Nao foi possivel gerar o arquivo das Pastas Copy.",
         variant: "destructive"
       });
     } finally {
@@ -1646,6 +1790,40 @@ const AdminProducts = () => {
             </Button>
           </div>
         </div>
+
+        {imageIndex === 0 ? (
+          <div className="mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
+            <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho das cores no card (px)</label>
+            <div className="w-full sm:w-72 flex items-center gap-2">
+              <input
+                type="range"
+                min="18"
+                max="60"
+                step="1"
+                value={clampCardColorSwatchSize(formData.card_color_swatch_size)}
+                onChange={(e) => {
+                  const nextValue = clampCardColorSwatchSize(e.target.value);
+                  setFormData((prev) => ({ ...prev, card_color_swatch_size: nextValue }));
+                  setCardColorSwatchSizeDraft(String(nextValue));
+                }}
+                className="w-full accent-theme-primary"
+              />
+              <input
+                type="number"
+                min="18"
+                max="60"
+                step="1"
+                value={cardColorSwatchSizeDraft}
+                onChange={(e) => setCardColorSwatchSizeDraft(e.target.value)}
+                onBlur={commitCardColorSwatchSizeDraft}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+                className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+              />
+            </div>
+          </div>
+        ) : null}
 
         {linkedColors.length > 0 ? (
           <div className="space-y-4">
@@ -2464,6 +2642,34 @@ const AdminProducts = () => {
               <Printer size={16} />
               <span className="hidden sm:inline">Prévia de Impressão</span>
               <span className="sm:hidden">Imprimir</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="gap-2 flex-1 sm:flex-none"
+              onClick={handleRepairAssetDependencies}
+              disabled={repairingAssetDependencies || products.length === 0}
+            >
+              <RefreshCw size={16} className={repairingAssetDependencies ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">
+                {repairingAssetDependencies ? 'Corrigindo Dependências...' : 'Corrigir Dependências'}
+              </span>
+              <span className="sm:hidden">
+                {repairingAssetDependencies ? 'Corrigindo...' : 'Corrigir'}
+              </span>
+            </Button>
+            <Button
+              variant="outline"
+              className="gap-2 flex-1 sm:flex-none"
+              onClick={handleCleanupOrphanAssetReferences}
+              disabled={cleaningOrphanAssetReferences || products.length === 0}
+            >
+              <AlertTriangle size={16} className={cleaningOrphanAssetReferences ? 'animate-pulse' : ''} />
+              <span className="hidden sm:inline">
+                {cleaningOrphanAssetReferences ? 'Limpando Órfãs...' : 'Limpar Órfãs'}
+              </span>
+              <span className="sm:hidden">
+                {cleaningOrphanAssetReferences ? 'Limpando...' : 'Órfãs'}
+              </span>
             </Button>
             <div className="relative" ref={columnDropdownRef}>
               <Button

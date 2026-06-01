@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -499,6 +499,50 @@ const SettingsManager = () => {
     transparentSearchOpacity: 45,
     transparentHeaderBlur: 3
   });
+  const HOME_BUTTONS_EFFECTS_NAV_KEYS = [
+    'variant',
+    'shimmerColor',
+    'borderColor',
+    'glowColor',
+    'disableBorder',
+    'intensity'
+  ];
+  const HOME_BUTTONS_EFFECTS_VISUAL_KEYS = [
+    'transparentHeaderOverCarousel',
+    'transparentHeaderOpacity',
+    'transparentSearchOpacity',
+    'transparentHeaderBlur',
+    'addIcon',
+    'addIconUrl',
+    'addIconSize',
+    'cartIcon',
+    'cartIconUrl',
+    'cartIconSize',
+    'cartIconOnly',
+    'cartLabel',
+    'cartPanelTitle',
+    'cartClearButtonLabel',
+    'cartEmptyTitle',
+    'cartEmptyMessage',
+    'cartEmptyCtaLabel',
+    'cartEmptyIconUrl'
+  ];
+  const mergeHomeButtonsEffectsSection = (baseValue, nextValue, allowedKeys) => {
+    const base = {
+      ...getDefaultHomeButtonsEffects(),
+      ...(baseValue || {})
+    };
+    const updates = {};
+    for (const key of allowedKeys) {
+      if (Object.prototype.hasOwnProperty.call(nextValue || {}, key)) {
+        updates[key] = nextValue[key];
+      }
+    }
+    return {
+      ...base,
+      ...updates
+    };
+  };
   const getDefaultSearchBarStyle = () => ({
     variant: 'classic',
     backgroundColor: '#ffffff',
@@ -1181,7 +1225,11 @@ const SettingsManager = () => {
       navHiddenIds: formData.navHiddenIds || [],
       navBackground: formData.navBackground || getDefaultNavBackground(),
       headerFrieze: formData.headerFrieze || getDefaultHeaderFrieze(),
-      homeButtonsEffects: formData.homeButtonsEffects || getDefaultHomeButtonsEffects()
+      homeButtonsEffects: mergeHomeButtonsEffectsSection(
+        settings?.homeButtonsEffects,
+        formData.homeButtonsEffects,
+        HOME_BUTTONS_EFFECTS_NAV_KEYS
+      )
     };
     await updateSettings(nextSettings);
     const previousPath = getVisualPath(getNavBackgroundImage(settings?.navBackground));
@@ -2076,6 +2124,11 @@ const SettingsManager = () => {
       footerBackground: formData.footerBackground,
       footerTextColor: formData.footerTextColor,
       scrollbar: formData.scrollbar,
+      homeButtonsEffects: mergeHomeButtonsEffectsSection(
+        settings?.homeButtonsEffects,
+        formData.homeButtonsEffects,
+        HOME_BUTTONS_EFFECTS_VISUAL_KEYS
+      ),
       productCardStyle: normalizeProductCardStyle(formData.productCardStyle),
       homeLooseCardsEnabled: toBooleanSetting(formData.homeLooseCardsEnabled, true),
       productAddButtonMode: formData.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
@@ -2353,7 +2406,6 @@ const SettingsManager = () => {
   const productCardSupplierTextStyle = productCardStyle.supplierText;
   const productCardTitleTextStyle = productCardStyle.titleText;
   const productDetailBrandTextStyle = productCardStyle.detailBrandText;
-  const productCardSwatchSize = productCardStyle.colorSwatchSize;
   useEffect(() => {
     setTopBarScaleDraft(String(topBarBackgroundScale));
   }, [topBarBackgroundScale]);
@@ -5957,29 +6009,6 @@ const SettingsManager = () => {
                         Abrir em nova aba
                       </label>
                     </div>
-                  </div>
-                </div>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho das cores no card (px)</label>
-                  <div className="w-full sm:w-72 flex items-center gap-2">
-                    <input
-                      type="range"
-                      min="18"
-                      max="60"
-                      step="1"
-                      value={productCardSwatchSize}
-                      onChange={(e) => updateProductCardStyle({ colorSwatchSize: Number(e.target.value) })}
-                      className="w-full accent-theme-primary"
-                    />
-                    <input
-                      type="number"
-                      min="18"
-                      max="60"
-                      step="1"
-                      value={productCardSwatchSize}
-                      onChange={(e) => updateProductCardStyle({ colorSwatchSize: Number(e.target.value) })}
-                      className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                    />
                   </div>
                 </div>
               </div>

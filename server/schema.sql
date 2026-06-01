@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS products (
   color_display_shape VARCHAR(20) DEFAULT 'round',
   color_display_svg_path VARCHAR(255) NULL,
   color_image_fit VARCHAR(20) DEFAULT 'cover',
+  card_color_swatch_size INT DEFAULT 32,
   copy_image_path VARCHAR(255) NULL,
   show_description BOOLEAN DEFAULT true,
   show_details BOOLEAN DEFAULT true,

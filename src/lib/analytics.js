@@ -1,4 +1,5 @@
 const SESSION_KEY = 'BelaAmoriAnalyticsSessionId';
+const CSRF_STORAGE_KEY = 'Bela AmoriCsrfToken';
 
 const createSessionId = () => {
   const random = Math.random().toString(36).slice(2, 10);
@@ -14,14 +15,43 @@ export const getAnalyticsSessionId = () => {
   return generated;
 };
 
+const getStoredCsrfToken = () => {
+  if (typeof window === 'undefined') return '';
+  return window.sessionStorage.getItem(CSRF_STORAGE_KEY) || '';
+};
+
+const ensureCsrfToken = async () => {
+  if (typeof window === 'undefined') return '';
+  const existing = getStoredCsrfToken();
+  if (existing) return existing;
+
+  try {
+    const response = await fetch('/api/auth/csrf', {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) return '';
+    const data = await response.json().catch(() => ({}));
+    const csrfToken = String(data?.csrfToken || '').trim();
+    if (csrfToken) {
+      window.sessionStorage.setItem(CSRF_STORAGE_KEY, csrfToken);
+    }
+    return csrfToken;
+  } catch (_) {
+    return '';
+  }
+};
+
 const postEvent = async (payload) => {
   const endpoint = '/api/analytics/events';
   const token = window.localStorage.getItem('Bela AmoriToken') || window.localStorage.getItem('BelaAmoriToken');
+  const csrfToken = await ensureCsrfToken();
   const headers = {
     'Content-Type': 'application/json',
     'X-Session-Id': getAnalyticsSessionId()
   };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
 
   await fetch(endpoint, {
     method: 'POST',
@@ -41,16 +71,6 @@ export const trackEvent = async (eventName, metadata = {}, options = {}) => {
     metadata
   };
   if (!payload.event_name) return;
-
-  if (options.beacon && navigator.sendBeacon) {
-    try {
-      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      const sent = navigator.sendBeacon('/api/analytics/events', blob);
-      if (sent) return;
-    } catch (_) {
-      // Fallback to fetch.
-    }
-  }
 
   try {
     await postEvent(payload);

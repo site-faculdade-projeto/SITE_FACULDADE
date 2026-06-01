@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ShoppingCart, Package, Gift, Heart, Eye, Star, ImageOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -45,13 +45,17 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
   const [imageError, setImageError] = useState(false);
   const [usingFallback, setUsingFallback] = useState(false);
   const [selectedColor, setSelectedColor] = useState(null);
+  const colorScrollerRef = useRef(null);
+  const colorDragStateRef = useRef({ active: false, startX: 0, scrollLeft: 0, moved: false });
+  const lastColorDragEndedAtRef = useRef(0);
+  const [isDraggingColors, setIsDraggingColors] = useState(false);
   const brandLabel = String(product?.brand || '').trim();
   const productCardStyle = settings?.productCardStyle && typeof settings.productCardStyle === 'object'
     ? settings.productCardStyle
     : {};
   const supplierTextStyle = normalizeCardTextStyle(productCardStyle.supplierText, getDefaultCardTextStyle({ fontSize: 12, uppercase: true }));
   const titleTextStyle = normalizeCardTextStyle(productCardStyle.titleText, getDefaultCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }));
-  const colorSwatchSize = Math.max(18, Math.min(60, Number(productCardStyle.colorSwatchSize) || 32));
+  const colorSwatchSize = Math.max(18, Math.min(60, Number(product?.cardColorSwatchSize ?? product?.card_color_swatch_size) || 32));
   const brandTextClass = supplierTextStyle.uppercase ? 'uppercase' : '';
   const titleTextClass = titleTextStyle.uppercase ? 'uppercase' : '';
   const brandInlineStyle = {
@@ -240,6 +244,83 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       </span>
     );
   };
+  const startColorDrag = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const container = colorScrollerRef.current;
+    if (!container) return;
+    colorDragStateRef.current = {
+      active: true,
+      startX: event.clientX,
+      scrollLeft: container.scrollLeft,
+      moved: false
+    };
+    setIsDraggingColors(false);
+  };
+  const moveColorDrag = (event) => {
+    const container = colorScrollerRef.current;
+    const dragState = colorDragStateRef.current;
+    if (!container || !dragState.active) return;
+    const deltaX = event.clientX - dragState.startX;
+    if (!dragState.moved && Math.abs(deltaX) > 6) {
+      dragState.moved = true;
+      setIsDraggingColors(true);
+    }
+    if (!dragState.moved) return;
+    event.preventDefault();
+    event.stopPropagation();
+    container.scrollLeft = dragState.scrollLeft - deltaX;
+  };
+  const endColorDrag = () => {
+    if (!colorDragStateRef.current.active) return;
+    if (colorDragStateRef.current.moved) {
+      lastColorDragEndedAtRef.current = Date.now();
+    }
+    colorDragStateRef.current.active = false;
+    setIsDraggingColors(false);
+  };
+  const renderColorSelector = (wrapperClassName = 'mb-2') => {
+    if (activeColors.length === 0) return null;
+    return (
+      <div className={`${wrapperClassName} min-w-0`}>
+        <div className="min-w-0 flex-1">
+          <div
+            ref={colorScrollerRef}
+            onPointerDown={startColorDrag}
+            onPointerMove={moveColorDrag}
+            onPointerUp={endColorDrag}
+            onPointerLeave={endColorDrag}
+            onPointerCancel={endColorDrag}
+            className={`flex items-center gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap px-1 py-2 pb-3 select-none ${isDraggingColors ? 'cursor-grabbing' : 'cursor-grab'}`}
+            style={{ scrollbarWidth: 'thin', msOverflowStyle: 'auto', touchAction: 'pan-x' }}
+          >
+            {activeColors.map((color) => {
+              const isSelected = String(selectedColor?.id) === String(color.id);
+              return (
+                <button
+                  key={color.id || color.name}
+                  type="button"
+                  onClick={(e) => {
+                    if ((Date.now() - lastColorDragEndedAtRef.current) < 150) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    e.stopPropagation();
+                    setSelectedColor(color);
+                  }}
+                  className={`shrink-0 flex items-center justify-center rounded-full p-1 transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
+                  aria-label={color.name || 'Selecionar cor'}
+                  title={color.name || ''}
+                >
+                  {renderColorSwatch(color)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
   const addToCartIconButton = (
     <Button
       onClick={handleAddToCart}
@@ -297,31 +378,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
              </div>
             <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
           </div>
-          {activeColors.length > 0 ? (
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              {activeColors.slice(0, 8).map((color) => {
-                const isSelected = String(selectedColor?.id) === String(color.id);
-                return (
-                  <button
-                    key={color.id || color.name}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedColor(color);
-                    }}
-                    className={`flex items-center justify-center rounded-full transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
-                    aria-label={color.name || 'Selecionar cor'}
-                    title={color.name || ''}
-                  >
-                    {renderColorSwatch(color)}
-                  </button>
-                );
-              })}
-              {activeColors.length > 8 ? (
-                <span className="text-xs font-semibold text-gray-500">+{activeColors.length - 8}</span>
-              ) : null}
-            </div>
-          ) : null}
+          {renderColorSelector('mb-3')}
           <p className="text-gray-500 text-sm mb-4 line-clamp-2">{product.description}</p>
           
           <div className="flex items-center gap-4">
@@ -418,31 +475,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
            </div>
           <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
         </div>
-        {activeColors.length > 0 ? (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {activeColors.slice(0, 8).map((color) => {
-              const isSelected = String(selectedColor?.id) === String(color.id);
-              return (
-                <button
-                  key={color.id || color.name}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedColor(color);
-                  }}
-                  className={`flex items-center justify-center rounded-full transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
-                  aria-label={color.name || 'Selecionar cor'}
-                  title={color.name || ''}
-                >
-                  {renderColorSwatch(color)}
-                </button>
-              );
-            })}
-            {activeColors.length > 8 ? (
-              <span className="text-[11px] font-semibold text-gray-500">+{activeColors.length - 8}</span>
-            ) : null}
-          </div>
-        ) : null}
+        {renderColorSelector('mb-2')}
 
         <div className="flex flex-col gap-0 flex-1">
           {selectedDiscount > 0 ? (

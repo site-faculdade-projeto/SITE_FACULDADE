@@ -75,6 +75,7 @@ async function migrate() {
     await ensureColumn('products', 'color_display_shape', "VARCHAR(20) DEFAULT 'round'");
     await ensureColumn('products', 'color_display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('products', 'color_image_fit', "VARCHAR(20) DEFAULT 'cover'");
+    await ensureColumn('products', 'card_color_swatch_size', 'INT DEFAULT 32');
     await ensureColumn('products', 'virtual_try_on_enabled', 'BOOLEAN DEFAULT true');
     await ensureColumn('products', 'virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'");
     await ensureColumn('products', 'copy_image_path', 'VARCHAR(255) NULL');
