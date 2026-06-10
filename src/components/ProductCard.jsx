@@ -55,7 +55,8 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     : {};
   const supplierTextStyle = normalizeCardTextStyle(productCardStyle.supplierText, getDefaultCardTextStyle({ fontSize: 12, uppercase: true }));
   const titleTextStyle = normalizeCardTextStyle(productCardStyle.titleText, getDefaultCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }));
-  const colorSwatchSize = Math.max(18, Math.min(60, Number(product?.cardColorSwatchSize ?? product?.card_color_swatch_size) || 32));
+  const colorSwatchSize = Math.max(18, Math.min(60, Number(product?.cardColorSwatchSize ?? product?.card_color_swatch_size) || 40));
+  const colorSelectorMinHeight = colorSwatchSize + 28;
   const brandTextClass = supplierTextStyle.uppercase ? 'uppercase' : '';
   const titleTextClass = titleTextStyle.uppercase ? 'uppercase' : '';
   const brandInlineStyle = {
@@ -279,9 +280,17 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     setIsDraggingColors(false);
   };
   const renderColorSelector = (wrapperClassName = 'mb-2') => {
-    if (activeColors.length === 0) return null;
+    if (activeColors.length === 0) {
+      return (
+        <div
+          className={`${wrapperClassName} min-w-0`}
+          aria-hidden="true"
+          style={{ minHeight: `${colorSelectorMinHeight}px` }}
+        />
+      );
+    }
     return (
-      <div className={`${wrapperClassName} min-w-0`}>
+      <div className={`${wrapperClassName} min-w-0`} style={{ minHeight: `${colorSelectorMinHeight}px` }}>
         <div className="min-w-0 flex-1">
           <div
             ref={colorScrollerRef}
@@ -441,17 +450,17 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         </Button>
       </div>
 
-      <div className="relative overflow-hidden aspect-[4/3] bg-gray-50/30 flex items-center justify-center">
+      <div className="relative overflow-hidden aspect-square bg-gray-50/30">
         {!imageError && (displayImage) ? (
           <img
             src={resolveMediaUrl(displayImage)}
             alt={product.name}
             onError={handleImageError}
             loading="lazy"
-            className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-500"
           />
         ) : (
-          <div className="flex flex-col items-center justify-center text-gray-400 gap-2">
+          <div className="flex h-full w-full flex-col items-center justify-center text-gray-400 gap-2">
             <ImageOff size={48} />
             <span className="text-xs uppercase font-bold">Sem imagem</span>
           </div>

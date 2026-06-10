@@ -137,6 +137,38 @@ const buildAppliedEntry = (item, shade) => ({
 });
 
 const matchesCategory = (productItem, categoryKey) => getCategoryKey(productItem) === categoryKey;
+const getShadeTexturePath = (shade) => shade?.imagePath || shade?.image_path || '';
+const KNOWN_MEDIAPIPE_INFO_MESSAGE = 'Created TensorFlow Lite XNNPACK delegate for CPU.';
+
+const withSuppressedMediapipeInfo = async (callback) => {
+  if (typeof console === 'undefined') {
+    return callback();
+  }
+
+  const methods = ['error', 'warn', 'log', 'info'];
+  const originals = new Map();
+  const shouldSuppress = (args) => args.some((arg) => (
+    typeof arg === 'string' && arg.includes(KNOWN_MEDIAPIPE_INFO_MESSAGE)
+  ));
+
+  methods.forEach((method) => {
+    const original = console[method];
+    if (typeof original !== 'function') return;
+    originals.set(method, original);
+    console[method] = (...args) => {
+      if (shouldSuppress(args)) return;
+      original(...args);
+    };
+  });
+
+  try {
+    return await callback();
+  } finally {
+    originals.forEach((original, method) => {
+      console[method] = original;
+    });
+  }
+};
 
 const VirtualTryOnModal = ({
   isOpen,
@@ -240,7 +272,9 @@ const VirtualTryOnModal = ({
   const liveCalibrationPanelSizeRef = useRef({ width: 360, height: 440 });
   const liveCalibrationPanelOffsetRef = useRef({ x: 0, y: 0 });
   const photoAnalysisCacheRef = useRef({ imageUrl: '', rawLandmarks: null, width: 0, height: 0 });
+  const shadeTextureCacheRef = useRef(new Map());
   const capabilities = useMemo(() => detectGraphicsCapabilities(), []);
+  const [shadeTextureCacheVersion, setShadeTextureCacheVersion] = useState(0);
 
   const mergedCatalog = useMemo(() => {
     const items = Array.isArray(catalogProducts) ? catalogProducts.map(buildCatalogProduct) : [];
@@ -324,7 +358,7 @@ const VirtualTryOnModal = ({
         setIsModelLoading(true);
         setError('');
         const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
-        const landmarker = await FaceLandmarker.createFromOptions(vision, {
+        const landmarker = await withSuppressedMediapipeInfo(() => FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: MODEL_PATH,
             delegate: 'GPU'
@@ -332,7 +366,7 @@ const VirtualTryOnModal = ({
           runningMode: IMAGE_MODE,
           numFaces: 1,
           outputFaceBlendshapes: false
-        });
+        }));
         if (!cancelled) {
           faceLandmarkerRef.current = landmarker;
           landmarkerModeRef.current = IMAGE_MODE;
@@ -429,6 +463,36 @@ const VirtualTryOnModal = ({
     return mapped || DEFAULT_COLORS[activeTarget] || '#b93b62';
   }, [activeTarget, activeShade]);
 
+  useEffect(() => {
+    const cache = shadeTextureCacheRef.current;
+    const texturePaths = [...new Set(
+      appliedProducts
+        .map((entry) => getShadeTexturePath(entry.shade))
+        .filter(Boolean)
+    )];
+
+    texturePaths.forEach((path) => {
+      const resolvedPath = resolveImageUrl(path);
+      if (!resolvedPath || cache.has(resolvedPath)) return;
+
+      const image = new window.Image();
+      image.decoding = 'async';
+      cache.set(resolvedPath, { status: 'loading', image: null });
+
+      image.onload = () => {
+        cache.set(resolvedPath, { status: 'loaded', image });
+        setShadeTextureCacheVersion((current) => current + 1);
+      };
+
+      image.onerror = () => {
+        cache.set(resolvedPath, { status: 'error', image: null });
+        setShadeTextureCacheVersion((current) => current + 1);
+      };
+
+      image.src = resolvedPath;
+    });
+  }, [appliedProducts, resolveImageUrl]);
+
   const ensureLandmarkerMode = useCallback(async (mode) => {
     if (!faceLandmarkerRef.current) return false;
     if (landmarkerModeRef.current === mode) return true;
@@ -443,13 +507,18 @@ const VirtualTryOnModal = ({
       const target = targets.length ? targets[0] : 'lips';
       const colorHex = entry.shade?.colorHex || entry.shade?.color_hex;
       const color = normalizeHex(colorHex) || DEFAULT_COLORS[target] || '#b93b62';
+      const texturePath = getShadeTexturePath(entry.shade);
+      const resolvedTexturePath = texturePath ? resolveImageUrl(texturePath) : '';
+      const textureCacheEntry = resolvedTexturePath ? shadeTextureCacheRef.current.get(resolvedTexturePath) : null;
       return {
         target,
         color,
-        intensity: liveTargetIntensities[target] ?? 100
+        intensity: liveTargetIntensities[target] ?? 100,
+        texturePath,
+        textureImage: textureCacheEntry?.status === 'loaded' ? textureCacheEntry.image : null
       };
     });
-  }, [appliedProducts, liveTargetIntensities]);
+  }, [appliedProducts, liveTargetIntensities, resolveImageUrl, shadeTextureCacheVersion]);
 
   const visibleLiveCalibrationTargets = useMemo(() => {
     const targetIds = [...new Set(activeEffects.map((effect) => effect.target))];
@@ -486,7 +555,7 @@ const VirtualTryOnModal = ({
     ctx.drawImage(source, 0, 0, width, height);
   }, []);
 
-  const renderEffectFrame = useCallback(async (source, rawLandmarks, width, height, smoothingFactor) => {
+  const renderEffectFrame = useCallback(async (source, rawLandmarks, width, height, smoothingFactor, renderMode = 'video') => {
     if (!effectCanvasRef.current || !rawLandmarks?.length) return null;
     const landmarks = smoothLandmarks(rawLandmarks, smoothedLandmarksRef.current, smoothingFactor);
     smoothedLandmarksRef.current = landmarks;
@@ -499,7 +568,8 @@ const VirtualTryOnModal = ({
       effects: activeEffects,
       intensity,
       finish,
-      virtualTryOnSettings: liveVirtualTryOnSettings
+      virtualTryOnSettings: liveVirtualTryOnSettings,
+      renderMode
     });
     return landmarks;
   }, [activeEffects, finish, intensity, liveVirtualTryOnSettings]);
@@ -534,7 +604,7 @@ const VirtualTryOnModal = ({
           rawLandmarks = photoAnalysisCacheRef.current.rawLandmarks;
         } else {
           await ensureLandmarkerMode(IMAGE_MODE);
-          const result = faceLandmarkerRef.current.detect(image);
+          const result = await withSuppressedMediapipeInfo(() => faceLandmarkerRef.current.detect(image));
           rawLandmarks = result?.faceLandmarks?.[0] || null;
           photoAnalysisCacheRef.current = {
             imageUrl,
@@ -543,7 +613,7 @@ const VirtualTryOnModal = ({
             height
           };
         }
-        const landmarks = await renderEffectFrame(image, rawLandmarks, width, height, 0.72);
+        const landmarks = await renderEffectFrame(image, rawLandmarks, width, height, 0.72, 'photo');
         if (!landmarks) setError('Nao foi possivel identificar um rosto nitido na foto enviada.');
       } catch (err) {
         console.error('Erro ao renderizar simulacao:', err);
@@ -642,12 +712,12 @@ const VirtualTryOnModal = ({
           const width = video.videoWidth || 1080;
           const height = video.videoHeight || 1440;
           drawBaseFrame(video, width, height);
-          const result = faceLandmarkerRef.current.detectForVideo(video, nowInMs);
+          const result = await withSuppressedMediapipeInfo(() => faceLandmarkerRef.current.detectForVideo(video, nowInMs));
           const rawLandmarks = result?.faceLandmarks?.[0];
 
           if (rawLandmarks) {
             setError('');
-            await renderEffectFrame(video, rawLandmarks, width, height, 0.82);
+            await renderEffectFrame(video, rawLandmarks, width, height, 0.82, 'video');
           } else {
             setError('Nenhum rosto foi encontrado no quadro atual da camera.');
           }
@@ -1428,15 +1498,6 @@ const VirtualTryOnModal = ({
                 </div>
 
                 <div className="flex items-center gap-3 overflow-x-auto hide-scrollbar pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedShadeId(null)}
-                    className="w-[42px] h-[42px] rounded-full border-2 bg-white shrink-0 relative"
-                    style={{ borderColor: !activeShade ? PINK : '#d58ab1' }}
-                  >
-                    <span className="absolute inset-0 flex items-center justify-center text-[#d61a77] text-xl">/</span>
-                  </button>
-
                   {availableShades.map((shade) => {
                     const shadeHex = normalizeHex(shade.colorHex || shade.color_hex);
                     const selected = String(shade.id) === String(activeShade?.id);

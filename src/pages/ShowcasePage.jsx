@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -6,12 +6,17 @@ import Header from '@/components/Header';
 import ProductGrid from '@/components/ProductGrid';
 import Footer from '@/components/Footer';
 import Cart from '@/components/Cart';
+import BackToTop from '@/components/BackToTop';
+import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
 
 const ShowcasePage = () => {
+  const HEADER_HEIGHT_MIN = 120;
+  const HEADER_HEIGHT_MAX = 1600;
+  const HEADER_HEIGHT_FALLBACK = 340;
   const navigate = useNavigate();
   const { showcaseId } = useParams();
   const [searchParams] = useSearchParams();
@@ -19,6 +24,7 @@ const ShowcasePage = () => {
   const { settings, products } = useData();
   const { cartItems, cartItemsCount, isCartOpen, setIsCartOpen, addToCart, updateCartQuantity, removeFromCart, clearCart } = useCart();
   const [sortBy, setSortBy] = useState('newest');
+  const [headerVisualAspectRatio, setHeaderVisualAspectRatio] = useState(null);
 
   const showcase = useMemo(() => {
     const allShowcases = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
@@ -39,6 +45,12 @@ const ShowcasePage = () => {
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
     return roundItems.find((entry) => String(entry?.id) === roundItemId) || null;
   }, [searchParams, showcase]);
+
+  const headerSourceRoundItem = useMemo(() => {
+    if (selectedRoundItem) return selectedRoundItem;
+    const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+    return roundItems.find((entry) => entry?.depthEffect?.enabled || entry?.headerImage || entry?.image) || null;
+  }, [selectedRoundItem, showcase]);
 
   const filteredShowcaseProducts = useMemo(() => {
     if (selectedRoundItem && Array.isArray(selectedRoundItem.productIds)) {
@@ -115,9 +127,11 @@ const ShowcasePage = () => {
           onClearCart={clearCart}
         />
         <Toaster />
+        <BackToTop />
       </div>
     );
   }
+
 
   const showcaseName = String(showcase.name || '').trim();
   const selectedRoundLabel = String(selectedRoundItem?.label || selectedRoundItem?.alt || '').trim();
@@ -138,16 +152,64 @@ const ShowcasePage = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
-  const activeHeaderImageUrl = selectedRoundItem?.headerImage || showcase.titleImage || '';
-  const activeHeaderImageAlt = selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || showcase.titleImageAlt || showcaseName || 'Cabeçalho da vitrine';
-  const activeHeaderImageHeight = Number.isFinite(Number(selectedRoundItem?.headerImageHeightPx))
-    ? Number(selectedRoundItem.headerImageHeightPx)
-    : 340;
-  const shouldUseFullWidthHeaderImage = selectedRoundItem?.headerImageFullWidth === true;
-  const activeHeaderImageFitClass = 'object-contain';
-  const shouldShowActiveHeaderAltText = selectedRoundItem?.headerImageShowAltText === true
-    && Boolean(String(selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || '').trim());
-  const activeHeaderAltText = String(selectedRoundItem?.headerImageAlt || selectedRoundItem?.alt || '').trim();
+  const activeHeaderImageUrl = headerSourceRoundItem?.headerImage || showcase.titleImage || headerSourceRoundItem?.image || '';
+  const activeHeaderImageAlt = headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || showcase.titleImageAlt || showcaseName || 'Cabeçalho da vitrine';
+  const activeHeaderImageHeight = Number.isFinite(Number(headerSourceRoundItem?.headerImageHeightPx))
+    ? Number(headerSourceRoundItem.headerImageHeightPx)
+    : HEADER_HEIGHT_FALLBACK;
+  const headerDepthEffect = headerSourceRoundItem?.depthEffect || null;
+  const shouldUseFullWidthHeaderImage = headerSourceRoundItem?.headerImageFullWidth === true || headerDepthEffect?.fillScreenWidth === true;
+  const headerVisualSourceUrl = resolveImageUrl(
+    headerDepthEffect?.frontImage || activeHeaderImageUrl || headerDepthEffect?.backImage || ''
+  );
+  const containedHeaderImageClass = 'h-full w-auto max-w-full object-contain object-bottom mx-auto';
+  const activeHeaderImageFitClass = headerSourceRoundItem?.headerImageFit === 'cover'
+    ? 'w-full h-full object-cover'
+    : containedHeaderImageClass;
+  const depthEffectImageFitClass = headerDepthEffect?.fillScreenWidth === true
+    ? containedHeaderImageClass
+    : activeHeaderImageFitClass;
+  const shouldShowActiveHeaderAltText = headerSourceRoundItem?.headerImageShowAltText === true
+    && Boolean(String(headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || '').trim());
+  const activeHeaderAltText = String(headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || '').trim();
+  const shouldRenderHeaderDepthEffect = headerDepthEffect?.enabled === true
+    && Boolean(headerDepthEffect?.frontImage || headerDepthEffect?.backImage || activeHeaderImageUrl);
+  const hasHeaderVisual = shouldRenderHeaderDepthEffect || Boolean(activeHeaderImageUrl);
+  const shouldUseIntrinsicHeaderAspect = headerDepthEffect?.fillScreenWidth === true
+    && shouldUseFullWidthHeaderImage
+    && Number.isFinite(headerVisualAspectRatio)
+    && headerVisualAspectRatio > 0;
+
+  useEffect(() => {
+    if (!headerDepthEffect?.fillScreenWidth || !headerVisualSourceUrl) {
+      setHeaderVisualAspectRatio(null);
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const image = new window.Image();
+
+    image.onload = () => {
+      if (isCancelled) return;
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+        setHeaderVisualAspectRatio(image.naturalWidth / image.naturalHeight);
+      } else {
+        setHeaderVisualAspectRatio(null);
+      }
+    };
+
+    image.onerror = () => {
+      if (!isCancelled) {
+        setHeaderVisualAspectRatio(null);
+      }
+    };
+
+    image.src = headerVisualSourceUrl;
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [headerDepthEffect?.fillScreenWidth, headerVisualSourceUrl]);
 
   return (
     <div className="min-h-screen">
@@ -175,18 +237,42 @@ const ShowcasePage = () => {
           ) : null}
         </div>
 
-        {activeHeaderImageUrl ? (
-          <div className={`mb-6 ${shouldUseFullWidthHeaderImage ? 'w-screen relative left-1/2 right-1/2 -mx-[50vw] px-4 sm:px-6 lg:px-8' : ''}`}>
+        {hasHeaderVisual ? (
+          <div className={`mb-6 ${shouldUseFullWidthHeaderImage ? (headerDepthEffect?.fillScreenWidth === true ? 'w-screen relative left-1/2 right-1/2 -mx-[50vw]' : 'w-screen relative left-1/2 right-1/2 -mx-[50vw] px-4 sm:px-6 lg:px-8') : ''}`}>
             <div
-              className="w-full bg-transparent overflow-visible"
-              style={{ height: `${Math.max(120, Math.min(680, activeHeaderImageHeight))}px` }}
+              className="w-full bg-transparent overflow-hidden"
+              style={shouldUseIntrinsicHeaderAspect
+                ? { aspectRatio: String(headerVisualAspectRatio) }
+                : { height: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }}
             >
-              <img
-                src={resolveImageUrl(activeHeaderImageUrl)}
-                alt={activeHeaderImageAlt}
-                className={`w-full h-full ${activeHeaderImageFitClass}`}
-                loading="lazy"
-              />
+              {shouldRenderHeaderDepthEffect ? (
+                <ShowcaseDepthImageEffect
+                  key={`showcase-header-depth-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
+                  frontImage={headerDepthEffect?.frontImage ? resolveImageUrl(headerDepthEffect.frontImage) : ''}
+                  backImage={headerDepthEffect?.backImage ? resolveImageUrl(headerDepthEffect.backImage) : ''}
+                  fallbackImage={resolveImageUrl(activeHeaderImageUrl)}
+                  alt={activeHeaderImageAlt}
+                  imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : depthEffectImageFitClass}
+                  durationMs={headerDepthEffect?.durationMs}
+                  delayMs={headerDepthEffect?.delayMs}
+                  distancePx={headerDepthEffect?.distancePx}
+                  backOffsetXPx={headerDepthEffect?.backOffsetXPx}
+                  backOffsetYPx={headerDepthEffect?.backOffsetYPx}
+                  backTravelXPx={headerDepthEffect?.backTravelXPx}
+                  backTravelYPx={headerDepthEffect?.backTravelYPx}
+                  backScalePercent={headerDepthEffect?.backScalePercent}
+                  backRotationDeg={headerDepthEffect?.backRotationDeg}
+                  backBlurPx={headerDepthEffect?.backBlurPx}
+                  backOpacity={(Number(headerDepthEffect?.backOpacityPercent) || 38) / 100}
+                />
+              ) : (
+                <img
+                  src={resolveImageUrl(activeHeaderImageUrl)}
+                  alt={activeHeaderImageAlt}
+                  className={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : activeHeaderImageFitClass}
+                  loading="lazy"
+                />
+              )}
             </div>
             {shouldShowActiveHeaderAltText ? (
               <p className="mt-1 text-center text-sm text-gray-500">{activeHeaderAltText}</p>
@@ -205,6 +291,7 @@ const ShowcasePage = () => {
       </main>
 
       <Footer />
+      <BackToTop />
 
       <Cart
         isOpen={isCartOpen}

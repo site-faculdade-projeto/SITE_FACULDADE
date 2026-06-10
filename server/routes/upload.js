@@ -11,11 +11,18 @@ const maxUploadSize = 20 * 1024 * 1024;
 const maxVideoUploadSize = 120 * 1024 * 1024;
 const blockedExtensions = new Set(['.php', '.js', '.exe']);
 const getExtension = (value) => path.extname(value || '').toLowerCase();
-const isAvifUpload = (file) => {
-  if (!file) return false;
-  const mime = String(file.mimetype || '').toLowerCase();
-  const extension = getExtension(file.originalname);
-  return mime === 'image/avif' || extension === '.avif';
+const getSafeImageExtension = (file) => {
+  const originalExtension = getExtension(file?.originalname);
+  if (originalExtension && !isBlockedExtension(originalExtension)) {
+    return originalExtension === '.jpeg' ? '.jpg' : originalExtension;
+  }
+
+  const mime = String(file?.mimetype || '').toLowerCase();
+  if (mime === 'image/png') return '.png';
+  if (mime === 'image/webp') return '.webp';
+  if (mime === 'image/gif') return '.gif';
+  if (mime === 'image/avif') return '.avif';
+  return '.jpg';
 };
 const isBlockedExtension = (value) => blockedExtensions.has(getExtension(value));
 const fileFilter = (req, file, cb) => {
@@ -357,20 +364,13 @@ router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (
     const uploadDir = path.join(uploadsRoot, 'visual');
     ensureDir(uploadDir);
 
-    const useAvifOutput = isAvifUpload(req.file);
-    const fileName = `${baseName}.${useAvifOutput ? 'avif' : 'webp'}`;
+    const extension = getSafeImageExtension(req.file);
+    const fileName = `${baseName}${extension}`;
     const filePath = path.join(uploadDir, fileName);
-    if (useAvifOutput) {
-      // Some AVIF files fail to decode with current sharp/libvips build.
-      // Persist original AVIF bytes to ensure upload compatibility.
-      await fs.promises.writeFile(filePath, req.file.buffer);
-    } else {
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .toFile(filePath);
-    }
+
+    // Preserve the original file bytes for showcase visuals so the site
+    // renders the same resolution and compression quality chosen by the user.
+    await fs.promises.writeFile(filePath, req.file.buffer);
 
     const imageUrl = `/uploads/visual/${fileName}`;
 

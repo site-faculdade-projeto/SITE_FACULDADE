@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -432,6 +432,7 @@ const SettingsManager = () => {
     supplierText: getDefaultProductCardTextStyle({ fontSize: 12, uppercase: true }),
     titleText: getDefaultProductCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }),
     detailBrandText: getDefaultProductCardTextStyle({ fontSize: 14, uppercase: true, color: '#9ca3af' }),
+    detailDescriptionText: getDefaultProductCardTextStyle({ fontSize: 18, fontWeight: 400, uppercase: false, color: '#4b5563' }),
     detailBrandLink: {
       url: '',
       openInNewTab: false
@@ -792,6 +793,7 @@ const SettingsManager = () => {
   const [productCardBrandFontSizeDraft, setProductCardBrandFontSizeDraft] = useState('12');
   const [productCardTitleFontSizeDraft, setProductCardTitleFontSizeDraft] = useState('16');
   const [productDetailBrandFontSizeDraft, setProductDetailBrandFontSizeDraft] = useState('14');
+  const [productDetailDescriptionFontSizeDraft, setProductDetailDescriptionFontSizeDraft] = useState('18');
   const [expandedVisualBlocks, setExpandedVisualBlocks] = useState({});
   const [expandedEmailBlocks, setExpandedEmailBlocks] = useState({});
   const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
@@ -998,6 +1000,7 @@ const SettingsManager = () => {
       supplierText: normalizeProductCardTextStyle(value.supplierText, base.supplierText),
       titleText: normalizeProductCardTextStyle(value.titleText, base.titleText),
       detailBrandText: normalizeProductCardTextStyle(value.detailBrandText, base.detailBrandText),
+      detailDescriptionText: normalizeProductCardTextStyle(value.detailDescriptionText, base.detailDescriptionText),
       detailBrandLink: {
         url: String(value.detailBrandLink?.url || '').trim(),
         openInNewTab: Boolean(value.detailBrandLink?.openInNewTab)
@@ -2406,6 +2409,7 @@ const SettingsManager = () => {
   const productCardSupplierTextStyle = productCardStyle.supplierText;
   const productCardTitleTextStyle = productCardStyle.titleText;
   const productDetailBrandTextStyle = productCardStyle.detailBrandText;
+  const productDetailDescriptionTextStyle = productCardStyle.detailDescriptionText;
   useEffect(() => {
     setTopBarScaleDraft(String(topBarBackgroundScale));
   }, [topBarBackgroundScale]);
@@ -2432,6 +2436,9 @@ const SettingsManager = () => {
   useEffect(() => {
     setProductDetailBrandFontSizeDraft(String(productDetailBrandTextStyle.fontSize));
   }, [productDetailBrandTextStyle.fontSize]);
+  useEffect(() => {
+    setProductDetailDescriptionFontSizeDraft(String(productDetailDescriptionTextStyle.fontSize));
+  }, [productDetailDescriptionTextStyle.fontSize]);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncViewportWidth = () => setSettingsViewportWidth(window.innerWidth || 1920);
@@ -2500,6 +2507,12 @@ const SettingsManager = () => {
     const nextValue = Number.isFinite(numeric) ? Math.max(8, Math.min(40, numeric)) : productDetailBrandTextStyle.fontSize;
     updateProductCardTextStyle('detailBrandText', { fontSize: nextValue });
     setProductDetailBrandFontSizeDraft(String(nextValue));
+  };
+  const commitProductDetailDescriptionFontSizeDraft = () => {
+    const numeric = Number(productDetailDescriptionFontSizeDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(10, Math.min(48, numeric)) : productDetailDescriptionTextStyle.fontSize;
+    updateProductCardTextStyle('detailDescriptionText', { fontSize: nextValue });
+    setProductDetailDescriptionFontSizeDraft(String(nextValue));
   };
   const topBarTextStyle = { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) };
   const topBarTextColor = topBarTextStyle.color || formData.topBarTextColor || getDefaultTopBarTextColor();
@@ -5768,7 +5781,7 @@ const SettingsManager = () => {
               </div>
               <div className="rounded-lg border border-gray-200 p-3 space-y-4 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
                 <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Textos e cores do card do produto</p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
                     <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Marca no card</p>
                     <div>
@@ -6007,6 +6020,80 @@ const SettingsManager = () => {
                           className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                         />
                         Abrir em nova aba
+                      </label>
+                    </div>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
+                    <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Descrição na página do produto</p>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <select
+                        value={productDetailDescriptionTextStyle.fontFamily}
+                        onChange={(e) => updateProductCardTextStyle('detailDescriptionText', { fontFamily: e.target.value })}
+                        className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                        <option value='"Arial", sans-serif'>Arial</option>
+                        <option value='"Georgia", serif'>Georgia</option>
+                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                        <option value='"Poppins", sans-serif'>Poppins</option>
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                        <input
+                          type="number"
+                          min="10"
+                          max="48"
+                          step="1"
+                          value={productDetailDescriptionFontSizeDraft}
+                          onChange={(e) => setProductDetailDescriptionFontSizeDraft(e.target.value)}
+                          onBlur={commitProductDetailDescriptionFontSizeDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                        <input
+                          type="color"
+                          value={productDetailDescriptionTextStyle.color}
+                          onChange={(e) => updateProductCardTextStyle('detailDescriptionText', { color: e.target.value })}
+                          className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Number(productDetailDescriptionTextStyle.fontWeight) >= 700}
+                          onChange={(e) => updateProductCardTextStyle('detailDescriptionText', { fontWeight: e.target.checked ? 700 : 400 })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Negrito
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productDetailDescriptionTextStyle.italic)}
+                          onChange={(e) => updateProductCardTextStyle('detailDescriptionText', { italic: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Itálico
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(productDetailDescriptionTextStyle.uppercase)}
+                          onChange={(e) => updateProductCardTextStyle('detailDescriptionText', { uppercase: e.target.checked })}
+                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Maiúsculas
                       </label>
                     </div>
                   </div>

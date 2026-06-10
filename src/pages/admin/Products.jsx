@@ -155,6 +155,35 @@ const AdminProducts = () => {
     });
   };
 
+  const getDefaultProductDescriptionTextStyle = (overrides = {}) => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 18,
+    color: '#4b5563',
+    fontWeight: 400,
+    italic: false,
+    uppercase: false,
+    ...overrides
+  });
+
+  const normalizeProductDescriptionTextStyle = (value, fallback) => {
+    const base = fallback || getDefaultProductDescriptionTextStyle();
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return base;
+    return {
+      ...base,
+      fontFamily: value.fontFamily || base.fontFamily,
+      fontSize: Math.max(10, Math.min(48, Number(value.fontSize) || base.fontSize)),
+      color: value.color || base.color,
+      fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
+      italic: Boolean(value.italic),
+      uppercase: Boolean(value.uppercase)
+    };
+  };
+
+  const getGlobalProductDescriptionTextStyle = () => normalizeProductDescriptionTextStyle(
+    settings?.productCardStyle?.detailDescriptionText,
+    getDefaultProductDescriptionTextStyle()
+  );
+
   const syncColorsForImageChange = (previousImage, nextImage, colors = []) => {
     return colors.map((color) => {
       const isLinkedColor =
@@ -267,10 +296,11 @@ const AdminProducts = () => {
     stock: '',
     sku: '',
     description: '',
+    description_style: null,
     images: [],
     videos: [],
     colors: [],
-    card_color_swatch_size: 32,
+    card_color_swatch_size: 40,
     color_display_shape: 'round',
     color_display_svg_path: '',
     color_image_fit: 'cover',
@@ -294,7 +324,8 @@ const AdminProducts = () => {
     virtual_try_on_target: 'auto',
     is_active: false
   });
-  const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('32');
+  const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('40');
+  const [productDescriptionFontSizeDraft, setProductDescriptionFontSizeDraft] = useState('18');
   const [duplicateSourceProductId, setDuplicateSourceProductId] = useState(null);
   const [duplicateAssetPaths, setDuplicateAssetPaths] = useState([]);
 
@@ -318,7 +349,7 @@ const AdminProducts = () => {
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
   const clampCardColorSwatchSize = (value) => {
     const numeric = Number(value);
-    if (!Number.isFinite(numeric)) return 32;
+    if (!Number.isFinite(numeric)) return 40;
     return Math.max(18, Math.min(60, Math.round(numeric)));
   };
 
@@ -330,6 +361,60 @@ const AdminProducts = () => {
     const nextValue = clampCardColorSwatchSize(cardColorSwatchSizeDraft);
     setFormData((prev) => ({ ...prev, card_color_swatch_size: nextValue }));
     setCardColorSwatchSizeDraft(String(nextValue));
+  };
+  const hasIndividualDescriptionStyle = Boolean(
+    formData.description_style &&
+    typeof formData.description_style === 'object' &&
+    !Array.isArray(formData.description_style)
+  );
+  const productDescriptionTextStyle = normalizeProductDescriptionTextStyle(
+    formData.description_style,
+    getGlobalProductDescriptionTextStyle()
+  );
+  const productDescriptionPreviewStyle = {
+    fontFamily: productDescriptionTextStyle.fontFamily,
+    fontSize: `${productDescriptionTextStyle.fontSize}px`,
+    color: productDescriptionTextStyle.color,
+    fontWeight: productDescriptionTextStyle.fontWeight,
+    fontStyle: productDescriptionTextStyle.italic ? 'italic' : 'normal',
+    lineHeight: 1.8,
+    whiteSpace: 'pre-wrap'
+  };
+  const productDescriptionPreviewClass = productDescriptionTextStyle.uppercase ? 'uppercase' : '';
+
+  useEffect(() => {
+    setProductDescriptionFontSizeDraft(String(productDescriptionTextStyle.fontSize));
+  }, [productDescriptionTextStyle.fontSize]);
+
+  const updateProductDescriptionStyle = (updates) => {
+    setFormData((prev) => {
+      const nextBase = normalizeProductDescriptionTextStyle(
+        prev.description_style,
+        getGlobalProductDescriptionTextStyle()
+      );
+      return {
+        ...prev,
+        description_style: normalizeProductDescriptionTextStyle(
+          { ...nextBase, ...updates },
+          getGlobalProductDescriptionTextStyle()
+        )
+      };
+    });
+  };
+
+  const commitProductDescriptionFontSizeDraft = () => {
+    const numeric = Number(productDescriptionFontSizeDraft);
+    const nextValue = Number.isFinite(numeric)
+      ? Math.max(10, Math.min(48, Math.round(numeric)))
+      : productDescriptionTextStyle.fontSize;
+    setProductDescriptionFontSizeDraft(String(nextValue));
+    if (nextValue !== productDescriptionTextStyle.fontSize || hasIndividualDescriptionStyle) {
+      updateProductDescriptionStyle({ fontSize: nextValue });
+    }
+  };
+
+  const resetProductDescriptionStyleToGlobal = () => {
+    setFormData((prev) => ({ ...prev, description_style: null }));
   };
   const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
   const [shouldRefreshTableOnClose, setShouldRefreshTableOnClose] = useState(false);
@@ -511,7 +596,7 @@ const AdminProducts = () => {
       setBoxQuantity('');
     const emptyData = {
       name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-        stock: '', sku: '', description: '', images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
+        stock: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
         weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
         supplier_price: '',
         box_value: '',
@@ -519,7 +604,7 @@ const AdminProducts = () => {
       color_display_shape: 'round',
       color_display_svg_path: '',
       color_image_fit: 'cover',
-      card_color_swatch_size: 32,
+      card_color_swatch_size: 40,
       copy_image_path: '',
       show_description: true,
       show_details: true,
@@ -611,10 +696,11 @@ const AdminProducts = () => {
         stock: product.stock || 0,
         sku: product.sku || '',
         description: product.description || '',
+        description_style: product.descriptionStyle || product.description_style || null,
         images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
         videos: (product.videos && product.videos.length > 0) ? product.videos : [],
         colors: normalizeColors(product.colors || [], normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : []))),
-        card_color_swatch_size: clampCardColorSwatchSize(product.cardColorSwatchSize || product.card_color_swatch_size || 32),
+        card_color_swatch_size: clampCardColorSwatchSize(product.cardColorSwatchSize || product.card_color_swatch_size || 40),
         specs: parsedInitialSpecs,
       weight: product.weight || '',
       width: product.width || '',
@@ -692,10 +778,11 @@ const AdminProducts = () => {
           supplier_id: freshData.supplierId ? String(freshData.supplierId) : (freshData.supplier_id ? String(freshData.supplier_id) : initialData.supplier_id),
           category_id: freshData.categoryId ? String(freshData.categoryId) : (freshData.category_id ? String(freshData.category_id) : initialData.category_id),
           description: freshData.description || '',
+          description_style: freshData.descriptionStyle || freshData.description_style || product.descriptionStyle || product.description_style || initialData.description_style || null,
           images: normalizedImages,
           videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
           colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages, mergedColorDisplayDefaults),
-          card_color_swatch_size: clampCardColorSwatchSize(freshData.cardColorSwatchSize || freshData.card_color_swatch_size || product.cardColorSwatchSize || product.card_color_swatch_size || 32),
+          card_color_swatch_size: clampCardColorSwatchSize(freshData.cardColorSwatchSize || freshData.card_color_swatch_size || product.cardColorSwatchSize || product.card_color_swatch_size || 40),
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
           color_display_svg_path: freshData.color_display_svg_path || product.color_display_svg_path || '',
           color_image_fit: freshData.color_image_fit || product.color_image_fit || 'cover',
@@ -798,6 +885,9 @@ const AdminProducts = () => {
     try {
       const payload = {
         ...formData,
+        description_style: formData.description_style
+          ? normalizeProductDescriptionTextStyle(formData.description_style, getGlobalProductDescriptionTextStyle())
+          : null,
         brand_id: formData.brand_id ? parseInt(formData.brand_id) : null,
         supplier_id: formData.supplier_id ? parseInt(formData.supplier_id) : null,
         price: parseFloat(formData.price),
@@ -869,10 +959,10 @@ const AdminProducts = () => {
         setDuplicateAssetPaths([]);
         const emptyData = {
           name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-          stock: '', sku: '', description: '', images: [], videos: [], specs: [{ label: '', value: '' }],
+          stock: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }],
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 32, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -1342,6 +1432,9 @@ const AdminProducts = () => {
       const linkedImage = prev.images[imageIndex];
       return {
         ...prev,
+        card_color_swatch_size: prev.colors.length === 0
+          ? clampCardColorSwatchSize(prev.card_color_swatch_size || 40)
+          : prev.card_color_swatch_size,
         colors: [
           {
             name: '',
@@ -4178,22 +4271,130 @@ const AdminProducts = () => {
                                     </strong>
                                     <textarea
                                         id="product-desc-input"
-                                        className="w-full flex-1 outline-none resize-none text-gray-600 dark:text-gray-300 bg-transparent p-0"
-                                        value={
-                                            formData.description 
-                                            ? (formData.description.toLowerCase().startsWith((formData.name || '').toLowerCase()) 
-                                                ? formData.description.substring((formData.name || '').length).trim() 
-                                                : formData.description) 
-                                            : ''
-                                        }
-                                        onChange={e => {
-                                            const namePrefix = formData.name ? formData.name.trim() : '';
-                                            const separator = e.target.value ? ' ' : '';
-                                            setFormData({...formData, description: namePrefix + separator + e.target.value});
-                                        }}
+                                        className="w-full flex-1 outline-none resize-none text-gray-600 dark:text-gray-300 bg-transparent p-0 whitespace-pre-wrap"
+                                        value={formData.description || ''}
+                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                                         placeholder="Descreva o produto com detalhes..."
                                     />
                                  </div>
+                             </div>
+
+                             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+                                <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                                  <div>
+                                    <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Estilo da descrição deste produto</h3>
+                                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                                      {hasIndividualDescriptionStyle
+                                        ? 'Este produto ja tem um estilo proprio salvo. Use o botao ao lado para voltar ao estilo global.'
+                                        : 'No momento este produto segue o estilo global das Configuracoes. Ao alterar qualquer campo abaixo, ele passa a usar um estilo proprio.'}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${
+                                      hasIndividualDescriptionStyle
+                                        ? 'bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-200 dark:border-emerald-900/60'
+                                        : 'bg-white text-gray-600 border border-gray-200 dark:bg-gray-950 dark:text-gray-300 dark:border-gray-800'
+                                    }`}>
+                                      {hasIndividualDescriptionStyle ? 'Estilo individual ativo' : 'Usando estilo global'}
+                                    </span>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      onClick={resetProductDescriptionStyleToGlobal}
+                                      disabled={!hasIndividualDescriptionStyle}
+                                      className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-900/60 dark:text-emerald-200 dark:hover:bg-emerald-950/40"
+                                    >
+                                      Usar estilo global
+                                    </Button>
+                                  </div>
+                                </div>
+
+                                <div className="mt-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6">
+                                  <div className="space-y-4">
+                                    <div>
+                                      <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                                      <select
+                                        value={productDescriptionTextStyle.fontFamily}
+                                        onChange={(e) => updateProductDescriptionStyle({ fontFamily: e.target.value })}
+                                        className="w-full p-2.5 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      >
+                                        <option value='"DM Sans", sans-serif'>DM Sans</option>
+                                        <option value='"Arial", sans-serif'>Arial</option>
+                                        <option value='"Georgia", serif'>Georgia</option>
+                                        <option value='"Times New Roman", serif'>Times New Roman</option>
+                                        <option value='"Montserrat", sans-serif'>Montserrat</option>
+                                        <option value='"Poppins", sans-serif'>Poppins</option>
+                                      </select>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                      <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                                        <input
+                                          type="number"
+                                          min="10"
+                                          max="48"
+                                          step="1"
+                                          value={productDescriptionFontSizeDraft}
+                                          onChange={(e) => setProductDescriptionFontSizeDraft(e.target.value)}
+                                          onBlur={commitProductDescriptionFontSizeDraft}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') e.currentTarget.blur();
+                                          }}
+                                          className="w-full p-2.5 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                                        <input
+                                          type="color"
+                                          value={productDescriptionTextStyle.color}
+                                          onChange={(e) => updateProductDescriptionStyle({ color: e.target.value })}
+                                          className="h-11 w-16 rounded border border-gray-200 bg-white dark:border-gray-800"
+                                        />
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-4">
+                                      <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={Number(productDescriptionTextStyle.fontWeight) >= 700}
+                                          onChange={(e) => updateProductDescriptionStyle({ fontWeight: e.target.checked ? 700 : 400 })}
+                                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        Negrito
+                                      </label>
+                                      <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(productDescriptionTextStyle.italic)}
+                                          onChange={(e) => updateProductDescriptionStyle({ italic: e.target.checked })}
+                                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        Itálico
+                                      </label>
+                                      <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(productDescriptionTextStyle.uppercase)}
+                                          onChange={(e) => updateProductDescriptionStyle({ uppercase: e.target.checked })}
+                                          className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        Maiúsculas
+                                      </label>
+                                    </div>
+                                  </div>
+
+                                  <div className="rounded-2xl border border-white/70 bg-white/80 p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950/70">
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prévia no site</p>
+                                    <div className="mt-3 rounded-xl border border-gray-200 bg-white p-4 min-h-[220px] dark:border-gray-800 dark:bg-gray-950">
+                                      <p className={`break-words ${productDescriptionPreviewClass}`} style={productDescriptionPreviewStyle}>
+                                        {formData.description || 'A descricao detalhada aparecera aqui com o estilo escolhido para este produto.'}
+                                      </p>
+                                    </div>
+                                  </div>
+                                </div>
                              </div>
                         </div>
 

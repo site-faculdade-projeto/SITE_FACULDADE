@@ -72,6 +72,7 @@ async function migrate() {
     await ensureColumn('products', 'brand', 'VARCHAR(120)');
     await ensureColumn('products', 'brand_id', 'INT NULL');
     await ensureColumn('products', 'supplier_id', 'INT NULL');
+    await ensureColumn('products', 'description_style', 'TEXT NULL');
     await ensureColumn('products', 'color_display_shape', "VARCHAR(20) DEFAULT 'round'");
     await ensureColumn('products', 'color_display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('products', 'color_image_fit', "VARCHAR(20) DEFAULT 'cover'");

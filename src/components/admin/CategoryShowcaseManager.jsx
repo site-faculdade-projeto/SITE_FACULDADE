@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { AlertTriangle, ChevronDown, Package, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Package, Pause, Play, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
+import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 
 const BRAND_SCROLL_MIN = 10;
 const BRAND_SCROLL_MAX = 1200;
@@ -50,6 +51,38 @@ const ROUND_CARDS_TOP_SPACING_FALLBACK = 56;
 const ROUND_CARDS_BOTTOM_SPACING_MIN = 0;
 const ROUND_CARDS_BOTTOM_SPACING_MAX = 140;
 const ROUND_CARDS_BOTTOM_SPACING_FALLBACK = 20;
+const ROUND_DEPTH_DURATION_MIN = 200;
+const ROUND_DEPTH_DURATION_MAX = 6000;
+const ROUND_DEPTH_DURATION_FALLBACK = 2000;
+const ROUND_DEPTH_DELAY_MIN = 0;
+const ROUND_DEPTH_DELAY_MAX = 3000;
+const ROUND_DEPTH_DELAY_FALLBACK = 300;
+const ROUND_DEPTH_DISTANCE_MIN = 0;
+const ROUND_DEPTH_DISTANCE_MAX = 240;
+const ROUND_DEPTH_DISTANCE_FALLBACK = 50;
+const ROUND_DEPTH_BACK_OFFSET_MIN = -240;
+const ROUND_DEPTH_BACK_OFFSET_MAX = 240;
+const ROUND_DEPTH_BACK_OFFSET_X_FALLBACK = 12;
+const ROUND_DEPTH_BACK_OFFSET_Y_FALLBACK = 0;
+const ROUND_DEPTH_BACK_TRAVEL_MIN = -320;
+const ROUND_DEPTH_BACK_TRAVEL_MAX = 320;
+const ROUND_DEPTH_BACK_TRAVEL_X_FALLBACK = 50;
+const ROUND_DEPTH_BACK_TRAVEL_Y_FALLBACK = 0;
+const ROUND_DEPTH_BACK_SCALE_MIN = 40;
+const ROUND_DEPTH_BACK_SCALE_MAX = 220;
+const ROUND_DEPTH_BACK_SCALE_FALLBACK = 99;
+const ROUND_DEPTH_BACK_ROTATION_MIN = -180;
+const ROUND_DEPTH_BACK_ROTATION_MAX = 180;
+const ROUND_DEPTH_BACK_ROTATION_FALLBACK = 0;
+const ROUND_DEPTH_BLUR_MIN = 0;
+const ROUND_DEPTH_BLUR_MAX = 40;
+const ROUND_DEPTH_BLUR_FALLBACK = 12;
+const ROUND_DEPTH_BACK_OPACITY_MIN = 5;
+const ROUND_DEPTH_BACK_OPACITY_MAX = 100;
+const ROUND_DEPTH_BACK_OPACITY_FALLBACK = 38;
+const ROUND_HEADER_HEIGHT_MIN = 120;
+const ROUND_HEADER_HEIGHT_MAX = 1600;
+const ROUND_HEADER_HEIGHT_FALLBACK = 260;
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
@@ -57,6 +90,24 @@ const createDefaultBrandSlide = () => ({
   alt: '',
   label: '',
   productIds: []
+});
+
+const createDefaultRoundDepthEffect = () => ({
+  enabled: false,
+  fillScreenWidth: false,
+  frontImage: '',
+  backImage: '',
+  durationMs: ROUND_DEPTH_DURATION_FALLBACK,
+  delayMs: ROUND_DEPTH_DELAY_FALLBACK,
+  distancePx: ROUND_DEPTH_DISTANCE_FALLBACK,
+  backOffsetXPx: ROUND_DEPTH_BACK_OFFSET_X_FALLBACK,
+  backOffsetYPx: ROUND_DEPTH_BACK_OFFSET_Y_FALLBACK,
+  backTravelXPx: ROUND_DEPTH_BACK_TRAVEL_X_FALLBACK,
+  backTravelYPx: ROUND_DEPTH_BACK_TRAVEL_Y_FALLBACK,
+  backScalePercent: ROUND_DEPTH_BACK_SCALE_FALLBACK,
+  backRotationDeg: ROUND_DEPTH_BACK_ROTATION_FALLBACK,
+  backBlurPx: ROUND_DEPTH_BLUR_FALLBACK,
+  backOpacityPercent: ROUND_DEPTH_BACK_OPACITY_FALLBACK
 });
 
 const createDefaultRoundImageOption = () => ({
@@ -68,7 +119,7 @@ const createDefaultRoundImageOption = () => ({
   headerImageShowAltText: false,
   headerImageFullWidth: false,
   headerImageFit: 'contain',
-  headerImageHeightPx: 260,
+  headerImageHeightPx: ROUND_HEADER_HEIGHT_FALLBACK,
   youtubeUrl: '',
   alt: '',
   label: '',
@@ -111,11 +162,30 @@ const normalizeRoundImageOption = (value) => {
     headerImageShowAltText: source.headerImageShowAltText === true,
     headerImageFullWidth: source.headerImageFullWidth === true,
     headerImageFit: source.headerImageFit === 'cover' ? 'cover' : 'contain',
-    headerImageHeightPx: clampInt(source.headerImageHeightPx, 120, 680, 260),
+    headerImageHeightPx: clampInt(source.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK),
     youtubeUrl: String(source.youtubeUrl || '').trim(),
     alt: String(source.alt || '').slice(0, 120),
     label: String(source.label || '').slice(0, 80),
-    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : []
+    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
+    depthEffect: {
+      ...createDefaultRoundDepthEffect(),
+      ...(source.depthEffect || {}),
+      enabled: source?.depthEffect?.enabled === true,
+      fillScreenWidth: source?.depthEffect?.fillScreenWidth === true,
+      frontImage: String(source?.depthEffect?.frontImage || ''),
+      backImage: String(source?.depthEffect?.backImage || ''),
+      durationMs: clampInt(source?.depthEffect?.durationMs, ROUND_DEPTH_DURATION_MIN, ROUND_DEPTH_DURATION_MAX, ROUND_DEPTH_DURATION_FALLBACK),
+      delayMs: clampInt(source?.depthEffect?.delayMs, ROUND_DEPTH_DELAY_MIN, ROUND_DEPTH_DELAY_MAX, ROUND_DEPTH_DELAY_FALLBACK),
+      distancePx: clampInt(source?.depthEffect?.distancePx, ROUND_DEPTH_DISTANCE_MIN, ROUND_DEPTH_DISTANCE_MAX, ROUND_DEPTH_DISTANCE_FALLBACK),
+      backOffsetXPx: clampInt(source?.depthEffect?.backOffsetXPx ?? source?.depthEffect?.overlapPx, ROUND_DEPTH_BACK_OFFSET_MIN, ROUND_DEPTH_BACK_OFFSET_MAX, ROUND_DEPTH_BACK_OFFSET_X_FALLBACK),
+      backOffsetYPx: clampInt(source?.depthEffect?.backOffsetYPx, ROUND_DEPTH_BACK_OFFSET_MIN, ROUND_DEPTH_BACK_OFFSET_MAX, ROUND_DEPTH_BACK_OFFSET_Y_FALLBACK),
+      backTravelXPx: clampInt(source?.depthEffect?.backTravelXPx ?? source?.depthEffect?.distancePx, ROUND_DEPTH_BACK_TRAVEL_MIN, ROUND_DEPTH_BACK_TRAVEL_MAX, ROUND_DEPTH_BACK_TRAVEL_X_FALLBACK),
+      backTravelYPx: clampInt(source?.depthEffect?.backTravelYPx, ROUND_DEPTH_BACK_TRAVEL_MIN, ROUND_DEPTH_BACK_TRAVEL_MAX, ROUND_DEPTH_BACK_TRAVEL_Y_FALLBACK),
+      backScalePercent: clampInt(source?.depthEffect?.backScalePercent, ROUND_DEPTH_BACK_SCALE_MIN, ROUND_DEPTH_BACK_SCALE_MAX, ROUND_DEPTH_BACK_SCALE_FALLBACK),
+      backRotationDeg: clampInt(source?.depthEffect?.backRotationDeg, ROUND_DEPTH_BACK_ROTATION_MIN, ROUND_DEPTH_BACK_ROTATION_MAX, ROUND_DEPTH_BACK_ROTATION_FALLBACK),
+      backBlurPx: clampInt(source?.depthEffect?.backBlurPx, ROUND_DEPTH_BLUR_MIN, ROUND_DEPTH_BLUR_MAX, ROUND_DEPTH_BLUR_FALLBACK),
+      backOpacityPercent: clampInt(source?.depthEffect?.backOpacityPercent, ROUND_DEPTH_BACK_OPACITY_MIN, ROUND_DEPTH_BACK_OPACITY_MAX, ROUND_DEPTH_BACK_OPACITY_FALLBACK)
+    }
   };
 };
 
@@ -346,6 +416,7 @@ const CategoryShowcaseManager = () => {
   const [expandedRoundOptionCards, setExpandedRoundOptionCards] = useState({});
   const [expandedShowcases, setExpandedShowcases] = useState({});
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
+  const [depthPreviewPlayback, setDepthPreviewPlayback] = useState({});
 
   useEffect(() => {
     const source = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
@@ -507,6 +578,42 @@ const CategoryShowcaseManager = () => {
     setExpandedShowcases((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
   };
 
+  const toggleDepthPreviewPlayback = (optionId) => {
+    setDepthPreviewPlayback((prev) => {
+      const current = prev[optionId] || { paused: false, version: 0 };
+      if (current.paused) {
+        return {
+          ...prev,
+          [optionId]: {
+            paused: false,
+            version: current.version + 1
+          }
+        };
+      }
+      return {
+        ...prev,
+        [optionId]: {
+          paused: true,
+          version: current.version
+        }
+      };
+    });
+  };
+
+  const handleDepthPreviewAnimationComplete = (optionId) => {
+    setDepthPreviewPlayback((prev) => {
+      const current = prev[optionId] || { paused: false, version: 0 };
+      if (current.paused) return prev;
+      return {
+        ...prev,
+        [optionId]: {
+          paused: true,
+          version: current.version
+        }
+      };
+    });
+  };
+
   const addBrandSlide = (showcaseId) => {
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
@@ -592,6 +699,12 @@ const CategoryShowcaseManager = () => {
     const roundImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
       .map((entry) => toVisualPath(entry.image))
       .filter(Boolean);
+    const roundDepthFrontPaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .map((entry) => toVisualPath(entry.depthEffect?.frontImage))
+      .filter(Boolean);
+    const roundDepthBackPaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .map((entry) => toVisualPath(entry.depthEffect?.backImage))
+      .filter(Boolean);
     const roundHeaderImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
       .map((entry) => toVisualPath(entry.headerImage))
       .filter(Boolean);
@@ -600,7 +713,16 @@ const CategoryShowcaseManager = () => {
       .filter(Boolean);
     setItems((prev) => normalizeOrders(prev.filter((item) => item.id !== id)));
     setConfirmDeleteId('');
-    const toDelete = [previousBannerPath, previousTitlePath, ...slidePaths, ...roundImagePaths, ...roundHeaderImagePaths, ...roundVideoPaths].filter(Boolean);
+    const toDelete = [
+      previousBannerPath,
+      previousTitlePath,
+      ...slidePaths,
+      ...roundImagePaths,
+      ...roundDepthFrontPaths,
+      ...roundDepthBackPaths,
+      ...roundHeaderImagePaths,
+      ...roundVideoPaths
+    ].filter(Boolean);
     for (const path of toDelete) {
       try {
         await axios.delete('/api/upload/visual', { data: { path } });
@@ -821,6 +943,78 @@ const CategoryShowcaseManager = () => {
     }
   };
 
+  const uploadRoundDepthEffectImage = async (showcaseId, optionId, field, file) => {
+    if (!file) return;
+    if (!['frontImage', 'backImage'].includes(field)) return;
+    if (file.size > 20 * 1024 * 1024) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    const target = items.find((item) => item.id === showcaseId);
+    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(targetOption?.depthEffect?.[field]);
+    const uploadKey = `round-depth-${field === 'frontImage' ? 'front' : 'back'}:${showcaseId}:${optionId}`;
+    setUploadingId(uploadKey);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('type', 'category-showcase-round');
+      const response = await axios.post('/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedUrl = extractUploadedFileUrl(response.data);
+      if (!response.data?.success || !uploadedUrl) {
+        throw new Error('Falha no upload');
+      }
+      const currentDepthEffect = {
+        ...createDefaultRoundDepthEffect(),
+        ...(targetOption?.depthEffect || {})
+      };
+      updateRoundImageOption(showcaseId, optionId, {
+        depthEffect: {
+          ...currentDepthEffect,
+          enabled: true,
+          [field]: uploadedUrl
+        }
+      });
+      if (previousPath && previousPath !== uploadedUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || 'Erro ao enviar imagem do efeito de profundidade.',
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const removeRoundDepthEffectImage = async (showcaseId, optionId, field) => {
+    if (!['frontImage', 'backImage'].includes(field)) return;
+    const target = items.find((item) => item.id === showcaseId);
+    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const previousPath = toVisualPath(targetOption?.depthEffect?.[field]);
+    const nextDepthEffect = {
+      ...createDefaultRoundDepthEffect(),
+      ...(targetOption?.depthEffect || {}),
+      [field]: ''
+    };
+    updateRoundImageOption(showcaseId, optionId, { depthEffect: nextDepthEffect });
+    if (previousPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem do efeito de profundidade:', error);
+      }
+    }
+  };
+
   const removeRoundVideoOption = async (showcaseId, optionId) => {
     const target = items.find((item) => item.id === showcaseId);
     const current = normalizeRoundImageLinks(target?.roundImageLinks);
@@ -843,6 +1037,8 @@ const CategoryShowcaseManager = () => {
     const previousPath = toVisualPath(option?.image);
     const previousVideoPath = toVisualPath(option?.video);
     const previousHeaderPath = toVisualPath(option?.headerImage);
+    const previousDepthFrontPath = toVisualPath(option?.depthEffect?.frontImage);
+    const previousDepthBackPath = toVisualPath(option?.depthEffect?.backImage);
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
       const links = normalizeRoundImageLinks(item.roundImageLinks);
@@ -873,6 +1069,20 @@ const CategoryShowcaseManager = () => {
         await axios.delete('/api/upload/visual', { data: { path: previousHeaderPath } });
       } catch (error) {
         console.error('Erro ao remover imagem de cabeçalho da opção:', error);
+      }
+    }
+    if (previousDepthFrontPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousDepthFrontPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem frontal do efeito de profundidade:', error);
+      }
+    }
+    if (previousDepthBackPath) {
+      try {
+        await axios.delete('/api/upload/visual', { data: { path: previousDepthBackPath } });
+      } catch (error) {
+        console.error('Erro ao remover imagem traseira do efeito de profundidade:', error);
       }
     }
   };
@@ -1940,6 +2150,23 @@ const CategoryShowcaseManager = () => {
                   <div className="space-y-3">
                     {roundImageLinks.items.map((entry, roundIndex) => {
                       const roundHeaderImageHeightInputKey = `${item.id}:${entry.id}:round-header-image-height`;
+                      const roundDepthDurationInputKey = `${item.id}:${entry.id}:round-depth-duration`;
+                      const roundDepthDelayInputKey = `${item.id}:${entry.id}:round-depth-delay`;
+                      const roundDepthDistanceInputKey = `${item.id}:${entry.id}:round-depth-distance`;
+                      const roundDepthBackXInputKey = `${item.id}:${entry.id}:round-depth-back-x`;
+                      const roundDepthBackYInputKey = `${item.id}:${entry.id}:round-depth-back-y`;
+                      const roundDepthBackTravelXInputKey = `${item.id}:${entry.id}:round-depth-back-travel-x`;
+                      const roundDepthBackTravelYInputKey = `${item.id}:${entry.id}:round-depth-back-travel-y`;
+                      const roundDepthBackScaleInputKey = `${item.id}:${entry.id}:round-depth-back-scale`;
+                      const roundDepthBackRotationInputKey = `${item.id}:${entry.id}:round-depth-back-rotation`;
+                      const roundDepthBlurInputKey = `${item.id}:${entry.id}:round-depth-blur`;
+                      const roundDepthOpacityInputKey = `${item.id}:${entry.id}:round-depth-opacity`;
+                      const depthEffect = {
+                        ...createDefaultRoundDepthEffect(),
+                        ...(entry.depthEffect || {})
+                      };
+                      const depthPreviewState = depthPreviewPlayback[entry.id] || { paused: false, version: 0 };
+                      const isDepthPreviewPaused = depthPreviewState.paused === true;
                       const isRoundOptionExpanded = Boolean(expandedRoundOptionCards[entry.id]);
                       return (
                       <div key={entry.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
@@ -2044,18 +2271,18 @@ const CategoryShowcaseManager = () => {
                             <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Altura da imagem de cabeçalho (px)</label>
                             <input
                               type="number"
-                              min={120}
-                              max={680}
+                              min={ROUND_HEADER_HEIGHT_MIN}
+                              max={ROUND_HEADER_HEIGHT_MAX}
                               value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundHeaderImageHeightInputKey)
                                 ? numericInputDrafts[roundHeaderImageHeightInputKey]
-                                : (Number.isFinite(Number(entry.headerImageHeightPx)) ? Number(entry.headerImageHeightPx) : 260)}
+                                : (Number.isFinite(Number(entry.headerImageHeightPx)) ? Number(entry.headerImageHeightPx) : ROUND_HEADER_HEIGHT_FALLBACK)}
                               onChange={(e) => setNumericDraft(roundHeaderImageHeightInputKey, e.target.value)}
                               onBlur={(e) => commitNumericDraft({
                                 key: roundHeaderImageHeightInputKey,
                                 rawValue: e.target.value,
-                                min: 120,
-                                max: 680,
-                                fallback: 260,
+                                min: ROUND_HEADER_HEIGHT_MIN,
+                                max: ROUND_HEADER_HEIGHT_MAX,
+                                fallback: ROUND_HEADER_HEIGHT_FALLBACK,
                                 onCommit: (value) => updateRoundImageOption(item.id, entry.id, { headerImageHeightPx: value })
                               })}
                               onKeyDown={(e) => {
@@ -2164,7 +2391,7 @@ const CategoryShowcaseManager = () => {
                                   src={resolveImageUrl(entry.headerImage)}
                                   alt={entry.headerImageAlt || entry.alt || entry.label || `Cabeçalho ${roundIndex + 1}`}
                                   className="mx-auto w-full rounded-lg border border-gray-200 object-contain"
-                                  style={{ maxHeight: `${clampInt(entry.headerImageHeightPx, 120, 680, 260)}px` }}
+                                  style={{ maxHeight: `${clampInt(entry.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK)}px` }}
                                 />
                                 {entry.headerImageShowAltText && (entry.headerImageAlt || entry.alt) ? (
                                   <p className="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
@@ -2196,6 +2423,466 @@ const CategoryShowcaseManager = () => {
                                 </div>
                               </div>
                             ) : null}
+                          </div>
+                          <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-theme-primary/[0.04] p-3 dark:border-gray-800 dark:bg-theme-primary/10">
+                            <div className="flex flex-col gap-3">
+                              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Efeito de profundidade com duas imagens</p>
+                                  <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                                    Usa duas camadas sobrepostas: a frente entra da esquerda e a de trás entra da direita com blur e atraso.
+                                  </p>
+                                </div>
+                                <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                  <input
+                                    type="checkbox"
+                                    checked={depthEffect.enabled === true}
+                                    onChange={(e) => updateRoundImageOption(item.id, entry.id, {
+                                      depthEffect: {
+                                        ...depthEffect,
+                                        enabled: e.target.checked
+                                      }
+                                    })}
+                                    className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                  />
+                                  Ativar efeito
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_272px] gap-3 items-start">
+                                <div className="space-y-3 min-w-0">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem da frente</p>
+                                        {depthEffect.frontImage ? (
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => removeRoundDepthEffectImage(item.id, entry.id, 'frontImage')}
+                                            className="h-7 px-2 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                          >
+                                            Remover
+                                          </Button>
+                                        ) : null}
+                                      </div>
+                                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-depth-front:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                                          <Upload className="w-3.5 h-3.5" />
+                                          {uploadingId === `round-depth-front:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar'}
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            onChange={(e) => {
+                                              const file = e.target.files?.[0];
+                                              uploadRoundDepthEffectImage(item.id, entry.id, 'frontImage', file);
+                                              e.target.value = '';
+                                            }}
+                                          />
+                                        </label>
+                                      </div>
+                                      {depthEffect.frontImage ? (
+                                        <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                          <img
+                                            src={resolveImageUrl(depthEffect.frontImage)}
+                                            alt={entry.alt || entry.label || `Frente ${roundIndex + 1}`}
+                                            className="mx-auto h-28 w-full rounded-lg object-contain"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem principal da opção pode ser usada como frente.</p>
+                                      )}
+                                    </div>
+                                    <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem de trás</p>
+                                        {depthEffect.backImage ? (
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => removeRoundDepthEffectImage(item.id, entry.id, 'backImage')}
+                                            className="h-7 px-2 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                          >
+                                            Remover
+                                          </Button>
+                                        ) : null}
+                                      </div>
+                                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-depth-back:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                                          <Upload className="w-3.5 h-3.5" />
+                                          {uploadingId === `round-depth-back:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar'}
+                                          <input
+                                            type="file"
+                                            accept="image/*"
+                                            className="hidden"
+                                            onChange={(e) => {
+                                              const file = e.target.files?.[0];
+                                              uploadRoundDepthEffectImage(item.id, entry.id, 'backImage', file);
+                                              e.target.value = '';
+                                            }}
+                                          />
+                                        </label>
+                                      </div>
+                                      {depthEffect.backImage ? (
+                                        <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                          <img
+                                            src={resolveImageUrl(depthEffect.backImage)}
+                                            alt={entry.alt || entry.label || `Fundo ${roundIndex + 1}`}
+                                            className="mx-auto h-28 w-full rounded-lg object-contain"
+                                          />
+                                        </div>
+                                      ) : (
+                                        <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem da frente sera reutilizada na camada traseira.</p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {depthEffect.enabled && (depthEffect.frontImage || depthEffect.backImage || entry.image) ? (
+                                    <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Previa do efeito</p>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => toggleDepthPreviewPlayback(entry.id)}
+                                          className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
+                                        >
+                                          {isDepthPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                                          {isDepthPreviewPaused ? 'Play' : 'Pause'}
+                                        </Button>
+                                      </div>
+                                      <div
+                                        className={`mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)] ${depthEffect.fillScreenWidth === true ? 'p-0' : 'p-4'}`}
+                                        style={{ height: `${clampInt(entry.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK)}px` }}
+                                      >
+                                        <ShowcaseDepthImageEffect
+                                          key={`depth-preview-${entry.id}-${depthPreviewState.version}`}
+                                          frontImage={depthEffect.frontImage ? resolveImageUrl(depthEffect.frontImage) : ''}
+                                          backImage={depthEffect.backImage ? resolveImageUrl(depthEffect.backImage) : ''}
+                                          fallbackImage={entry.image ? resolveImageUrl(entry.image) : ''}
+                                          alt={entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
+                                          imageClassName={depthEffect.fillScreenWidth === true
+                                            ? 'h-full w-auto max-w-full object-contain object-bottom mx-auto'
+                                            : 'max-w-full max-h-full object-contain mx-auto'}
+                                          durationMs={depthEffect.durationMs}
+                                          delayMs={depthEffect.delayMs}
+                                          distancePx={depthEffect.distancePx}
+                                          backOffsetXPx={depthEffect.backOffsetXPx}
+                                          backOffsetYPx={depthEffect.backOffsetYPx}
+                                          backTravelXPx={depthEffect.backTravelXPx}
+                                          backTravelYPx={depthEffect.backTravelYPx}
+                                          backScalePercent={depthEffect.backScalePercent}
+                                          backRotationDeg={depthEffect.backRotationDeg}
+                                          backBlurPx={depthEffect.backBlurPx}
+                                          backOpacity={(Number(depthEffect.backOpacityPercent) || ROUND_DEPTH_BACK_OPACITY_FALLBACK) / 100}
+                                          paused={isDepthPreviewPaused}
+                                          onAnimationComplete={() => handleDepthPreviewAnimationComplete(entry.id)}
+                                        />
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="rounded-lg border border-dashed border-gray-200 bg-white/70 p-3 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-400">
+                                      Ative o efeito e envie pelo menos a imagem da frente ou da tras para visualizar a animacao neste bloco.
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="rounded-lg border border-gray-200 bg-white/95 p-2.5 dark:border-gray-800 dark:bg-gray-950/85 xl:sticky xl:top-4">
+                                  <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-gray-200 dark:border-gray-800">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-gray-600 dark:text-gray-300">Tabela de ajustes</p>
+                                    <span className="text-[9px] text-gray-400 dark:text-gray-500">Lateral</span>
+                                  </div>
+                                  <div className="mt-2 divide-y divide-gray-200 dark:divide-gray-800">
+                                    <div className="py-2">
+                                      <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={depthEffect.fillScreenWidth === true}
+                                          onChange={(e) => updateRoundImageOption(item.id, entry.id, {
+                                            depthEffect: {
+                                              ...depthEffect,
+                                              fillScreenWidth: e.target.checked
+                                            }
+                                          })}
+                                          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        <span>Preencher largura total da tela</span>
+                                      </label>
+                                      <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
+                                        Usa largura total na pagina da vitrine e faz a imagem ocupar todo o campo da previa.
+                                      </p>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Altura do campo (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_HEADER_HEIGHT_MIN}
+                                        max={ROUND_HEADER_HEIGHT_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundHeaderImageHeightInputKey)
+                                          ? numericInputDrafts[roundHeaderImageHeightInputKey]
+                                          : (Number.isFinite(Number(entry.headerImageHeightPx)) ? Number(entry.headerImageHeightPx) : ROUND_HEADER_HEIGHT_FALLBACK)}
+                                        onChange={(e) => setNumericDraft(roundHeaderImageHeightInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundHeaderImageHeightInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_HEADER_HEIGHT_MIN,
+                                          max: ROUND_HEADER_HEIGHT_MAX,
+                                          fallback: ROUND_HEADER_HEIGHT_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { headerImageHeightPx: value })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Duracao (ms)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_DURATION_MIN}
+                                        max={ROUND_DEPTH_DURATION_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthDurationInputKey) ? numericInputDrafts[roundDepthDurationInputKey] : depthEffect.durationMs}
+                                        onChange={(e) => setNumericDraft(roundDepthDurationInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthDurationInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_DURATION_MIN,
+                                          max: ROUND_DEPTH_DURATION_MAX,
+                                          fallback: ROUND_DEPTH_DURATION_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, durationMs: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Atraso fundo (ms)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_DELAY_MIN}
+                                        max={ROUND_DEPTH_DELAY_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthDelayInputKey) ? numericInputDrafts[roundDepthDelayInputKey] : depthEffect.delayMs}
+                                        onChange={(e) => setNumericDraft(roundDepthDelayInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthDelayInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_DELAY_MIN,
+                                          max: ROUND_DEPTH_DELAY_MAX,
+                                          fallback: ROUND_DEPTH_DELAY_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, delayMs: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Deslocamento X (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_DISTANCE_MIN}
+                                        max={ROUND_DEPTH_DISTANCE_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthDistanceInputKey) ? numericInputDrafts[roundDepthDistanceInputKey] : depthEffect.distancePx}
+                                        onChange={(e) => setNumericDraft(roundDepthDistanceInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthDistanceInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_DISTANCE_MIN,
+                                          max: ROUND_DEPTH_DISTANCE_MAX,
+                                          fallback: ROUND_DEPTH_DISTANCE_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, distancePx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Parada fundo X (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_OFFSET_MIN}
+                                        max={ROUND_DEPTH_BACK_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackXInputKey) ? numericInputDrafts[roundDepthBackXInputKey] : depthEffect.backOffsetXPx}
+                                        onChange={(e) => setNumericDraft(roundDepthBackXInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackXInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_OFFSET_MIN,
+                                          max: ROUND_DEPTH_BACK_OFFSET_MAX,
+                                          fallback: ROUND_DEPTH_BACK_OFFSET_X_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backOffsetXPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Parada fundo Y (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_OFFSET_MIN}
+                                        max={ROUND_DEPTH_BACK_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackYInputKey) ? numericInputDrafts[roundDepthBackYInputKey] : depthEffect.backOffsetYPx}
+                                        onChange={(e) => setNumericDraft(roundDepthBackYInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackYInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_OFFSET_MIN,
+                                          max: ROUND_DEPTH_BACK_OFFSET_MAX,
+                                          fallback: ROUND_DEPTH_BACK_OFFSET_Y_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backOffsetYPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Desloc. entrada X</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_TRAVEL_MIN}
+                                        max={ROUND_DEPTH_BACK_TRAVEL_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackTravelXInputKey) ? numericInputDrafts[roundDepthBackTravelXInputKey] : depthEffect.backTravelXPx}
+                                        onChange={(e) => setNumericDraft(roundDepthBackTravelXInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackTravelXInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_TRAVEL_MIN,
+                                          max: ROUND_DEPTH_BACK_TRAVEL_MAX,
+                                          fallback: ROUND_DEPTH_BACK_TRAVEL_X_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backTravelXPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Desloc. entrada Y</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_TRAVEL_MIN}
+                                        max={ROUND_DEPTH_BACK_TRAVEL_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackTravelYInputKey) ? numericInputDrafts[roundDepthBackTravelYInputKey] : depthEffect.backTravelYPx}
+                                        onChange={(e) => setNumericDraft(roundDepthBackTravelYInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackTravelYInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_TRAVEL_MIN,
+                                          max: ROUND_DEPTH_BACK_TRAVEL_MAX,
+                                          fallback: ROUND_DEPTH_BACK_TRAVEL_Y_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backTravelYPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Tamanho fundo (%)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_SCALE_MIN}
+                                        max={ROUND_DEPTH_BACK_SCALE_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackScaleInputKey) ? numericInputDrafts[roundDepthBackScaleInputKey] : depthEffect.backScalePercent}
+                                        onChange={(e) => setNumericDraft(roundDepthBackScaleInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackScaleInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_SCALE_MIN,
+                                          max: ROUND_DEPTH_BACK_SCALE_MAX,
+                                          fallback: ROUND_DEPTH_BACK_SCALE_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backScalePercent: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Inclinacao (graus)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_ROTATION_MIN}
+                                        max={ROUND_DEPTH_BACK_ROTATION_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBackRotationInputKey) ? numericInputDrafts[roundDepthBackRotationInputKey] : depthEffect.backRotationDeg}
+                                        onChange={(e) => setNumericDraft(roundDepthBackRotationInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBackRotationInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_ROTATION_MIN,
+                                          max: ROUND_DEPTH_BACK_ROTATION_MAX,
+                                          fallback: ROUND_DEPTH_BACK_ROTATION_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backRotationDeg: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Blur fundo (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BLUR_MIN}
+                                        max={ROUND_DEPTH_BLUR_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthBlurInputKey) ? numericInputDrafts[roundDepthBlurInputKey] : depthEffect.backBlurPx}
+                                        onChange={(e) => setNumericDraft(roundDepthBlurInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthBlurInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BLUR_MIN,
+                                          max: ROUND_DEPTH_BLUR_MAX,
+                                          fallback: ROUND_DEPTH_BLUR_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backBlurPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Opacidade fundo (%)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_DEPTH_BACK_OPACITY_MIN}
+                                        max={ROUND_DEPTH_BACK_OPACITY_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthOpacityInputKey) ? numericInputDrafts[roundDepthOpacityInputKey] : depthEffect.backOpacityPercent}
+                                        onChange={(e) => setNumericDraft(roundDepthOpacityInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthOpacityInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_DEPTH_BACK_OPACITY_MIN,
+                                          max: ROUND_DEPTH_BACK_OPACITY_MAX,
+                                          fallback: ROUND_DEPTH_BACK_OPACITY_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, backOpacityPercent: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
                         <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">

@@ -26,10 +26,10 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const desktopHeightSource = settings?.homeButtonsEffects?.heroCarouselHeightDesktop;
   const mobileHeightSource = settings?.homeButtonsEffects?.heroCarouselHeightMobile;
   const desktopHeightPx = Number.isFinite(Number(desktopHeightSource))
-    ? Math.max(220, Math.min(820, Number(desktopHeightSource)))
+    ? Math.max(220, Number(desktopHeightSource))
     : 520;
   const mobileHeightPx = Number.isFinite(Number(mobileHeightSource))
-    ? Math.max(140, Math.min(640, Number(mobileHeightSource)))
+    ? Math.max(140, Number(mobileHeightSource))
     : 280;
 
   useEffect(() => {

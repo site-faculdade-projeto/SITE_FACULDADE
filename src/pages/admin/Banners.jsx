@@ -21,11 +21,11 @@ const BannersManager = () => {
   });
   const [carouselDesktopHeightDraft, setCarouselDesktopHeightDraft] = useState(() => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselHeightDesktop);
-    return String(Number.isFinite(numeric) ? Math.max(220, Math.min(820, numeric)) : 520);
+    return String(Number.isFinite(numeric) ? Math.max(220, numeric) : 520);
   });
   const [carouselMobileHeightDraft, setCarouselMobileHeightDraft] = useState(() => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
-    return String(Number.isFinite(numeric) ? Math.max(140, Math.min(640, numeric)) : 280);
+    return String(Number.isFinite(numeric) ? Math.max(140, numeric) : 280);
   });
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
@@ -48,14 +48,14 @@ const BannersManager = () => {
     setCarouselControlsOffsetYDraft(nextValue);
     const desktopHeight = Number(settings?.homeButtonsEffects?.heroCarouselHeightDesktop);
     const mobileHeight = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
-    setCarouselDesktopHeightDraft(String(Number.isFinite(desktopHeight) ? Math.max(220, Math.min(820, desktopHeight)) : 520));
-    setCarouselMobileHeightDraft(String(Number.isFinite(mobileHeight) ? Math.max(140, Math.min(640, mobileHeight)) : 280));
+    setCarouselDesktopHeightDraft(String(Number.isFinite(desktopHeight) ? Math.max(220, desktopHeight) : 520));
+    setCarouselMobileHeightDraft(String(Number.isFinite(mobileHeight) ? Math.max(140, mobileHeight) : 280));
   }, [settings?.homeButtonsEffects, settings?.heroCarouselControlsOffsetY]);
 
   const handleSaveCarouselControlsPosition = async () => {
     const nextValue = Math.max(5, Math.min(95, Number(carouselControlsOffsetYDraft) || 50));
-    const nextDesktopHeight = Math.max(220, Math.min(820, Number(carouselDesktopHeightDraft) || 520));
-    const nextMobileHeight = Math.max(140, Math.min(640, Number(carouselMobileHeightDraft) || 280));
+    const nextDesktopHeight = Math.max(220, Number(carouselDesktopHeightDraft) || 520);
+    const nextMobileHeight = Math.max(140, Number(carouselMobileHeightDraft) || 280);
     setSavingCarouselControlsPosition(true);
     try {
       const nextHomeButtonsEffects = {
@@ -80,10 +80,10 @@ const BannersManager = () => {
   const previewImage = previewBanner
     ? resolveImageUrl(previewBanner.type === 'video' ? (previewBanner.posterUrl || previewBanner.image) : previewBanner.image)
     : '';
-  const normalizeHeightDraft = (draftValue, min, max, fallback) => {
+  const normalizeHeightDraft = (draftValue, min, fallback) => {
     const parsed = Number(draftValue);
     if (!Number.isFinite(parsed)) return String(fallback);
-    return String(Math.max(min, Math.min(max, Math.round(parsed))));
+    return String(Math.max(min, Math.round(parsed)));
   };
 
   const emptyBanner = {
@@ -736,11 +736,10 @@ const BannersManager = () => {
             <input
               type="number"
               min="220"
-              max="820"
               step="1"
               value={carouselDesktopHeightDraft}
               onChange={(e) => setCarouselDesktopHeightDraft(e.target.value)}
-              onBlur={() => setCarouselDesktopHeightDraft((current) => normalizeHeightDraft(current, 220, 820, 520))}
+              onBlur={() => setCarouselDesktopHeightDraft((current) => normalizeHeightDraft(current, 220, 520))}
               className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
             />
           </label>
@@ -749,11 +748,10 @@ const BannersManager = () => {
             <input
               type="number"
               min="140"
-              max="640"
               step="1"
               value={carouselMobileHeightDraft}
               onChange={(e) => setCarouselMobileHeightDraft(e.target.value)}
-              onBlur={() => setCarouselMobileHeightDraft((current) => normalizeHeightDraft(current, 140, 640, 280))}
+              onBlur={() => setCarouselMobileHeightDraft((current) => normalizeHeightDraft(current, 140, 280))}
               className="w-24 p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
             />
           </label>

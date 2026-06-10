@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Star, Volume2, VolumeX, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { formatCurrency } from '@/lib/utils';
 import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
@@ -104,6 +105,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundVideoRefs = useRef({});
   const roundCardRefs = useRef({});
   const roundPreviewViewportRef = useRef(null);
+  const roundPreviewPointerIdRef = useRef(null);
   const roundPreviewDragRef = useRef({
     isDragging: false,
     startX: 0,
@@ -642,6 +644,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         roundPreviewDragRef.current.suppressClick = false;
       }, 120);
     }
+    roundPreviewPointerIdRef.current = null;
   };
 
   const closeRoundPlayer = () => {
@@ -738,7 +741,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     && viewportWidth >= 1024
     && roundItems.length > 0
     && roundItems.length <= rectangleWindowSize;
-  const shouldDisableRoundEdgeWrap = isRectangleCardLayout && roundImageLinks?.lockDesktopCardReorder === true;
+  const shouldDisableRoundEdgeWrap = isRectangleCardLayout
+    && roundImageLinks?.lockDesktopCardReorder === true
+    && viewportWidth >= 640;
   const shouldLockEdgeDragAtBounds = shouldDisableRoundEdgeWrap && rectangleWindowSize === 3;
   const roundPreviewMinIndex = (shouldDisableRoundEdgeWrap && rectangleWindowSize === 3 && roundItems.length > rectangleWindowSize)
     ? rectangleCenterSlot
@@ -776,21 +781,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     isRoundPreviewDragging,
     isRoundWindowTransitioning
   ]);
-  useEffect(() => {
-    if (!isRoundCardSwipeEnabled || !isRoundPreviewDragging) return undefined;
-    const handleWindowMouseMove = (event) => {
-      moveRoundPreviewDrag(event.clientX);
-    };
-    const handleWindowMouseUp = () => {
-      endRoundPreviewDrag();
-    };
-    window.addEventListener('mousemove', handleWindowMouseMove);
-    window.addEventListener('mouseup', handleWindowMouseUp);
-    return () => {
-      window.removeEventListener('mousemove', handleWindowMouseMove);
-      window.removeEventListener('mouseup', handleWindowMouseUp);
-    };
-  }, [isRoundCardSwipeEnabled, isRoundPreviewDragging, shouldLockEdgeDragAtBounds, activeRoundPreviewIndex, roundItems.length]);
   const activeRoundEntry = useMemo(
     () => roundItems.find((entry) => String(entry.id) === String(activeRoundFullVideoId)) || null,
     [roundItems, activeRoundFullVideoId]
@@ -1119,35 +1109,40 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         <div
           ref={isRectangleCardLayout ? roundPreviewViewportRef : undefined}
           onDragStart={isRoundCardSwipeEnabled ? (event) => event.preventDefault() : undefined}
-          onMouseDown={isRoundCardSwipeEnabled ? (event) => {
-            if (event.button !== 0) return;
+          onPointerDown={isRoundCardSwipeEnabled ? (event) => {
+            if (!event.isPrimary) return;
+            if (event.pointerType === 'mouse' && event.button !== 0) return;
+            roundPreviewPointerIdRef.current = event.pointerId;
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Ignore capture errors and keep drag available.
+            }
             event.preventDefault();
             beginRoundPreviewDrag(event.clientX);
           } : undefined}
-          onMouseMove={isRoundCardSwipeEnabled ? (event) => {
+          onPointerMove={isRoundCardSwipeEnabled ? (event) => {
+            if (roundPreviewPointerIdRef.current !== event.pointerId) return;
             if (!roundPreviewDragRef.current.isDragging) return;
             event.preventDefault();
             moveRoundPreviewDrag(event.clientX);
           } : undefined}
-          onMouseUp={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
-          onMouseLeave={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
-          onTouchStart={isRoundCardSwipeEnabled ? (event) => {
-            const touch = event.touches?.[0];
-            if (!touch) return;
-            beginRoundPreviewDrag(touch.clientX);
+          onPointerUp={isRoundCardSwipeEnabled ? (event) => {
+            if (roundPreviewPointerIdRef.current !== event.pointerId) return;
+            endRoundPreviewDrag();
           } : undefined}
-          onTouchMove={isRoundCardSwipeEnabled ? (event) => {
-            const touch = event.touches?.[0];
-            if (!touch || !roundPreviewDragRef.current.isDragging) return;
-            event.preventDefault();
-            moveRoundPreviewDrag(touch.clientX);
+          onPointerCancel={isRoundCardSwipeEnabled ? (event) => {
+            if (roundPreviewPointerIdRef.current !== event.pointerId) return;
+            endRoundPreviewDrag();
           } : undefined}
-          onTouchEnd={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
-          onTouchCancel={isRoundCardSwipeEnabled ? () => endRoundPreviewDrag() : undefined}
+          onLostPointerCapture={isRoundCardSwipeEnabled ? () => {
+            if (!roundPreviewDragRef.current.isDragging) return;
+            endRoundPreviewDrag();
+          } : undefined}
           className={isRectangleCardLayout
-            ? `flex w-full min-w-0 max-w-full flex-nowrap items-end justify-center gap-2 sm:gap-3 overflow-x-hidden overflow-y-visible select-none touch-pan-y ${isRoundCardSwipeEnabled ? (isRoundPreviewDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`
+            ? `flex w-full min-w-0 max-w-full flex-nowrap items-end justify-center gap-2 sm:gap-3 overflow-x-hidden overflow-y-visible select-none ${isRoundCardSwipeEnabled ? (isRoundPreviewDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`
             : 'contents'}
-          style={isRectangleCardLayout ? { paddingTop: `${roundCardsTopSpacing}px`, paddingBottom: `${roundCardsBottomSpacing}px` } : undefined}
+          style={isRectangleCardLayout ? { paddingTop: `${roundCardsTopSpacing}px`, paddingBottom: `${roundCardsBottomSpacing}px`, touchAction: 'none' } : undefined}
         >
         {(isRectangleCardLayout
           ? rectangleWindowEntries
@@ -1196,6 +1191,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           const premiumShiftPx = isRectangleCardLayout && isRoundCardSwipeEnabled && isRoundWindowTransitioning
             ? ((roundWindowTransitionDirection > 0 ? -1 : 1) * (4 + (slotDistanceFromCenter * 2)))
             : 0;
+          const depthEffect = entry?.depthEffect || {};
+          const resolvedEntryImage = entry?.image ? resolveMediaUrl(entry.image) : '';
+          const depthEffectEnabled = depthEffect?.enabled === true && Boolean(depthEffect.frontImage || depthEffect.backImage || resolvedEntryImage);
           return (
             <button
               key={`round-item-${entry.id}`}
@@ -1267,20 +1265,41 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     />
                   ) : hasRectangleYouTube ? (
                     <img
-                      src={resolveMediaUrl(entry.image) || youtubeThumbnailUrl}
+                      src={resolvedEntryImage || youtubeThumbnailUrl}
                       alt={entry.alt || labelText || 'Prévia do vídeo'}
                       className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
                       draggable={false}
                       loading="lazy"
                     />
                   ) : (
-                    <img
-                      src={resolveMediaUrl(entry.image)}
-                      alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
-                      className={`h-full w-full ${isRectangleCardLayout ? roundCardCornerRadiusClass : ''} ${roundImageObjectClass}`}
-                      draggable={false}
-                      loading="lazy"
-                    />
+                    depthEffectEnabled ? (
+                      <ShowcaseDepthImageEffect
+                        frontImage={depthEffect.frontImage ? resolveMediaUrl(depthEffect.frontImage) : ''}
+                        backImage={depthEffect.backImage ? resolveMediaUrl(depthEffect.backImage) : ''}
+                        fallbackImage={resolvedEntryImage}
+                        alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
+                        imageClassName={`${isRectangleCardLayout ? roundCardCornerRadiusClass : ''} ${roundImageObjectClass}`}
+                        durationMs={depthEffect.durationMs}
+                        delayMs={depthEffect.delayMs}
+                        distancePx={depthEffect.distancePx}
+                        backOffsetXPx={depthEffect.backOffsetXPx}
+                        backOffsetYPx={depthEffect.backOffsetYPx}
+                        backTravelXPx={depthEffect.backTravelXPx}
+                        backTravelYPx={depthEffect.backTravelYPx}
+                        backScalePercent={depthEffect.backScalePercent}
+                        backRotationDeg={depthEffect.backRotationDeg}
+                        backBlurPx={depthEffect.backBlurPx}
+                        backOpacity={(Number(depthEffect.backOpacityPercent) || 38) / 100}
+                      />
+                    ) : (
+                      <img
+                        src={resolvedEntryImage}
+                        alt={entry.alt || labelText || (isRectangleCardLayout ? 'Imagem retangular' : 'Imagem redonda')}
+                        className={`h-full w-full ${isRectangleCardLayout ? roundCardCornerRadiusClass : ''} ${roundImageObjectClass}`}
+                        draggable={false}
+                        loading="lazy"
+                      />
+                    )
                   )}
                 </span>
                 {shouldShowRoundLabel && shouldPlaceRoundLabelInsideImage ? (

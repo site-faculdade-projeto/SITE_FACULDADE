@@ -45,6 +45,7 @@ const ProductGrid = ({
     if (byOrder !== 0) return byOrder;
     return (a.insertAfter ?? 8) - (b.insertAfter ?? 8);
   });
+  const gridAlignedContentClass = viewMode === 'grid' ? 'sm:max-w-[1352px] sm:mx-auto' : '';
 
   const buildGridContent = () => {
     if (!sortedShowcases.length || viewMode !== 'grid') {
@@ -127,7 +128,7 @@ const ProductGrid = ({
   return (
     <section id="products" className="py-8 px-0 bg-transparent">
       <div className="w-full">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+        <div className={`flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4 ${gridAlignedContentClass}`}>
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -168,7 +169,7 @@ const ProductGrid = ({
             )}
           </motion.div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4 md:justify-end">
             {/* Mobile Filters Toggle */}
             {onOpenFilters && (
               <button
@@ -220,11 +221,11 @@ const ProductGrid = ({
         </div>
 
         {hasAnyEntries ? (
-          <div className={
+          <div className={`${gridAlignedContentClass} ${
             viewMode === 'grid' 
               ? "grid [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))] sm:[grid-template-columns:repeat(auto-fit,minmax(220px,320px))] justify-stretch sm:justify-center gap-2 sm:gap-6"
               : "flex flex-col gap-4"
-          }>
+          }`}>
             {viewMode === 'grid'
               ? gridEntries
               : products.map((product, index) => (

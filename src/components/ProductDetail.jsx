@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -107,6 +107,47 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  function normalizeMediaPath(value) {
+    return String(value || '')
+      .trim()
+      .replace(/^https?:\/\/[^/]+/i, '');
+  }
+
+  function extractImagePath(value) {
+    if (!value) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'object') {
+      return value.url || value.image_path || value.imagePath || '';
+    }
+    return '';
+  }
+
+  function getColorLinkedImagePath(colorOption) {
+    if (!colorOption || typeof colorOption !== 'object') return '';
+    return (
+      colorOption.linkedImagePath ||
+      colorOption.linked_image_path ||
+      colorOption.imagePath ||
+      colorOption.image_path ||
+      ''
+    );
+  }
+
+  function switchToColorLinkedImage(colorOption, sourceImages = images) {
+    const linkedImagePath = getColorLinkedImagePath(colorOption);
+    if (!linkedImagePath || !Array.isArray(sourceImages) || sourceImages.length === 0) return;
+
+    const normalizedTargetPath = normalizeMediaPath(linkedImagePath);
+    const imageIndex = sourceImages.findIndex((imageEntry) => (
+      normalizeMediaPath(extractImagePath(imageEntry)) === normalizedTargetPath
+    ));
+
+    if (imageIndex !== -1) {
+      setSelectedImage(imageIndex);
+      setImageError(false);
+    }
+  }
+
   const getYouTubeId = (url) => {
     if (!url) return null;
     const trimmedUrl = url.trim();
@@ -127,13 +168,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
           const activeColors = res.data.colors.filter(c => c.isActive !== false);
           if (activeColors.length > 0) {
             setSelectedColor(activeColors[0]);
-            
-            // Auto-switch to color image if available
-            const colorImg = activeColors[0].imagePath || activeColors[0].image_path;
-            if (colorImg) {
-              const imgIndex = res.data.images?.indexOf(colorImg) || -1;
-              if (imgIndex !== -1) setSelectedImage(imgIndex);
-            }
+            switchToColorLinkedImage(activeColors[0], res.data.images || []);
           }
         }
       } catch (err) {
@@ -235,6 +270,15 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     uppercase: true,
     ...overrides
   });
+  const getDefaultDetailDescriptionTextStyle = (overrides = {}) => ({
+    fontFamily: '"DM Sans", sans-serif',
+    fontSize: 18,
+    color: '#4b5563',
+    fontWeight: 400,
+    italic: false,
+    uppercase: false,
+    ...overrides
+  });
   const normalizeDetailBrandTextStyle = (value, fallback) => {
     const base = fallback || getDefaultDetailBrandTextStyle();
     if (!value || typeof value !== 'object') return base;
@@ -242,6 +286,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       ...base,
       fontFamily: value.fontFamily || base.fontFamily,
       fontSize: Math.max(8, Math.min(40, Number(value.fontSize) || base.fontSize)),
+      color: value.color || base.color,
+      fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
+      italic: Boolean(value.italic),
+      uppercase: Boolean(value.uppercase)
+    };
+  };
+  const normalizeDetailDescriptionTextStyle = (value, fallback) => {
+    const base = fallback || getDefaultDetailDescriptionTextStyle();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      ...base,
+      fontFamily: value.fontFamily || base.fontFamily,
+      fontSize: Math.max(10, Math.min(48, Number(value.fontSize) || base.fontSize)),
       color: value.color || base.color,
       fontWeight: Number(value.fontWeight) >= 700 ? 700 : 400,
       italic: Boolean(value.italic),
@@ -260,6 +317,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     ? settings.productCardStyle
     : {};
   const detailBrandTextStyle = normalizeDetailBrandTextStyle(detailBrandSettings.detailBrandText, getDefaultDetailBrandTextStyle());
+  const productDetailDescriptionStyle =
+    productData.descriptionStyle ||
+    productData.description_style ||
+    product.descriptionStyle ||
+    product.description_style ||
+    null;
+  const detailDescriptionTextStyle = normalizeDetailDescriptionTextStyle(
+    productDetailDescriptionStyle || detailBrandSettings.detailDescriptionText,
+    getDefaultDetailDescriptionTextStyle()
+  );
   const detailBrandInlineStyle = {
     fontFamily: detailBrandTextStyle.fontFamily,
     fontSize: `${detailBrandTextStyle.fontSize}px`,
@@ -268,6 +335,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     fontStyle: detailBrandTextStyle.italic ? 'italic' : 'normal'
   };
   const detailBrandTextClass = detailBrandTextStyle.uppercase ? 'uppercase' : '';
+  const detailDescriptionInlineStyle = {
+    fontFamily: detailDescriptionTextStyle.fontFamily,
+    fontSize: `${detailDescriptionTextStyle.fontSize}px`,
+    color: detailDescriptionTextStyle.color,
+    fontWeight: detailDescriptionTextStyle.fontWeight,
+    fontStyle: detailDescriptionTextStyle.italic ? 'italic' : 'normal',
+    whiteSpace: 'pre-wrap',
+    lineHeight: 1.8
+  };
+  const detailDescriptionTextClass = detailDescriptionTextStyle.uppercase ? 'uppercase' : '';
   const detailBrandLinkUrl = String(detailBrandSettings.detailBrandLink?.url || '').trim();
   const detailBrandOpensNewTab = Boolean(detailBrandSettings.detailBrandLink?.openInNewTab);
   const showDetailsSection = productData.showDetails !== false && productData.show_details !== false;
@@ -1080,16 +1157,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   onClick={() => {
                                     setSelectedColor(color);
                                     setIsColorDropdownOpen(false);
-                                    // Try to switch image
-                                    const colorImg = color.imagePath || color.image_path;
-                                    if (colorImg) {
-                                      const imgIndex = images.findIndex(img => 
-                                        img === colorImg || 
-                                        (img.url && img.url === colorImg) || 
-                                        (img.image_path && img.image_path === colorImg)
-                                      );
-                                      if (imgIndex !== -1) setSelectedImage(imgIndex);
-                                    }
+                                    switchToColorLinkedImage(color);
                                   }}
                                   className={`flex items-center gap-3 p-3 cursor-pointer transition-colors ${
                                     isSelected ? 'bg-gray-50' : 'hover:bg-gray-50'
@@ -1117,16 +1185,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               key={color.id || idx}
                               onClick={() => {
                                 setSelectedColor(color);
-                                // Try to switch image
-                                const colorImg = color.imagePath || color.image_path;
-                                if (colorImg) {
-                                  const imgIndex = images.findIndex(img => 
-                                    img === colorImg || 
-                                    (img.url && img.url === colorImg) || 
-                                    (img.image_path && img.image_path === colorImg)
-                                  );
-                                  if (imgIndex !== -1) setSelectedImage(imgIndex);
-                                }
+                                switchToColorLinkedImage(color);
                               }}
                               className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-10"
                             >
@@ -1353,8 +1412,10 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                    <Ruler className="text-icon" size={24} />
                    <h3 className="font-bold text-xl text-gray-900">Descrição</h3>
                  </div>
-                 <div className="prose prose-theme-primary max-w-none text-gray-600">
-                   <p className="text-lg leading-relaxed">{productData.description}</p>
+                 <div className="max-w-none">
+                   <p className={detailDescriptionTextClass} style={detailDescriptionInlineStyle}>
+                     {productData.description || ''}
+                   </p>
                  </div>
                </div>
                )}

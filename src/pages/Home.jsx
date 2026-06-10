@@ -347,7 +347,23 @@ function Home() {
               youtubeUrl: String(entry?.youtubeUrl || ''),
               alt: String(entry?.alt || ''),
               label: String(entry?.label || ''),
-              productIds: Array.isArray(entry?.productIds) ? entry.productIds.map((id) => String(id)) : []
+              productIds: Array.isArray(entry?.productIds) ? entry.productIds.map((id) => String(id)) : [],
+              depthEffect: {
+                enabled: entry?.depthEffect?.enabled === true,
+                frontImage: String(entry?.depthEffect?.frontImage || ''),
+                backImage: String(entry?.depthEffect?.backImage || ''),
+                durationMs: Number.isFinite(Number(entry?.depthEffect?.durationMs)) ? Number(entry.depthEffect.durationMs) : 2000,
+                delayMs: Number.isFinite(Number(entry?.depthEffect?.delayMs)) ? Number(entry.depthEffect.delayMs) : 300,
+                distancePx: Number.isFinite(Number(entry?.depthEffect?.distancePx)) ? Number(entry.depthEffect.distancePx) : 50,
+                backOffsetXPx: Number.isFinite(Number(entry?.depthEffect?.backOffsetXPx ?? entry?.depthEffect?.overlapPx)) ? Number(entry.depthEffect.backOffsetXPx ?? entry.depthEffect.overlapPx) : 12,
+                backOffsetYPx: Number.isFinite(Number(entry?.depthEffect?.backOffsetYPx)) ? Number(entry.depthEffect.backOffsetYPx) : 0,
+                backTravelXPx: Number.isFinite(Number(entry?.depthEffect?.backTravelXPx ?? entry?.depthEffect?.distancePx)) ? Number(entry.depthEffect.backTravelXPx ?? entry.depthEffect.distancePx) : 50,
+                backTravelYPx: Number.isFinite(Number(entry?.depthEffect?.backTravelYPx)) ? Number(entry.depthEffect.backTravelYPx) : 0,
+                backScalePercent: Number.isFinite(Number(entry?.depthEffect?.backScalePercent)) ? Number(entry.depthEffect.backScalePercent) : 99,
+                backRotationDeg: Number.isFinite(Number(entry?.depthEffect?.backRotationDeg)) ? Number(entry.depthEffect.backRotationDeg) : 0,
+                backBlurPx: Number.isFinite(Number(entry?.depthEffect?.backBlurPx)) ? Number(entry.depthEffect.backBlurPx) : 12,
+                backOpacityPercent: Number.isFinite(Number(entry?.depthEffect?.backOpacityPercent)) ? Number(entry.depthEffect.backOpacityPercent) : 38
+              }
             }))
             : []
         },

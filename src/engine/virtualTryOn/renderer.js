@@ -157,6 +157,211 @@ const fillSoftPolygon = (ctx, points, color, blur, blendMode) => {
   ctx.restore();
 };
 
+const fillTexturedPolygon = (ctx, points, image, alpha, blur, blendMode = 'source-over', extraFilter = '') => {
+  if (points.length < 3 || !image) return;
+  const bounds = getBounds(points);
+  const drawWidth = Math.max(bounds.width, 1);
+  const drawHeight = Math.max(bounds.height, 1);
+  const sourceWidth = Math.max(image.naturalWidth || image.videoWidth || image.width || drawWidth, 1);
+  const sourceHeight = Math.max(image.naturalHeight || image.videoHeight || image.height || drawHeight, 1);
+  const sourceRatio = sourceWidth / sourceHeight;
+  const targetRatio = drawWidth / drawHeight;
+
+  let sx = 0;
+  let sy = 0;
+  let sw = sourceWidth;
+  let sh = sourceHeight;
+
+  // Use "cover" cropping so square glitter/textures fill the lip area
+  // without stretching and losing the reflective details.
+  if (sourceRatio > targetRatio) {
+    sw = sourceHeight * targetRatio;
+    sx = (sourceWidth - sw) / 2;
+  } else {
+    sh = sourceWidth / targetRatio;
+    sy = (sourceHeight - sh) / 2;
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.globalAlpha = alpha;
+  ctx.filter = `${extraFilter} blur(${blur}px)`.trim();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  drawPolygon(ctx, points);
+  ctx.clip();
+  ctx.drawImage(image, sx, sy, sw, sh, bounds.minX, bounds.minY, drawWidth, drawHeight);
+  ctx.restore();
+};
+
+const clampValue = (value, min, max) => Math.min(Math.max(value, min), max);
+const getLuminance = (r, g, b) => ((0.2126 * r) + (0.7152 * g) + (0.0722 * b));
+
+const expandBounds = (bounds, padding, maxWidth, maxHeight) => {
+  const minX = clampValue(Math.floor(bounds.minX - padding), 0, Math.max(maxWidth - 1, 0));
+  const minY = clampValue(Math.floor(bounds.minY - padding), 0, Math.max(maxHeight - 1, 0));
+  const maxX = clampValue(Math.ceil(bounds.maxX + padding), minX + 1, maxWidth);
+  const maxY = clampValue(Math.ceil(bounds.maxY + padding), minY + 1, maxHeight);
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    width: Math.max(maxX - minX, 1),
+    height: Math.max(maxY - minY, 1)
+  };
+};
+
+const buildBandTriangles = (outerPoints, innerPoints) => {
+  const count = Math.min(outerPoints.length, innerPoints.length);
+  if (count < 2) return [];
+  const triangles = [];
+
+  for (let index = 0; index < count - 1; index += 1) {
+    const outerStart = outerPoints[index];
+    const outerEnd = outerPoints[index + 1];
+    const innerStart = innerPoints[index];
+    const innerEnd = innerPoints[index + 1];
+    triangles.push([outerStart, outerEnd, innerStart]);
+    triangles.push([innerStart, outerEnd, innerEnd]);
+  }
+
+  return triangles;
+};
+
+const mapPointToTexture = (point, bounds, textureWidth, textureHeight) => {
+  const normalizedX = bounds.width > 0 ? (point.x - bounds.minX) / bounds.width : 0.5;
+  const normalizedY = bounds.height > 0 ? (point.y - bounds.minY) / bounds.height : 0.5;
+  return {
+    x: clampValue(normalizedX, 0, 1) * textureWidth,
+    y: clampValue(normalizedY, 0, 1) * textureHeight
+  };
+};
+
+const getAffineTransform = (srcTri, dstTri) => {
+  const [{ x: x0, y: y0 }, { x: x1, y: y1 }, { x: x2, y: y2 }] = srcTri;
+  const [{ x: u0, y: v0 }, { x: u1, y: v1 }, { x: u2, y: v2 }] = dstTri;
+  const denominator = (x0 * (y1 - y2)) + (x1 * (y2 - y0)) + (x2 * (y0 - y1));
+
+  if (Math.abs(denominator) < 1e-6) {
+    return null;
+  }
+
+  const a = ((u0 * (y1 - y2)) + (u1 * (y2 - y0)) + (u2 * (y0 - y1))) / denominator;
+  const c = ((u0 * (x2 - x1)) + (u1 * (x0 - x2)) + (u2 * (x1 - x0))) / denominator;
+  const e = (
+    (u0 * ((x1 * y2) - (x2 * y1))) +
+    (u1 * ((x2 * y0) - (x0 * y2))) +
+    (u2 * ((x0 * y1) - (x1 * y0)))
+  ) / denominator;
+
+  const b = ((v0 * (y1 - y2)) + (v1 * (y2 - y0)) + (v2 * (y0 - y1))) / denominator;
+  const d = ((v0 * (x2 - x1)) + (v1 * (x0 - x2)) + (v2 * (x1 - x0))) / denominator;
+  const f = (
+    (v0 * ((x1 * y2) - (x2 * y1))) +
+    (v1 * ((x2 * y0) - (x0 * y2))) +
+    (v2 * ((x0 * y1) - (x1 * y0)))
+  ) / denominator;
+
+  return { a, b, c, d, e, f };
+};
+
+const drawWarpedTriangle = (ctx, image, srcTri, dstTri, options = {}) => {
+  if (!ctx || !image || srcTri.length !== 3 || dstTri.length !== 3) return;
+  const transform = getAffineTransform(srcTri, dstTri);
+  if (!transform) return;
+
+  const {
+    alpha = 1,
+    blendMode = 'source-over',
+    extraFilter = '',
+    blur = 0
+  } = options;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(dstTri[0].x, dstTri[0].y);
+  ctx.lineTo(dstTri[1].x, dstTri[1].y);
+  ctx.lineTo(dstTri[2].x, dstTri[2].y);
+  ctx.closePath();
+  ctx.clip();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.globalAlpha = alpha;
+  ctx.filter = `${extraFilter} blur(${blur}px)`.trim();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f);
+  ctx.drawImage(image, 0, 0);
+  ctx.restore();
+};
+
+const drawWarpedLipBandTexture = (ctx, outerPoints, innerPoints, image, bounds, options = {}) => {
+  if (!ctx || !image || !outerPoints.length || !innerPoints.length) return;
+  const textureWidth = Math.max(image.naturalWidth || image.videoWidth || image.width || 1, 1);
+  const textureHeight = Math.max(image.naturalHeight || image.videoHeight || image.height || 1, 1);
+  const triangles = buildBandTriangles(outerPoints, innerPoints);
+
+  triangles.forEach((triangle) => {
+    const sourceTriangle = triangle.map((point) => mapPointToTexture(point, bounds, textureWidth, textureHeight));
+    drawWarpedTriangle(ctx, image, sourceTriangle, triangle, options);
+  });
+};
+
+const fillRepeatedTextureMask = (ctx, points, image, bounds, options = {}) => {
+  if (!ctx || !image || points.length < 3) return;
+  const {
+    alpha = 1,
+    blendMode = 'source-over',
+    extraFilter = '',
+    blur = 0,
+    tileScale = 1
+  } = options;
+
+  const pattern = ctx.createPattern(image, 'repeat');
+  if (!pattern) return;
+
+  const sourceWidth = Math.max(image.naturalWidth || image.videoWidth || image.width || 1, 1);
+  const sourceHeight = Math.max(image.naturalHeight || image.videoHeight || image.height || 1, 1);
+  const desiredTileWidth = clampValue(Math.max(bounds.height * tileScale, 18), 18, Math.max(bounds.width * 0.42, 18));
+  const scale = desiredTileWidth / sourceWidth;
+  const offsetX = bounds.minX - (((bounds.width % (sourceWidth * scale || 1)) || 0) * 0.5);
+  const offsetY = bounds.minY - (((bounds.height % (sourceHeight * scale || 1)) || 0) * 0.5);
+
+  if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
+    pattern.setTransform(new DOMMatrix().translate(offsetX, offsetY).scale(scale, scale));
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.globalAlpha = alpha;
+  ctx.filter = `${extraFilter} blur(${blur}px)`.trim();
+  drawPolygon(ctx, points);
+  ctx.clip();
+  ctx.fillStyle = pattern;
+  ctx.fillRect(bounds.minX, bounds.minY, bounds.width, bounds.height);
+  ctx.restore();
+};
+
+const drawClippedSourceDetail = (ctx, source, outerPoints, innerPoints, shouldCutInnerMouth, options = {}) => {
+  if (!ctx || !source || outerPoints.length < 3) return;
+  const { alpha = 0.2, blendMode = 'soft-light', extraFilter = '' } = options;
+  const targetWidth = ctx.canvas?.width || source.videoWidth || source.naturalWidth || source.width || 0;
+  const targetHeight = ctx.canvas?.height || source.videoHeight || source.naturalHeight || source.height || 0;
+
+  ctx.save();
+  drawPolygon(ctx, outerPoints);
+  ctx.clip();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.globalAlpha = alpha;
+  ctx.filter = extraFilter;
+  ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
+  ctx.restore();
+
+  if (shouldCutInnerMouth && innerPoints.length >= 3) {
+    cutPolygon(ctx, innerPoints, 0.2);
+  }
+};
+
 const cutPolygon = (ctx, points, blur = 0) => {
   if (points.length < 3) return;
   ctx.save();
@@ -313,18 +518,24 @@ export class LayeredMakeupRenderer {
     this.baseLayer = createLayerCanvas();
     this.makeupLayer = createLayerCanvas();
     this.finalLayer = createLayerCanvas();
-    this.backend = this.baseLayer && this.makeupLayer && this.finalLayer ? 'layered-canvas' : 'canvas-2d';
+    this.textureLayer = createLayerCanvas();
+    this.detailLayer = createLayerCanvas();
+    this.maskLayer = createLayerCanvas();
+    this.blurLayer = createLayerCanvas();
+    this.backend = this.baseLayer && this.makeupLayer && this.finalLayer && this.textureLayer && this.detailLayer && this.maskLayer && this.blurLayer
+      ? 'layered-canvas'
+      : 'canvas-2d';
   }
 
   setSize(width, height) {
-    [this.baseLayer, this.makeupLayer, this.finalLayer].forEach((canvas) => {
+    [this.baseLayer, this.makeupLayer, this.finalLayer, this.textureLayer, this.detailLayer, this.maskLayer, this.blurLayer].forEach((canvas) => {
       if (!canvas) return;
       canvas.width = width;
       canvas.height = height;
     });
   }
 
-  renderFrame({ outputCanvas, source, landmarks, width, height, effects = [], intensity, finish = 'natural', virtualTryOnSettings = {} }) {
+  renderFrame({ outputCanvas, source, landmarks, width, height, effects = [], intensity, finish = 'natural', virtualTryOnSettings = {}, renderMode = 'video' }) {
     if (!outputCanvas || !source || !landmarks?.length || !width || !height) return;
 
     const {
@@ -357,6 +568,10 @@ export class LayeredMakeupRenderer {
     const targetCanvas = this.finalLayer || outputCanvas;
     const baseCanvas = this.baseLayer || outputCanvas;
     const makeupCanvas = this.makeupLayer || outputCanvas;
+    const textureCanvas = this.textureLayer || createLayerCanvas() || outputCanvas;
+    const detailCanvas = this.detailLayer || createLayerCanvas() || outputCanvas;
+    const maskCanvas = this.maskLayer || createLayerCanvas() || outputCanvas;
+    const blurCanvas = this.blurLayer || createLayerCanvas() || outputCanvas;
 
     baseCanvas.width = width;
     baseCanvas.height = height;
@@ -364,10 +579,22 @@ export class LayeredMakeupRenderer {
     makeupCanvas.height = height;
     targetCanvas.width = width;
     targetCanvas.height = height;
+    textureCanvas.width = width;
+    textureCanvas.height = height;
+    detailCanvas.width = width;
+    detailCanvas.height = height;
+    maskCanvas.width = width;
+    maskCanvas.height = height;
+    blurCanvas.width = width;
+    blurCanvas.height = height;
 
     const baseCtx = baseCanvas.getContext('2d');
     const makeupCtx = makeupCanvas.getContext('2d');
     const finalCtx = targetCanvas.getContext('2d');
+    const textureCtx = textureCanvas.getContext('2d');
+    const detailCtx = detailCanvas.getContext('2d', { willReadFrequently: true }) || detailCanvas.getContext('2d');
+    const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true }) || maskCanvas.getContext('2d');
+    const blurCtx = blurCanvas.getContext('2d', { willReadFrequently: true }) || blurCanvas.getContext('2d');
 
     baseCtx.clearRect(0, 0, width, height);
     makeupCtx.clearRect(0, 0, width, height);
@@ -380,7 +607,7 @@ export class LayeredMakeupRenderer {
     const faceWidth = faceBounds.width || Math.abs((landmarks[454]?.x || 0.8) - (landmarks[234]?.x || 0.2)) * width;
     const faceHeight = faceBounds.height || height * 0.35;
 
-    effects.forEach(({ target, color, intensity: effectIntensity = 100 }) => {
+    effects.forEach(({ target, color, intensity: effectIntensity = 100, textureImage = null }) => {
       const targetMeta = TARGET_META[target] || TARGET_META.lips;
       const blendMode = target === 'cheeks'
         ? 'soft-light'
@@ -443,10 +670,119 @@ export class LayeredMakeupRenderer {
       const expandedLowerOuter = pullPointsTowards(lowerOuter, lowerInner, lipsLowerExpansion);
       const expandedLowerLip = buildClosedLipBand(expandedLowerOuter, lowerInner);
       const fullLipsOuter = [...upperOuter, ...[...expandedLowerOuter].reverse().slice(1, -1)];
+      const lipsBounds = getBounds(fullLipsOuter);
 
-      // Pintamos os lábios
-      fillSoftPolygon(makeupCtx, upperLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
-      fillSoftPolygon(makeupCtx, expandedLowerLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
+      // Quando a cor usa imagem/textura, aplicamos o bitmap dentro do contorno
+      // dos lábios; caso contrário, mantemos a tinta sólida original.
+      if (textureImage) {
+        const textureStrength = Math.max(0, Math.min(effectiveIntensityRatio, 1));
+        const textureAlpha = Math.min(Math.max(Math.pow(textureStrength, renderMode === 'photo' ? 0.72 : 0.84) * 0.99, 0.02), 0.99);
+        const textureBlur = renderMode === 'photo'
+          ? Math.max(blur * 0.015, 0)
+          : Math.max(blur * 0.04, 0.08);
+        const highlightAlpha = renderMode === 'photo'
+          ? Math.min(Math.max(Math.pow(textureStrength, 0.88) * 0.36, 0), 0.42)
+          : Math.min(Math.max(Math.pow(textureStrength, 0.95) * 0.22, 0), 0.28);
+
+        textureCtx.clearRect(0, 0, width, height);
+        detailCtx.clearRect(0, 0, width, height);
+        maskCtx.clearRect(0, 0, width, height);
+        blurCtx.clearRect(0, 0, width, height);
+
+        fillRepeatedTextureMask(
+          textureCtx,
+          fullLipsOuter,
+          textureImage,
+          lipsBounds,
+          {
+            alpha: textureAlpha,
+            blendMode: 'source-over',
+            extraFilter: renderMode === 'photo' ? 'saturate(1.24) contrast(1.12)' : 'saturate(1.12) contrast(1.06)',
+            blur: textureBlur,
+            tileScale: renderMode === 'photo' ? 0.9 : 0.82
+          }
+        );
+        fillRepeatedTextureMask(
+          textureCtx,
+          fullLipsOuter,
+          textureImage,
+          lipsBounds,
+          {
+            alpha: highlightAlpha,
+            blendMode: 'screen',
+            extraFilter: 'brightness(1.14) saturate(1.08)',
+            blur: renderMode === 'photo' ? 0 : Math.max(textureBlur * 0.25, 0),
+            tileScale: renderMode === 'photo' ? 0.9 : 0.82
+          }
+        );
+
+        maskCtx.save();
+        maskCtx.fillStyle = '#ffffff';
+        drawPolygon(maskCtx, fullLipsOuter);
+        maskCtx.fill();
+        maskCtx.restore();
+
+        maskPolygon(textureCtx, fullLipsOuter, 0.08);
+        if (shouldCutInnerMouth) {
+          cutPolygon(textureCtx, fullLipsInner, 0.15);
+        }
+
+        if (renderMode === 'photo') {
+          blurCtx.save();
+          blurCtx.filter = 'blur(3px)';
+          blurCtx.drawImage(source, 0, 0, width, height);
+          blurCtx.restore();
+
+          const sampleBounds = expandBounds(lipsBounds, 4, width, height);
+          const textureData = textureCtx.getImageData(sampleBounds.minX, sampleBounds.minY, sampleBounds.width, sampleBounds.height);
+          const sourceData = baseCtx.getImageData(sampleBounds.minX, sampleBounds.minY, sampleBounds.width, sampleBounds.height);
+          const blurredSourceData = blurCtx.getImageData(sampleBounds.minX, sampleBounds.minY, sampleBounds.width, sampleBounds.height);
+          const maskData = maskCtx.getImageData(sampleBounds.minX, sampleBounds.minY, sampleBounds.width, sampleBounds.height);
+          const outputData = detailCtx.createImageData(sampleBounds.width, sampleBounds.height);
+
+          for (let index = 0; index < textureData.data.length; index += 4) {
+            const maskAlpha = maskData.data[index + 3] / 255;
+            const texturePixelAlpha = (textureData.data[index + 3] / 255) * maskAlpha;
+
+            if (texturePixelAlpha <= 0) continue;
+
+            const texR = textureData.data[index];
+            const texG = textureData.data[index + 1];
+            const texB = textureData.data[index + 2];
+            const srcLum = getLuminance(sourceData.data[index], sourceData.data[index + 1], sourceData.data[index + 2]);
+            const blurLum = getLuminance(blurredSourceData.data[index], blurredSourceData.data[index + 1], blurredSourceData.data[index + 2]);
+            const rawDetail = (srcLum - blurLum) / 255;
+            const shadeFactor = rawDetail < 0
+              ? clampValue(1 + (rawDetail * 1.5), 0.62, 1.06)
+              : clampValue(1 + (rawDetail * 0.95), 0.94, 1.38);
+            const sparkleLift = Math.max(rawDetail, 0) * 28;
+
+            outputData.data[index] = clampValue((texR * shadeFactor) + sparkleLift, 0, 255);
+            outputData.data[index + 1] = clampValue((texG * shadeFactor) + sparkleLift, 0, 255);
+            outputData.data[index + 2] = clampValue((texB * shadeFactor) + sparkleLift, 0, 255);
+            outputData.data[index + 3] = clampValue(textureData.data[index + 3] * maskAlpha, 0, 255);
+          }
+
+          detailCtx.putImageData(outputData, sampleBounds.minX, sampleBounds.minY);
+          maskPolygon(detailCtx, fullLipsOuter, 0);
+          makeupCtx.drawImage(detailCanvas, 0, 0, width, height);
+          drawClippedSourceDetail(makeupCtx, source, fullLipsOuter, fullLipsInner, shouldCutInnerMouth, {
+            alpha: 0.16 * textureStrength,
+            blendMode: 'soft-light',
+            extraFilter: 'contrast(1.08)'
+          });
+        } else {
+          drawClippedSourceDetail(textureCtx, source, fullLipsOuter, fullLipsInner, shouldCutInnerMouth, {
+            alpha: 0.18 * textureStrength,
+            blendMode: 'soft-light',
+            extraFilter: 'contrast(1.04)'
+          });
+          makeupCtx.drawImage(textureCanvas, 0, 0, width, height);
+        }
+      } else {
+        fillSoftPolygon(makeupCtx, upperLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
+        fillSoftPolygon(makeupCtx, expandedLowerLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
+      }
 
       // Usamos a máscara de contenção para manter o batom na silhueta ajustada
       maskPolygon(makeupCtx, fullLipsOuter, Math.max(blur * 0.2, 0.5));
