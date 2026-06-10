@@ -40,8 +40,9 @@ function Home() {
   );
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get('q');
+  const categoryQuery = searchParams.get('categoria') || searchParams.get('category') || '';
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const pendingScrollRef = useRef(false);
@@ -56,20 +57,45 @@ function Home() {
     clearCart 
   } = useCart();
 
+  const normalizeCategorySelection = (categoryId) => {
+    const requestedId = categoryId === 'all' ? 'all' : String(categoryId);
+    return requestedId === 'all'
+      ? 'all'
+      : (publicCategoryIds.has(requestedId) ? requestedId : 'all');
+  };
+
+  const updateCategoryQueryParam = (categoryId, replaceHistory = false) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (categoryId === 'all') {
+      nextParams.delete('categoria');
+      nextParams.delete('category');
+    } else {
+      nextParams.set('categoria', categoryId);
+      nextParams.delete('category');
+    }
+    setSearchParams(nextParams, { replace: replaceHistory });
+  };
+
   // Handle navigation from other pages with category selection or cart open
   useEffect(() => {
     if (location.state?.selectCategory) {
-      handleCategorySelect(location.state.selectCategory);
+      handleCategorySelect(location.state.selectCategory, true, true);
       // Clear state to prevent re-triggering on reload
-      navigate(location.pathname, { replace: true, state: {} });
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: {} }
+      );
     }
     
     if (location.state?.openCart) {
       setIsCartOpen(true);
       // Clear state to prevent re-triggering on reload
-      navigate(location.pathname, { replace: true, state: {} });
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: {} }
+      );
     }
-  }, [location.state, navigate, setIsCartOpen]);
+  }, [location.pathname, location.search, location.state, navigate, setIsCartOpen]);
 
   // Filter States
   const [filters, setFilters] = useState({
@@ -114,6 +140,18 @@ function Home() {
     }
   }, [searchQuery, filterOptions.priceRange]);
 
+  useEffect(() => {
+    if (searchQuery) return;
+    const normalizedCategory = normalizeCategorySelection(categoryQuery);
+    setSelectedCategory((prev) => (prev === normalizedCategory ? prev : normalizedCategory));
+    setFilters((prev) => {
+      const nextCategories = normalizedCategory === 'all' ? [] : [normalizedCategory];
+      const sameCategories = prev.categories.length === nextCategories.length
+        && prev.categories.every((item, index) => item === nextCategories[index]);
+      return sameCategories ? prev : { ...prev, categories: nextCategories };
+    });
+  }, [categoryQuery, publicCategoryIds, searchQuery]);
+
   const [sortBy, setSortBy] = useState('newest');
 
   // Update price filter when products load
@@ -125,6 +163,7 @@ function Home() {
         brands: [],
         priceRange: null
       });
+      updateCategoryQueryParam('all');
       return;
     }
 
@@ -150,11 +189,8 @@ function Home() {
     });
   };
 
-  const handleCategorySelect = (categoryId, scrollToProducts = true) => {
-    const requestedId = categoryId === 'all' ? 'all' : String(categoryId);
-    const normalizedId = requestedId === 'all'
-      ? 'all'
-      : (publicCategoryIds.has(requestedId) ? requestedId : 'all');
+  const handleCategorySelect = (categoryId, scrollToProducts = true, replaceHistory = false) => {
+    const normalizedId = normalizeCategorySelection(categoryId);
     setSelectedCategory(normalizedId);
     setFilters(prev => ({
       ...prev,
@@ -162,6 +198,7 @@ function Home() {
       brands: [],
       priceRange: null
     }));
+    updateCategoryQueryParam(normalizedId, replaceHistory);
     
     if (scrollToProducts) {
       pendingScrollRef.current = true;

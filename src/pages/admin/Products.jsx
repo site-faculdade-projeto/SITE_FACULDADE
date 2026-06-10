@@ -13,6 +13,91 @@ import DimensionInput from '@/components/ui/DimensionInput';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 
+const clampPercentValue = (value) => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 100;
+  return Math.max(0, Math.min(100, Math.round(numeric)));
+};
+
+const clampColorTextureOpacity = (value) => clampPercentValue(value);
+const clampColorTextureIntensity = (value) => clampPercentValue(value);
+
+const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor percentual' }) => {
+  const sliderRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const safeValue = clampPercentValue(value);
+  const knobOffset = 4 + ((safeValue / 100) * (122 - 16));
+
+  const updateFromClientY = (clientY) => {
+    const element = sliderRef.current;
+    if (!element || typeof onChange !== 'function') return;
+    const rect = element.getBoundingClientRect();
+    if (!rect.height) return;
+    const ratio = Math.max(0, Math.min(1, (rect.bottom - clientY) / rect.height));
+    onChange(clampPercentValue(ratio * 100));
+  };
+
+  useEffect(() => {
+    if (!isDragging) return undefined;
+
+    const handleMouseMove = (event) => updateFromClientY(event.clientY);
+    const handleTouchMove = (event) => {
+      if (event.touches[0]) updateFromClientY(event.touches[0].clientY);
+    };
+    const handleStop = () => setIsDragging(false);
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleStop);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleStop);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleStop);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleStop);
+    };
+  }, [isDragging]);
+
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400">{safeValue}%</span>
+      <button
+        ref={sliderRef}
+        type="button"
+        onMouseDown={(event) => {
+          updateFromClientY(event.clientY);
+          setIsDragging(true);
+        }}
+        onTouchStart={(event) => {
+          if (event.touches[0]) updateFromClientY(event.touches[0].clientY);
+          setIsDragging(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            onChange(clampPercentValue(safeValue + 5));
+          }
+          if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') {
+            event.preventDefault();
+            onChange(clampPercentValue(safeValue - 5));
+          }
+        }}
+        className="relative h-[122px] w-6 rounded-full border border-gray-300 bg-gray-100 p-1 touch-none dark:border-gray-700 dark:bg-gray-900"
+        aria-label={label}
+      >
+        <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-gray-200 dark:bg-gray-800" />
+        <div
+          className="absolute left-1/2 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full bg-white text-[8px] font-bold text-gray-800 shadow dark:bg-gray-100"
+          style={{ bottom: `${knobOffset}px` }}
+        >
+          {safeValue}
+        </div>
+      </button>
+    </div>
+  );
+};
+
 const AdminProducts = () => {
   const { categories, settings, fetchProducts: refreshContextProducts } = useData();
   const [products, setProducts] = useState([]);
@@ -149,6 +234,15 @@ const AdminProducts = () => {
         displayShape: color.displayShape || color.display_shape || displayDefaults.displayShape || 'round',
         displaySvgPath: color.displaySvgPath || color.display_svg_path || displayDefaults.displaySvgPath || '',
         imageFit: color.imageFit || color.image_fit || displayDefaults.imageFit || 'cover',
+        texturePreprocessEnabled: color.texturePreprocessEnabled !== undefined ? !!color.texturePreprocessEnabled : !!color.texture_preprocess_enabled,
+        textureRemoveLightingEnabled: color.textureRemoveLightingEnabled !== undefined
+          ? !!color.textureRemoveLightingEnabled
+          : (color.texture_remove_lighting_enabled !== undefined ? !!color.texture_remove_lighting_enabled : !!color.texture_preprocess_enabled),
+        textureUniformBrightnessEnabled: color.textureUniformBrightnessEnabled !== undefined
+          ? !!color.textureUniformBrightnessEnabled
+          : (color.texture_uniform_brightness_enabled !== undefined ? !!color.texture_uniform_brightness_enabled : !!color.texture_preprocess_enabled),
+        textureOpacity: clampColorTextureOpacity(color.textureOpacity ?? color.texture_opacity ?? 100),
+        textureIntensity: clampColorTextureIntensity(color.textureIntensity ?? color.texture_intensity ?? 100),
         linkedImagePath: explicitLinkedPath || matchedImage?.url || matchedImage?.thumb || '',
         linkedImageEditorId: matchedImage?.editorId || null
       };
@@ -918,6 +1012,15 @@ const AdminProducts = () => {
             displayShape: c.displayShape || c.display_shape || 'round',
             displaySvgPath: c.displaySvgPath || c.display_svg_path || '',
             imageFit: c.imageFit || c.image_fit || 'cover',
+            texturePreprocessEnabled: (c.texturePreprocessEnabled !== undefined ? !!c.texturePreprocessEnabled : !!c.texture_preprocess_enabled)
+              || !!c.textureRemoveLightingEnabled
+              || !!c.texture_remove_lighting_enabled
+              || !!c.textureUniformBrightnessEnabled
+              || !!c.texture_uniform_brightness_enabled,
+            textureRemoveLightingEnabled: c.textureRemoveLightingEnabled !== undefined ? !!c.textureRemoveLightingEnabled : (c.texture_remove_lighting_enabled !== undefined ? !!c.texture_remove_lighting_enabled : !!c.texture_preprocess_enabled),
+            textureUniformBrightnessEnabled: c.textureUniformBrightnessEnabled !== undefined ? !!c.textureUniformBrightnessEnabled : (c.texture_uniform_brightness_enabled !== undefined ? !!c.texture_uniform_brightness_enabled : !!c.texture_preprocess_enabled),
+            textureOpacity: clampColorTextureOpacity(c.textureOpacity ?? c.texture_opacity ?? 100),
+            textureIntensity: clampColorTextureIntensity(c.textureIntensity ?? c.texture_intensity ?? 100),
           };
         }),
         specs: formData.specs.filter(s => s.label && s.value), // Clean empty specs
@@ -1446,6 +1549,11 @@ const AdminProducts = () => {
             displayShape: 'round',
             displaySvgPath: '',
             imageFit: 'cover',
+            texturePreprocessEnabled: false,
+            textureRemoveLightingEnabled: false,
+            textureUniformBrightnessEnabled: false,
+            textureOpacity: 100,
+            textureIntensity: 100,
             linkedImagePath: linkedImage?.url || linkedImage?.thumb || '',
             linkedImageEditorId: linkedImage?.editorId || null,
             isTextOnly: false,
@@ -2004,6 +2112,24 @@ const AdminProducts = () => {
                                 <Image className="w-6 h-6 text-gray-400" />
                               )}
                             </div>
+                            <div className="flex gap-2">
+                              <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Intensidade</p>
+                                <VerticalPercentSlider
+                                  value={color.textureIntensity ?? 100}
+                                  onChange={(nextValue) => updateColorField(index, 'textureIntensity', nextValue)}
+                                  label={`Controlar intensidade da textura da opcao ${index + 1}`}
+                                />
+                              </div>
+                              <div className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Transparencia</p>
+                                <VerticalPercentSlider
+                                  value={color.textureOpacity ?? 100}
+                                  onChange={(nextValue) => updateColorField(index, 'textureOpacity', nextValue)}
+                                  label={`Controlar transparencia da textura da opcao ${index + 1}`}
+                                />
+                              </div>
+                            </div>
                             <div className="flex-1 space-y-2 w-full">
                               <input
                                 type="file"
@@ -2043,6 +2169,32 @@ const AdminProducts = () => {
                                   <Trash2 className="w-3.5 h-3.5" />
                                   Excluir Imagem da Opção
                                 </button>
+                              </div>
+                              <div className="mt-2 grid gap-2">
+                                <label className="inline-flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-950"
+                                    checked={!!color.textureRemoveLightingEnabled}
+                                    onChange={(e) => updateColorField(index, 'textureRemoveLightingEnabled', e.target.checked)}
+                                  />
+                                  <span>
+                                    <span className="block font-semibold">Remover iluminacao da amostra</span>
+                                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">Neutraliza luz e sombra da foto original da textura sem alterar o formato do brilho.</span>
+                                  </span>
+                                </label>
+                                <label className="inline-flex items-start gap-2 text-xs text-gray-600 dark:text-gray-300">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-950"
+                                    checked={!!color.textureUniformBrightnessEnabled}
+                                    onChange={(e) => updateColorField(index, 'textureUniformBrightnessEnabled', e.target.checked)}
+                                  />
+                                  <span>
+                                    <span className="block font-semibold">Uniformizar brilho e glitter</span>
+                                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">Distribui melhor os reflexos na boca para reduzir pontos muito concentrados.</span>
+                                  </span>
+                                </label>
                               </div>
                             </div>
                           </div>

@@ -27,6 +27,8 @@ const createLayerCanvas = () => {
   return null;
 };
 
+const preprocessedTextureCache = new WeakMap();
+
 const drawPolygon = (ctx, points) => {
   if (points.length < 3) return;
   ctx.beginPath();
@@ -196,6 +198,102 @@ const fillTexturedPolygon = (ctx, points, image, alpha, blur, blendMode = 'sourc
 
 const clampValue = (value, min, max) => Math.min(Math.max(value, min), max);
 const getLuminance = (r, g, b) => ((0.2126 * r) + (0.7152 * g) + (0.0722 * b));
+const blendNumber = (from, to, amount) => from + ((to - from) * amount);
+
+const getOrCreatePreprocessedTexture = (image, mode = 'video', options = {}) => {
+  if (!image) return image;
+  const removeLighting = !!options.removeLighting;
+  const uniformBrightness = !!options.uniformBrightness;
+  if (!removeLighting && !uniformBrightness) return image;
+  const cacheKey = `${mode}:${removeLighting ? 1 : 0}:${uniformBrightness ? 1 : 0}`;
+
+  let imageCache = preprocessedTextureCache.get(image);
+  if (!imageCache) {
+    imageCache = new Map();
+    preprocessedTextureCache.set(image, imageCache);
+  }
+  if (imageCache.has(cacheKey)) {
+    return imageCache.get(cacheKey);
+  }
+
+  const width = Math.max(image.naturalWidth || image.videoWidth || image.width || 0, 1);
+  const height = Math.max(image.naturalHeight || image.videoHeight || image.height || 0, 1);
+  const baseCanvas = createLayerCanvas();
+  const blurCanvas = createLayerCanvas();
+  if (!baseCanvas || !blurCanvas) return image;
+
+  baseCanvas.width = width;
+  baseCanvas.height = height;
+  blurCanvas.width = width;
+  blurCanvas.height = height;
+
+  const baseCtx = baseCanvas.getContext('2d', { willReadFrequently: true }) || baseCanvas.getContext('2d');
+  const blurCtx = blurCanvas.getContext('2d', { willReadFrequently: true }) || blurCanvas.getContext('2d');
+  if (!baseCtx || !blurCtx) return image;
+
+  baseCtx.clearRect(0, 0, width, height);
+  baseCtx.drawImage(image, 0, 0, width, height);
+
+  blurCtx.clearRect(0, 0, width, height);
+  blurCtx.filter = `blur(${mode === 'photo' ? 18 : 12}px)`;
+  blurCtx.drawImage(image, 0, 0, width, height);
+  blurCtx.filter = 'none';
+
+  const baseImageData = baseCtx.getImageData(0, 0, width, height);
+  const blurImageData = blurCtx.getImageData(0, 0, width, height);
+  const output = baseCtx.createImageData(width, height);
+  const illuminationMix = removeLighting ? (mode === 'photo' ? 0.38 : 0.28) : 0;
+  const detailMix = uniformBrightness ? (mode === 'photo' ? 0.08 : 0.05) : (mode === 'photo' ? 0.2 : 0.14);
+  const minGain = removeLighting ? (mode === 'photo' ? 0.9 : 0.92) : 1;
+  const maxGain = removeLighting ? (mode === 'photo' ? 1.12 : 1.08) : 1;
+  const brightnessUniformityMix = uniformBrightness ? (mode === 'photo' ? 0.3 : 0.22) : 0;
+  let totalBlurredLuminance = 0;
+  let visiblePixelCount = 0;
+
+  for (let index = 0; index < baseImageData.data.length; index += 4) {
+    const alpha = baseImageData.data[index + 3];
+    if (!alpha) continue;
+    totalBlurredLuminance += getLuminance(
+      blurImageData.data[index],
+      blurImageData.data[index + 1],
+      blurImageData.data[index + 2]
+    );
+    visiblePixelCount += 1;
+  }
+
+  const averageBlurredLuminance = visiblePixelCount > 0
+    ? totalBlurredLuminance / visiblePixelCount
+    : 160;
+
+  for (let index = 0; index < baseImageData.data.length; index += 4) {
+    const alpha = baseImageData.data[index + 3];
+    if (!alpha) continue;
+
+    const r = baseImageData.data[index];
+    const g = baseImageData.data[index + 1];
+    const b = baseImageData.data[index + 2];
+    const blurR = blurImageData.data[index];
+    const blurG = blurImageData.data[index + 1];
+    const blurB = blurImageData.data[index + 2];
+    const luminance = getLuminance(r, g, b);
+    const blurredLuminance = Math.max(getLuminance(blurR, blurG, blurB), 24);
+    const illuminationGain = clampValue(averageBlurredLuminance / blurredLuminance, minGain, maxGain);
+    const normalizedLuminance = luminance * blendNumber(1, illuminationGain, illuminationMix);
+    const microDetail = (luminance - blurredLuminance) * detailMix;
+    const uniformLuminance = blendNumber(normalizedLuminance, averageBlurredLuminance, brightnessUniformityMix);
+    const targetLuminance = clampValue(uniformLuminance + microDetail, 0, 255);
+    const lumaScale = luminance > 1 ? (targetLuminance / luminance) : 1;
+
+    output.data[index] = clampValue(r * lumaScale, 0, 255);
+    output.data[index + 1] = clampValue(g * lumaScale, 0, 255);
+    output.data[index + 2] = clampValue(b * lumaScale, 0, 255);
+    output.data[index + 3] = alpha;
+  }
+
+  baseCtx.putImageData(output, 0, 0);
+  imageCache.set(cacheKey, baseCanvas);
+  return baseCanvas;
+};
 
 const expandBounds = (bounds, padding, maxWidth, maxHeight) => {
   const minX = clampValue(Math.floor(bounds.minX - padding), 0, Math.max(maxWidth - 1, 0));
@@ -307,29 +405,41 @@ const drawWarpedLipBandTexture = (ctx, outerPoints, innerPoints, image, bounds, 
   });
 };
 
-const fillRepeatedTextureMask = (ctx, points, image, bounds, options = {}) => {
+const fillProjectedTextureMask = (ctx, points, image, bounds, options = {}) => {
   if (!ctx || !image || points.length < 3) return;
   const {
     alpha = 1,
     blendMode = 'source-over',
     extraFilter = '',
     blur = 0,
-    tileScale = 1
+    overscan = 1.08,
+    anchorY = 0.52
   } = options;
-
-  const pattern = ctx.createPattern(image, 'repeat');
-  if (!pattern) return;
 
   const sourceWidth = Math.max(image.naturalWidth || image.videoWidth || image.width || 1, 1);
   const sourceHeight = Math.max(image.naturalHeight || image.videoHeight || image.height || 1, 1);
-  const desiredTileWidth = clampValue(Math.max(bounds.height * tileScale, 18), 18, Math.max(bounds.width * 0.42, 18));
-  const scale = desiredTileWidth / sourceWidth;
-  const offsetX = bounds.minX - (((bounds.width % (sourceWidth * scale || 1)) || 0) * 0.5);
-  const offsetY = bounds.minY - (((bounds.height % (sourceHeight * scale || 1)) || 0) * 0.5);
+  const targetWidth = Math.max(bounds.width, 1);
+  const targetHeight = Math.max(bounds.height, 1);
+  const sourceRatio = sourceWidth / sourceHeight;
+  const targetRatio = targetWidth / targetHeight;
 
-  if (typeof pattern.setTransform === 'function' && typeof DOMMatrix !== 'undefined') {
-    pattern.setTransform(new DOMMatrix().translate(offsetX, offsetY).scale(scale, scale));
+  let sx = 0;
+  let sy = 0;
+  let sw = sourceWidth;
+  let sh = sourceHeight;
+
+  if (sourceRatio > targetRatio) {
+    sw = sourceHeight * targetRatio;
+    sx = (sourceWidth - sw) * 0.5;
+  } else {
+    sh = sourceWidth / targetRatio;
+    sy = (sourceHeight - sh) * clampValue(anchorY, 0, 1);
   }
+
+  const drawWidth = targetWidth * overscan;
+  const drawHeight = targetHeight * overscan;
+  const drawX = bounds.minX - ((drawWidth - targetWidth) * 0.5);
+  const drawY = bounds.minY - ((drawHeight - targetHeight) * 0.45);
 
   ctx.save();
   ctx.globalCompositeOperation = blendMode;
@@ -337,8 +447,7 @@ const fillRepeatedTextureMask = (ctx, points, image, bounds, options = {}) => {
   ctx.filter = `${extraFilter} blur(${blur}px)`.trim();
   drawPolygon(ctx, points);
   ctx.clip();
-  ctx.fillStyle = pattern;
-  ctx.fillRect(bounds.minX, bounds.minY, bounds.width, bounds.height);
+  ctx.drawImage(image, sx, sy, sw, sh, drawX, drawY, drawWidth, drawHeight);
   ctx.restore();
 };
 
@@ -607,12 +716,24 @@ export class LayeredMakeupRenderer {
     const faceWidth = faceBounds.width || Math.abs((landmarks[454]?.x || 0.8) - (landmarks[234]?.x || 0.2)) * width;
     const faceHeight = faceBounds.height || height * 0.35;
 
-    effects.forEach(({ target, color, intensity: effectIntensity = 100, textureImage = null }) => {
+    effects.forEach(({
+      target,
+      color,
+      intensity: effectIntensity = 100,
+      opacity = 100,
+      textureImage = null,
+      texturePreprocessEnabled = false,
+      textureRemoveLightingEnabled = false,
+      textureUniformBrightnessEnabled = false,
+      textureOpacity = 100
+    }) => {
       const targetMeta = TARGET_META[target] || TARGET_META.lips;
       const blendMode = target === 'cheeks'
         ? 'soft-light'
         : (finishConfig.blendMode || 'multiply');
       const intensityRatio = Math.max(((intensity || 75) / 100) * (Math.max(effectIntensity, 0) / 100), 0);
+      const opacityRatio = Math.max(0, Math.min(1, Number(opacity) / 100));
+      const textureOpacityRatio = Math.max(0, Math.min(1, Number(textureOpacity) / 100));
       const effectiveIntensityRatio = target === 'eyeshadow'
         ? intensityRatio * (1 + (Math.max(intensityRatio - 0.55, 0) * 1.8))
         : target === 'cheeks'
@@ -620,7 +741,7 @@ export class LayeredMakeupRenderer {
           : intensityRatio;
       const alpha = Math.min(
         0.92,
-        ((targetMeta.alpha || 0.4) * effectiveIntensityRatio) * (finishConfig.alphaMultiplier || 1)
+        ((targetMeta.alpha || 0.4) * effectiveIntensityRatio * opacityRatio) * (finishConfig.alphaMultiplier || 1)
       );
       const blur = (targetMeta.blur || 0) * (finishConfig.blurMultiplier || 1);
       const tint = hexToRgba(color, alpha);
@@ -675,44 +796,52 @@ export class LayeredMakeupRenderer {
       // Quando a cor usa imagem/textura, aplicamos o bitmap dentro do contorno
       // dos lábios; caso contrário, mantemos a tinta sólida original.
       if (textureImage) {
+        const preparedTextureImage = (texturePreprocessEnabled || textureRemoveLightingEnabled || textureUniformBrightnessEnabled)
+          ? getOrCreatePreprocessedTexture(textureImage, renderMode, {
+            removeLighting: textureRemoveLightingEnabled || texturePreprocessEnabled,
+            uniformBrightness: textureUniformBrightnessEnabled || texturePreprocessEnabled
+          })
+          : textureImage;
         const textureStrength = Math.max(0, Math.min(effectiveIntensityRatio, 1));
-        const textureAlpha = Math.min(Math.max(Math.pow(textureStrength, renderMode === 'photo' ? 0.72 : 0.84) * 0.99, 0.02), 0.99);
+        const textureAlpha = Math.min(Math.max(Math.pow(textureStrength, renderMode === 'photo' ? 0.72 : 0.84) * 0.99 * textureOpacityRatio, 0.02), 0.99);
         const textureBlur = renderMode === 'photo'
           ? Math.max(blur * 0.015, 0)
           : Math.max(blur * 0.04, 0.08);
         const highlightAlpha = renderMode === 'photo'
-          ? Math.min(Math.max(Math.pow(textureStrength, 0.88) * 0.36, 0), 0.42)
-          : Math.min(Math.max(Math.pow(textureStrength, 0.95) * 0.22, 0), 0.28);
+          ? Math.min(Math.max(Math.pow(textureStrength, 0.88) * 0.36 * textureOpacityRatio, 0), 0.42)
+          : Math.min(Math.max(Math.pow(textureStrength, 0.95) * 0.22 * textureOpacityRatio, 0), 0.28);
 
         textureCtx.clearRect(0, 0, width, height);
         detailCtx.clearRect(0, 0, width, height);
         maskCtx.clearRect(0, 0, width, height);
         blurCtx.clearRect(0, 0, width, height);
 
-        fillRepeatedTextureMask(
+        fillProjectedTextureMask(
           textureCtx,
           fullLipsOuter,
-          textureImage,
+          preparedTextureImage,
           lipsBounds,
           {
             alpha: textureAlpha,
             blendMode: 'source-over',
             extraFilter: renderMode === 'photo' ? 'saturate(1.24) contrast(1.12)' : 'saturate(1.12) contrast(1.06)',
             blur: textureBlur,
-            tileScale: renderMode === 'photo' ? 0.9 : 0.82
+            overscan: renderMode === 'photo' ? 1.1 : 1.06,
+            anchorY: 0.5
           }
         );
-        fillRepeatedTextureMask(
+        fillProjectedTextureMask(
           textureCtx,
           fullLipsOuter,
-          textureImage,
+          preparedTextureImage,
           lipsBounds,
           {
             alpha: highlightAlpha,
             blendMode: 'screen',
             extraFilter: 'brightness(1.14) saturate(1.08)',
             blur: renderMode === 'photo' ? 0 : Math.max(textureBlur * 0.25, 0),
-            tileScale: renderMode === 'photo' ? 0.9 : 0.82
+            overscan: renderMode === 'photo' ? 1.1 : 1.06,
+            anchorY: 0.5
           }
         );
 

@@ -158,7 +158,12 @@ const ensureProductDisplaySupport = async () => {
   const colorOptionDisplayColumns = [
     ['display_shape', "VARCHAR(20) DEFAULT 'round'"],
     ['display_svg_path', 'VARCHAR(255) NULL'],
-    ['image_fit', "VARCHAR(20) DEFAULT 'cover'"]
+    ['image_fit', "VARCHAR(20) DEFAULT 'cover'"],
+    ['texture_preprocess_enabled', 'BOOLEAN DEFAULT false'],
+    ['texture_remove_lighting_enabled', 'BOOLEAN DEFAULT false'],
+    ['texture_uniform_brightness_enabled', 'BOOLEAN DEFAULT false'],
+    ['texture_opacity', 'INT DEFAULT 100'],
+    ['texture_intensity', 'INT DEFAULT 100']
   ];
 
   for (const [columnName, definition] of displayColumns) {
@@ -641,6 +646,11 @@ router.get('/', async (req, res) => {
           displayShape: color.display_shape || 'round',
           displaySvgPath: color.display_svg_path || '',
           imageFit: color.image_fit || 'cover',
+          texturePreprocessEnabled: !!color.texture_preprocess_enabled,
+          textureRemoveLightingEnabled: color.texture_remove_lighting_enabled !== undefined ? !!color.texture_remove_lighting_enabled : !!color.texture_preprocess_enabled,
+          textureUniformBrightnessEnabled: color.texture_uniform_brightness_enabled !== undefined ? !!color.texture_uniform_brightness_enabled : !!color.texture_preprocess_enabled,
+          textureOpacity: Math.max(0, Math.min(100, Number(color.texture_opacity) || 100)),
+          textureIntensity: Math.max(0, Math.min(100, Number(color.texture_intensity) || 100)),
           sortOrder: color.sort_order,
           isTextOnly: !!color.is_text_only,
           isActive: !!color.is_active
@@ -1438,6 +1448,11 @@ router.get('/:id', async (req, res) => {
         displayShape: c.display_shape || product.color_display_shape || 'round',
         displaySvgPath: c.display_svg_path || product.color_display_svg_path || '',
         imageFit: c.image_fit || product.color_image_fit || 'cover',
+        texturePreprocessEnabled: !!c.texture_preprocess_enabled,
+        textureRemoveLightingEnabled: c.texture_remove_lighting_enabled !== undefined ? !!c.texture_remove_lighting_enabled : !!c.texture_preprocess_enabled,
+        textureUniformBrightnessEnabled: c.texture_uniform_brightness_enabled !== undefined ? !!c.texture_uniform_brightness_enabled : !!c.texture_preprocess_enabled,
+        textureOpacity: Math.max(0, Math.min(100, Number(c.texture_opacity) || 100)),
+        textureIntensity: Math.max(0, Math.min(100, Number(c.texture_intensity) || 100)),
         sortOrder: c.sort_order,
         isTextOnly: !!c.is_text_only,
         isActive: !!c.is_active
@@ -1593,12 +1608,17 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         c.displayShape || c.display_shape || color_display_shape || 'round',
         c.displaySvgPath || c.display_svg_path || preparedColorDisplaySvgPath || null,
         c.imageFit || c.image_fit || color_image_fit || 'cover',
+        (c.texturePreprocessEnabled !== undefined ? !!c.texturePreprocessEnabled : !!c.texture_preprocess_enabled) || !!c.textureRemoveLightingEnabled || !!c.texture_remove_lighting_enabled || !!c.textureUniformBrightnessEnabled || !!c.texture_uniform_brightness_enabled,
+        c.textureRemoveLightingEnabled !== undefined ? !!c.textureRemoveLightingEnabled : !!c.texture_remove_lighting_enabled,
+        c.textureUniformBrightnessEnabled !== undefined ? !!c.textureUniformBrightnessEnabled : !!c.texture_uniform_brightness_enabled,
+        Math.max(0, Math.min(100, Number(c.textureOpacity ?? c.texture_opacity) || 100)),
+        Math.max(0, Math.min(100, Number(c.textureIntensity ?? c.texture_intensity) || 100)),
         c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
         c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
         c.isActive !== undefined ? !!c.isActive : !!c.is_active
       ]);
       await connection.query(
-        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, sort_order, is_text_only, is_active) VALUES ?',
+        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
         [colorValues]
       );
     }
@@ -1745,12 +1765,17 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
           c.displayShape || c.display_shape || color_display_shape || 'round',
           c.displaySvgPath || c.display_svg_path || color_display_svg_path || null,
           c.imageFit || c.image_fit || color_image_fit || 'cover',
+          (c.texturePreprocessEnabled !== undefined ? !!c.texturePreprocessEnabled : !!c.texture_preprocess_enabled) || !!c.textureRemoveLightingEnabled || !!c.texture_remove_lighting_enabled || !!c.textureUniformBrightnessEnabled || !!c.texture_uniform_brightness_enabled,
+          c.textureRemoveLightingEnabled !== undefined ? !!c.textureRemoveLightingEnabled : !!c.texture_remove_lighting_enabled,
+          c.textureUniformBrightnessEnabled !== undefined ? !!c.textureUniformBrightnessEnabled : !!c.texture_uniform_brightness_enabled,
+          Math.max(0, Math.min(100, Number(c.textureOpacity ?? c.texture_opacity) || 100)),
+          Math.max(0, Math.min(100, Number(c.textureIntensity ?? c.texture_intensity) || 100)),
           c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
           c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
           c.isActive !== undefined ? !!c.isActive : !!c.is_active
         ]);
         await connection.query(
-          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, sort_order, is_text_only, is_active) VALUES ?',
+          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
           [colorValues]
         );
       }

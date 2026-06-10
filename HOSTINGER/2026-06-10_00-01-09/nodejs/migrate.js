@@ -72,6 +72,7 @@ async function migrate() {
     await ensureColumn('products', 'brand', 'VARCHAR(120)');
     await ensureColumn('products', 'brand_id', 'INT NULL');
     await ensureColumn('products', 'supplier_id', 'INT NULL');
+    await ensureColumn('products', 'description_style', 'TEXT NULL');
     await ensureColumn('products', 'color_display_shape', "VARCHAR(20) DEFAULT 'round'");
     await ensureColumn('products', 'color_display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('products', 'color_image_fit', "VARCHAR(20) DEFAULT 'cover'");
@@ -92,6 +93,11 @@ async function migrate() {
     await ensureColumn('product_color_options', 'display_shape', "VARCHAR(20) DEFAULT 'round'");
     await ensureColumn('product_color_options', 'display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('product_color_options', 'image_fit', "VARCHAR(20) DEFAULT 'cover'");
+    await ensureColumn('product_color_options', 'texture_preprocess_enabled', 'BOOLEAN DEFAULT false');
+    await ensureColumn('product_color_options', 'texture_remove_lighting_enabled', 'BOOLEAN DEFAULT false');
+    await ensureColumn('product_color_options', 'texture_uniform_brightness_enabled', 'BOOLEAN DEFAULT false');
+    await ensureColumn('product_color_options', 'texture_opacity', 'INT DEFAULT 100');
+    await ensureColumn('product_color_options', 'texture_intensity', 'INT DEFAULT 100');
     await ensureColumn('product_color_options', 'sort_order', 'INT DEFAULT 0');
     await ensureColumn('product_color_options', 'is_text_only', 'BOOLEAN DEFAULT false');
     await ensureColumn('product_color_options', 'is_active', 'BOOLEAN DEFAULT true');

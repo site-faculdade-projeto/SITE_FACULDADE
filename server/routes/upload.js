@@ -250,17 +250,27 @@ router.post('/products', authenticateAdmin, uploadProduct.single('image'), async
     const baseName = `${productSlug}-${uniqueSuffix}`;
     const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
     ensureDir(uploadDir);
+    const variant = String(req.body.variant || '').toLowerCase();
 
-    const mainFile = `${baseName}.webp`;
+    const originalExtension = getSafeImageExtension(req.file);
+    const mainFile = variant === 'color' ? `${baseName}${originalExtension}` : `${baseName}.webp`;
     const thumbFile = `${baseName}-thumb.webp`;
     const mainPath = path.join(uploadDir, mainFile);
     const thumbPath = path.join(uploadDir, thumbFile);
 
-    if (req.body.variant === 'thumb') {
+    if (variant === 'thumb') {
       await sharp(req.file.buffer)
         .rotate()
         .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 70 })
+        .toFile(thumbPath);
+    } else if (variant === 'color') {
+      await fs.promises.writeFile(mainPath, req.file.buffer);
+
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
         .toFile(thumbPath);
     } else {
       await sharp(req.file.buffer)
@@ -276,7 +286,7 @@ router.post('/products', authenticateAdmin, uploadProduct.single('image'), async
         .toFile(thumbPath);
     }
 
-    const imageUrl = req.body.variant === 'thumb'
+    const imageUrl = variant === 'thumb'
       ? ''
       : `/uploads/products/${categorySlug}/${productSlug}/${mainFile}`;
     const thumbUrl = `/uploads/products/${categorySlug}/${productSlug}/${thumbFile}`;

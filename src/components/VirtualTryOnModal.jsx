@@ -222,11 +222,12 @@ const VirtualTryOnModal = ({
   const [isResizingLiveCalibration, setIsResizingLiveCalibration] = useState(false);
   const [liveCalibrationPanelOffset, setLiveCalibrationPanelOffset] = useState({ x: 0, y: 0 });
   const [liveCalibrationPanelSize, setLiveCalibrationPanelSize] = useState({ width: 360, height: 440 });
-  const [intensity, setIntensity] = useState(75);
+  const [intensity, setIntensity] = useState(100);
   const [finish, setFinish] = useState('natural');
   const [comparePosition, setComparePosition] = useState(54);
   const [isDraggingCompare, setIsDraggingCompare] = useState(false);
   const [isDraggingIntensity, setIsDraggingIntensity] = useState(false);
+  const [isDraggingOpacity, setIsDraggingOpacity] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
   const [isCameraLoading, setIsCameraLoading] = useState(false);
@@ -249,6 +250,7 @@ const VirtualTryOnModal = ({
   const liveCalibrationPanelRef = useRef(null);
   const liveCalibrationToggleButtonRef = useRef(null);
   const intensitySliderRef = useRef(null);
+  const opacitySliderRef = useRef(null);
   const categoriesScrollRef = useRef(null);
   const productsScrollRef = useRef(null);
   const appliedProductsScrollRef = useRef(null);
@@ -404,6 +406,7 @@ const VirtualTryOnModal = ({
       setLiveCalibrationPanelOffset((prev) => (prev.x === 0 && prev.y === 0 ? prev : { x: 0, y: 0 }));
       setLiveCalibrationPanelSize((prev) => (prev.width === 360 && prev.height === 440 ? prev : { width: 360, height: 440 }));
       setLiveTargetIntensities((prev) => (Object.keys(prev || {}).length ? {} : prev));
+      setIsDraggingOpacity(false);
       return;
     }
     setLiveVirtualTryOnSettings((prev) => (
@@ -515,10 +518,35 @@ const VirtualTryOnModal = ({
         color,
         intensity: liveTargetIntensities[target] ?? 100,
         texturePath,
-        textureImage: textureCacheEntry?.status === 'loaded' ? textureCacheEntry.image : null
+        textureImage: textureCacheEntry?.status === 'loaded' ? textureCacheEntry.image : null,
+        texturePreprocessEnabled: !!(entry.shade?.texturePreprocessEnabled ?? entry.shade?.texture_preprocess_enabled),
+        textureRemoveLightingEnabled: !!(entry.shade?.textureRemoveLightingEnabled ?? entry.shade?.texture_remove_lighting_enabled ?? entry.shade?.texturePreprocessEnabled ?? entry.shade?.texture_preprocess_enabled),
+        textureUniformBrightnessEnabled: !!(entry.shade?.textureUniformBrightnessEnabled ?? entry.shade?.texture_uniform_brightness_enabled ?? entry.shade?.texturePreprocessEnabled ?? entry.shade?.texture_preprocess_enabled),
+        textureOpacity: Math.max(0, Math.min(100, Number(entry.shade?.textureOpacity ?? entry.shade?.texture_opacity) || 100)),
+        opacity: Math.max(0, Math.min(100, Number(entry.shade?.textureOpacity ?? entry.shade?.texture_opacity) || 100))
       };
     });
   }, [appliedProducts, liveTargetIntensities, resolveImageUrl, shadeTextureCacheVersion]);
+
+  const currentAppliedOpacity = useMemo(() => {
+    const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(activeProduct?.id));
+    const rawOpacity = appliedEntry?.shade?.textureOpacity
+      ?? appliedEntry?.shade?.texture_opacity
+      ?? activeShade?.textureOpacity
+      ?? activeShade?.texture_opacity
+      ?? 100;
+    return Math.max(0, Math.min(100, Number(rawOpacity) || 100));
+  }, [activeProduct?.id, activeShade, appliedProducts]);
+
+  const currentAppliedIntensity = useMemo(() => {
+    const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(activeProduct?.id));
+    const rawIntensity = appliedEntry?.shade?.textureIntensity
+      ?? appliedEntry?.shade?.texture_intensity
+      ?? activeShade?.textureIntensity
+      ?? activeShade?.texture_intensity
+      ?? 100;
+    return Math.max(0, Math.min(100, Number(rawIntensity) || 100));
+  }, [activeProduct?.id, activeShade, appliedProducts]);
 
   const visibleLiveCalibrationTargets = useMemo(() => {
     const targetIds = [...new Set(activeEffects.map((effect) => effect.target))];
@@ -544,6 +572,10 @@ const VirtualTryOnModal = ({
       return changed ? next : prev;
     });
   }, [visibleLiveCalibrationTargets]);
+
+  useEffect(() => {
+    setIntensity((prev) => (prev === currentAppliedIntensity ? prev : currentAppliedIntensity));
+  }, [currentAppliedIntensity]);
 
   const drawBaseFrame = useCallback((source, width, height) => {
     if (!baseCanvasRef.current) return;
@@ -758,8 +790,40 @@ const VirtualTryOnModal = ({
     if (!intensitySliderRef.current) return;
     const rect = intensitySliderRef.current.getBoundingClientRect();
     const pct = ((rect.bottom - clientY) / rect.height) * 100;
-    setIntensity(Math.min(100, Math.max(0, Math.round(pct))));
-  }, []);
+    const nextIntensity = Math.min(100, Math.max(0, Math.round(pct)));
+    setIntensity(nextIntensity);
+    if (!activeProduct?.id) return;
+    setAppliedProducts((prev) => prev.map((entry) => (
+      String(entry.productId) === String(activeProduct.id)
+        ? {
+          ...entry,
+          shade: {
+            ...(entry.shade || {}),
+            textureIntensity: nextIntensity,
+            texture_intensity: nextIntensity
+          }
+        }
+        : entry
+    )));
+  }, [activeProduct?.id]);
+
+  const handleOpacityDrag = useCallback((clientY) => {
+    if (!opacitySliderRef.current || !activeProduct?.id) return;
+    const rect = opacitySliderRef.current.getBoundingClientRect();
+    const pct = Math.min(100, Math.max(0, Math.round(((rect.bottom - clientY) / rect.height) * 100)));
+    setAppliedProducts((prev) => prev.map((entry) => (
+      String(entry.productId) === String(activeProduct.id)
+        ? {
+          ...entry,
+          shade: {
+            ...(entry.shade || {}),
+            textureOpacity: pct,
+            texture_opacity: pct
+          }
+        }
+        : entry
+    )));
+  }, [activeProduct?.id]);
 
   const handleReplaceImage = useCallback(() => {
     if (imageUrl?.startsWith('blob:')) URL.revokeObjectURL(imageUrl);
@@ -966,6 +1030,28 @@ const VirtualTryOnModal = ({
   }, [handleIntensityDrag, isDraggingIntensity]);
 
   useEffect(() => {
+    if (!isDraggingOpacity) return undefined;
+
+    const handleMouseMove = (event) => handleOpacityDrag(event.clientY);
+    const handleTouchMove = (event) => {
+      if (event.touches[0]) handleOpacityDrag(event.touches[0].clientY);
+    };
+    const stopDrag = () => setIsDraggingOpacity(false);
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopDrag);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', stopDrag);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopDrag);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', stopDrag);
+    };
+  }, [handleOpacityDrag, isDraggingOpacity]);
+
+  useEffect(() => {
     if (!isDraggingLiveCalibration) return undefined;
 
     const handleMouseMove = (event) => handleLiveCalibrationPanelDrag(event.clientX, event.clientY);
@@ -1043,6 +1129,7 @@ const VirtualTryOnModal = ({
   }, []);
 
   const intensityKnobOffset = 4 + ((intensity / 100) * 98);
+  const opacityKnobOffset = 4 + ((currentAppliedOpacity / 100) * 98);
 
   const selectCatalogProduct = useCallback(async (catalogItem) => {
     if (!catalogItem?.id) return;
@@ -1218,30 +1305,57 @@ const VirtualTryOnModal = ({
                       </button>
                     </div>
                   )}
-                  <div className="absolute left-3 bottom-8 lg:bottom-3 flex flex-col items-center gap-2 z-10">
-                    <span className="text-[10px] font-bold text-white/90">{intensity}%</span>
-                    <button
-                      ref={intensitySliderRef}
-                      type="button"
-                      onMouseDown={(event) => {
-                        handleIntensityDrag(event.clientY);
-                        setIsDraggingIntensity(true);
-                      }}
-                      onTouchStart={(event) => {
-                        if (event.touches[0]) handleIntensityDrag(event.touches[0].clientY);
-                        setIsDraggingIntensity(true);
-                      }}
-                      className="relative h-[122px] w-6 rounded-full bg-white/15 border border-white/30 p-1 touch-none"
-                      aria-label="Controlar intensidade do efeito"
-                    >
-                      <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-white/10" />
-                      <div
-                        className="absolute left-1/2 w-4 h-4 rounded-full bg-white text-[8px] font-bold text-gray-800 flex items-center justify-center shadow -translate-x-1/2"
-                        style={{ bottom: `${intensityKnobOffset}px` }}
+                  <div className="absolute left-3 bottom-8 lg:bottom-3 flex items-end gap-3 z-10">
+                    <div className="flex flex-col items-center gap-2">
+                      <span className="text-[10px] font-bold text-white/90">{intensity}%</span>
+                      <button
+                        ref={intensitySliderRef}
+                        type="button"
+                        onMouseDown={(event) => {
+                          handleIntensityDrag(event.clientY);
+                          setIsDraggingIntensity(true);
+                        }}
+                        onTouchStart={(event) => {
+                          if (event.touches[0]) handleIntensityDrag(event.touches[0].clientY);
+                          setIsDraggingIntensity(true);
+                        }}
+                        className="relative h-[122px] w-6 rounded-full bg-white/15 border border-white/30 p-1 touch-none"
+                        aria-label="Controlar intensidade do efeito"
                       >
-                        {Math.round(intensity / 10) * 10}
-                      </div>
-                    </button>
+                        <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-white/10" />
+                        <div
+                          className="absolute left-1/2 w-4 h-4 rounded-full bg-white text-[8px] font-bold text-gray-800 flex items-center justify-center shadow -translate-x-1/2"
+                          style={{ bottom: `${intensityKnobOffset}px` }}
+                        >
+                          {Math.round(intensity / 10) * 10}
+                        </div>
+                      </button>
+                    </div>
+                    <div className="flex flex-col items-center gap-2">
+                      <span className="text-[10px] font-bold text-white/90">{currentAppliedOpacity}%</span>
+                      <button
+                        ref={opacitySliderRef}
+                        type="button"
+                        onMouseDown={(event) => {
+                          handleOpacityDrag(event.clientY);
+                          setIsDraggingOpacity(true);
+                        }}
+                        onTouchStart={(event) => {
+                          if (event.touches[0]) handleOpacityDrag(event.touches[0].clientY);
+                          setIsDraggingOpacity(true);
+                        }}
+                        className="relative h-[122px] w-6 rounded-full bg-white/15 border border-white/30 p-1 touch-none"
+                        aria-label="Controlar transparencia da cor aplicada"
+                      >
+                        <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-white/10" />
+                        <div
+                          className="absolute left-1/2 w-4 h-4 rounded-full bg-white text-[8px] font-bold text-gray-800 flex items-center justify-center shadow -translate-x-1/2"
+                          style={{ bottom: `${opacityKnobOffset}px` }}
+                        >
+                          {Math.round(currentAppliedOpacity / 10) * 10}
+                        </div>
+                      </button>
+                    </div>
                   </div>
                   {isLiveCalibrationOpen && liveCalibrationSections.length > 0 && (
                     <div
