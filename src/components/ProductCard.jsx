@@ -379,13 +379,12 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           <h3 className={`mb-2 line-clamp-1 leading-tight ${titleTextClass}`} style={titleInlineStyle}>
             {product.name}
           </h3>
-          <div className="flex items-center gap-2 mb-3">
-            <div className="flex text-yellow-400">
-               {[...Array(5)].map((_, i) => (
-                 <Star key={i} size={12} className={(product.rating_avg && i < Math.round(product.rating_avg)) ? 'fill-current' : 'text-gray-200'} />
-               ))}
-             </div>
-            <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
+          <div className="mb-3 min-h-[16px]">
+            {selectedColor?.name ? (
+              <span className="block text-[11px] font-medium text-gray-500">
+                {selectedColor.name}
+              </span>
+            ) : null}
           </div>
           {renderColorSelector('mb-3')}
           <p className="text-gray-500 text-sm mb-4 line-clamp-2">{product.description}</p>
@@ -476,13 +475,12 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         <h3 className={`mb-1.5 line-clamp-2 leading-tight ${titleTextClass}`} style={titleInlineStyle}>
           {product.name}
         </h3>
-        <div className="flex items-center gap-1.5 mb-2">
-           <div className="flex text-yellow-400">
-             {[...Array(5)].map((_, i) => (
-               <Star key={i} size={10} className={(product.rating_avg && i < Math.round(product.rating_avg)) ? 'fill-current' : 'text-gray-200'} />
-             ))}
-           </div>
-          <span className="text-[10px] text-gray-400 font-medium">({product.rating_count || 0})</span>
+        <div className="mb-2 min-h-[16px]">
+          {selectedColor?.name ? (
+            <span className="block text-[11px] font-medium text-gray-500">
+              {selectedColor.name}
+            </span>
+          ) : null}
         </div>
         {renderColorSelector('mb-2')}
 

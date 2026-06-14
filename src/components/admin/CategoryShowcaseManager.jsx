@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
+import ShowcaseFloatingImageEffect from '@/components/ShowcaseFloatingImageEffect';
 
 const BRAND_SCROLL_MIN = 10;
 const BRAND_SCROLL_MAX = 1200;
@@ -83,6 +84,25 @@ const ROUND_DEPTH_BACK_OPACITY_FALLBACK = 38;
 const ROUND_HEADER_HEIGHT_MIN = 120;
 const ROUND_HEADER_HEIGHT_MAX = 1600;
 const ROUND_HEADER_HEIGHT_FALLBACK = 260;
+const ROUND_FLOAT_DURATION_MIN = 1000;
+const ROUND_FLOAT_DURATION_MAX = 30000;
+const ROUND_FLOAT_DURATION_FALLBACK = 10000;
+const ROUND_FLOAT_DISPLAY_DELAY_MIN = 0;
+const ROUND_FLOAT_DISPLAY_DELAY_MAX = 10000;
+const ROUND_FLOAT_DISPLAY_DELAY_FALLBACK = 0;
+const ROUND_FLOAT_TRANSLATE_MIN = -240;
+const ROUND_FLOAT_TRANSLATE_MAX = 240;
+const ROUND_FLOAT_TRANSLATE_X_FALLBACK = 5;
+const ROUND_FLOAT_TRANSLATE_Y_FALLBACK = 8;
+const ROUND_FLOAT_ROTATION_MIN = -180;
+const ROUND_FLOAT_ROTATION_MAX = 180;
+const ROUND_FLOAT_ROTATION_FALLBACK = 0;
+const ROUND_FLOAT_SCALE_MIN = 40;
+const ROUND_FLOAT_SCALE_MAX = 220;
+const ROUND_FLOAT_SCALE_FALLBACK = 100;
+const ROUND_EFFECT_OFFSET_MIN = -600;
+const ROUND_EFFECT_OFFSET_MAX = 600;
+const ROUND_EFFECT_OFFSET_FALLBACK = 0;
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
@@ -97,6 +117,11 @@ const createDefaultRoundDepthEffect = () => ({
   fillScreenWidth: false,
   frontImage: '',
   backImage: '',
+  lockScaleEnabled: true,
+  alignX: 'center',
+  alignY: 'bottom',
+  offsetXPx: ROUND_EFFECT_OFFSET_FALLBACK,
+  offsetYPx: ROUND_EFFECT_OFFSET_FALLBACK,
   durationMs: ROUND_DEPTH_DURATION_FALLBACK,
   delayMs: ROUND_DEPTH_DELAY_FALLBACK,
   distancePx: ROUND_DEPTH_DISTANCE_FALLBACK,
@@ -108,6 +133,21 @@ const createDefaultRoundDepthEffect = () => ({
   backRotationDeg: ROUND_DEPTH_BACK_ROTATION_FALLBACK,
   backBlurPx: ROUND_DEPTH_BLUR_FALLBACK,
   backOpacityPercent: ROUND_DEPTH_BACK_OPACITY_FALLBACK
+});
+
+const createDefaultRoundFloatingEffect = () => ({
+  enabled: false,
+  lockScaleEnabled: false,
+  alignX: 'center',
+  alignY: 'bottom',
+  offsetXPx: ROUND_EFFECT_OFFSET_FALLBACK,
+  offsetYPx: ROUND_EFFECT_OFFSET_FALLBACK,
+  durationMs: ROUND_FLOAT_DURATION_FALLBACK,
+  displayDelayMs: ROUND_FLOAT_DISPLAY_DELAY_FALLBACK,
+  translateXPx: ROUND_FLOAT_TRANSLATE_X_FALLBACK,
+  translateYPx: ROUND_FLOAT_TRANSLATE_Y_FALLBACK,
+  rotationDeg: ROUND_FLOAT_ROTATION_FALLBACK,
+  scalePercent: ROUND_FLOAT_SCALE_FALLBACK
 });
 
 const createDefaultRoundImageOption = () => ({
@@ -123,7 +163,9 @@ const createDefaultRoundImageOption = () => ({
   youtubeUrl: '',
   alt: '',
   label: '',
-  productIds: []
+  productIds: [],
+  depthEffect: createDefaultRoundDepthEffect(),
+  floatingEffect: createDefaultRoundFloatingEffect()
 });
 
 const normalizeBrandSlide = (value) => {
@@ -174,6 +216,11 @@ const normalizeRoundImageOption = (value) => {
       fillScreenWidth: source?.depthEffect?.fillScreenWidth === true,
       frontImage: String(source?.depthEffect?.frontImage || ''),
       backImage: String(source?.depthEffect?.backImage || ''),
+      lockScaleEnabled: source?.depthEffect?.lockScaleEnabled !== false,
+      alignX: ['left', 'center', 'right'].includes(source?.depthEffect?.alignX) ? source.depthEffect.alignX : 'center',
+      alignY: ['top', 'center', 'bottom'].includes(source?.depthEffect?.alignY) ? source.depthEffect.alignY : 'bottom',
+      offsetXPx: clampInt(source?.depthEffect?.offsetXPx, ROUND_EFFECT_OFFSET_MIN, ROUND_EFFECT_OFFSET_MAX, ROUND_EFFECT_OFFSET_FALLBACK),
+      offsetYPx: clampInt(source?.depthEffect?.offsetYPx, ROUND_EFFECT_OFFSET_MIN, ROUND_EFFECT_OFFSET_MAX, ROUND_EFFECT_OFFSET_FALLBACK),
       durationMs: clampInt(source?.depthEffect?.durationMs, ROUND_DEPTH_DURATION_MIN, ROUND_DEPTH_DURATION_MAX, ROUND_DEPTH_DURATION_FALLBACK),
       delayMs: clampInt(source?.depthEffect?.delayMs, ROUND_DEPTH_DELAY_MIN, ROUND_DEPTH_DELAY_MAX, ROUND_DEPTH_DELAY_FALLBACK),
       distancePx: clampInt(source?.depthEffect?.distancePx, ROUND_DEPTH_DISTANCE_MIN, ROUND_DEPTH_DISTANCE_MAX, ROUND_DEPTH_DISTANCE_FALLBACK),
@@ -185,6 +232,23 @@ const normalizeRoundImageOption = (value) => {
       backRotationDeg: clampInt(source?.depthEffect?.backRotationDeg, ROUND_DEPTH_BACK_ROTATION_MIN, ROUND_DEPTH_BACK_ROTATION_MAX, ROUND_DEPTH_BACK_ROTATION_FALLBACK),
       backBlurPx: clampInt(source?.depthEffect?.backBlurPx, ROUND_DEPTH_BLUR_MIN, ROUND_DEPTH_BLUR_MAX, ROUND_DEPTH_BLUR_FALLBACK),
       backOpacityPercent: clampInt(source?.depthEffect?.backOpacityPercent, ROUND_DEPTH_BACK_OPACITY_MIN, ROUND_DEPTH_BACK_OPACITY_MAX, ROUND_DEPTH_BACK_OPACITY_FALLBACK)
+    },
+    floatingEffect: {
+      ...createDefaultRoundFloatingEffect(),
+      ...(source.floatingEffect || {}),
+      enabled: source?.floatingEffect?.enabled === true,
+      lockScaleEnabled: source?.floatingEffect?.lockScaleEnabled === true,
+      complexMovementEnabled: source?.floatingEffect?.complexMovementEnabled === true,
+      alignX: ['left', 'center', 'right'].includes(source?.floatingEffect?.alignX) ? source.floatingEffect.alignX : 'center',
+      alignY: ['top', 'center', 'bottom'].includes(source?.floatingEffect?.alignY) ? source.floatingEffect.alignY : 'bottom',
+      offsetXPx: clampInt(source?.floatingEffect?.offsetXPx, ROUND_EFFECT_OFFSET_MIN, ROUND_EFFECT_OFFSET_MAX, ROUND_EFFECT_OFFSET_FALLBACK),
+      offsetYPx: clampInt(source?.floatingEffect?.offsetYPx, ROUND_EFFECT_OFFSET_MIN, ROUND_EFFECT_OFFSET_MAX, ROUND_EFFECT_OFFSET_FALLBACK),
+      durationMs: clampInt(source?.floatingEffect?.durationMs, ROUND_FLOAT_DURATION_MIN, ROUND_FLOAT_DURATION_MAX, ROUND_FLOAT_DURATION_FALLBACK),
+      displayDelayMs: clampInt(source?.floatingEffect?.displayDelayMs, ROUND_FLOAT_DISPLAY_DELAY_MIN, ROUND_FLOAT_DISPLAY_DELAY_MAX, ROUND_FLOAT_DISPLAY_DELAY_FALLBACK),
+      translateXPx: clampInt(source?.floatingEffect?.translateXPx, ROUND_FLOAT_TRANSLATE_MIN, ROUND_FLOAT_TRANSLATE_MAX, ROUND_FLOAT_TRANSLATE_X_FALLBACK),
+      translateYPx: clampInt(source?.floatingEffect?.translateYPx, ROUND_FLOAT_TRANSLATE_MIN, ROUND_FLOAT_TRANSLATE_MAX, ROUND_FLOAT_TRANSLATE_Y_FALLBACK),
+      rotationDeg: clampInt(source?.floatingEffect?.rotationDeg, ROUND_FLOAT_ROTATION_MIN, ROUND_FLOAT_ROTATION_MAX, ROUND_FLOAT_ROTATION_FALLBACK),
+      scalePercent: clampInt(source?.floatingEffect?.scalePercent, ROUND_FLOAT_SCALE_MIN, ROUND_FLOAT_SCALE_MAX, ROUND_FLOAT_SCALE_FALLBACK)
     }
   };
 };
@@ -414,9 +478,11 @@ const CategoryShowcaseManager = () => {
   const [categoryFilterByRoundOption, setCategoryFilterByRoundOption] = useState({});
   const [expandedRoundProducts, setExpandedRoundProducts] = useState({});
   const [expandedRoundOptionCards, setExpandedRoundOptionCards] = useState({});
+  const [expandedRoundEffects, setExpandedRoundEffects] = useState({});
   const [expandedShowcases, setExpandedShowcases] = useState({});
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
   const [depthPreviewPlayback, setDepthPreviewPlayback] = useState({});
+  const [floatingPreviewPlayback, setFloatingPreviewPlayback] = useState({});
 
   useEffect(() => {
     const source = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
@@ -440,6 +506,22 @@ const CategoryShowcaseManager = () => {
         const links = normalizeRoundImageLinks(item.roundImageLinks);
         links.items.forEach((entry) => {
           next[entry.id] = Object.prototype.hasOwnProperty.call(prev, entry.id) ? prev[entry.id] : false;
+        });
+      });
+      return next;
+    });
+  }, [items]);
+
+  useEffect(() => {
+    setExpandedRoundEffects((prev) => {
+      const next = {};
+      items.forEach((item) => {
+        const links = normalizeRoundImageLinks(item.roundImageLinks);
+        links.items.forEach((entry) => {
+          const depthKey = `${entry.id}:depth`;
+          const floatingKey = `${entry.id}:floating`;
+          next[depthKey] = Object.prototype.hasOwnProperty.call(prev, depthKey) ? prev[depthKey] : true;
+          next[floatingKey] = Object.prototype.hasOwnProperty.call(prev, floatingKey) ? prev[floatingKey] : true;
         });
       });
       return next;
@@ -574,6 +656,11 @@ const CategoryShowcaseManager = () => {
     setExpandedRoundOptionCards((prev) => ({ ...prev, [optionId]: !prev[optionId] }));
   };
 
+  const toggleRoundEffectPanel = (optionId, effectType) => {
+    const key = `${optionId}:${effectType}`;
+    setExpandedRoundEffects((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const toggleShowcasePanel = (showcaseId) => {
     setExpandedShowcases((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
   };
@@ -604,6 +691,28 @@ const CategoryShowcaseManager = () => {
     setDepthPreviewPlayback((prev) => {
       const current = prev[optionId] || { paused: false, version: 0 };
       if (current.paused) return prev;
+      return {
+        ...prev,
+        [optionId]: {
+          paused: true,
+          version: current.version
+        }
+      };
+    });
+  };
+
+  const toggleFloatingPreviewPlayback = (optionId) => {
+    setFloatingPreviewPlayback((prev) => {
+      const current = prev[optionId] || { paused: false, version: 0 };
+      if (current.paused) {
+        return {
+          ...prev,
+          [optionId]: {
+            paused: false,
+            version: current.version + 1
+          }
+        };
+      }
       return {
         ...prev,
         [optionId]: {
@@ -2161,13 +2270,38 @@ const CategoryShowcaseManager = () => {
                       const roundDepthBackRotationInputKey = `${item.id}:${entry.id}:round-depth-back-rotation`;
                       const roundDepthBlurInputKey = `${item.id}:${entry.id}:round-depth-blur`;
                       const roundDepthOpacityInputKey = `${item.id}:${entry.id}:round-depth-opacity`;
+                      const roundDepthOffsetXInputKey = `${item.id}:${entry.id}:round-depth-offset-x`;
+                      const roundDepthOffsetYInputKey = `${item.id}:${entry.id}:round-depth-offset-y`;
+                      const roundFloatDurationInputKey = `${item.id}:${entry.id}:round-floating-duration`;
+                      const roundFloatDisplayDelayInputKey = `${item.id}:${entry.id}:round-floating-display-delay`;
+                      const roundFloatTranslateXInputKey = `${item.id}:${entry.id}:round-floating-translate-x`;
+                      const roundFloatTranslateYInputKey = `${item.id}:${entry.id}:round-floating-translate-y`;
+                      const roundFloatRotationInputKey = `${item.id}:${entry.id}:round-floating-rotation`;
+                      const roundFloatScaleInputKey = `${item.id}:${entry.id}:round-floating-scale`;
+                      const roundFloatOffsetXInputKey = `${item.id}:${entry.id}:round-floating-offset-x`;
+                      const roundFloatOffsetYInputKey = `${item.id}:${entry.id}:round-floating-offset-y`;
                       const depthEffect = {
                         ...createDefaultRoundDepthEffect(),
                         ...(entry.depthEffect || {})
                       };
+                      const floatingEffect = {
+                        ...createDefaultRoundFloatingEffect(),
+                        ...(entry.floatingEffect || {})
+                      };
+                      const previewContainedHeaderImageClass = 'h-full w-auto max-w-full object-contain object-bottom mx-auto';
+                      const previewHeaderImageFitClass = entry.headerImageFit === 'cover'
+                        ? 'w-full h-full object-cover'
+                        : previewContainedHeaderImageClass;
                       const depthPreviewState = depthPreviewPlayback[entry.id] || { paused: false, version: 0 };
+                      const floatingPreviewState = floatingPreviewPlayback[entry.id] || { paused: false, version: 0 };
                       const isDepthPreviewPaused = depthPreviewState.paused === true;
+                      const isFloatingPreviewPaused = floatingPreviewState.paused === true;
                       const isRoundOptionExpanded = Boolean(expandedRoundOptionCards[entry.id]);
+                      const isDepthEffectExpanded = expandedRoundEffects[`${entry.id}:depth`] !== false;
+                      const isFloatingEffectExpanded = expandedRoundEffects[`${entry.id}:floating`] !== false;
+                      const floatingPreviewImageUrl = entry.headerImage
+                        ? resolveImageUrl(entry.headerImage)
+                        : (entry.image ? resolveImageUrl(entry.image) : '');
                       return (
                       <div key={entry.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
                         <button
@@ -2425,14 +2559,31 @@ const CategoryShowcaseManager = () => {
                             ) : null}
                           </div>
                           <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-theme-primary/[0.04] p-3 dark:border-gray-800 dark:bg-theme-primary/10">
-                            <div className="flex flex-col gap-3">
+                            <button
+                              type="button"
+                              onClick={() => toggleRoundEffectPanel(entry.id, 'depth')}
+                              className={`w-full flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
+                                isDepthEffectExpanded
+                                  ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
+                                  : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
+                              }`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                                  Efeito de profundidade com duas imagens
+                                </span>
+                                <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                  {depthEffect.enabled === true ? 'Ativo' : 'Inativo'} • Clique para {isDepthEffectExpanded ? 'ocultar' : 'expandir'}
+                                </span>
+                              </span>
+                              <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isDepthEffectExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isDepthEffectExpanded ? (
+                            <div className="mt-3 flex flex-col gap-3">
                               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                                <div>
-                                  <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Efeito de profundidade com duas imagens</p>
-                                  <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                                    Usa duas camadas sobrepostas: a frente entra da esquerda e a de trás entra da direita com blur e atraso.
-                                  </p>
-                                </div>
+                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                  Usa duas camadas sobrepostas: a frente entra da esquerda e a de trás entra da direita com blur e atraso.
+                                </p>
                                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                                   <input
                                     type="checkbox"
@@ -2441,7 +2592,10 @@ const CategoryShowcaseManager = () => {
                                       depthEffect: {
                                         ...depthEffect,
                                         enabled: e.target.checked
-                                      }
+                                      },
+                                      floatingEffect: e.target.checked
+                                        ? { ...floatingEffect, enabled: false }
+                                        : floatingEffect
                                     })}
                                     className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                                   />
@@ -2554,7 +2708,7 @@ const CategoryShowcaseManager = () => {
                                         </Button>
                                       </div>
                                       <div
-                                        className={`mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)] ${depthEffect.fillScreenWidth === true ? 'p-0' : 'p-4'}`}
+                                        className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
                                         style={{ height: `${clampInt(entry.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK)}px` }}
                                       >
                                         <ShowcaseDepthImageEffect
@@ -2563,9 +2717,14 @@ const CategoryShowcaseManager = () => {
                                           backImage={depthEffect.backImage ? resolveImageUrl(depthEffect.backImage) : ''}
                                           fallbackImage={entry.image ? resolveImageUrl(entry.image) : ''}
                                           alt={entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
+                                          lockScaleEnabled={depthEffect.lockScaleEnabled !== false}
+                                          alignX={depthEffect.alignX}
+                                          alignY={depthEffect.alignY}
+                                          offsetXPx={depthEffect.offsetXPx}
+                                          offsetYPx={depthEffect.offsetYPx}
                                           imageClassName={depthEffect.fillScreenWidth === true
-                                            ? 'h-full w-auto max-w-full object-contain object-bottom mx-auto'
-                                            : 'max-w-full max-h-full object-contain mx-auto'}
+                                            ? previewContainedHeaderImageClass
+                                            : previewHeaderImageFitClass}
                                           durationMs={depthEffect.durationMs}
                                           delayMs={depthEffect.delayMs}
                                           distancePx={depthEffect.distancePx}
@@ -2598,6 +2757,20 @@ const CategoryShowcaseManager = () => {
                                       <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
                                         <input
                                           type="checkbox"
+                                          checked={floatingEffect.complexMovementEnabled === true}
+                                          onChange={(e) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, complexMovementEnabled: e.target.checked } })}
+                                          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        <span>Movimento em varias direcoes</span>
+                                      </label>
+                                      <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
+                                        O frasco não oscila apenas numa linha reta, ele navega pelo espaco desenhando um caminho complexo.
+                                      </p>
+                                    </div>
+                                    <div className="py-2">
+                                      <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
                                           checked={depthEffect.fillScreenWidth === true}
                                           onChange={(e) => updateRoundImageOption(item.id, entry.id, {
                                             depthEffect: {
@@ -2612,6 +2785,88 @@ const CategoryShowcaseManager = () => {
                                       <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
                                         Usa largura total na pagina da vitrine e faz a imagem ocupar todo o campo da previa.
                                       </p>
+                                    </div>
+                                    <div className="py-2">
+                                      <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={depthEffect.lockScaleEnabled !== false}
+                                          onChange={(e) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, lockScaleEnabled: e.target.checked } })}
+                                          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        <span>Travar tamanho definido</span>
+                                      </label>
+                                      <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
+                                        Mantem o tamanho configurado fixo durante a animacao, sem oscilar junto com a entrada.
+                                      </p>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Posicao horizontal</label>
+                                      <select
+                                        value={depthEffect.alignX}
+                                        onChange={(e) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, alignX: e.target.value } })}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      >
+                                        <option value="left">Esq.</option>
+                                        <option value="center">Centro</option>
+                                        <option value="right">Dir.</option>
+                                      </select>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Posicao vertical</label>
+                                      <select
+                                        value={depthEffect.alignY}
+                                        onChange={(e) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, alignY: e.target.value } })}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      >
+                                        <option value="top">Topo</option>
+                                        <option value="center">Centro</option>
+                                        <option value="bottom">Base</option>
+                                      </select>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Ajuste fino X</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_EFFECT_OFFSET_MIN}
+                                        max={ROUND_EFFECT_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthOffsetXInputKey) ? numericInputDrafts[roundDepthOffsetXInputKey] : depthEffect.offsetXPx}
+                                        onChange={(e) => setNumericDraft(roundDepthOffsetXInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthOffsetXInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_EFFECT_OFFSET_MIN,
+                                          max: ROUND_EFFECT_OFFSET_MAX,
+                                          fallback: ROUND_EFFECT_OFFSET_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, offsetXPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Ajuste fino Y</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_EFFECT_OFFSET_MIN}
+                                        max={ROUND_EFFECT_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundDepthOffsetYInputKey) ? numericInputDrafts[roundDepthOffsetYInputKey] : depthEffect.offsetYPx}
+                                        onChange={(e) => setNumericDraft(roundDepthOffsetYInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundDepthOffsetYInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_EFFECT_OFFSET_MIN,
+                                          max: ROUND_EFFECT_OFFSET_MAX,
+                                          fallback: ROUND_EFFECT_OFFSET_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { depthEffect: { ...depthEffect, offsetYPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
                                     </div>
                                     <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
                                       <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Altura do campo (px)</label>
@@ -2883,6 +3138,367 @@ const CategoryShowcaseManager = () => {
                                 </div>
                               </div>
                             </div>
+                            ) : null}
+                          </div>
+                          <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-theme-primary/[0.04] p-3 dark:border-gray-800 dark:bg-theme-primary/10">
+                            <button
+                              type="button"
+                              onClick={() => toggleRoundEffectPanel(entry.id, 'floating')}
+                              className={`w-full flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
+                                isFloatingEffectExpanded
+                                  ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
+                                  : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
+                              }`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                                  Animacao flutuante continua
+                                </span>
+                                <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                  {floatingEffect.enabled === true ? 'Ativo' : 'Inativo'} • Clique para {isFloatingEffectExpanded ? 'ocultar' : 'expandir'}
+                                </span>
+                              </span>
+                              <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isFloatingEffectExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isFloatingEffectExpanded ? (
+                            <div className="mt-3 flex flex-col gap-3">
+                              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                  Mantem a imagem do cabecalho em movimento suave, infinito e alternado usando os eixos X e Y.
+                                </p>
+                                <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                  <input
+                                    type="checkbox"
+                                    checked={floatingEffect.enabled === true}
+                                    onChange={(e) => updateRoundImageOption(item.id, entry.id, {
+                                      floatingEffect: {
+                                        ...floatingEffect,
+                                        enabled: e.target.checked
+                                      },
+                                      depthEffect: e.target.checked
+                                        ? { ...depthEffect, enabled: false }
+                                        : depthEffect
+                                    })}
+                                    className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                  />
+                                  Ativar efeito
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_272px] gap-3 items-start">
+                                <div className="space-y-3 min-w-0">
+                                  <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem usada no efeito</p>
+                                    </div>
+                                    <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
+                                      Usa a imagem de cabecalho desta opcao e, se ela estiver vazia, reaproveita a imagem principal.
+                                    </p>
+                                    {floatingPreviewImageUrl ? (
+                                      <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                        <img
+                                          src={floatingPreviewImageUrl}
+                                          alt={entry.headerImageAlt || entry.alt || entry.label || `Flutuante ${roundIndex + 1}`}
+                                          className="mx-auto h-28 w-full rounded-lg object-contain"
+                                        />
+                                      </div>
+                                    ) : (
+                                      <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
+                                        Envie uma imagem de cabecalho ou mantenha a imagem principal da opcao para visualizar o efeito.
+                                      </p>
+                                    )}
+                                  </div>
+                                  {floatingEffect.enabled && floatingPreviewImageUrl ? (
+                                    <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Previa do efeito</p>
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => toggleFloatingPreviewPlayback(entry.id)}
+                                          className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
+                                        >
+                                          {isFloatingPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                                          {isFloatingPreviewPaused ? 'Play' : 'Pause'}
+                                        </Button>
+                                      </div>
+                                      <div
+                                        className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
+                                        style={{ height: `${clampInt(entry.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK)}px` }}
+                                      >
+                                        <ShowcaseFloatingImageEffect
+                                          key={`floating-preview-${entry.id}-${floatingPreviewState.version}`}
+                                          image={floatingPreviewImageUrl}
+                                          alt={entry.headerImageAlt || entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
+                                          lockScaleEnabled={floatingEffect.lockScaleEnabled === true}
+                                          alignX={floatingEffect.alignX}
+                                          alignY={floatingEffect.alignY}
+                                          offsetXPx={floatingEffect.offsetXPx}
+                                          offsetYPx={floatingEffect.offsetYPx}
+                                          imageClassName={entry.headerImageFullWidth === true
+                                            ? previewContainedHeaderImageClass
+                                            : previewHeaderImageFitClass}
+                                          durationMs={floatingEffect.durationMs}
+                                          displayDelayMs={floatingEffect.displayDelayMs}
+                                          translateXPx={floatingEffect.translateXPx}
+                                          translateYPx={floatingEffect.translateYPx}
+                                          rotationDeg={floatingEffect.rotationDeg}
+                                          scalePercent={floatingEffect.scalePercent}
+                                          complexMovementEnabled={floatingEffect.complexMovementEnabled === true}
+                                          paused={isFloatingPreviewPaused}
+                                        />
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="rounded-lg border border-dashed border-gray-200 bg-white/70 p-3 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-400">
+                                      Ative o efeito e mantenha pelo menos uma imagem disponivel para visualizar a animacao flutuante neste bloco.
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="rounded-lg border border-gray-200 bg-white/95 p-2.5 dark:border-gray-800 dark:bg-gray-950/85 xl:sticky xl:top-4">
+                                  <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-gray-200 dark:border-gray-800">
+                                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-gray-600 dark:text-gray-300">Tabela de ajustes</p>
+                                    <span className="text-[9px] text-gray-400 dark:text-gray-500">Lateral</span>
+                                  </div>
+                                  <div className="mt-2 divide-y divide-gray-200 dark:divide-gray-800">
+                                    <div className="py-2">
+                                      <p className="text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        Mantem ritmo `ease-in-out`, loop infinito e direcao alternada para a imagem ir e voltar sem trancos.
+                                      </p>
+                                    </div>
+                                    <div className="py-2">
+                                      <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={floatingEffect.complexMovementEnabled === true}
+                                          onChange={(e) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, complexMovementEnabled: e.target.checked } })}
+                                          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        <span>Movimento em varias direcoes</span>
+                                      </label>
+                                      <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
+                                        O frasco não oscila apenas numa linha reta, ele navega pelo espaco desenhando um caminho mais organico.
+                                      </p>
+                                    </div>
+                                    <div className="py-2">
+                                      <label className="inline-flex items-start gap-2 text-[10px] leading-tight font-semibold text-gray-700 dark:text-gray-300">
+                                        <input
+                                          type="checkbox"
+                                          checked={floatingEffect.lockScaleEnabled === true}
+                                          onChange={(e) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, lockScaleEnabled: e.target.checked } })}
+                                          className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                        />
+                                        <span>Travar tamanho definido</span>
+                                      </label>
+                                      <p className="mt-1 pl-5 text-[9px] leading-tight text-gray-500 dark:text-gray-400">
+                                        Mantem a escala escolhida fixa durante o loop, sem alternar de menor para maior.
+                                      </p>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Posicao horizontal</label>
+                                      <select
+                                        value={floatingEffect.alignX}
+                                        onChange={(e) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, alignX: e.target.value } })}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      >
+                                        <option value="left">Esq.</option>
+                                        <option value="center">Centro</option>
+                                        <option value="right">Dir.</option>
+                                      </select>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Posicao vertical</label>
+                                      <select
+                                        value={floatingEffect.alignY}
+                                        onChange={(e) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, alignY: e.target.value } })}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      >
+                                        <option value="top">Topo</option>
+                                        <option value="center">Centro</option>
+                                        <option value="bottom">Base</option>
+                                      </select>
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Ajuste fino X</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_EFFECT_OFFSET_MIN}
+                                        max={ROUND_EFFECT_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatOffsetXInputKey) ? numericInputDrafts[roundFloatOffsetXInputKey] : floatingEffect.offsetXPx}
+                                        onChange={(e) => setNumericDraft(roundFloatOffsetXInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatOffsetXInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_EFFECT_OFFSET_MIN,
+                                          max: ROUND_EFFECT_OFFSET_MAX,
+                                          fallback: ROUND_EFFECT_OFFSET_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, offsetXPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Ajuste fino Y</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_EFFECT_OFFSET_MIN}
+                                        max={ROUND_EFFECT_OFFSET_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatOffsetYInputKey) ? numericInputDrafts[roundFloatOffsetYInputKey] : floatingEffect.offsetYPx}
+                                        onChange={(e) => setNumericDraft(roundFloatOffsetYInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatOffsetYInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_EFFECT_OFFSET_MIN,
+                                          max: ROUND_EFFECT_OFFSET_MAX,
+                                          fallback: ROUND_EFFECT_OFFSET_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, offsetYPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Duracao (ms)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_DURATION_MIN}
+                                        max={ROUND_FLOAT_DURATION_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatDurationInputKey) ? numericInputDrafts[roundFloatDurationInputKey] : floatingEffect.durationMs}
+                                        onChange={(e) => setNumericDraft(roundFloatDurationInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatDurationInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_DURATION_MIN,
+                                          max: ROUND_FLOAT_DURATION_MAX,
+                                          fallback: ROUND_FLOAT_DURATION_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, durationMs: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Atraso exib. (ms)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_DISPLAY_DELAY_MIN}
+                                        max={ROUND_FLOAT_DISPLAY_DELAY_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatDisplayDelayInputKey) ? numericInputDrafts[roundFloatDisplayDelayInputKey] : floatingEffect.displayDelayMs}
+                                        onChange={(e) => setNumericDraft(roundFloatDisplayDelayInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatDisplayDelayInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_DISPLAY_DELAY_MIN,
+                                          max: ROUND_FLOAT_DISPLAY_DELAY_MAX,
+                                          fallback: ROUND_FLOAT_DISPLAY_DELAY_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, displayDelayMs: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Deslocamento X (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_TRANSLATE_MIN}
+                                        max={ROUND_FLOAT_TRANSLATE_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatTranslateXInputKey) ? numericInputDrafts[roundFloatTranslateXInputKey] : floatingEffect.translateXPx}
+                                        onChange={(e) => setNumericDraft(roundFloatTranslateXInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatTranslateXInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_TRANSLATE_MIN,
+                                          max: ROUND_FLOAT_TRANSLATE_MAX,
+                                          fallback: ROUND_FLOAT_TRANSLATE_X_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, translateXPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Deslocamento Y (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_TRANSLATE_MIN}
+                                        max={ROUND_FLOAT_TRANSLATE_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatTranslateYInputKey) ? numericInputDrafts[roundFloatTranslateYInputKey] : floatingEffect.translateYPx}
+                                        onChange={(e) => setNumericDraft(roundFloatTranslateYInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatTranslateYInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_TRANSLATE_MIN,
+                                          max: ROUND_FLOAT_TRANSLATE_MAX,
+                                          fallback: ROUND_FLOAT_TRANSLATE_Y_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, translateYPx: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Inclinacao (graus)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_ROTATION_MIN}
+                                        max={ROUND_FLOAT_ROTATION_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatRotationInputKey) ? numericInputDrafts[roundFloatRotationInputKey] : floatingEffect.rotationDeg}
+                                        onChange={(e) => setNumericDraft(roundFloatRotationInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatRotationInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_ROTATION_MIN,
+                                          max: ROUND_FLOAT_ROTATION_MAX,
+                                          fallback: ROUND_FLOAT_ROTATION_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, rotationDeg: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Escala (%)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_SCALE_MIN}
+                                        max={ROUND_FLOAT_SCALE_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatScaleInputKey) ? numericInputDrafts[roundFloatScaleInputKey] : floatingEffect.scalePercent}
+                                        onChange={(e) => setNumericDraft(roundFloatScaleInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatScaleInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_SCALE_MIN,
+                                          max: ROUND_FLOAT_SCALE_MAX,
+                                          fallback: ROUND_FLOAT_SCALE_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, scalePercent: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                            ) : null}
                           </div>
                         </div>
                         <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">

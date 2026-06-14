@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -810,10 +810,19 @@ const Header = ({
   const handleNavClick = (id, scrollToProducts = true) => {
     activateOpaqueHeader();
     if (location.pathname !== '/') {
-      navigate('/');
-      if (id !== 'all') {
-         // Optional: Implement logic in Home.jsx
-      }
+      const normalizedId = String(id || '').trim();
+      const targetSearch = normalizedId && normalizedId !== 'all'
+        ? `?categoria=${encodeURIComponent(normalizedId)}`
+        : '';
+      navigate(
+        {
+          pathname: '/',
+          search: targetSearch
+        },
+        normalizedId && normalizedId !== 'all'
+          ? { state: { selectCategory: normalizedId } }
+          : undefined
+      );
     } else {
       if (onSelectCategory) {
         onSelectCategory(id, scrollToProducts);

@@ -1,0 +1,112 @@
+import React from 'react';
+import './ShowcaseFloatingImageEffect.css';
+
+const clampNumber = (value, min, max, fallback) => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return fallback;
+  return Math.min(max, Math.max(min, numeric));
+};
+
+const ShowcaseFloatingImageEffect = ({
+  image,
+  alt,
+  imageClassName = '',
+  alignX = 'center',
+  alignY = 'bottom',
+  offsetXPx = 0,
+  offsetYPx = 0,
+  durationMs = 10000,
+  displayDelayMs = 0,
+  translateXPx = 5,
+  translateYPx = 8,
+  rotationDeg = 0,
+  scalePercent = 100,
+  lockScaleEnabled = false,
+  complexMovementEnabled = false,
+  paused = false
+}) => {
+  if (!image) {
+    return null;
+  }
+
+  const justifyContent = alignX === 'left'
+    ? 'flex-start'
+    : (alignX === 'right' ? 'flex-end' : 'center');
+  const alignItems = alignY === 'top'
+    ? 'flex-start'
+    : (alignY === 'center' ? 'center' : 'flex-end');
+  const horizontalOrigin = alignX === 'left'
+    ? 'left'
+    : (alignX === 'right' ? 'right' : 'center');
+  const verticalOrigin = alignY === 'top'
+    ? 'top'
+    : (alignY === 'center' ? 'center' : 'bottom');
+  const transformOrigin = `${horizontalOrigin} ${verticalOrigin}`;
+  const objectPosition = `${horizontalOrigin} ${verticalOrigin}`;
+
+  return (
+    <span
+      className={`showcase-floating-effect ${complexMovementEnabled ? 'showcase-floating-effect--mode-complex' : 'showcase-floating-effect--mode-simple'}`}
+      style={{
+        '--showcase-floating-duration': `${clampNumber(durationMs, 1000, 30000, 10000)}ms`,
+        '--showcase-floating-display-delay': `${clampNumber(displayDelayMs, 0, 10000, 0)}ms`,
+        '--showcase-floating-x': `${clampNumber(translateXPx, -240, 240, 5)}px`,
+        '--showcase-floating-y': `${clampNumber(translateYPx, -240, 240, 8)}px`,
+        '--showcase-floating-rotation': `${clampNumber(rotationDeg, -180, 180, 0)}deg`,
+        '--showcase-floating-animated-scale': lockScaleEnabled ? 1 : (clampNumber(scalePercent, 40, 220, 100) / 100),
+        overflow: 'hidden',
+        clipPath: 'inset(0 0 0 0)',
+        WebkitClipPath: 'inset(0 0 0 0)',
+        maskImage: 'linear-gradient(#fff, #fff)',
+        WebkitMaskImage: 'linear-gradient(#fff, #fff)',
+        isolation: 'isolate',
+        contain: 'layout paint'
+      }}
+    >
+      <span
+        className="showcase-floating-effect__positioner"
+        style={{
+          justifyContent,
+          alignItems
+        }}
+      >
+        <span
+          className="showcase-floating-effect__offset"
+          style={{
+            transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px)`,
+            justifyContent,
+            alignItems
+          }}
+        >
+          <span
+            className="showcase-floating-effect__layer"
+            style={{
+              animationPlayState: paused ? 'paused' : 'running',
+              justifyContent,
+              alignItems
+            }}
+          >
+            <span
+              className="showcase-floating-effect__asset"
+              style={{
+                transformOrigin,
+                transform: `scale(${lockScaleEnabled ? (clampNumber(scalePercent, 40, 220, 100) / 100) : 1})`
+              }}
+            >
+              <img
+                src={image}
+                alt={alt || ''}
+                className={`showcase-floating-effect__image ${imageClassName}`.trim()}
+                style={{ objectPosition }}
+                draggable={false}
+                loading="lazy"
+              />
+            </span>
+          </span>
+        </span>
+        </span>
+    </span>
+  );
+};
+
+export default ShowcaseFloatingImageEffect;

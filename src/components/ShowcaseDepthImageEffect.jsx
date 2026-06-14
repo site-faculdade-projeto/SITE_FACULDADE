@@ -13,12 +13,17 @@ const ShowcaseDepthImageEffect = ({
   fallbackImage,
   alt,
   imageClassName = '',
+  alignX = 'center',
+  alignY = 'bottom',
+  offsetXPx = 0,
+  offsetYPx = 0,
   overlapPx = 12,
   backOffsetXPx,
   backOffsetYPx = 0,
   backTravelXPx,
   backTravelYPx = 0,
   backScalePercent = 98.5,
+  lockScaleEnabled = true,
   backRotationDeg = 0,
   durationMs = 2000,
   delayMs = 300,
@@ -40,6 +45,21 @@ const ShowcaseDepthImageEffect = ({
     completionLockRef.current = false;
   }
 
+  const justifyContent = alignX === 'left'
+    ? 'flex-start'
+    : (alignX === 'right' ? 'flex-end' : 'center');
+  const alignItems = alignY === 'top'
+    ? 'flex-start'
+    : (alignY === 'center' ? 'center' : 'flex-end');
+  const horizontalOrigin = alignX === 'left'
+    ? 'left'
+    : (alignX === 'right' ? 'right' : 'center');
+  const verticalOrigin = alignY === 'top'
+    ? 'top'
+    : (alignY === 'center' ? 'center' : 'bottom');
+  const transformOrigin = `${horizontalOrigin} ${verticalOrigin}`;
+  const objectPosition = `${horizontalOrigin} ${verticalOrigin}`;
+
   return (
     <span
       className="showcase-depth-effect"
@@ -54,7 +74,7 @@ const ShowcaseDepthImageEffect = ({
         '--showcase-depth-back-y': `${clampNumber(backOffsetYPx, -240, 240, 0)}px`,
         '--showcase-depth-back-travel-x': `${clampNumber(backTravelXPx ?? distancePx, -320, 320, 50)}px`,
         '--showcase-depth-back-travel-y': `${clampNumber(backTravelYPx, -320, 320, 0)}px`,
-        '--showcase-depth-back-scale': clampNumber(backScalePercent, 40, 220, 98.5) / 100,
+        '--showcase-depth-back-scale': lockScaleEnabled ? 1 : (clampNumber(backScalePercent, 40, 220, 98.5) / 100),
         '--showcase-depth-back-rotation': `${clampNumber(backRotationDeg, -180, 180, 0)}deg`
       }}
       aria-hidden="true"
@@ -62,34 +82,60 @@ const ShowcaseDepthImageEffect = ({
       {normalizedBack ? (
         <span
           className="showcase-depth-effect__layer showcase-depth-effect__layer--back"
-          style={{ animationPlayState: paused ? 'paused' : 'running' }}
+          style={{
+            animationPlayState: paused ? 'paused' : 'running',
+            justifyContent,
+            alignItems
+          }}
           onAnimationEnd={() => {
             if (paused || completionLockRef.current) return;
             completionLockRef.current = true;
             onAnimationComplete?.();
           }}
         >
-          <img
-            src={normalizedBack}
-            alt=""
-            className={`showcase-depth-effect__image ${imageClassName}`.trim()}
-            draggable={false}
-            loading="lazy"
-          />
+          <span
+            className="showcase-depth-effect__asset"
+            style={{
+              transformOrigin,
+              transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px) scale(${lockScaleEnabled ? (clampNumber(backScalePercent, 40, 220, 98.5) / 100) : 1})`
+            }}
+          >
+            <img
+              src={normalizedBack}
+              alt=""
+              className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+              style={{ objectPosition }}
+              draggable={false}
+              loading="lazy"
+            />
+          </span>
         </span>
       ) : null}
       {normalizedFront ? (
         <span
           className="showcase-depth-effect__layer showcase-depth-effect__layer--front"
-          style={{ animationPlayState: paused ? 'paused' : 'running' }}
+          style={{
+            animationPlayState: paused ? 'paused' : 'running',
+            justifyContent,
+            alignItems
+          }}
         >
-          <img
-            src={normalizedFront}
-            alt={alt || ''}
-            className={`showcase-depth-effect__image ${imageClassName}`.trim()}
-            draggable={false}
-            loading="lazy"
-          />
+          <span
+            className="showcase-depth-effect__asset"
+            style={{
+              transformOrigin,
+              transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px)`
+            }}
+          >
+            <img
+              src={normalizedFront}
+              alt={alt || ''}
+              className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+              style={{ objectPosition }}
+              draggable={false}
+              loading="lazy"
+            />
+          </span>
         </span>
       ) : null}
     </span>

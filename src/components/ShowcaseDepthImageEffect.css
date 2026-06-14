@@ -28,6 +28,15 @@
   backface-visibility: hidden;
 }
 
+.showcase-depth-effect__asset {
+  display: flex;
+  align-items: inherit;
+  justify-content: inherit;
+  max-width: 100%;
+  max-height: 100%;
+  will-change: transform;
+}
+
 .showcase-depth-effect__layer--front {
   z-index: 2;
   opacity: 0;

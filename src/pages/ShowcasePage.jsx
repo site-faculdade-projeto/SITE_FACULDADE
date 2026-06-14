@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -8,6 +8,7 @@ import Footer from '@/components/Footer';
 import Cart from '@/components/Cart';
 import BackToTop from '@/components/BackToTop';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
+import ShowcaseFloatingImageEffect from '@/components/ShowcaseFloatingImageEffect';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
@@ -49,8 +50,42 @@ const ShowcasePage = () => {
   const headerSourceRoundItem = useMemo(() => {
     if (selectedRoundItem) return selectedRoundItem;
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
-    return roundItems.find((entry) => entry?.depthEffect?.enabled || entry?.headerImage || entry?.image) || null;
+    return roundItems.find((entry) => (
+      entry?.floatingEffect?.enabled
+      || entry?.depthEffect?.enabled
+      || entry?.headerImage
+      || entry?.image
+    )) || null;
   }, [selectedRoundItem, showcase]);
+  const headerEffectEntries = useMemo(() => {
+    const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+    return roundItems
+      .map((entry, index) => {
+        const floatingEffect = entry?.floatingEffect || null;
+        const depthEffect = entry?.depthEffect || null;
+        const fallbackImage = entry?.headerImage || entry?.image || '';
+        if (floatingEffect?.enabled === true && fallbackImage) {
+          return {
+            key: `floating-${entry?.id || index}`,
+            type: 'floating',
+            entry,
+            image: fallbackImage,
+            effect: floatingEffect
+          };
+        }
+        if (depthEffect?.enabled === true && (depthEffect?.frontImage || depthEffect?.backImage || fallbackImage)) {
+          return {
+            key: `depth-${entry?.id || index}`,
+            type: 'depth',
+            entry,
+            image: fallbackImage,
+            effect: depthEffect
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }, [showcase]);
 
   const filteredShowcaseProducts = useMemo(() => {
     if (selectedRoundItem && Array.isArray(selectedRoundItem.productIds)) {
@@ -157,10 +192,19 @@ const ShowcasePage = () => {
   const activeHeaderImageHeight = Number.isFinite(Number(headerSourceRoundItem?.headerImageHeightPx))
     ? Number(headerSourceRoundItem.headerImageHeightPx)
     : HEADER_HEIGHT_FALLBACK;
+  const primaryHeaderEffectEntry = headerEffectEntries[0] || null;
+  const primaryHeaderStageEntry = headerEffectEntries.find((entry) => entry?.type === 'depth')
+    || headerEffectEntries.find((entry) => Boolean(entry?.image || entry?.effect?.frontImage || entry?.effect?.backImage))
+    || null;
+  const headerFloatingEffect = headerSourceRoundItem?.floatingEffect || null;
   const headerDepthEffect = headerSourceRoundItem?.depthEffect || null;
-  const shouldUseFullWidthHeaderImage = headerSourceRoundItem?.headerImageFullWidth === true || headerDepthEffect?.fillScreenWidth === true;
+  const shouldUseFullWidthHeaderImage = headerEffectEntries.some((entry) => entry?.entry?.headerImageFullWidth === true || entry?.effect?.fillScreenWidth === true)
+    || headerSourceRoundItem?.headerImageFullWidth === true
+    || headerDepthEffect?.fillScreenWidth === true;
   const headerVisualSourceUrl = resolveImageUrl(
-    headerDepthEffect?.frontImage || activeHeaderImageUrl || headerDepthEffect?.backImage || ''
+    primaryHeaderStageEntry?.type === 'depth'
+      ? (primaryHeaderStageEntry?.effect?.frontImage || primaryHeaderStageEntry?.image || primaryHeaderStageEntry?.effect?.backImage || activeHeaderImageUrl || '')
+      : (headerDepthEffect?.frontImage || activeHeaderImageUrl || primaryHeaderStageEntry?.image || headerDepthEffect?.backImage || '')
   );
   const containedHeaderImageClass = 'h-full w-auto max-w-full object-contain object-bottom mx-auto';
   const activeHeaderImageFitClass = headerSourceRoundItem?.headerImageFit === 'cover'
@@ -172,16 +216,32 @@ const ShowcasePage = () => {
   const shouldShowActiveHeaderAltText = headerSourceRoundItem?.headerImageShowAltText === true
     && Boolean(String(headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || '').trim());
   const activeHeaderAltText = String(headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || '').trim();
-  const shouldRenderHeaderDepthEffect = headerDepthEffect?.enabled === true
+  const hasHeaderEffects = headerEffectEntries.length > 0;
+  const shouldRenderHeaderFloatingEffect = headerFloatingEffect?.enabled === true
+    && Boolean(activeHeaderImageUrl);
+  const shouldRenderHeaderDepthEffect = !shouldRenderHeaderFloatingEffect
+    && headerDepthEffect?.enabled === true
     && Boolean(headerDepthEffect?.frontImage || headerDepthEffect?.backImage || activeHeaderImageUrl);
-  const hasHeaderVisual = shouldRenderHeaderDepthEffect || Boolean(activeHeaderImageUrl);
-  const shouldUseIntrinsicHeaderAspect = headerDepthEffect?.fillScreenWidth === true
+  const hasHeaderVisual = hasHeaderEffects || shouldRenderHeaderFloatingEffect || shouldRenderHeaderDepthEffect || Boolean(activeHeaderImageUrl);
+  const shouldUseIntrinsicHeaderAspect = !hasHeaderEffects
+    && !shouldRenderHeaderFloatingEffect
+    && !shouldRenderHeaderDepthEffect
+    && headerEffectEntries.some((entry) => entry?.effect?.fillScreenWidth === true)
     && shouldUseFullWidthHeaderImage
     && Number.isFinite(headerVisualAspectRatio)
     && headerVisualAspectRatio > 0;
+  const shouldUseContainedEffectFrame = !shouldUseIntrinsicHeaderAspect
+    && Number.isFinite(headerVisualAspectRatio)
+    && headerVisualAspectRatio > 0
+    && (
+      hasHeaderEffects
+      || shouldRenderHeaderFloatingEffect
+      || shouldRenderHeaderDepthEffect
+    )
+    && shouldUseFullWidthHeaderImage !== true;
 
   useEffect(() => {
-    if (!headerDepthEffect?.fillScreenWidth || !headerVisualSourceUrl) {
+    if (!headerVisualSourceUrl) {
       setHeaderVisualAspectRatio(null);
       return undefined;
     }
@@ -209,7 +269,7 @@ const ShowcasePage = () => {
     return () => {
       isCancelled = true;
     };
-  }, [headerDepthEffect?.fillScreenWidth, headerVisualSourceUrl]);
+  }, [headerVisualSourceUrl]);
 
   return (
     <div className="min-h-screen">
@@ -245,34 +305,163 @@ const ShowcasePage = () => {
                 ? { aspectRatio: String(headerVisualAspectRatio) }
                 : { height: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }}
             >
-              {shouldRenderHeaderDepthEffect ? (
-                <ShowcaseDepthImageEffect
-                  key={`showcase-header-depth-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
-                  frontImage={headerDepthEffect?.frontImage ? resolveImageUrl(headerDepthEffect.frontImage) : ''}
-                  backImage={headerDepthEffect?.backImage ? resolveImageUrl(headerDepthEffect.backImage) : ''}
-                  fallbackImage={resolveImageUrl(activeHeaderImageUrl)}
-                  alt={activeHeaderImageAlt}
-                  imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : depthEffectImageFitClass}
-                  durationMs={headerDepthEffect?.durationMs}
-                  delayMs={headerDepthEffect?.delayMs}
-                  distancePx={headerDepthEffect?.distancePx}
-                  backOffsetXPx={headerDepthEffect?.backOffsetXPx}
-                  backOffsetYPx={headerDepthEffect?.backOffsetYPx}
-                  backTravelXPx={headerDepthEffect?.backTravelXPx}
-                  backTravelYPx={headerDepthEffect?.backTravelYPx}
-                  backScalePercent={headerDepthEffect?.backScalePercent}
-                  backRotationDeg={headerDepthEffect?.backRotationDeg}
-                  backBlurPx={headerDepthEffect?.backBlurPx}
-                  backOpacity={(Number(headerDepthEffect?.backOpacityPercent) || 38) / 100}
-                />
-              ) : (
-                <img
-                  src={resolveImageUrl(activeHeaderImageUrl)}
-                  alt={activeHeaderImageAlt}
-                  className={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : activeHeaderImageFitClass}
-                  loading="lazy"
-                />
-              )}
+              <div className="relative h-full w-full">
+                <div
+                  className={shouldUseContainedEffectFrame ? 'absolute inset-0 flex items-stretch justify-center overflow-hidden isolate' : 'absolute inset-0 overflow-hidden isolate'}
+                  style={{
+                    clipPath: 'inset(0 0 0 0)',
+                    WebkitClipPath: 'inset(0 0 0 0)',
+                    maskImage: 'linear-gradient(#fff, #fff)',
+                    WebkitMaskImage: 'linear-gradient(#fff, #fff)'
+                  }}
+                >
+                  <div
+                    className={shouldUseContainedEffectFrame ? 'relative h-full max-w-full overflow-hidden isolate' : 'relative h-full w-full overflow-hidden isolate'}
+                    style={{
+                      ...(shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio) } : {}),
+                      clipPath: 'inset(0 0 0 0)',
+                      WebkitClipPath: 'inset(0 0 0 0)',
+                      maskImage: 'linear-gradient(#fff, #fff)',
+                      WebkitMaskImage: 'linear-gradient(#fff, #fff)'
+                    }}
+                  >
+                    {hasHeaderEffects ? (
+                      <>
+                        {headerEffectEntries.map((effectEntry, index) => {
+                          const effectEntryImageFitClass = effectEntry?.entry?.headerImageFit === 'cover'
+                            ? 'w-full h-full object-cover'
+                            : 'w-full h-full object-contain object-bottom';
+                          if (effectEntry.type === 'floating') {
+                            return (
+                              <div key={effectEntry.key} className="absolute inset-0 flex items-stretch justify-center pointer-events-none" style={{ zIndex: index + 1 }}>
+                                <div
+                                  className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
+                                  style={{
+                                    ...(headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }),
+                                    clipPath: 'inset(0 0 0 0)',
+                                    WebkitClipPath: 'inset(0 0 0 0)',
+                                    maskImage: 'linear-gradient(#fff, #fff)',
+                                    WebkitMaskImage: 'linear-gradient(#fff, #fff)'
+                                  }}
+                                >
+                                  <ShowcaseFloatingImageEffect
+                                    image={resolveImageUrl(effectEntry.image)}
+                                    alt={effectEntry.entry?.headerImageAlt || effectEntry.entry?.alt || activeHeaderImageAlt}
+                                    imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : effectEntryImageFitClass}
+                                    lockScaleEnabled={effectEntry.effect?.lockScaleEnabled === true}
+                                    alignX={effectEntry.effect?.alignX}
+                                    alignY={effectEntry.effect?.alignY}
+                                    offsetXPx={effectEntry.effect?.offsetXPx}
+                                    offsetYPx={effectEntry.effect?.offsetYPx}
+                                    durationMs={effectEntry.effect?.durationMs}
+                                    displayDelayMs={effectEntry.effect?.displayDelayMs}
+                                    translateXPx={effectEntry.effect?.translateXPx}
+                                    translateYPx={effectEntry.effect?.translateYPx}
+                                    rotationDeg={effectEntry.effect?.rotationDeg}
+                                    scalePercent={effectEntry.effect?.scalePercent}
+                                    complexMovementEnabled={effectEntry.effect?.complexMovementEnabled === true}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div key={effectEntry.key} className="absolute inset-0" style={{ zIndex: index + 1 }}>
+                              <ShowcaseDepthImageEffect
+                                frontImage={effectEntry.effect?.frontImage ? resolveImageUrl(effectEntry.effect.frontImage) : ''}
+                                backImage={effectEntry.effect?.backImage ? resolveImageUrl(effectEntry.effect.backImage) : ''}
+                                fallbackImage={resolveImageUrl(effectEntry.image)}
+                                alt={effectEntry.entry?.headerImageAlt || effectEntry.entry?.alt || activeHeaderImageAlt}
+                                imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : (effectEntry.effect?.fillScreenWidth === true ? containedHeaderImageClass : effectEntryImageFitClass)}
+                                lockScaleEnabled={effectEntry.effect?.lockScaleEnabled !== false}
+                                alignX={effectEntry.effect?.alignX}
+                                alignY={effectEntry.effect?.alignY}
+                                offsetXPx={effectEntry.effect?.offsetXPx}
+                                offsetYPx={effectEntry.effect?.offsetYPx}
+                                durationMs={effectEntry.effect?.durationMs}
+                                delayMs={effectEntry.effect?.delayMs}
+                                distancePx={effectEntry.effect?.distancePx}
+                                backOffsetXPx={effectEntry.effect?.backOffsetXPx}
+                                backOffsetYPx={effectEntry.effect?.backOffsetYPx}
+                                backTravelXPx={effectEntry.effect?.backTravelXPx}
+                                backTravelYPx={effectEntry.effect?.backTravelYPx}
+                                backScalePercent={effectEntry.effect?.backScalePercent}
+                                backRotationDeg={effectEntry.effect?.backRotationDeg}
+                                backBlurPx={effectEntry.effect?.backBlurPx}
+                                backOpacity={(Number(effectEntry.effect?.backOpacityPercent) || 38) / 100}
+                              />
+                            </div>
+                          );
+                        })}
+                      </>
+                    ) : shouldRenderHeaderFloatingEffect ? (
+                      <div className="absolute inset-0 flex items-stretch justify-center pointer-events-none">
+                        <div
+                          className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
+                          style={{
+                            ...(headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }),
+                            clipPath: 'inset(0 0 0 0)',
+                            WebkitClipPath: 'inset(0 0 0 0)',
+                            maskImage: 'linear-gradient(#fff, #fff)',
+                            WebkitMaskImage: 'linear-gradient(#fff, #fff)'
+                          }}
+                        >
+                          <ShowcaseFloatingImageEffect
+                            key={`showcase-header-floating-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
+                            image={resolveImageUrl(activeHeaderImageUrl)}
+                            alt={activeHeaderImageAlt}
+                            imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : 'w-full h-full object-contain object-bottom'}
+                            lockScaleEnabled={headerFloatingEffect?.lockScaleEnabled === true}
+                            alignX={headerFloatingEffect?.alignX}
+                            alignY={headerFloatingEffect?.alignY}
+                            offsetXPx={headerFloatingEffect?.offsetXPx}
+                            offsetYPx={headerFloatingEffect?.offsetYPx}
+                            durationMs={headerFloatingEffect?.durationMs}
+                            displayDelayMs={headerFloatingEffect?.displayDelayMs}
+                            translateXPx={headerFloatingEffect?.translateXPx}
+                            translateYPx={headerFloatingEffect?.translateYPx}
+                            rotationDeg={headerFloatingEffect?.rotationDeg}
+                            scalePercent={headerFloatingEffect?.scalePercent}
+                            complexMovementEnabled={headerFloatingEffect?.complexMovementEnabled === true}
+                          />
+                        </div>
+                      </div>
+                    ) : shouldRenderHeaderDepthEffect ? (
+                      <ShowcaseDepthImageEffect
+                        key={`showcase-header-depth-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
+                        frontImage={headerDepthEffect?.frontImage ? resolveImageUrl(headerDepthEffect.frontImage) : ''}
+                        backImage={headerDepthEffect?.backImage ? resolveImageUrl(headerDepthEffect.backImage) : ''}
+                        fallbackImage={resolveImageUrl(activeHeaderImageUrl)}
+                        alt={activeHeaderImageAlt}
+                        imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : 'w-full h-full object-contain object-bottom'}
+                        lockScaleEnabled={headerDepthEffect?.lockScaleEnabled !== false}
+                        alignX={headerDepthEffect?.alignX}
+                        alignY={headerDepthEffect?.alignY}
+                        offsetXPx={headerDepthEffect?.offsetXPx}
+                        offsetYPx={headerDepthEffect?.offsetYPx}
+                        durationMs={headerDepthEffect?.durationMs}
+                        delayMs={headerDepthEffect?.delayMs}
+                        distancePx={headerDepthEffect?.distancePx}
+                        backOffsetXPx={headerDepthEffect?.backOffsetXPx}
+                        backOffsetYPx={headerDepthEffect?.backOffsetYPx}
+                        backTravelXPx={headerDepthEffect?.backTravelXPx}
+                        backTravelYPx={headerDepthEffect?.backTravelYPx}
+                        backScalePercent={headerDepthEffect?.backScalePercent}
+                        backRotationDeg={headerDepthEffect?.backRotationDeg}
+                        backBlurPx={headerDepthEffect?.backBlurPx}
+                        backOpacity={(Number(headerDepthEffect?.backOpacityPercent) || 38) / 100}
+                      />
+                    ) : (
+                      <img
+                        src={resolveImageUrl(activeHeaderImageUrl)}
+                        alt={activeHeaderImageAlt}
+                        className={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : activeHeaderImageFitClass}
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
             {shouldShowActiveHeaderAltText ? (
               <p className="mt-1 text-center text-sm text-gray-500">{activeHeaderAltText}</p>
