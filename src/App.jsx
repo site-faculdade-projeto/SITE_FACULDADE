@@ -20,7 +20,7 @@ import PaymentSettings from '@/pages/admin/PaymentSettings';
 import AdminOrders from '@/pages/admin/Orders';
 import AdminCategories from '@/pages/admin/Categories';
 import ReviewsManager from '@/pages/admin/Reviews';
-import QAManager from '@/pages/admin/QAManager';
+import QAManager from '@/pages/admin/qamanager';
 import SalesCalculator from '@/pages/admin/SalesCalculator';
 import ContactMessages from '@/pages/admin/ContactMessages';
 import SearchTrendsManager from '@/pages/admin/SearchTrends';
