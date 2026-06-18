@@ -7,10 +7,28 @@ const clampNumber = (value, min, max, fallback) => {
   return Math.min(max, Math.max(min, numeric));
 };
 
+const pickResponsiveMedia = (desktopValue, mobileValue, useMobileMedia) => {
+  if (useMobileMedia && mobileValue) return mobileValue;
+  return desktopValue || '';
+};
+
 const ShowcaseDepthImageEffect = ({
+  frontMediaType = 'image',
   frontImage,
+  frontMobileImage = '',
+  frontVideoUrl = '',
+  frontMobileVideoUrl = '',
+  frontPosterUrl = '',
+  frontMobilePosterUrl = '',
+  backMediaType = 'image',
   backImage,
+  backMobileImage = '',
+  backVideoUrl = '',
+  backMobileVideoUrl = '',
+  backPosterUrl = '',
+  backMobilePosterUrl = '',
   fallbackImage,
+  useMobileMedia = false,
   alt,
   imageClassName = '',
   alignX = 'center',
@@ -34,10 +52,22 @@ const ShowcaseDepthImageEffect = ({
   onAnimationComplete
 }) => {
   const completionLockRef = useRef(false);
-  const normalizedFront = frontImage || fallbackImage || '';
-  const normalizedBack = backImage || normalizedFront || '';
+  const normalizedFrontMediaType = frontMediaType === 'video' ? 'video' : 'image';
+  const normalizedBackMediaType = backMediaType === 'video' ? 'video' : 'image';
+  const resolvedFrontImage = pickResponsiveMedia(frontImage, frontMobileImage, useMobileMedia) || fallbackImage || '';
+  const resolvedBackImage = pickResponsiveMedia(backImage, backMobileImage, useMobileMedia) || resolvedFrontImage || '';
+  const resolvedFrontVideoUrl = pickResponsiveMedia(frontVideoUrl, frontMobileVideoUrl, useMobileMedia);
+  const resolvedBackVideoUrl = pickResponsiveMedia(backVideoUrl, backMobileVideoUrl, useMobileMedia);
+  const resolvedFrontPosterUrl = pickResponsiveMedia(frontPosterUrl, frontMobilePosterUrl, useMobileMedia) || resolvedFrontImage;
+  const resolvedBackPosterUrl = pickResponsiveMedia(backPosterUrl, backMobilePosterUrl, useMobileMedia) || resolvedBackImage;
+  const hasFrontMedia = normalizedFrontMediaType === 'video'
+    ? Boolean(resolvedFrontVideoUrl || resolvedFrontPosterUrl)
+    : Boolean(resolvedFrontImage);
+  const hasBackMedia = normalizedBackMediaType === 'video'
+    ? Boolean(resolvedBackVideoUrl || resolvedBackPosterUrl)
+    : Boolean(resolvedBackImage);
 
-  if (!normalizedFront && !normalizedBack) {
+  if (!hasFrontMedia && !hasBackMedia) {
     return null;
   }
 
@@ -79,7 +109,7 @@ const ShowcaseDepthImageEffect = ({
       }}
       aria-hidden="true"
     >
-      {normalizedBack ? (
+      {hasBackMedia ? (
         <span
           className="showcase-depth-effect__layer showcase-depth-effect__layer--back"
           style={{
@@ -100,18 +130,34 @@ const ShowcaseDepthImageEffect = ({
               transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px) scale(${lockScaleEnabled ? (clampNumber(backScalePercent, 40, 220, 98.5) / 100) : 1})`
             }}
           >
-            <img
-              src={normalizedBack}
-              alt=""
-              className={`showcase-depth-effect__image ${imageClassName}`.trim()}
-              style={{ objectPosition }}
-              draggable={false}
-              loading="lazy"
-            />
+            {normalizedBackMediaType === 'video' ? (
+              <video
+                src={resolvedBackVideoUrl || undefined}
+                poster={resolvedBackPosterUrl || undefined}
+                aria-label=""
+                className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+                style={{ objectPosition }}
+                draggable={false}
+                autoPlay={!paused}
+                muted
+                loop
+                playsInline
+                preload="metadata"
+              />
+            ) : (
+              <img
+                src={resolvedBackImage}
+                alt=""
+                className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+                style={{ objectPosition }}
+                draggable={false}
+                loading="lazy"
+              />
+            )}
           </span>
         </span>
       ) : null}
-      {normalizedFront ? (
+      {hasFrontMedia ? (
         <span
           className="showcase-depth-effect__layer showcase-depth-effect__layer--front"
           style={{
@@ -127,14 +173,30 @@ const ShowcaseDepthImageEffect = ({
               transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px)`
             }}
           >
-            <img
-              src={normalizedFront}
-              alt={alt || ''}
-              className={`showcase-depth-effect__image ${imageClassName}`.trim()}
-              style={{ objectPosition }}
-              draggable={false}
-              loading="lazy"
-            />
+            {normalizedFrontMediaType === 'video' ? (
+              <video
+                src={resolvedFrontVideoUrl || undefined}
+                poster={resolvedFrontPosterUrl || undefined}
+                aria-label={alt || ''}
+                className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+                style={{ objectPosition }}
+                draggable={false}
+                autoPlay={!paused}
+                muted
+                loop
+                playsInline
+                preload="metadata"
+              />
+            ) : (
+              <img
+                src={resolvedFrontImage}
+                alt={alt || ''}
+                className={`showcase-depth-effect__image ${imageClassName}`.trim()}
+                style={{ objectPosition }}
+                draggable={false}
+                loading="lazy"
+              />
+            )}
           </span>
         </span>
       ) : null}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { AlertTriangle, ChevronDown, Package, Pause, Play, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Image as ImageIcon, Monitor, Package, Pause, Play, Plus, Save, Smartphone, Trash2, Upload, Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
@@ -115,8 +115,20 @@ const createDefaultBrandSlide = () => ({
 const createDefaultRoundDepthEffect = () => ({
   enabled: false,
   fillScreenWidth: false,
+  frontMediaType: 'image',
   frontImage: '',
+  frontMobileImage: '',
+  frontVideoUrl: '',
+  frontMobileVideoUrl: '',
+  frontPosterUrl: '',
+  frontMobilePosterUrl: '',
+  backMediaType: 'image',
   backImage: '',
+  backMobileImage: '',
+  backVideoUrl: '',
+  backMobileVideoUrl: '',
+  backPosterUrl: '',
+  backMobilePosterUrl: '',
   lockScaleEnabled: true,
   alignX: 'center',
   alignY: 'bottom',
@@ -137,6 +149,13 @@ const createDefaultRoundDepthEffect = () => ({
 
 const createDefaultRoundFloatingEffect = () => ({
   enabled: false,
+  mediaType: 'image',
+  image: '',
+  mobileImage: '',
+  videoUrl: '',
+  mobileVideoUrl: '',
+  posterUrl: '',
+  mobilePosterUrl: '',
   lockScaleEnabled: false,
   alignX: 'center',
   alignY: 'bottom',
@@ -214,8 +233,20 @@ const normalizeRoundImageOption = (value) => {
       ...(source.depthEffect || {}),
       enabled: source?.depthEffect?.enabled === true,
       fillScreenWidth: source?.depthEffect?.fillScreenWidth === true,
+      frontMediaType: source?.depthEffect?.frontMediaType === 'video' ? 'video' : 'image',
       frontImage: String(source?.depthEffect?.frontImage || ''),
+      frontMobileImage: String(source?.depthEffect?.frontMobileImage || ''),
+      frontVideoUrl: String(source?.depthEffect?.frontVideoUrl || ''),
+      frontMobileVideoUrl: String(source?.depthEffect?.frontMobileVideoUrl || ''),
+      frontPosterUrl: String(source?.depthEffect?.frontPosterUrl || ''),
+      frontMobilePosterUrl: String(source?.depthEffect?.frontMobilePosterUrl || ''),
+      backMediaType: source?.depthEffect?.backMediaType === 'video' ? 'video' : 'image',
       backImage: String(source?.depthEffect?.backImage || ''),
+      backMobileImage: String(source?.depthEffect?.backMobileImage || ''),
+      backVideoUrl: String(source?.depthEffect?.backVideoUrl || ''),
+      backMobileVideoUrl: String(source?.depthEffect?.backMobileVideoUrl || ''),
+      backPosterUrl: String(source?.depthEffect?.backPosterUrl || ''),
+      backMobilePosterUrl: String(source?.depthEffect?.backMobilePosterUrl || ''),
       lockScaleEnabled: source?.depthEffect?.lockScaleEnabled !== false,
       alignX: ['left', 'center', 'right'].includes(source?.depthEffect?.alignX) ? source.depthEffect.alignX : 'center',
       alignY: ['top', 'center', 'bottom'].includes(source?.depthEffect?.alignY) ? source.depthEffect.alignY : 'bottom',
@@ -237,6 +268,13 @@ const normalizeRoundImageOption = (value) => {
       ...createDefaultRoundFloatingEffect(),
       ...(source.floatingEffect || {}),
       enabled: source?.floatingEffect?.enabled === true,
+      mediaType: source?.floatingEffect?.mediaType === 'video' ? 'video' : 'image',
+      image: String(source?.floatingEffect?.image || ''),
+      mobileImage: String(source?.floatingEffect?.mobileImage || ''),
+      videoUrl: String(source?.floatingEffect?.videoUrl || ''),
+      mobileVideoUrl: String(source?.floatingEffect?.mobileVideoUrl || ''),
+      posterUrl: String(source?.floatingEffect?.posterUrl || ''),
+      mobilePosterUrl: String(source?.floatingEffect?.mobilePosterUrl || ''),
       lockScaleEnabled: source?.floatingEffect?.lockScaleEnabled === true,
       complexMovementEnabled: source?.floatingEffect?.complexMovementEnabled === true,
       alignX: ['left', 'center', 'right'].includes(source?.floatingEffect?.alignX) ? source.floatingEffect.alignX : 'center',
@@ -368,6 +406,12 @@ const clampFloat = (value, min, max, fallback) => {
   return Math.min(max, Math.max(min, num));
 };
 
+const capitalize = (value) => {
+  const text = String(value || '');
+  if (!text) return '';
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+};
+
 const normalizeTitleStyle = (value) => {
   const source = value || {};
   const fontWeight = clampInt(source.fontWeight, 400, 900, 700);
@@ -483,6 +527,8 @@ const CategoryShowcaseManager = () => {
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
   const [depthPreviewPlayback, setDepthPreviewPlayback] = useState({});
   const [floatingPreviewPlayback, setFloatingPreviewPlayback] = useState({});
+  const [depthPreviewMobileMode, setDepthPreviewMobileMode] = useState({});
+  const [floatingPreviewMobileMode, setFloatingPreviewMobileMode] = useState({});
 
   useEffect(() => {
     const source = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
@@ -723,6 +769,20 @@ const CategoryShowcaseManager = () => {
     });
   };
 
+  const toggleDepthPreviewMobileMode = (optionId) => {
+    setDepthPreviewMobileMode((prev) => ({
+      ...prev,
+      [optionId]: !(prev[optionId] === true)
+    }));
+  };
+
+  const toggleFloatingPreviewMobileMode = (optionId) => {
+    setFloatingPreviewMobileMode((prev) => ({
+      ...prev,
+      [optionId]: !(prev[optionId] === true)
+    }));
+  };
+
   const addBrandSlide = (showcaseId) => {
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
@@ -809,10 +869,34 @@ const CategoryShowcaseManager = () => {
       .map((entry) => toVisualPath(entry.image))
       .filter(Boolean);
     const roundDepthFrontPaths = normalizeRoundImageLinks(target.roundImageLinks).items
-      .map((entry) => toVisualPath(entry.depthEffect?.frontImage))
+      .flatMap((entry) => [
+        toVisualPath(entry.depthEffect?.frontImage),
+        toVisualPath(entry.depthEffect?.frontMobileImage),
+        toVisualPath(entry.depthEffect?.frontVideoUrl),
+        toVisualPath(entry.depthEffect?.frontMobileVideoUrl),
+        toVisualPath(entry.depthEffect?.frontPosterUrl),
+        toVisualPath(entry.depthEffect?.frontMobilePosterUrl)
+      ])
       .filter(Boolean);
     const roundDepthBackPaths = normalizeRoundImageLinks(target.roundImageLinks).items
-      .map((entry) => toVisualPath(entry.depthEffect?.backImage))
+      .flatMap((entry) => [
+        toVisualPath(entry.depthEffect?.backImage),
+        toVisualPath(entry.depthEffect?.backMobileImage),
+        toVisualPath(entry.depthEffect?.backVideoUrl),
+        toVisualPath(entry.depthEffect?.backMobileVideoUrl),
+        toVisualPath(entry.depthEffect?.backPosterUrl),
+        toVisualPath(entry.depthEffect?.backMobilePosterUrl)
+      ])
+      .filter(Boolean);
+    const roundFloatingPaths = normalizeRoundImageLinks(target.roundImageLinks).items
+      .flatMap((entry) => [
+        toVisualPath(entry.floatingEffect?.image),
+        toVisualPath(entry.floatingEffect?.mobileImage),
+        toVisualPath(entry.floatingEffect?.videoUrl),
+        toVisualPath(entry.floatingEffect?.mobileVideoUrl),
+        toVisualPath(entry.floatingEffect?.posterUrl),
+        toVisualPath(entry.floatingEffect?.mobilePosterUrl)
+      ])
       .filter(Boolean);
     const roundHeaderImagePaths = normalizeRoundImageLinks(target.roundImageLinks).items
       .map((entry) => toVisualPath(entry.headerImage))
@@ -829,6 +913,7 @@ const CategoryShowcaseManager = () => {
       ...roundImagePaths,
       ...roundDepthFrontPaths,
       ...roundDepthBackPaths,
+      ...roundFloatingPaths,
       ...roundHeaderImagePaths,
       ...roundVideoPaths
     ].filter(Boolean);
@@ -867,6 +952,92 @@ const CategoryShowcaseManager = () => {
         }
       };
     }));
+  };
+
+  const getRoundOptionById = (showcaseId, optionId) => {
+    const target = items.find((item) => item.id === showcaseId);
+    return normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId) || null;
+  };
+
+  const updateRoundFloatingEffect = (showcaseId, optionId, patch) => {
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    updateRoundImageOption(showcaseId, optionId, {
+      floatingEffect: {
+        ...createDefaultRoundFloatingEffect(),
+        ...(targetOption?.floatingEffect || {}),
+        ...patch
+      }
+    });
+  };
+
+  const updateRoundDepthEffect = (showcaseId, optionId, patch) => {
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    updateRoundImageOption(showcaseId, optionId, {
+      depthEffect: {
+        ...createDefaultRoundDepthEffect(),
+        ...(targetOption?.depthEffect || {}),
+        ...patch
+      }
+    });
+  };
+
+  const uploadRoundVisualAsset = async ({
+    showcaseId,
+    optionId,
+    file,
+    uploadKey,
+    payloadType,
+    previousPath,
+    kind = 'image',
+    onSuccess,
+    errorDescription
+  }) => {
+    if (!file) return;
+    const isVideo = kind === 'video';
+    const maxSizeBytes = isVideo ? 120 * 1024 * 1024 : 20 * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      toast({
+        title: 'Arquivo muito grande',
+        description: isVideo ? 'Limite de 120MB por vídeo.' : 'Limite de 20MB por imagem.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    setUploadingId(uploadKey);
+    try {
+      const payload = new FormData();
+      payload.append(isVideo ? 'video' : 'image', file);
+      payload.append('type', payloadType);
+      const response = await axios.post(isVideo ? '/api/upload/visual-video' : '/api/upload/visual', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      const uploadedUrl = extractUploadedFileUrl(response.data);
+      if (!response.data?.success || !uploadedUrl) {
+        throw new Error('Falha no upload');
+      }
+      onSuccess(uploadedUrl);
+      if (previousPath && previousPath !== uploadedUrl) {
+        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
+      }
+    } catch (error) {
+      toast({
+        title: 'Erro no upload',
+        description: error?.response?.data?.message || errorDescription,
+        variant: 'destructive'
+      });
+    } finally {
+      setUploadingId('');
+    }
+  };
+
+  const removeRoundVisualAsset = async (assetPath, onSuccess, errorLabel) => {
+    onSuccess();
+    if (!assetPath) return;
+    try {
+      await axios.delete('/api/upload/visual', { data: { path: assetPath } });
+    } catch (error) {
+      console.error(errorLabel, error);
+    }
   };
 
   const reorderRoundImageOption = (showcaseId, optionId, uiPosition) => {
@@ -933,210 +1104,148 @@ const CategoryShowcaseManager = () => {
   };
 
   const uploadRoundImageOption = async (showcaseId, optionId, file) => {
-    if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      toast({
-        title: 'Arquivo muito grande',
-        description: 'Limite de 20MB por imagem.',
-        variant: 'destructive'
-      });
-      return;
-    }
-    const target = items.find((item) => item.id === showcaseId);
-    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
-    const previousPath = toVisualPath(targetOption?.image);
-    setUploadingId(`round:${showcaseId}:${optionId}`);
-    try {
-      const payload = new FormData();
-      payload.append('image', file);
-      payload.append('type', 'category-showcase-round');
-      const response = await axios.post('/api/upload/visual', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      const uploadedUrl = extractUploadedFileUrl(response.data);
-      if (!response.data?.success || !uploadedUrl) {
-        throw new Error('Falha no upload');
-      }
-      updateRoundImageOption(showcaseId, optionId, { image: uploadedUrl });
-      if (previousPath && previousPath !== uploadedUrl) {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      }
-    } catch (error) {
-      toast({
-        title: 'Erro no upload',
-        description: error?.response?.data?.message || 'Erro ao enviar imagem redonda.',
-        variant: 'destructive'
-      });
-    } finally {
-      setUploadingId('');
-    }
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey: `round:${showcaseId}:${optionId}`,
+      payloadType: 'category-showcase-round',
+      previousPath: toVisualPath(targetOption?.image),
+      onSuccess: (uploadedUrl) => updateRoundImageOption(showcaseId, optionId, { image: uploadedUrl }),
+      errorDescription: 'Erro ao enviar imagem redonda.'
+    });
   };
 
   const uploadRoundVideoOption = async (showcaseId, optionId, file) => {
-    if (!file) return;
-    if (file.size > 120 * 1024 * 1024) {
-      toast({
-        title: 'Arquivo muito grande',
-        description: 'Limite de 120MB por vídeo.',
-        variant: 'destructive'
-      });
-      return;
-    }
-    const target = items.find((item) => item.id === showcaseId);
-    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
-    const previousPath = toVisualPath(targetOption?.video);
-    setUploadingId(`round-video:${showcaseId}:${optionId}`);
-    try {
-      const payload = new FormData();
-      payload.append('video', file);
-      payload.append('type', 'category-showcase-round-video');
-      const response = await axios.post('/api/upload/visual-video', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      const uploadedUrl = extractUploadedFileUrl(response.data);
-      if (!response.data?.success || !uploadedUrl) {
-        throw new Error('Falha no upload');
-      }
-      updateRoundImageOption(showcaseId, optionId, { video: uploadedUrl });
-      if (previousPath && previousPath !== uploadedUrl) {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      }
-    } catch (error) {
-      toast({
-        title: 'Erro no upload',
-        description: error?.response?.data?.message || 'Erro ao enviar vídeo do card retangular.',
-        variant: 'destructive'
-      });
-    } finally {
-      setUploadingId('');
-    }
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey: `round-video:${showcaseId}:${optionId}`,
+      payloadType: 'category-showcase-round-video',
+      previousPath: toVisualPath(targetOption?.video),
+      kind: 'video',
+      onSuccess: (uploadedUrl) => updateRoundImageOption(showcaseId, optionId, { video: uploadedUrl }),
+      errorDescription: 'Erro ao enviar vídeo do card retangular.'
+    });
   };
 
   const uploadRoundHeaderImageOption = async (showcaseId, optionId, file) => {
-    if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      toast({
-        title: 'Arquivo muito grande',
-        description: 'Limite de 20MB por imagem.',
-        variant: 'destructive'
-      });
-      return;
-    }
-    const target = items.find((item) => item.id === showcaseId);
-    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
-    const previousPath = toVisualPath(targetOption?.headerImage);
-    setUploadingId(`round-header:${showcaseId}:${optionId}`);
-    try {
-      const payload = new FormData();
-      payload.append('image', file);
-      payload.append('type', 'category-showcase-round');
-      const response = await axios.post('/api/upload/visual', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      const uploadedUrl = extractUploadedFileUrl(response.data);
-      if (!response.data?.success || !uploadedUrl) {
-        throw new Error('Falha no upload');
-      }
-      updateRoundImageOption(showcaseId, optionId, { headerImage: uploadedUrl });
-      if (previousPath && previousPath !== uploadedUrl) {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      }
-    } catch (error) {
-      toast({
-        title: 'Erro no upload',
-        description: error?.response?.data?.message || 'Erro ao enviar imagem de cabeçalho da opção.',
-        variant: 'destructive'
-      });
-    } finally {
-      setUploadingId('');
-    }
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey: `round-header:${showcaseId}:${optionId}`,
+      payloadType: 'category-showcase-round',
+      previousPath: toVisualPath(targetOption?.headerImage),
+      onSuccess: (uploadedUrl) => updateRoundImageOption(showcaseId, optionId, { headerImage: uploadedUrl }),
+      errorDescription: 'Erro ao enviar imagem de cabeçalho da opção.'
+    });
   };
 
   const uploadRoundDepthEffectImage = async (showcaseId, optionId, field, file) => {
-    if (!file) return;
     if (!['frontImage', 'backImage'].includes(field)) return;
-    if (file.size > 20 * 1024 * 1024) {
-      toast({
-        title: 'Arquivo muito grande',
-        description: 'Limite de 20MB por imagem.',
-        variant: 'destructive'
-      });
-      return;
-    }
-    const target = items.find((item) => item.id === showcaseId);
-    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
-    const previousPath = toVisualPath(targetOption?.depthEffect?.[field]);
+    const targetOption = getRoundOptionById(showcaseId, optionId);
     const uploadKey = `round-depth-${field === 'frontImage' ? 'front' : 'back'}:${showcaseId}:${optionId}`;
-    setUploadingId(uploadKey);
-    try {
-      const payload = new FormData();
-      payload.append('image', file);
-      payload.append('type', 'category-showcase-round');
-      const response = await axios.post('/api/upload/visual', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      const uploadedUrl = extractUploadedFileUrl(response.data);
-      if (!response.data?.success || !uploadedUrl) {
-        throw new Error('Falha no upload');
-      }
-      const currentDepthEffect = {
-        ...createDefaultRoundDepthEffect(),
-        ...(targetOption?.depthEffect || {})
-      };
-      updateRoundImageOption(showcaseId, optionId, {
-        depthEffect: {
-          ...currentDepthEffect,
-          enabled: true,
-          [field]: uploadedUrl
-        }
-      });
-      if (previousPath && previousPath !== uploadedUrl) {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      }
-    } catch (error) {
-      toast({
-        title: 'Erro no upload',
-        description: error?.response?.data?.message || 'Erro ao enviar imagem do efeito de profundidade.',
-        variant: 'destructive'
-      });
-    } finally {
-      setUploadingId('');
-    }
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey,
+      payloadType: 'category-showcase-round-depth-image',
+      previousPath: toVisualPath(targetOption?.depthEffect?.[field]),
+      onSuccess: (uploadedUrl) => updateRoundDepthEffect(showcaseId, optionId, { enabled: true, [field]: uploadedUrl }),
+      errorDescription: 'Erro ao enviar imagem do efeito de profundidade.'
+    });
+  };
+
+  const uploadRoundFloatingEffectAsset = async (showcaseId, optionId, field, kind, file) => {
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    const nextMediaType = field === 'image' || field === 'mobileImage' ? 'image' : 'video';
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey: `round-floating-${field}:${showcaseId}:${optionId}`,
+      payloadType: `category-showcase-floating-${kind}`,
+      previousPath: toVisualPath(targetOption?.floatingEffect?.[field]),
+      kind,
+      onSuccess: (uploadedUrl) => updateRoundFloatingEffect(showcaseId, optionId, {
+        enabled: true,
+        mediaType: nextMediaType,
+        [field]: uploadedUrl
+      }),
+      errorDescription: 'Erro ao enviar arquivo do efeito flutuante.'
+    });
+  };
+
+  const removeRoundFloatingEffectAsset = async (showcaseId, optionId, field) => {
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    const previousPath = toVisualPath(targetOption?.floatingEffect?.[field]);
+    await removeRoundVisualAsset(
+      previousPath,
+      () => updateRoundFloatingEffect(showcaseId, optionId, { [field]: '' }),
+      'Erro ao remover arquivo do efeito flutuante:'
+    );
+  };
+
+  const uploadRoundDepthEffectAsset = async (showcaseId, optionId, layer, field, kind, file) => {
+    if (!['front', 'back'].includes(layer)) return;
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    const fieldName = `${layer}${capitalize(field)}`;
+    const mediaTypeField = `${layer}MediaType`;
+    const nextMediaType = field === 'image' || field === 'mobileImage' ? 'image' : 'video';
+    await uploadRoundVisualAsset({
+      showcaseId,
+      optionId,
+      file,
+      uploadKey: `round-depth-${layer}-${field}:${showcaseId}:${optionId}`,
+      payloadType: `category-showcase-depth-${layer}-${kind}`,
+      previousPath: toVisualPath(targetOption?.depthEffect?.[fieldName]),
+      kind,
+      onSuccess: (uploadedUrl) => updateRoundDepthEffect(showcaseId, optionId, {
+        enabled: true,
+        [mediaTypeField]: nextMediaType,
+        [fieldName]: uploadedUrl
+      }),
+      errorDescription: 'Erro ao enviar arquivo do efeito de profundidade.'
+    });
+  };
+
+  const removeRoundDepthEffectAsset = async (showcaseId, optionId, layer, field) => {
+    if (!['front', 'back'].includes(layer)) return;
+    const targetOption = getRoundOptionById(showcaseId, optionId);
+    const fieldName = `${layer}${capitalize(field)}`;
+    const previousPath = toVisualPath(targetOption?.depthEffect?.[fieldName]);
+    await removeRoundVisualAsset(
+      previousPath,
+      () => updateRoundDepthEffect(showcaseId, optionId, { [fieldName]: '' }),
+      'Erro ao remover arquivo do efeito de profundidade:'
+    );
   };
 
   const removeRoundDepthEffectImage = async (showcaseId, optionId, field) => {
     if (!['frontImage', 'backImage'].includes(field)) return;
-    const target = items.find((item) => item.id === showcaseId);
-    const targetOption = normalizeRoundImageLinks(target?.roundImageLinks).items.find((entry) => entry.id === optionId);
+    const targetOption = getRoundOptionById(showcaseId, optionId);
     const previousPath = toVisualPath(targetOption?.depthEffect?.[field]);
-    const nextDepthEffect = {
-      ...createDefaultRoundDepthEffect(),
-      ...(targetOption?.depthEffect || {}),
-      [field]: ''
-    };
-    updateRoundImageOption(showcaseId, optionId, { depthEffect: nextDepthEffect });
-    if (previousPath) {
-      try {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      } catch (error) {
-        console.error('Erro ao remover imagem do efeito de profundidade:', error);
-      }
-    }
+    await removeRoundVisualAsset(
+      previousPath,
+      () => updateRoundDepthEffect(showcaseId, optionId, { [field]: '' }),
+      'Erro ao remover imagem do efeito de profundidade:'
+    );
   };
 
   const removeRoundVideoOption = async (showcaseId, optionId) => {
-    const target = items.find((item) => item.id === showcaseId);
-    const current = normalizeRoundImageLinks(target?.roundImageLinks);
-    const option = current.items.find((entry) => entry.id === optionId);
+    const option = getRoundOptionById(showcaseId, optionId);
     const previousPath = toVisualPath(option?.video);
-    updateRoundImageOption(showcaseId, optionId, { video: '' });
-    if (previousPath) {
-      try {
-        await axios.delete('/api/upload/visual', { data: { path: previousPath } });
-      } catch (error) {
-        console.error('Erro ao remover vídeo do card retangular:', error);
-      }
-    }
+    await removeRoundVisualAsset(
+      previousPath,
+      () => updateRoundImageOption(showcaseId, optionId, { video: '' }),
+      'Erro ao remover vídeo do card retangular:'
+    );
   };
 
   const removeRoundImageOption = async (showcaseId, optionId) => {
@@ -1146,8 +1255,28 @@ const CategoryShowcaseManager = () => {
     const previousPath = toVisualPath(option?.image);
     const previousVideoPath = toVisualPath(option?.video);
     const previousHeaderPath = toVisualPath(option?.headerImage);
-    const previousDepthFrontPath = toVisualPath(option?.depthEffect?.frontImage);
-    const previousDepthBackPath = toVisualPath(option?.depthEffect?.backImage);
+    const previousDepthPaths = [
+      option?.depthEffect?.frontImage,
+      option?.depthEffect?.frontMobileImage,
+      option?.depthEffect?.frontVideoUrl,
+      option?.depthEffect?.frontMobileVideoUrl,
+      option?.depthEffect?.frontPosterUrl,
+      option?.depthEffect?.frontMobilePosterUrl,
+      option?.depthEffect?.backImage,
+      option?.depthEffect?.backMobileImage,
+      option?.depthEffect?.backVideoUrl,
+      option?.depthEffect?.backMobileVideoUrl,
+      option?.depthEffect?.backPosterUrl,
+      option?.depthEffect?.backMobilePosterUrl
+    ].map(toVisualPath).filter(Boolean);
+    const previousFloatingPaths = [
+      option?.floatingEffect?.image,
+      option?.floatingEffect?.mobileImage,
+      option?.floatingEffect?.videoUrl,
+      option?.floatingEffect?.mobileVideoUrl,
+      option?.floatingEffect?.posterUrl,
+      option?.floatingEffect?.mobilePosterUrl
+    ].map(toVisualPath).filter(Boolean);
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
       const links = normalizeRoundImageLinks(item.roundImageLinks);
@@ -1180,18 +1309,18 @@ const CategoryShowcaseManager = () => {
         console.error('Erro ao remover imagem de cabeçalho da opção:', error);
       }
     }
-    if (previousDepthFrontPath) {
+    for (const previousDepthPath of previousDepthPaths) {
       try {
-        await axios.delete('/api/upload/visual', { data: { path: previousDepthFrontPath } });
+        await axios.delete('/api/upload/visual', { data: { path: previousDepthPath } });
       } catch (error) {
-        console.error('Erro ao remover imagem frontal do efeito de profundidade:', error);
+        console.error('Erro ao remover arquivo do efeito de profundidade:', error);
       }
     }
-    if (previousDepthBackPath) {
+    for (const previousFloatingPath of previousFloatingPaths) {
       try {
-        await axios.delete('/api/upload/visual', { data: { path: previousDepthBackPath } });
+        await axios.delete('/api/upload/visual', { data: { path: previousFloatingPath } });
       } catch (error) {
-        console.error('Erro ao remover imagem traseira do efeito de profundidade:', error);
+        console.error('Erro ao remover arquivo do efeito flutuante:', error);
       }
     }
   };
@@ -2296,12 +2425,39 @@ const CategoryShowcaseManager = () => {
                       const floatingPreviewState = floatingPreviewPlayback[entry.id] || { paused: false, version: 0 };
                       const isDepthPreviewPaused = depthPreviewState.paused === true;
                       const isFloatingPreviewPaused = floatingPreviewState.paused === true;
+                      const isDepthPreviewMobile = depthPreviewMobileMode[entry.id] === true;
+                      const isFloatingPreviewMobile = floatingPreviewMobileMode[entry.id] === true;
                       const isRoundOptionExpanded = Boolean(expandedRoundOptionCards[entry.id]);
                       const isDepthEffectExpanded = expandedRoundEffects[`${entry.id}:depth`] !== false;
                       const isFloatingEffectExpanded = expandedRoundEffects[`${entry.id}:floating`] !== false;
-                      const floatingPreviewImageUrl = entry.headerImage
-                        ? resolveImageUrl(entry.headerImage)
-                        : (entry.image ? resolveImageUrl(entry.image) : '');
+                      const floatingPreviewMediaType = floatingEffect.mediaType === 'video' ? 'video' : 'image';
+                      const floatingPreviewImageUrl = resolveImageUrl(floatingEffect.image || entry.headerImage || entry.image || '');
+                      const floatingPreviewMobileImageUrl = resolveImageUrl(floatingEffect.mobileImage || '');
+                      const floatingPreviewVideoUrl = resolveImageUrl(floatingEffect.videoUrl || '');
+                      const floatingPreviewMobileVideoUrl = resolveImageUrl(floatingEffect.mobileVideoUrl || '');
+                      const floatingPreviewPosterUrl = resolveImageUrl(floatingEffect.posterUrl || floatingEffect.image || entry.headerImage || entry.image || '');
+                      const floatingPreviewMobilePosterUrl = resolveImageUrl(floatingEffect.mobilePosterUrl || floatingEffect.mobileImage || '');
+                      const hasFloatingPreviewMedia = floatingPreviewMediaType === 'video'
+                        ? Boolean(floatingPreviewVideoUrl || floatingPreviewPosterUrl)
+                        : Boolean(floatingPreviewImageUrl);
+                      const depthFrontMediaType = depthEffect.frontMediaType === 'video' ? 'video' : 'image';
+                      const depthBackMediaType = depthEffect.backMediaType === 'video' ? 'video' : 'image';
+                      const depthFrontImageUrl = resolveImageUrl(depthEffect.frontImage || entry.image || '');
+                      const depthFrontMobileImageUrl = resolveImageUrl(depthEffect.frontMobileImage || '');
+                      const depthFrontVideoUrl = resolveImageUrl(depthEffect.frontVideoUrl || '');
+                      const depthFrontMobileVideoUrl = resolveImageUrl(depthEffect.frontMobileVideoUrl || '');
+                      const depthFrontPosterUrl = resolveImageUrl(depthEffect.frontPosterUrl || depthEffect.frontImage || entry.image || '');
+                      const depthFrontMobilePosterUrl = resolveImageUrl(depthEffect.frontMobilePosterUrl || depthEffect.frontMobileImage || '');
+                      const depthBackImageUrl = resolveImageUrl(depthEffect.backImage || depthEffect.frontImage || entry.image || '');
+                      const depthBackMobileImageUrl = resolveImageUrl(depthEffect.backMobileImage || '');
+                      const depthBackVideoUrl = resolveImageUrl(depthEffect.backVideoUrl || '');
+                      const depthBackMobileVideoUrl = resolveImageUrl(depthEffect.backMobileVideoUrl || '');
+                      const depthBackPosterUrl = resolveImageUrl(depthEffect.backPosterUrl || depthEffect.backImage || depthEffect.frontImage || entry.image || '');
+                      const depthBackMobilePosterUrl = resolveImageUrl(depthEffect.backMobilePosterUrl || depthEffect.backMobileImage || '');
+                      const hasDepthPreviewMedia = (
+                        (depthFrontMediaType === 'video' ? Boolean(depthFrontVideoUrl || depthFrontPosterUrl) : Boolean(depthFrontImageUrl))
+                        || (depthBackMediaType === 'video' ? Boolean(depthBackVideoUrl || depthBackPosterUrl) : Boolean(depthBackImageUrl))
+                      );
                       return (
                       <div key={entry.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
                         <button
@@ -2607,105 +2763,235 @@ const CategoryShowcaseManager = () => {
                                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
                                       <div className="flex items-center justify-between gap-2">
-                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem da frente</p>
-                                        {depthEffect.frontImage ? (
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Camada da frente</p>
+                                        {(depthEffect.frontImage || depthEffect.frontMobileImage || depthEffect.frontVideoUrl || depthEffect.frontMobileVideoUrl || depthEffect.frontPosterUrl || depthEffect.frontMobilePosterUrl) ? (
                                           <Button
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => removeRoundDepthEffectImage(item.id, entry.id, 'frontImage')}
+                                            onClick={async () => {
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'image');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobileImage');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'videoUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobileVideoUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'posterUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobilePosterUrl');
+                                            }}
                                             className="h-7 px-2 text-red-500 hover:bg-red-50 hover:text-red-600"
                                           >
                                             Remover
                                           </Button>
                                         ) : null}
                                       </div>
-                                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-depth-front:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                                          <Upload className="w-3.5 h-3.5" />
-                                          {uploadingId === `round-depth-front:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar'}
-                                          <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) => {
-                                              const file = e.target.files?.[0];
-                                              uploadRoundDepthEffectImage(item.id, entry.id, 'frontImage', file);
-                                              e.target.value = '';
-                                            }}
-                                          />
-                                        </label>
-                                      </div>
-                                      {depthEffect.frontImage ? (
-                                        <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
-                                          <img
-                                            src={resolveImageUrl(depthEffect.frontImage)}
-                                            alt={entry.alt || entry.label || `Frente ${roundIndex + 1}`}
-                                            className="mx-auto h-28 w-full rounded-lg object-contain"
-                                          />
+                                      <div className="mt-2 space-y-3">
+                                        <div className="flex gap-4">
+                                          <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="radio" name={`depth-front-media-type-${entry.id}`} value="image" checked={depthFrontMediaType === 'image'} onChange={() => updateRoundDepthEffect(item.id, entry.id, { frontMediaType: 'image' })} className="text-theme-primary focus:ring-theme-primary" />
+                                            <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> Imagem</span>
+                                          </label>
+                                          <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="radio" name={`depth-front-media-type-${entry.id}`} value="video" checked={depthFrontMediaType === 'video'} onChange={() => updateRoundDepthEffect(item.id, entry.id, { frontMediaType: 'video' })} className="text-theme-primary focus:ring-theme-primary" />
+                                            <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><Video className="w-3.5 h-3.5" /> Vídeo</span>
+                                          </label>
                                         </div>
-                                      ) : (
-                                        <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem principal da opção pode ser usada como frente.</p>
-                                      )}
+                                        {depthFrontMediaType === 'video' ? (
+                                          <>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-videoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-videoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo desktop'}
+                                                <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'videoUrl', 'video', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-mobileVideoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-mobileVideoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo mobile'}
+                                                <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobileVideoUrl', 'video', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-posterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-posterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster desktop'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'posterUrl', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-mobilePosterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-mobilePosterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster mobile'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobilePosterUrl', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                            </div>
+                                            {depthFrontVideoUrl || depthFrontPosterUrl ? (
+                                              <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                                <video src={depthFrontVideoUrl || undefined} poster={depthFrontPosterUrl || undefined} className="mx-auto h-28 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                              </div>
+                                            ) : (
+                                              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Envie o vídeo da frente e, se quiser, um poster desktop/mobile.</p>
+                                            )}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-image:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-image:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem desktop'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'image', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-front-mobileImage:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-front-mobileImage:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem mobile'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'front', 'mobileImage', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                            </div>
+                                            {depthFrontImageUrl ? (
+                                              <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                                <img src={depthFrontImageUrl} alt={entry.alt || entry.label || `Frente ${roundIndex + 1}`} className="mx-auto h-28 w-full rounded-lg object-contain" />
+                                              </div>
+                                            ) : (
+                                              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem principal da opção pode ser usada como frente.</p>
+                                            )}
+                                          </>
+                                        )}
+                                        {(depthFrontMobileImageUrl || depthFrontMobilePosterUrl || depthFrontMobileVideoUrl) ? (
+                                          <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-2 dark:border-gray-800 dark:bg-gray-900/50">
+                                            <p className="mb-1 text-[10px] text-gray-500">Prévia mobile</p>
+                                            {depthFrontMediaType === 'video' ? (
+                                              <video src={depthFrontMobileVideoUrl || depthFrontVideoUrl || undefined} poster={depthFrontMobilePosterUrl || depthFrontPosterUrl || undefined} className="mx-auto h-20 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                            ) : (
+                                              <img src={depthFrontMobileImageUrl} alt={`Frente mobile ${roundIndex + 1}`} className="mx-auto h-20 w-full rounded-lg object-contain" />
+                                            )}
+                                          </div>
+                                        ) : null}
+                                      </div>
                                     </div>
                                     <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
                                       <div className="flex items-center justify-between gap-2">
-                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem de trás</p>
-                                        {depthEffect.backImage ? (
+                                        <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Camada de trás</p>
+                                        {(depthEffect.backImage || depthEffect.backMobileImage || depthEffect.backVideoUrl || depthEffect.backMobileVideoUrl || depthEffect.backPosterUrl || depthEffect.backMobilePosterUrl) ? (
                                           <Button
                                             type="button"
                                             variant="ghost"
                                             size="sm"
-                                            onClick={() => removeRoundDepthEffectImage(item.id, entry.id, 'backImage')}
+                                            onClick={async () => {
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'image');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobileImage');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'videoUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobileVideoUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'posterUrl');
+                                              await removeRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobilePosterUrl');
+                                            }}
                                             className="h-7 px-2 text-red-500 hover:bg-red-50 hover:text-red-600"
                                           >
                                             Remover
                                           </Button>
                                         ) : null}
                                       </div>
-                                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                                        <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `round-depth-back:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                                          <Upload className="w-3.5 h-3.5" />
-                                          {uploadingId === `round-depth-back:${item.id}:${entry.id}` ? 'Enviando...' : 'Selecionar'}
-                                          <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(e) => {
-                                              const file = e.target.files?.[0];
-                                              uploadRoundDepthEffectImage(item.id, entry.id, 'backImage', file);
-                                              e.target.value = '';
-                                            }}
-                                          />
-                                        </label>
-                                      </div>
-                                      {depthEffect.backImage ? (
-                                        <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
-                                          <img
-                                            src={resolveImageUrl(depthEffect.backImage)}
-                                            alt={entry.alt || entry.label || `Fundo ${roundIndex + 1}`}
-                                            className="mx-auto h-28 w-full rounded-lg object-contain"
-                                          />
+                                      <div className="mt-2 space-y-3">
+                                        <div className="flex gap-4">
+                                          <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="radio" name={`depth-back-media-type-${entry.id}`} value="image" checked={depthBackMediaType === 'image'} onChange={() => updateRoundDepthEffect(item.id, entry.id, { backMediaType: 'image' })} className="text-theme-primary focus:ring-theme-primary" />
+                                            <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> Imagem</span>
+                                          </label>
+                                          <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="radio" name={`depth-back-media-type-${entry.id}`} value="video" checked={depthBackMediaType === 'video'} onChange={() => updateRoundDepthEffect(item.id, entry.id, { backMediaType: 'video' })} className="text-theme-primary focus:ring-theme-primary" />
+                                            <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><Video className="w-3.5 h-3.5" /> Vídeo</span>
+                                          </label>
                                         </div>
-                                      ) : (
-                                        <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem da frente sera reutilizada na camada traseira.</p>
-                                      )}
+                                        {depthBackMediaType === 'video' ? (
+                                          <>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-videoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-videoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo desktop'}
+                                                <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'videoUrl', 'video', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-mobileVideoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-mobileVideoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo mobile'}
+                                                <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobileVideoUrl', 'video', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-posterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-posterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster desktop'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'posterUrl', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-mobilePosterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-mobilePosterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster mobile'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobilePosterUrl', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                            </div>
+                                            {depthBackVideoUrl || depthBackPosterUrl ? (
+                                              <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                                <video src={depthBackVideoUrl || undefined} poster={depthBackPosterUrl || undefined} className="mx-auto h-28 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                              </div>
+                                            ) : (
+                                              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Envie o vídeo da camada de trás e, se quiser, um poster desktop/mobile.</p>
+                                            )}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-image:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-image:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem desktop'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'image', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                              <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-depth-back-mobileImage:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                                <Upload className="w-3.5 h-3.5" />
+                                                {uploadingId === `round-depth-back-mobileImage:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem mobile'}
+                                                <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundDepthEffectAsset(item.id, entry.id, 'back', 'mobileImage', 'image', file); e.target.value = ''; }} />
+                                              </label>
+                                            </div>
+                                            {depthBackImageUrl ? (
+                                              <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                                <img src={depthBackImageUrl} alt={entry.alt || entry.label || `Fundo ${roundIndex + 1}`} className="mx-auto h-28 w-full rounded-lg object-contain" />
+                                              </div>
+                                            ) : (
+                                              <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">Se deixar vazio, a imagem da frente será reutilizada na camada traseira.</p>
+                                            )}
+                                          </>
+                                        )}
+                                        {(depthBackMobileImageUrl || depthBackMobilePosterUrl || depthBackMobileVideoUrl) ? (
+                                          <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-2 dark:border-gray-800 dark:bg-gray-900/50">
+                                            <p className="mb-1 text-[10px] text-gray-500">Prévia mobile</p>
+                                            {depthBackMediaType === 'video' ? (
+                                              <video src={depthBackMobileVideoUrl || depthBackVideoUrl || undefined} poster={depthBackMobilePosterUrl || depthBackPosterUrl || undefined} className="mx-auto h-20 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                            ) : (
+                                              <img src={depthBackMobileImageUrl} alt={`Fundo mobile ${roundIndex + 1}`} className="mx-auto h-20 w-full rounded-lg object-contain" />
+                                            )}
+                                          </div>
+                                        ) : null}
+                                      </div>
                                     </div>
                                   </div>
-                                  {depthEffect.enabled && (depthEffect.frontImage || depthEffect.backImage || entry.image) ? (
+                                  {depthEffect.enabled && hasDepthPreviewMedia ? (
                                     <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
                                       <div className="flex items-center justify-between gap-2">
                                         <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Previa do efeito</p>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() => toggleDepthPreviewPlayback(entry.id)}
-                                          className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
-                                        >
-                                          {isDepthPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                                          {isDepthPreviewPaused ? 'Play' : 'Pause'}
-                                        </Button>
+                                        <div className="flex items-center gap-1.5">
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => toggleDepthPreviewMobileMode(entry.id)}
+                                            className={`h-8 gap-1.5 px-2 text-[11px] ${
+                                              isDepthPreviewMobile
+                                                ? 'border-theme-primary/40 bg-theme-primary/10 text-theme-primary hover:bg-theme-primary/15'
+                                                : 'border-gray-200 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+                                            }`}
+                                          >
+                                            {isDepthPreviewMobile ? <Smartphone className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
+                                            {isDepthPreviewMobile ? 'Mobile' : 'Desktop'}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => toggleDepthPreviewPlayback(entry.id)}
+                                            className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
+                                          >
+                                            {isDepthPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                                            {isDepthPreviewPaused ? 'Play' : 'Pause'}
+                                          </Button>
+                                        </div>
                                       </div>
                                       <div
                                         className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
@@ -2713,8 +2999,20 @@ const CategoryShowcaseManager = () => {
                                       >
                                         <ShowcaseDepthImageEffect
                                           key={`depth-preview-${entry.id}-${depthPreviewState.version}`}
-                                          frontImage={depthEffect.frontImage ? resolveImageUrl(depthEffect.frontImage) : ''}
-                                          backImage={depthEffect.backImage ? resolveImageUrl(depthEffect.backImage) : ''}
+                                          frontMediaType={depthFrontMediaType}
+                                          frontImage={depthFrontImageUrl}
+                                          frontMobileImage={depthFrontMobileImageUrl}
+                                          frontVideoUrl={depthFrontVideoUrl}
+                                          frontMobileVideoUrl={depthFrontMobileVideoUrl}
+                                          frontPosterUrl={depthFrontPosterUrl}
+                                          frontMobilePosterUrl={depthFrontMobilePosterUrl}
+                                          backMediaType={depthBackMediaType}
+                                          backImage={depthBackImageUrl}
+                                          backMobileImage={depthBackMobileImageUrl}
+                                          backVideoUrl={depthBackVideoUrl}
+                                          backMobileVideoUrl={depthBackMobileVideoUrl}
+                                          backPosterUrl={depthBackPosterUrl}
+                                          backMobilePosterUrl={depthBackMobilePosterUrl}
                                           fallbackImage={entry.image ? resolveImageUrl(entry.image) : ''}
                                           alt={entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
                                           lockScaleEnabled={depthEffect.lockScaleEnabled !== false}
@@ -2736,6 +3034,7 @@ const CategoryShowcaseManager = () => {
                                           backRotationDeg={depthEffect.backRotationDeg}
                                           backBlurPx={depthEffect.backBlurPx}
                                           backOpacity={(Number(depthEffect.backOpacityPercent) || ROUND_DEPTH_BACK_OPACITY_FALLBACK) / 100}
+                                          useMobileMedia={isDepthPreviewMobile}
                                           paused={isDepthPreviewPaused}
                                           onAnimationComplete={() => handleDepthPreviewAnimationComplete(entry.id)}
                                         />
@@ -3164,7 +3463,7 @@ const CategoryShowcaseManager = () => {
                             <div className="mt-3 flex flex-col gap-3">
                               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                                 <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                  Mantem a imagem do cabecalho em movimento suave, infinito e alternado usando os eixos X e Y.
+                                  Usa uma midia exclusiva do efeito flutuante, com versoes separadas para desktop e mobile.
                                 </p>
                                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                                   <input
@@ -3188,39 +3487,138 @@ const CategoryShowcaseManager = () => {
                                 <div className="space-y-3 min-w-0">
                                   <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
                                     <div className="flex items-center justify-between gap-2">
-                                      <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Imagem usada no efeito</p>
+                                      <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Midia exclusiva do efeito</p>
+                                      {(floatingEffect.image || floatingEffect.mobileImage || floatingEffect.videoUrl || floatingEffect.mobileVideoUrl || floatingEffect.posterUrl || floatingEffect.mobilePosterUrl) ? (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={async () => {
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'image');
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'mobileImage');
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'videoUrl');
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'mobileVideoUrl');
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'posterUrl');
+                                            await removeRoundFloatingEffectAsset(item.id, entry.id, 'mobilePosterUrl');
+                                          }}
+                                          className="h-7 px-2 text-red-500 hover:bg-red-50 hover:text-red-600"
+                                        >
+                                          Remover
+                                        </Button>
+                                      ) : null}
                                     </div>
-                                    <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
-                                      Usa a imagem de cabecalho desta opcao e, se ela estiver vazia, reaproveita a imagem principal.
-                                    </p>
-                                    {floatingPreviewImageUrl ? (
-                                      <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
-                                        <img
-                                          src={floatingPreviewImageUrl}
-                                          alt={entry.headerImageAlt || entry.alt || entry.label || `Flutuante ${roundIndex + 1}`}
-                                          className="mx-auto h-28 w-full rounded-lg object-contain"
-                                        />
+                                    <div className="mt-2 space-y-3">
+                                      <div className="flex gap-4">
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                          <input type="radio" name={`floating-media-type-${entry.id}`} value="image" checked={floatingPreviewMediaType === 'image'} onChange={() => updateRoundFloatingEffect(item.id, entry.id, { mediaType: 'image' })} className="text-theme-primary focus:ring-theme-primary" />
+                                          <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> Imagem</span>
+                                        </label>
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                          <input type="radio" name={`floating-media-type-${entry.id}`} value="video" checked={floatingPreviewMediaType === 'video'} onChange={() => updateRoundFloatingEffect(item.id, entry.id, { mediaType: 'video' })} className="text-theme-primary focus:ring-theme-primary" />
+                                          <span className="text-xs text-gray-700 dark:text-gray-300 flex items-center gap-1"><Video className="w-3.5 h-3.5" /> Vídeo</span>
+                                        </label>
                                       </div>
-                                    ) : (
-                                      <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
-                                        Envie uma imagem de cabecalho ou mantenha a imagem principal da opcao para visualizar o efeito.
-                                      </p>
-                                    )}
+                                      {floatingPreviewMediaType === 'video' ? (
+                                        <>
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-videoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-videoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo desktop'}
+                                              <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'videoUrl', 'video', file); e.target.value = ''; }} />
+                                            </label>
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-mobileVideoUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-mobileVideoUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Vídeo mobile'}
+                                              <input type="file" accept="video/mp4,video/webm,video/ogg" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'mobileVideoUrl', 'video', file); e.target.value = ''; }} />
+                                            </label>
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-posterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-posterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster desktop'}
+                                              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'posterUrl', 'image', file); e.target.value = ''; }} />
+                                            </label>
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-mobilePosterUrl:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-mobilePosterUrl:${item.id}:${entry.id}` ? 'Enviando...' : 'Poster mobile'}
+                                              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'mobilePosterUrl', 'image', file); e.target.value = ''; }} />
+                                            </label>
+                                          </div>
+                                          {floatingPreviewVideoUrl || floatingPreviewPosterUrl ? (
+                                            <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                              <video src={floatingPreviewVideoUrl || undefined} poster={floatingPreviewPosterUrl || undefined} className="mx-auto h-28 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                            </div>
+                                          ) : (
+                                            <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
+                                              Envie o vídeo desktop/mobile e, se quiser, posters separados para cada tela.
+                                            </p>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-image:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-image:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem desktop'}
+                                              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'image', 'image', file); e.target.value = ''; }} />
+                                            </label>
+                                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border ${uploadingId === `round-floating-mobileImage:${item.id}:${entry.id}` ? 'opacity-60 pointer-events-none' : 'hover:border-theme-primary/30'}`}>
+                                              <Upload className="w-3.5 h-3.5" />
+                                              {uploadingId === `round-floating-mobileImage:${item.id}:${entry.id}` ? 'Enviando...' : 'Imagem mobile'}
+                                              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; uploadRoundFloatingEffectAsset(item.id, entry.id, 'mobileImage', 'image', file); e.target.value = ''; }} />
+                                            </label>
+                                          </div>
+                                          {floatingPreviewImageUrl ? (
+                                            <div className="mt-3 rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900">
+                                              <img src={floatingPreviewImageUrl} alt={entry.headerImageAlt || entry.alt || entry.label || `Flutuante ${roundIndex + 1}`} className="mx-auto h-28 w-full rounded-lg object-contain" />
+                                            </div>
+                                          ) : (
+                                            <p className="mt-3 text-[11px] text-gray-500 dark:text-gray-400">
+                                              Envie uma imagem exclusiva para o efeito flutuante.
+                                            </p>
+                                          )}
+                                        </>
+                                      )}
+                                      {(floatingPreviewMobileImageUrl || floatingPreviewMobilePosterUrl || floatingPreviewMobileVideoUrl) ? (
+                                        <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-2 dark:border-gray-800 dark:bg-gray-900/50">
+                                          <p className="mb-1 text-[10px] text-gray-500">Prévia mobile</p>
+                                          {floatingPreviewMediaType === 'video' ? (
+                                            <video src={floatingPreviewMobileVideoUrl || floatingPreviewVideoUrl || undefined} poster={floatingPreviewMobilePosterUrl || floatingPreviewPosterUrl || undefined} className="mx-auto h-20 w-full rounded-lg object-contain" muted playsInline loop preload="metadata" />
+                                          ) : (
+                                            <img src={floatingPreviewMobileImageUrl} alt={`Flutuante mobile ${roundIndex + 1}`} className="mx-auto h-20 w-full rounded-lg object-contain" />
+                                          )}
+                                        </div>
+                                      ) : null}
+                                    </div>
                                   </div>
-                                  {floatingEffect.enabled && floatingPreviewImageUrl ? (
+                                  {floatingEffect.enabled && hasFloatingPreviewMedia ? (
                                     <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950/60">
                                       <div className="flex items-center justify-between gap-2">
                                         <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Previa do efeito</p>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() => toggleFloatingPreviewPlayback(entry.id)}
-                                          className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
-                                        >
-                                          {isFloatingPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                                          {isFloatingPreviewPaused ? 'Play' : 'Pause'}
-                                        </Button>
+                                        <div className="flex items-center gap-1.5">
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => toggleFloatingPreviewMobileMode(entry.id)}
+                                            className={`h-8 gap-1.5 px-2 text-[11px] ${
+                                              isFloatingPreviewMobile
+                                                ? 'border-theme-primary/40 bg-theme-primary/10 text-theme-primary hover:bg-theme-primary/15'
+                                                : 'border-gray-200 text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+                                            }`}
+                                          >
+                                            {isFloatingPreviewMobile ? <Smartphone className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
+                                            {isFloatingPreviewMobile ? 'Mobile' : 'Desktop'}
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => toggleFloatingPreviewPlayback(entry.id)}
+                                            className="h-8 gap-1.5 px-2 text-[11px] border-theme-primary/30 text-theme-primary hover:bg-theme-primary/5"
+                                          >
+                                            {isFloatingPreviewPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                                            {isFloatingPreviewPaused ? 'Play' : 'Pause'}
+                                          </Button>
+                                        </div>
                                       </div>
                                       <div
                                         className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
@@ -3228,7 +3626,13 @@ const CategoryShowcaseManager = () => {
                                       >
                                         <ShowcaseFloatingImageEffect
                                           key={`floating-preview-${entry.id}-${floatingPreviewState.version}`}
+                                          mediaType={floatingPreviewMediaType}
                                           image={floatingPreviewImageUrl}
+                                          mobileImage={floatingPreviewMobileImageUrl}
+                                          videoUrl={floatingPreviewVideoUrl}
+                                          mobileVideoUrl={floatingPreviewMobileVideoUrl}
+                                          posterUrl={floatingPreviewPosterUrl}
+                                          mobilePosterUrl={floatingPreviewMobilePosterUrl}
                                           alt={entry.headerImageAlt || entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
                                           lockScaleEnabled={floatingEffect.lockScaleEnabled === true}
                                           alignX={floatingEffect.alignX}
@@ -3245,13 +3649,14 @@ const CategoryShowcaseManager = () => {
                                           rotationDeg={floatingEffect.rotationDeg}
                                           scalePercent={floatingEffect.scalePercent}
                                           complexMovementEnabled={floatingEffect.complexMovementEnabled === true}
+                                          useMobileMedia={isFloatingPreviewMobile}
                                           paused={isFloatingPreviewPaused}
                                         />
                                       </div>
                                     </div>
                                   ) : (
                                     <div className="rounded-lg border border-dashed border-gray-200 bg-white/70 p-3 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-400">
-                                      Ative o efeito e mantenha pelo menos uma imagem disponivel para visualizar a animacao flutuante neste bloco.
+                                      Ative o efeito e envie pelo menos uma mídia exclusiva para visualizar a animação flutuante neste bloco.
                                     </div>
                                   )}
                                 </div>

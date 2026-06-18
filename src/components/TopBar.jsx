@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Truck, CreditCard, Tag, Percent, Star, Heart, Bell, Gift } from 'lucide-react';
 import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 
 const ICON_MAP = {
   Truck,
@@ -17,16 +18,6 @@ const ICON_MAP = {
 const TopBar = () => {
   const { settings } = useData();
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [mobileBreakpointPx, setMobileBreakpointPx] = useState(1023);
-  const [scaleViewportBreakpointPx, setScaleViewportBreakpointPx] = useState(1023);
-  const [isSmallViewport, setIsSmallViewport] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(max-width: 1023px)').matches;
-  });
-  const [shouldApplyScaleByViewport, setShouldApplyScaleByViewport] = useState(() => {
-    if (typeof window === 'undefined') return true;
-    return window.matchMedia('(max-width: 1023px)').matches;
-  });
   const isIconUrl = (value) => {
     if (!value) return false;
     return value.startsWith('http://') || value.startsWith('https://') || value.startsWith('/');
@@ -124,23 +115,20 @@ const TopBar = () => {
   const topBarScaleViewportBreakpoint = Number.isFinite(Number(background?.scaleViewportBreakpoint))
     ? Math.max(360, Math.min(3840, Number(background.scaleViewportBreakpoint)))
     : 1023;
+  const mobileBreakpointPx = Number.isFinite(Number(background?.mobileBreakpoint))
+    ? Math.max(360, Math.min(1920, Number(background.mobileBreakpoint)))
+    : 1023;
+  const scaleViewportBreakpointPx = Number.isFinite(Number(background?.scaleViewportBreakpoint))
+    ? Math.max(360, Math.min(3840, Number(background.scaleViewportBreakpoint)))
+    : 1023;
+  const isSmallViewport = useResponsiveViewport(mobileBreakpointPx);
+  const viewportMatchesScaleBreakpoint = useResponsiveViewport(scaleViewportBreakpointPx);
+  const shouldApplyScaleByViewport = topBarScaleByViewport ? viewportMatchesScaleBreakpoint : true;
   const shouldLockBackgroundWidth = topBarScaleByViewport && !shouldApplyScaleByViewport;
   const effectiveBackgroundScale = topBarScaleByViewport
     ? (shouldApplyScaleByViewport ? topBarBackgroundScale : 100)
     : topBarBackgroundScale;
   const slideInterval = Number.isFinite(Number(background?.slideInterval)) ? Number(background.slideInterval) : 6;
-  useEffect(() => {
-    const nextBreakpoint = Number.isFinite(Number(background?.mobileBreakpoint))
-      ? Math.max(360, Math.min(1920, Number(background.mobileBreakpoint)))
-      : 1023;
-    setMobileBreakpointPx(nextBreakpoint);
-  }, [background?.mobileBreakpoint]);
-  useEffect(() => {
-    const nextBreakpoint = Number.isFinite(Number(background?.scaleViewportBreakpoint))
-      ? Math.max(360, Math.min(3840, Number(background.scaleViewportBreakpoint)))
-      : 1023;
-    setScaleViewportBreakpointPx(nextBreakpoint);
-  }, [background?.scaleViewportBreakpoint]);
   const selectedBackgroundImage = useMemo(() => {
     const mobileImage = String(background?.mobileImage || '').trim();
     if (isSmallViewport && mobileImage) return mobileImage;
@@ -161,35 +149,6 @@ const TopBar = () => {
   useEffect(() => {
     setActiveSlideIndex(0);
   }, [slides.length]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mediaQuery = window.matchMedia(`(max-width: ${mobileBreakpointPx}px)`);
-    const syncViewport = () => setIsSmallViewport(mediaQuery.matches);
-    syncViewport();
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', syncViewport);
-      return () => mediaQuery.removeEventListener('change', syncViewport);
-    }
-    mediaQuery.addListener(syncViewport);
-    return () => mediaQuery.removeListener(syncViewport);
-  }, [mobileBreakpointPx]);
-  useEffect(() => {
-    if (!topBarScaleByViewport) {
-      setShouldApplyScaleByViewport(true);
-      return undefined;
-    }
-    if (typeof window === 'undefined') return undefined;
-    const mediaQuery = window.matchMedia(`(max-width: ${scaleViewportBreakpointPx}px)`);
-    const syncViewport = () => setShouldApplyScaleByViewport(mediaQuery.matches);
-    syncViewport();
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', syncViewport);
-      return () => mediaQuery.removeEventListener('change', syncViewport);
-    }
-    mediaQuery.addListener(syncViewport);
-    return () => mediaQuery.removeListener(syncViewport);
-  }, [topBarScaleByViewport, scaleViewportBreakpointPx]);
 
   useEffect(() => {
     if (slides.length <= 1) return undefined;

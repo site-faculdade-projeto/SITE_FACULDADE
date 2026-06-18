@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
+import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 
 const ShowcasePage = () => {
   const HEADER_HEIGHT_MIN = 120;
@@ -26,6 +27,7 @@ const ShowcasePage = () => {
   const { cartItems, cartItemsCount, isCartOpen, setIsCartOpen, addToCart, updateCartQuantity, removeFromCart, clearCart } = useCart();
   const [sortBy, setSortBy] = useState('newest');
   const [headerVisualAspectRatio, setHeaderVisualAspectRatio] = useState(null);
+  const isMobileViewport = useResponsiveViewport(767);
 
   const showcase = useMemo(() => {
     const allShowcases = Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [];
@@ -64,7 +66,15 @@ const ShowcasePage = () => {
         const floatingEffect = entry?.floatingEffect || null;
         const depthEffect = entry?.depthEffect || null;
         const fallbackImage = entry?.headerImage || entry?.image || '';
-        if (floatingEffect?.enabled === true && fallbackImage) {
+        if (floatingEffect?.enabled === true && (
+          floatingEffect?.image
+          || floatingEffect?.mobileImage
+          || floatingEffect?.videoUrl
+          || floatingEffect?.mobileVideoUrl
+          || floatingEffect?.posterUrl
+          || floatingEffect?.mobilePosterUrl
+          || fallbackImage
+        )) {
           return {
             key: `floating-${entry?.id || index}`,
             type: 'floating',
@@ -73,7 +83,21 @@ const ShowcasePage = () => {
             effect: floatingEffect
           };
         }
-        if (depthEffect?.enabled === true && (depthEffect?.frontImage || depthEffect?.backImage || fallbackImage)) {
+        if (depthEffect?.enabled === true && (
+          depthEffect?.frontImage
+          || depthEffect?.frontMobileImage
+          || depthEffect?.frontVideoUrl
+          || depthEffect?.frontMobileVideoUrl
+          || depthEffect?.frontPosterUrl
+          || depthEffect?.frontMobilePosterUrl
+          || depthEffect?.backImage
+          || depthEffect?.backMobileImage
+          || depthEffect?.backVideoUrl
+          || depthEffect?.backMobileVideoUrl
+          || depthEffect?.backPosterUrl
+          || depthEffect?.backMobilePosterUrl
+          || fallbackImage
+        )) {
           return {
             key: `depth-${entry?.id || index}`,
             type: 'depth',
@@ -187,6 +211,45 @@ const ShowcasePage = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
+  const buildEffectMedia = ({
+    mediaType,
+    image,
+    mobileImage,
+    videoUrl,
+    mobileVideoUrl,
+    posterUrl,
+    mobilePosterUrl,
+    fallbackImage = ''
+  }) => {
+    const normalizedMediaType = mediaType === 'video' ? 'video' : 'image';
+    const resolvedImage = resolveImageUrl(image || fallbackImage || '');
+    const resolvedMobileImage = resolveImageUrl(mobileImage || '');
+    const resolvedVideoUrl = resolveImageUrl(videoUrl || '');
+    const resolvedMobileVideoUrl = resolveImageUrl(mobileVideoUrl || '');
+    const resolvedPosterUrl = resolveImageUrl(posterUrl || image || fallbackImage || '');
+    const resolvedMobilePosterUrl = resolveImageUrl(mobilePosterUrl || mobileImage || '');
+    const activeImage = isMobileViewport && resolvedMobileImage ? resolvedMobileImage : resolvedImage;
+    const activeVideoUrl = isMobileViewport && resolvedMobileVideoUrl ? resolvedMobileVideoUrl : resolvedVideoUrl;
+    const activePosterUrl = isMobileViewport && resolvedMobilePosterUrl ? resolvedMobilePosterUrl : resolvedPosterUrl;
+    return {
+      mediaType: normalizedMediaType,
+      image: resolvedImage,
+      mobileImage: resolvedMobileImage,
+      videoUrl: resolvedVideoUrl,
+      mobileVideoUrl: resolvedMobileVideoUrl,
+      posterUrl: resolvedPosterUrl,
+      mobilePosterUrl: resolvedMobilePosterUrl,
+      activeImage,
+      activeVideoUrl,
+      activePosterUrl,
+      hasRenderableMedia: normalizedMediaType === 'video'
+        ? Boolean(activeVideoUrl || activePosterUrl)
+        : Boolean(activeImage),
+      visualSourceUrl: normalizedMediaType === 'video'
+        ? (activePosterUrl || activeImage || resolvedPosterUrl || resolvedImage)
+        : (activeImage || resolvedImage)
+    };
+  };
   const activeHeaderImageUrl = headerSourceRoundItem?.headerImage || showcase.titleImage || headerSourceRoundItem?.image || '';
   const activeHeaderImageAlt = headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || showcase.titleImageAlt || showcaseName || 'Cabeçalho da vitrine';
   const activeHeaderImageHeight = Number.isFinite(Number(headerSourceRoundItem?.headerImageHeightPx))
@@ -198,15 +261,69 @@ const ShowcasePage = () => {
     || null;
   const headerFloatingEffect = headerSourceRoundItem?.floatingEffect || null;
   const headerDepthEffect = headerSourceRoundItem?.depthEffect || null;
+  const headerFloatingMedia = buildEffectMedia({
+    mediaType: headerFloatingEffect?.mediaType,
+    image: headerFloatingEffect?.image,
+    mobileImage: headerFloatingEffect?.mobileImage,
+    videoUrl: headerFloatingEffect?.videoUrl,
+    mobileVideoUrl: headerFloatingEffect?.mobileVideoUrl,
+    posterUrl: headerFloatingEffect?.posterUrl,
+    mobilePosterUrl: headerFloatingEffect?.mobilePosterUrl,
+    fallbackImage: activeHeaderImageUrl
+  });
+  const headerDepthFrontMedia = buildEffectMedia({
+    mediaType: headerDepthEffect?.frontMediaType,
+    image: headerDepthEffect?.frontImage,
+    mobileImage: headerDepthEffect?.frontMobileImage,
+    videoUrl: headerDepthEffect?.frontVideoUrl,
+    mobileVideoUrl: headerDepthEffect?.frontMobileVideoUrl,
+    posterUrl: headerDepthEffect?.frontPosterUrl,
+    mobilePosterUrl: headerDepthEffect?.frontMobilePosterUrl,
+    fallbackImage: activeHeaderImageUrl
+  });
+  const headerDepthBackMedia = buildEffectMedia({
+    mediaType: headerDepthEffect?.backMediaType,
+    image: headerDepthEffect?.backImage,
+    mobileImage: headerDepthEffect?.backMobileImage,
+    videoUrl: headerDepthEffect?.backVideoUrl,
+    mobileVideoUrl: headerDepthEffect?.backMobileVideoUrl,
+    posterUrl: headerDepthEffect?.backPosterUrl,
+    mobilePosterUrl: headerDepthEffect?.backMobilePosterUrl,
+    fallbackImage: headerDepthEffect?.frontImage || activeHeaderImageUrl
+  });
   const shouldUseFullWidthHeaderImage = headerEffectEntries.some((entry) => entry?.entry?.headerImageFullWidth === true || entry?.effect?.fillScreenWidth === true)
     || headerSourceRoundItem?.headerImageFullWidth === true
     || headerDepthEffect?.fillScreenWidth === true;
   const headerVisualSourceUrl = resolveImageUrl(
     primaryHeaderStageEntry?.type === 'depth'
-      ? (primaryHeaderStageEntry?.effect?.frontImage || primaryHeaderStageEntry?.image || primaryHeaderStageEntry?.effect?.backImage || activeHeaderImageUrl || '')
-      : (headerDepthEffect?.frontImage || activeHeaderImageUrl || primaryHeaderStageEntry?.image || headerDepthEffect?.backImage || '')
+      ? (
+        buildEffectMedia({
+          mediaType: primaryHeaderStageEntry?.effect?.frontMediaType,
+          image: primaryHeaderStageEntry?.effect?.frontImage,
+          mobileImage: primaryHeaderStageEntry?.effect?.frontMobileImage,
+          videoUrl: primaryHeaderStageEntry?.effect?.frontVideoUrl,
+          mobileVideoUrl: primaryHeaderStageEntry?.effect?.frontMobileVideoUrl,
+          posterUrl: primaryHeaderStageEntry?.effect?.frontPosterUrl,
+          mobilePosterUrl: primaryHeaderStageEntry?.effect?.frontMobilePosterUrl,
+          fallbackImage: primaryHeaderStageEntry?.image || activeHeaderImageUrl || primaryHeaderStageEntry?.effect?.backImage || ''
+        }).visualSourceUrl
+        || buildEffectMedia({
+          mediaType: primaryHeaderStageEntry?.effect?.backMediaType,
+          image: primaryHeaderStageEntry?.effect?.backImage,
+          mobileImage: primaryHeaderStageEntry?.effect?.backMobileImage,
+          videoUrl: primaryHeaderStageEntry?.effect?.backVideoUrl,
+          mobileVideoUrl: primaryHeaderStageEntry?.effect?.backMobileVideoUrl,
+          posterUrl: primaryHeaderStageEntry?.effect?.backPosterUrl,
+          mobilePosterUrl: primaryHeaderStageEntry?.effect?.backMobilePosterUrl,
+          fallbackImage: primaryHeaderStageEntry?.effect?.frontImage || primaryHeaderStageEntry?.image || activeHeaderImageUrl || ''
+        }).visualSourceUrl
+      )
+      : headerFloatingMedia.visualSourceUrl
   );
-  const containedHeaderImageClass = 'h-full w-auto max-w-full object-contain object-bottom mx-auto';
+  const containedHeaderObjectPositionClass = isMobileViewport ? 'object-bottom' : 'object-top';
+  const containedHeaderImageClass = `h-full w-auto max-w-full object-contain ${containedHeaderObjectPositionClass} mx-auto`;
+  const containedHeaderEffectImageClass = `w-full h-full object-contain ${containedHeaderObjectPositionClass}`;
+  const headerDefaultAlignY = isMobileViewport ? 'bottom' : 'top';
   const activeHeaderImageFitClass = headerSourceRoundItem?.headerImageFit === 'cover'
     ? 'w-full h-full object-cover'
     : containedHeaderImageClass;
@@ -218,16 +335,12 @@ const ShowcasePage = () => {
   const activeHeaderAltText = String(headerSourceRoundItem?.headerImageAlt || headerSourceRoundItem?.alt || '').trim();
   const hasHeaderEffects = headerEffectEntries.length > 0;
   const shouldRenderHeaderFloatingEffect = headerFloatingEffect?.enabled === true
-    && Boolean(activeHeaderImageUrl);
+    && headerFloatingMedia.hasRenderableMedia;
   const shouldRenderHeaderDepthEffect = !shouldRenderHeaderFloatingEffect
     && headerDepthEffect?.enabled === true
-    && Boolean(headerDepthEffect?.frontImage || headerDepthEffect?.backImage || activeHeaderImageUrl);
+    && Boolean(headerDepthFrontMedia.hasRenderableMedia || headerDepthBackMedia.hasRenderableMedia || activeHeaderImageUrl);
   const hasHeaderVisual = hasHeaderEffects || shouldRenderHeaderFloatingEffect || shouldRenderHeaderDepthEffect || Boolean(activeHeaderImageUrl);
-  const shouldUseIntrinsicHeaderAspect = !hasHeaderEffects
-    && !shouldRenderHeaderFloatingEffect
-    && !shouldRenderHeaderDepthEffect
-    && headerEffectEntries.some((entry) => entry?.effect?.fillScreenWidth === true)
-    && shouldUseFullWidthHeaderImage
+  const shouldUseIntrinsicHeaderAspect = shouldUseFullWidthHeaderImage
     && Number.isFinite(headerVisualAspectRatio)
     && headerVisualAspectRatio > 0;
   const shouldUseContainedEffectFrame = !shouldUseIntrinsicHeaderAspect
@@ -237,8 +350,7 @@ const ShowcasePage = () => {
       hasHeaderEffects
       || shouldRenderHeaderFloatingEffect
       || shouldRenderHeaderDepthEffect
-    )
-    && shouldUseFullWidthHeaderImage !== true;
+    );
 
   useEffect(() => {
     if (!headerVisualSourceUrl) {
@@ -300,15 +412,16 @@ const ShowcasePage = () => {
         {hasHeaderVisual ? (
           <div className={`mb-6 ${shouldUseFullWidthHeaderImage ? (headerDepthEffect?.fillScreenWidth === true ? 'w-screen relative left-1/2 right-1/2 -mx-[50vw]' : 'w-screen relative left-1/2 right-1/2 -mx-[50vw] px-4 sm:px-6 lg:px-8') : ''}`}>
             <div
-              className="w-full bg-transparent overflow-hidden"
+              className="w-full bg-transparent overflow-hidden relative"
               style={shouldUseIntrinsicHeaderAspect
-                ? { aspectRatio: String(headerVisualAspectRatio) }
+                ? { aspectRatio: String(headerVisualAspectRatio), maxHeight: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }
                 : { height: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }}
             >
-              <div className="relative h-full w-full">
+              <div className="relative h-full w-full max-w-full flex justify-center items-start">
                 <div
-                  className={shouldUseContainedEffectFrame ? 'absolute inset-0 flex items-stretch justify-center overflow-hidden isolate' : 'absolute inset-0 overflow-hidden isolate'}
+                  className={shouldUseContainedEffectFrame ? 'relative w-full max-w-full flex items-start justify-center overflow-hidden isolate' : 'absolute inset-0 overflow-hidden isolate flex items-start justify-center'}
                   style={{
+                    ...(shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio), maxHeight: '100%' } : {}),
                     clipPath: 'inset(0 0 0 0)',
                     WebkitClipPath: 'inset(0 0 0 0)',
                     maskImage: 'linear-gradient(#fff, #fff)',
@@ -330,10 +443,20 @@ const ShowcasePage = () => {
                         {headerEffectEntries.map((effectEntry, index) => {
                           const effectEntryImageFitClass = effectEntry?.entry?.headerImageFit === 'cover'
                             ? 'w-full h-full object-cover'
-                            : 'w-full h-full object-contain object-bottom';
+                            : containedHeaderEffectImageClass;
                           if (effectEntry.type === 'floating') {
+                            const floatingMedia = buildEffectMedia({
+                              mediaType: effectEntry.effect?.mediaType,
+                              image: effectEntry.effect?.image,
+                              mobileImage: effectEntry.effect?.mobileImage,
+                              videoUrl: effectEntry.effect?.videoUrl,
+                              mobileVideoUrl: effectEntry.effect?.mobileVideoUrl,
+                              posterUrl: effectEntry.effect?.posterUrl,
+                              mobilePosterUrl: effectEntry.effect?.mobilePosterUrl,
+                              fallbackImage: effectEntry.image
+                            });
                             return (
-                              <div key={effectEntry.key} className="absolute inset-0 flex items-stretch justify-center pointer-events-none" style={{ zIndex: index + 1 }}>
+                              <div key={effectEntry.key} className="absolute inset-0 flex items-start justify-center pointer-events-none" style={{ zIndex: index + 1 }}>
                                 <div
                                   className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
                                   style={{
@@ -345,12 +468,19 @@ const ShowcasePage = () => {
                                   }}
                                 >
                                   <ShowcaseFloatingImageEffect
-                                    image={resolveImageUrl(effectEntry.image)}
+                                    mediaType={floatingMedia.mediaType}
+                                    image={floatingMedia.image}
+                                    mobileImage={floatingMedia.mobileImage}
+                                    videoUrl={floatingMedia.videoUrl}
+                                    mobileVideoUrl={floatingMedia.mobileVideoUrl}
+                                    posterUrl={floatingMedia.posterUrl}
+                                    mobilePosterUrl={floatingMedia.mobilePosterUrl}
+                                    useMobileMedia={isMobileViewport}
                                     alt={effectEntry.entry?.headerImageAlt || effectEntry.entry?.alt || activeHeaderImageAlt}
-                                    imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : effectEntryImageFitClass}
+                                    imageClassName={shouldUseIntrinsicHeaderAspect ? containedHeaderEffectImageClass : effectEntryImageFitClass}
                                     lockScaleEnabled={effectEntry.effect?.lockScaleEnabled === true}
                                     alignX={effectEntry.effect?.alignX}
-                                    alignY={effectEntry.effect?.alignY}
+                                    alignY={effectEntry.effect?.alignY ?? headerDefaultAlignY}
                                     offsetXPx={effectEntry.effect?.offsetXPx}
                                     offsetYPx={effectEntry.effect?.offsetYPx}
                                     durationMs={effectEntry.effect?.durationMs}
@@ -365,17 +495,50 @@ const ShowcasePage = () => {
                               </div>
                             );
                           }
+                          const frontMedia = buildEffectMedia({
+                            mediaType: effectEntry.effect?.frontMediaType,
+                            image: effectEntry.effect?.frontImage,
+                            mobileImage: effectEntry.effect?.frontMobileImage,
+                            videoUrl: effectEntry.effect?.frontVideoUrl,
+                            mobileVideoUrl: effectEntry.effect?.frontMobileVideoUrl,
+                            posterUrl: effectEntry.effect?.frontPosterUrl,
+                            mobilePosterUrl: effectEntry.effect?.frontMobilePosterUrl,
+                            fallbackImage: effectEntry.image
+                          });
+                          const backMedia = buildEffectMedia({
+                            mediaType: effectEntry.effect?.backMediaType,
+                            image: effectEntry.effect?.backImage,
+                            mobileImage: effectEntry.effect?.backMobileImage,
+                            videoUrl: effectEntry.effect?.backVideoUrl,
+                            mobileVideoUrl: effectEntry.effect?.backMobileVideoUrl,
+                            posterUrl: effectEntry.effect?.backPosterUrl,
+                            mobilePosterUrl: effectEntry.effect?.backMobilePosterUrl,
+                            fallbackImage: effectEntry.effect?.frontImage || effectEntry.image
+                          });
                           return (
                             <div key={effectEntry.key} className="absolute inset-0" style={{ zIndex: index + 1 }}>
                               <ShowcaseDepthImageEffect
-                                frontImage={effectEntry.effect?.frontImage ? resolveImageUrl(effectEntry.effect.frontImage) : ''}
-                                backImage={effectEntry.effect?.backImage ? resolveImageUrl(effectEntry.effect.backImage) : ''}
+                                frontMediaType={frontMedia.mediaType}
+                                frontImage={frontMedia.image}
+                                frontMobileImage={frontMedia.mobileImage}
+                                frontVideoUrl={frontMedia.videoUrl}
+                                frontMobileVideoUrl={frontMedia.mobileVideoUrl}
+                                frontPosterUrl={frontMedia.posterUrl}
+                                frontMobilePosterUrl={frontMedia.mobilePosterUrl}
+                                backMediaType={backMedia.mediaType}
+                                backImage={backMedia.image}
+                                backMobileImage={backMedia.mobileImage}
+                                backVideoUrl={backMedia.videoUrl}
+                                backMobileVideoUrl={backMedia.mobileVideoUrl}
+                                backPosterUrl={backMedia.posterUrl}
+                                backMobilePosterUrl={backMedia.mobilePosterUrl}
                                 fallbackImage={resolveImageUrl(effectEntry.image)}
+                                useMobileMedia={isMobileViewport}
                                 alt={effectEntry.entry?.headerImageAlt || effectEntry.entry?.alt || activeHeaderImageAlt}
-                                imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : (effectEntry.effect?.fillScreenWidth === true ? containedHeaderImageClass : effectEntryImageFitClass)}
+                                imageClassName={shouldUseIntrinsicHeaderAspect ? containedHeaderEffectImageClass : (effectEntry.effect?.fillScreenWidth === true ? containedHeaderImageClass : effectEntryImageFitClass)}
                                 lockScaleEnabled={effectEntry.effect?.lockScaleEnabled !== false}
                                 alignX={effectEntry.effect?.alignX}
-                                alignY={effectEntry.effect?.alignY}
+                                alignY={effectEntry.effect?.alignY ?? headerDefaultAlignY}
                                 offsetXPx={effectEntry.effect?.offsetXPx}
                                 offsetYPx={effectEntry.effect?.offsetYPx}
                                 durationMs={effectEntry.effect?.durationMs}
@@ -395,7 +558,7 @@ const ShowcasePage = () => {
                         })}
                       </>
                     ) : shouldRenderHeaderFloatingEffect ? (
-                      <div className="absolute inset-0 flex items-stretch justify-center pointer-events-none">
+                      <div className="absolute inset-0 flex items-start justify-center pointer-events-none">
                         <div
                           className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
                           style={{
@@ -408,12 +571,19 @@ const ShowcasePage = () => {
                         >
                           <ShowcaseFloatingImageEffect
                             key={`showcase-header-floating-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
-                            image={resolveImageUrl(activeHeaderImageUrl)}
+                            mediaType={headerFloatingMedia.mediaType}
+                            image={headerFloatingMedia.image}
+                            mobileImage={headerFloatingMedia.mobileImage}
+                            videoUrl={headerFloatingMedia.videoUrl}
+                            mobileVideoUrl={headerFloatingMedia.mobileVideoUrl}
+                            posterUrl={headerFloatingMedia.posterUrl}
+                            mobilePosterUrl={headerFloatingMedia.mobilePosterUrl}
+                            useMobileMedia={isMobileViewport}
                             alt={activeHeaderImageAlt}
-                            imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : 'w-full h-full object-contain object-bottom'}
+                            imageClassName={containedHeaderEffectImageClass}
                             lockScaleEnabled={headerFloatingEffect?.lockScaleEnabled === true}
                             alignX={headerFloatingEffect?.alignX}
-                            alignY={headerFloatingEffect?.alignY}
+                            alignY={headerFloatingEffect?.alignY ?? headerDefaultAlignY}
                             offsetXPx={headerFloatingEffect?.offsetXPx}
                             offsetYPx={headerFloatingEffect?.offsetYPx}
                             durationMs={headerFloatingEffect?.durationMs}
@@ -429,14 +599,27 @@ const ShowcasePage = () => {
                     ) : shouldRenderHeaderDepthEffect ? (
                       <ShowcaseDepthImageEffect
                         key={`showcase-header-depth-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
-                        frontImage={headerDepthEffect?.frontImage ? resolveImageUrl(headerDepthEffect.frontImage) : ''}
-                        backImage={headerDepthEffect?.backImage ? resolveImageUrl(headerDepthEffect.backImage) : ''}
+                        frontMediaType={headerDepthFrontMedia.mediaType}
+                        frontImage={headerDepthFrontMedia.image}
+                        frontMobileImage={headerDepthFrontMedia.mobileImage}
+                        frontVideoUrl={headerDepthFrontMedia.videoUrl}
+                        frontMobileVideoUrl={headerDepthFrontMedia.mobileVideoUrl}
+                        frontPosterUrl={headerDepthFrontMedia.posterUrl}
+                        frontMobilePosterUrl={headerDepthFrontMedia.mobilePosterUrl}
+                        backMediaType={headerDepthBackMedia.mediaType}
+                        backImage={headerDepthBackMedia.image}
+                        backMobileImage={headerDepthBackMedia.mobileImage}
+                        backVideoUrl={headerDepthBackMedia.videoUrl}
+                        backMobileVideoUrl={headerDepthBackMedia.mobileVideoUrl}
+                        backPosterUrl={headerDepthBackMedia.posterUrl}
+                        backMobilePosterUrl={headerDepthBackMedia.mobilePosterUrl}
                         fallbackImage={resolveImageUrl(activeHeaderImageUrl)}
+                        useMobileMedia={isMobileViewport}
                         alt={activeHeaderImageAlt}
-                        imageClassName={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : 'w-full h-full object-contain object-bottom'}
+                        imageClassName={containedHeaderEffectImageClass}
                         lockScaleEnabled={headerDepthEffect?.lockScaleEnabled !== false}
                         alignX={headerDepthEffect?.alignX}
-                        alignY={headerDepthEffect?.alignY}
+                        alignY={headerDepthEffect?.alignY ?? headerDefaultAlignY}
                         offsetXPx={headerDepthEffect?.offsetXPx}
                         offsetYPx={headerDepthEffect?.offsetYPx}
                         durationMs={headerDepthEffect?.durationMs}
@@ -455,7 +638,7 @@ const ShowcasePage = () => {
                       <img
                         src={resolveImageUrl(activeHeaderImageUrl)}
                         alt={activeHeaderImageAlt}
-                        className={shouldUseIntrinsicHeaderAspect ? 'w-full h-full object-contain object-bottom' : activeHeaderImageFitClass}
+                        className={shouldUseIntrinsicHeaderAspect ? containedHeaderEffectImageClass : activeHeaderImageFitClass}
                         loading="lazy"
                       />
                     )}

@@ -7,8 +7,20 @@ const clampNumber = (value, min, max, fallback) => {
   return Math.min(max, Math.max(min, numeric));
 };
 
+const pickResponsiveMedia = (desktopValue, mobileValue, useMobileMedia) => {
+  if (useMobileMedia && mobileValue) return mobileValue;
+  return desktopValue || '';
+};
+
 const ShowcaseFloatingImageEffect = ({
+  mediaType = 'image',
   image,
+  mobileImage = '',
+  videoUrl = '',
+  mobileVideoUrl = '',
+  posterUrl = '',
+  mobilePosterUrl = '',
+  useMobileMedia = false,
   alt,
   imageClassName = '',
   alignX = 'center',
@@ -25,7 +37,15 @@ const ShowcaseFloatingImageEffect = ({
   complexMovementEnabled = false,
   paused = false
 }) => {
-  if (!image) {
+  const normalizedMediaType = mediaType === 'video' ? 'video' : 'image';
+  const resolvedImage = pickResponsiveMedia(image, mobileImage, useMobileMedia);
+  const resolvedVideoUrl = pickResponsiveMedia(videoUrl, mobileVideoUrl, useMobileMedia);
+  const resolvedPosterUrl = pickResponsiveMedia(posterUrl, mobilePosterUrl, useMobileMedia);
+  const hasRenderableMedia = normalizedMediaType === 'video'
+    ? Boolean(resolvedVideoUrl || resolvedPosterUrl)
+    : Boolean(resolvedImage);
+
+  if (!hasRenderableMedia) {
     return null;
   }
 
@@ -93,14 +113,30 @@ const ShowcaseFloatingImageEffect = ({
                 transform: `scale(${lockScaleEnabled ? (clampNumber(scalePercent, 40, 220, 100) / 100) : 1})`
               }}
             >
-              <img
-                src={image}
-                alt={alt || ''}
-                className={`showcase-floating-effect__image ${imageClassName}`.trim()}
-                style={{ objectPosition }}
-                draggable={false}
-                loading="lazy"
-              />
+              {normalizedMediaType === 'video' ? (
+                <video
+                  src={resolvedVideoUrl || undefined}
+                  poster={resolvedPosterUrl || undefined}
+                  aria-label={alt || ''}
+                  className={`showcase-floating-effect__image ${imageClassName}`.trim()}
+                  style={{ objectPosition }}
+                  draggable={false}
+                  autoPlay={!paused}
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                />
+              ) : (
+                <img
+                  src={resolvedImage}
+                  alt={alt || ''}
+                  className={`showcase-floating-effect__image ${imageClassName}`.trim()}
+                  style={{ objectPosition }}
+                  draggable={false}
+                  loading="lazy"
+                />
+              )}
             </span>
           </span>
         </span>

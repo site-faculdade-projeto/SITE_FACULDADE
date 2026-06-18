@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 
 const HeroCarousel = ({ paused, onSelectCategory }) => {
   const { banners, settings } = useData();
@@ -14,9 +15,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
-  const [isMobileViewport, setIsMobileViewport] = useState(() => (
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
-  ));
+  const isMobileViewport = useResponsiveViewport(767);
   const dragLockRef = useRef(false);
   const videoRefs = useRef({});
   const controlsOffsetYSource = settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY;
@@ -31,19 +30,6 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const mobileHeightPx = Number.isFinite(Number(mobileHeightSource))
     ? Math.max(140, Number(mobileHeightSource))
     : 280;
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
-    const syncMobile = () => setIsMobileViewport(mediaQuery.matches);
-    syncMobile();
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', syncMobile);
-      return () => mediaQuery.removeEventListener('change', syncMobile);
-    }
-    mediaQuery.addListener(syncMobile);
-    return () => mediaQuery.removeListener(syncMobile);
-  }, []);
 
   useEffect(() => {
     if (paused || activeSlides.length === 0) return;
