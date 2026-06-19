@@ -70,8 +70,8 @@ const ShowcaseFloatingImageEffect = ({
       style={{
         '--showcase-floating-duration': `${clampNumber(durationMs, 1000, 30000, 10000)}ms`,
         '--showcase-floating-display-delay': `${clampNumber(displayDelayMs, 0, 10000, 0)}ms`,
-        '--showcase-floating-x': `${clampNumber(translateXPx, -240, 240, 5)}px`,
-        '--showcase-floating-y': `${clampNumber(translateYPx, -240, 240, 8)}px`,
+        '--showcase-floating-x': `calc(${clampNumber(translateXPx, -240, 240, 5)} * 1cqh / 4)`,
+        '--showcase-floating-y': `calc(${clampNumber(translateYPx, -240, 240, 8)} * 1cqh / 4)`,
         '--showcase-floating-rotation': `${clampNumber(rotationDeg, -180, 180, 0)}deg`,
         '--showcase-floating-animated-scale': lockScaleEnabled ? 1 : (clampNumber(scalePercent, 40, 220, 100) / 100),
         overflow: 'hidden',
@@ -93,7 +93,7 @@ const ShowcaseFloatingImageEffect = ({
         <span
           className="showcase-floating-effect__offset"
           style={{
-            transform: `translate(${clampNumber(offsetXPx, -600, 600, 0)}px, ${clampNumber(offsetYPx, -600, 600, 0)}px)`,
+            transform: `translate(calc(${clampNumber(offsetXPx, -600, 600, 0)} * 1cqh / 4), calc(${clampNumber(offsetYPx, -600, 600, 0)} * 1cqh / 4))`,
             justifyContent,
             alignItems
           }}

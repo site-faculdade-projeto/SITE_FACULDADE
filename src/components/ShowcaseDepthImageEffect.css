@@ -5,6 +5,7 @@
   height: 100%;
   overflow: hidden;
   isolation: isolate;
+  container-type: size;
 }
 
 .showcase-depth-effect__layer {

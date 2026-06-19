@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -456,7 +456,7 @@ const ShowcasePage = () => {
                               fallbackImage: effectEntry.image
                             });
                             return (
-                              <div key={effectEntry.key} className="absolute inset-0 flex items-start justify-center pointer-events-none" style={{ zIndex: index + 1 }}>
+                              <div key={effectEntry.key} className="absolute inset-0 flex items-start justify-center pointer-events-none" style={{ zIndex: effectEntry.effect?.zIndex ?? (index + 1) }}>
                                 <div
                                   className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
                                   style={{
@@ -516,8 +516,8 @@ const ShowcasePage = () => {
                             fallbackImage: effectEntry.effect?.frontImage || effectEntry.image
                           });
                           return (
-                            <div key={effectEntry.key} className="absolute inset-0" style={{ zIndex: index + 1 }}>
-                              <ShowcaseDepthImageEffect
+                              <div key={effectEntry.key} className="absolute inset-0" style={{ zIndex: effectEntry.effect?.zIndex ?? (index + 1) }}>
+                                <ShowcaseDepthImageEffect
                                 frontMediaType={frontMedia.mediaType}
                                 frontImage={frontMedia.image}
                                 frontMobileImage={frontMedia.mobileImage}
