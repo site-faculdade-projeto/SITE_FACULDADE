@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyUserJwt } = require('../jwt');
+const { scheduleOrderPush } = require('../services/erpIntegrationService');
 
 const getIpAddress = req => {
   const forwarded = req.headers['x-forwarded-for'];
@@ -9,6 +10,8 @@ const getIpAddress = req => {
 };
 
 let auditReady = false;
+let orderStockSchemaReady = false;
+let paymentStatusSchemaReady = false;
 const ensureAuditLogsTable = async () => {
   if (auditReady) return;
   await db.query(`
@@ -22,6 +25,28 @@ const ensureAuditLogsTable = async () => {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
   auditReady = true;
+};
+
+const ensureOrderStockSchema = async (connection) => {
+  if (orderStockSchemaReady) return;
+  try {
+    await connection.query(
+      'ALTER TABLE orders ADD COLUMN stock_reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER status'
+    );
+  } catch (error) {
+    if (!/duplicate column/i.test(String(error.message || ''))) {
+      throw error;
+    }
+  }
+  orderStockSchemaReady = true;
+};
+
+const ensurePaymentStatusSchema = async (connection) => {
+  if (paymentStatusSchemaReady) return;
+  await connection.query(
+    "ALTER TABLE payments MODIFY COLUMN payment_status ENUM('pending','approved','failed','refunded','cancelled','rejected','in_process') DEFAULT 'pending'"
+  );
+  paymentStatusSchemaReady = true;
 };
 
 const logAudit = async (action, details) => {
@@ -117,6 +142,8 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
     const connection = await db.getConnection();
     try {
         await connection.beginTransaction();
+        await ensureOrderStockSchema(connection);
+        await ensurePaymentStatusSchema(connection);
 
         const orderId = req.params.id;
         const userId = req.user.id;
@@ -166,18 +193,6 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         );
 
         // 3. Update Payment Status
-        // Note: 'payment_status' enum needs to support 'cancelled' or similar. 
-        // Based on schema: enum('pending','approved','failed','refunded')
-        // We will set it to 'refunded' as 'cancelled' is not in enum, or we need to alter enum.
-        // Let's first update the enum to support 'cancelled' via migration if needed, 
-        // but for now let's use 'refunded' or check if we can alter it.
-        // Or better: update the schema first.
-        
-        // Actually, let's update schema to include 'cancelled' in payment_status
-        await connection.query(
-            "ALTER TABLE payments MODIFY COLUMN payment_status ENUM('pending','approved','failed','refunded','cancelled')"
-        );
-
         await connection.query(
             'UPDATE payments SET payment_status = ? WHERE order_id = ?',
             ['cancelled', orderId]
@@ -198,13 +213,17 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         }
 
         // 5. Stock Reversal
-        // Get order items
-        const [items] = await connection.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
-        for (const item of items) {
-            // Products table uses 'stock' not 'stock_quantity'
+        if (Number(order.stock_reserved) === 1) {
+            const [items] = await connection.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
+            for (const item of items) {
+                await connection.query(
+                    'UPDATE products SET stock = stock + ? WHERE id = ?',
+                    [item.quantity, item.product_id]
+                );
+            }
             await connection.query(
-                'UPDATE products SET stock = stock + ? WHERE id = ?',
-                [item.quantity, item.product_id]
+                'UPDATE orders SET stock_reserved = 0 WHERE id = ?',
+                [orderId]
             );
         }
 
@@ -230,6 +249,7 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         );
 
         await connection.commit();
+        scheduleOrderPush(orderId, 'customer_cancel');
         await logAudit('ORDER_CANCELED', {
             orderId,
             userId,

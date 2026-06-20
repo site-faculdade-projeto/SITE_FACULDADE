@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -27,6 +27,35 @@ import Cart from '@/components/Cart';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '@/context/DataContext';
+import { defaultTermsSections } from '@/lib/legalDefaults';
+
+const ICONS = {
+  Info,
+  Building2,
+  Store,
+  CheckCircle2,
+  UserCircle,
+  Package,
+  Tag,
+  CreditCard,
+  Truck,
+  RefreshCcw,
+  AlertTriangle,
+  ShieldCheck,
+  Lock,
+  FileEdit,
+  Gavel
+};
+
+const normalizeLegalTitle = (title) => {
+  const normalized = String(title || '').trim();
+
+  if (normalized === 'Politica de Privacidade') return 'Política de Privacidade';
+  if (normalized === 'Termos de Servico') return 'Termos de Serviço';
+  if (normalized === 'Como usamos seus dado') return 'Como usamos seus dados';
+
+  return normalized;
+};
 
 const TermsPage = () => {
   const [activeSection, setActiveSection] = useState('apresentacao');
@@ -44,6 +73,32 @@ const TermsPage = () => {
     removeFromCart, 
     clearCart 
   } = useCart();
+
+  const parseSections = () => {
+    try {
+      if (settings?.termsOfServiceText) {
+        const parsed = JSON.parse(settings.termsOfServiceText);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((section) => ({
+            ...section,
+            title: normalizeLegalTitle(section?.title)
+          }));
+        }
+      }
+    } catch (e) {
+      // Ignora erro e cai no default
+    }
+    return defaultTermsSections;
+  };
+
+  const sections = useMemo(() => parseSections(), [settings?.termsOfServiceText]);
+  const renderSectionContent = (content) => {
+    const siteName = settings?.siteName || 'Bela Amori';
+    const contactEmail = settings?.contactEmail || 'contato@belaamori.com.br';
+    return String(content || '')
+      .replace(/Bela Amori/g, siteName)
+      .replace(/contato@belaamori\.com\.br/gi, contactEmail);
+  };
 
   useEffect(() => {
     if (location.state?.section) {
@@ -68,262 +123,7 @@ const TermsPage = () => {
     } else if (heroRef.current) {
       heroRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [location]);
-
-  const sections = [
-    {
-      id: 'apresentacao',
-      title: 'Apresentação',
-      icon: Info,
-      content: (
-        <div className="space-y-4">
-          <p>A {settings?.siteName || 'Bela Amori'} existe para oferecer uma experiência de compra prática, segura e transparente.</p>
-          <p>Aqui explicamos, de forma simples, como nosso site funciona, quais são seus direitos e responsabilidades e como cuidamos das suas informações.</p>
-          <p className="font-semibold text-purple-600 italic">Ao navegar, se cadastrar ou comprar na {settings?.siteName || 'Bela Amori'}, você concorda com estes Termos de Serviço.</p>
-          <p>Se ficar com qualquer dúvida, é só entrar em contato com a gente 😊</p>
-        </div>
-      )
-    },
-    {
-      id: 'quem-somos',
-      title: 'Quem somos',
-      icon: Building2,
-      content: (
-        <div className="space-y-4">
-          <p>A {settings?.siteName || 'Bela Amori'} é o nome fantasia da empresa:</p>
-          <div className="bg-purple-50 p-6 rounded-2xl border border-purple-100">
-            <p className="font-bold text-gray-800 text-lg">64.502.775 RICARDO GOMES DA SILVA</p>
-            <p className="text-gray-600">CNPJ: 64.502.775/0001-48</p>
-            <p className="text-gray-600">Sede: Jaú – SP</p>
-            <p className="text-purple-600 font-medium mt-2">📧 E-mail de contato: {settings?.contactEmail || 'contato@Bela Amori.com.br'}</p>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'funcionamento',
-      title: 'Como o site funciona',
-      icon: Store,
-      content: (
-        <div className="space-y-4">
-          <p>A {settings?.siteName || 'Bela Amori'} atua como:</p>
-          <ul className="list-disc list-inside space-y-2 text-gray-600 ml-4">
-            <li>Loja com produtos próprios</li>
-          </ul>
-          <p className="text-gray-600">
-            Todos os produtos anunciados no site são vendidos diretamente pela própria loja.
-          </p>
-        </div>
-      )
-    },
-    {
-      id: 'cadastro',
-      title: 'Cadastro do usuário',
-      icon: UserCircle,
-      content: (
-        <div className="space-y-4">
-          <p>Para comprar na {settings?.siteName || 'Bela Amori'}, é necessário criar uma conta. Ao se cadastrar, você concorda em:</p>
-          <ul className="space-y-3">
-            {[
-              'Informar dados verdadeiros e atualizados',
-              'Manter sua senha em sigilo',
-              'Ser responsável por tudo que acontecer na sua conta'
-            ].map((item, i) => (
-              <li key={i} className="flex items-start gap-3 text-gray-600">
-                <CheckCircle2 className="w-5 h-5 text-green-500 mt-0.5 shrink-0" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-red-500 font-medium bg-red-50 p-3 rounded-lg">
-            ⚠️ Se identificarmos uso indevido, informações falsas ou tentativa de fraude, a conta poderá ser suspensa ou cancelada.
-          </p>
-        </div>
-      )
-    },
-    {
-      id: 'produtos',
-      title: 'Produtos e informações',
-      icon: Package,
-      content: (
-        <div className="space-y-4">
-          <ul className="space-y-3 text-gray-600">
-            <li className="flex items-center gap-2">• As fotos dos produtos são ilustrativas</li>
-            <li className="flex items-center gap-2">• Podem ocorrer pequenas variações de cor, tamanho ou acabamento</li>
-            <li className="flex items-center gap-2">• A disponibilidade de estoque pode mudar sem aviso prévio</li>
-          </ul>
-          <p className="text-gray-700">A {settings?.siteName || 'Bela Amori'} pode limitar a quantidade de produtos por pedido, quando necessário.</p>
-        </div>
-      )
-    },
-    {
-      id: 'precos',
-      title: 'Preços e promoções',
-      icon: Tag,
-      content: (
-        <div className="space-y-4">
-          <ul className="space-y-3 text-gray-600">
-            <li className="flex items-center gap-2">• Os preços já incluem os impostos aplicáveis</li>
-            <li className="flex items-center gap-2">• Promoções podem ser alteradas ou encerradas a qualquer momento</li>
-            <li className="flex items-center gap-2">• Pedidos já confirmados não sofrem alteração de valor</li>
-          </ul>
-        </div>
-      )
-    },
-    {
-      id: 'pagamento',
-      title: 'Formas de pagamento',
-      icon: CreditCard,
-      content: (
-        <div className="space-y-4">
-          <p>Aceitamos:</p>
-          <div className="flex flex-wrap gap-3">
-            {['Pix', 'Cartão de crédito', 'Boleto bancário'].map((item, i) => (
-              <span key={i} className="px-4 py-2 bg-purple-100 text-purple-700 rounded-full font-semibold">
-                {item}
-              </span>
-            ))}
-          </div>
-          <p className="text-gray-600">Os pagamentos são processados por plataformas terceirizadas e seguras.</p>
-          <p className="font-bold text-gray-800">A {settings?.siteName || 'Bela Amori'} não tem acesso aos dados completos do seu cartão ou conta bancária.</p>
-        </div>
-      )
-    },
-    {
-      id: 'entrega',
-      title: 'Entrega e prazos',
-      icon: Truck,
-      content: (
-        <div className="space-y-4">
-          <ul className="space-y-3 text-gray-600">
-            <li className="flex items-center gap-2">• As entregas são feitas pelos Correios ou transportadoras</li>
-            <li className="flex items-center gap-2">• O prazo informado é uma estimativa</li>
-            <li className="flex items-center gap-2">• Podem ocorrer atrasos por fatores externos (logística, clima, greves, etc.)</li>
-          </ul>
-          <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 text-amber-800 text-sm">
-            Quando o atraso for responsabilidade da transportadora, a responsabilidade é dela.
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'trocas',
-      title: 'Trocas e devoluções',
-      icon: RefreshCcw,
-      content: (
-        <div className="space-y-4">
-          <p className="font-semibold">Seguimos rigorosamente o Código de Defesa do Consumidor.</p>
-          <p>Você pode desistir da compra em até <span className="text-purple-600 font-bold text-lg">7 dias corridos</span> após o recebimento do produto.</p>
-          <p className="text-gray-600">As regras completas estão detalhadas na nossa Política de Trocas e Devoluções.</p>
-        </div>
-      )
-    },
-    {
-      id: 'uso-indevido',
-      title: 'Uso indevido do site',
-      icon: AlertTriangle,
-      content: (
-        <div className="space-y-6">
-          <div>
-            <p className="font-bold text-red-600 mb-3">Não é permitido:</p>
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {[
-                'Usar o site para atividades ilegais',
-                'Tentar fraudar pagamentos ou sistemas',
-                'Copiar conteúdos sem autorização',
-                'Prejudicar o funcionamento da plataforma'
-              ].map((item, i) => (
-                <li key={i} className="flex items-center gap-2 text-gray-600 bg-red-50/50 p-2 rounded-lg">
-                  <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
-                  <span className="text-sm">{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <p className="font-bold text-gray-800 mb-3">Se isso acontecer, a {settings?.siteName || 'Bela Amori'} pode:</p>
-            <ul className="list-disc list-inside space-y-1 text-gray-600 ml-4">
-              <li>Cancelar pedidos</li>
-              <li>Bloquear usuários</li>
-              <li>Encerrar contas</li>
-              <li>Tomar medidas legais, se necessário</li>
-            </ul>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'propriedade',
-      title: 'Propriedade intelectual',
-      icon: ShieldCheck,
-      content: (
-        <div className="space-y-4">
-          <p>Tudo que está no site (marca, textos, imagens, vídeos e identidade visual) pertence à {settings?.siteName || 'Bela Amori'} ou aos seus parceiros.</p>
-          <p className="font-bold text-red-600 bg-red-50 p-4 rounded-xl border border-red-100 inline-block">
-            Não é permitido usar esse conteúdo sem autorização.
-          </p>
-        </div>
-      )
-    },
-    {
-      id: 'privacidade',
-      title: 'Privacidade e dados',
-      icon: Lock,
-      content: (
-        <div className="space-y-4">
-          <p>Usamos cookies e tecnologias semelhantes para melhorar sua experiência. Seus dados podem ser usados para:</p>
-          <ul className="space-y-2 text-gray-600">
-            <li>• Processar pedidos</li>
-            <li>• Entrar em contato com você</li>
-            <li>• Enviar ofertas, novidades e comunicações</li>
-          </ul>
-          <p className="font-semibold text-purple-600">Tudo isso é feito conforme a Lei Geral de Proteção de Dados (LGPD).</p>
-          <p className="text-sm italic">Para mais detalhes, consulte nossa Política de Privacidade.</p>
-        </div>
-      )
-    },
-    {
-      id: 'alteracoes',
-      title: 'Alterações nos termos',
-      icon: FileEdit,
-      content: (
-        <div className="space-y-4">
-          <p>Estes Termos podem ser atualizados a qualquer momento.</p>
-          <p className="bg-purple-50 p-4 rounded-xl text-purple-800 font-medium">
-            Sempre que isso acontecer, a nova versão será publicada no site.
-          </p>
-        </div>
-      )
-    },
-    {
-      id: 'lei',
-      title: 'Lei aplicável e foro',
-      icon: Gavel,
-      content: (
-        <div className="space-y-4">
-          <p>Estes Termos seguem as leis brasileiras.</p>
-          <p>Em caso de disputa, fica eleito o foro da comarca de <span className="font-bold text-purple-600">Jaú – SP</span>.</p>
-        </div>
-      )
-    },
-    {
-      id: 'aceitacao',
-      title: 'Aceitação dos termos',
-      icon: CheckCircle2,
-      content: (
-        <div className="space-y-4">
-          <p>Ao realizar as seguintes ações no site, você declara que leu, entendeu e concorda com estes Termos de Serviço:</p>
-          <ul className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {['Acessar o site', 'Criar uma conta', 'Finalizar uma compra'].map((item, i) => (
-              <li key={i} className="bg-gray-50 p-4 rounded-xl text-center font-medium text-gray-700 border border-gray-100">
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )
-    }
-  ];
+  }, [location, sections]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
@@ -357,7 +157,8 @@ const TermsPage = () => {
                 <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4">Tópicos</p>
                 <div className="max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
                   {sections.map((section) => {
-                    const Icon = section.icon;
+                    const Icon = typeof section.icon === 'string' ? ICONS[section.icon] : section.icon;
+                    if (!Icon) return null;
                     return (
                       <button
                         key={section.id}
@@ -388,8 +189,10 @@ const TermsPage = () => {
             <div className="flex-1">
               <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 md:p-12 min-h-[500px]">
                 <AnimatePresence mode="wait">
-                  {sections.map((section) => (
-                    activeSection === section.id && (
+                  {sections.map((section) => {
+                    if (activeSection !== section.id) return null;
+                    const Icon = typeof section.icon === 'string' ? ICONS[section.icon] : section.icon;
+                    return (
                       <motion.div
                         key={section.id}
                         initial={{ opacity: 0, x: 20 }}
@@ -400,17 +203,18 @@ const TermsPage = () => {
                       >
                         <div className="flex items-center gap-4 border-b border-gray-100 pb-6">
                           <div className="bg-purple-100 p-3 rounded-2xl">
-                            <section.icon className="w-8 h-8 text-purple-600" />
+                            {Icon && <Icon className="w-8 h-8 text-purple-600" />}
                           </div>
                           <h2 className="text-2xl md:text-3xl font-black text-gray-800">{section.title}</h2>
                         </div>
                         
-                        <div className="prose prose-purple max-w-none text-gray-600 leading-relaxed text-lg">
-                          {section.content}
-                        </div>
+                        <div 
+                          className="prose prose-purple max-w-none text-gray-600 leading-relaxed text-lg"
+                          dangerouslySetInnerHTML={{ __html: renderSectionContent(section.content) }}
+                        />
                       </motion.div>
-                    )
-                  ))}
+                    );
+                  })}
                 </AnimatePresence>
               </div>
 

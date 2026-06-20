@@ -1,8 +1,9 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
 const { calculateCashback } = require('../services/cashbackService');
+const { scheduleOrderPush } = require('../services/erpIntegrationService');
 const { verifyUserJwt } = require('../jwt');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
@@ -194,24 +195,271 @@ const computeCouponDiscount = async (connection, couponId, subtotalAmount, userI
   return Math.max(0, Math.min(discount, Number(subtotalAmount)));
 };
 
+let orderStockSchemaReady = false;
+let paymentStatusSchemaReady = false;
+const ensureOrderStockSchema = async (connection) => {
+    if (orderStockSchemaReady) return;
+    try {
+        await connection.query(
+            'ALTER TABLE orders ADD COLUMN stock_reserved TINYINT(1) NOT NULL DEFAULT 0 AFTER status'
+        );
+    } catch (error) {
+        if (!/duplicate column/i.test(String(error.message || ''))) {
+            throw error;
+        }
+    }
+    orderStockSchemaReady = true;
+};
+
+const ensurePaymentStatusSchema = async (connection) => {
+    if (paymentStatusSchemaReady) return;
+    await connection.query(
+        "ALTER TABLE payments MODIFY COLUMN payment_status ENUM('pending','approved','failed','refunded','cancelled','rejected','in_process') DEFAULT 'pending'"
+    );
+    paymentStatusSchemaReady = true;
+};
+
+const aggregateRequestedQuantities = (items) => {
+    const totals = new Map();
+    for (const item of items) {
+        const productId = Number(item.id);
+        const quantity = Number(item.quantity);
+        if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
+            continue;
+        }
+        totals.set(productId, (totals.get(productId) || 0) + quantity);
+    }
+    return totals;
+};
+
+const reserveOrderStock = async (connection, items) => {
+    const totals = aggregateRequestedQuantities(items);
+    for (const [productId, quantity] of totals.entries()) {
+        const [result] = await connection.query(
+            'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
+            [quantity, productId, quantity]
+        );
+        if (!result.affectedRows) {
+            throw new Error(`Estoque insuficiente para o produto ${productId}.`);
+        }
+    }
+};
+
+const restoreOrderStock = async (connection, items) => {
+    const totals = aggregateRequestedQuantities(items);
+    for (const [productId, quantity] of totals.entries()) {
+        await connection.query(
+            'UPDATE products SET stock = stock + ? WHERE id = ?',
+            [quantity, productId]
+        );
+    }
+};
+
+const getMercadoPagoAccessToken = async (connection) => {
+    const [rows] = await connection.query('SELECT mp_access_token FROM site_settings LIMIT 1');
+    return rows.length > 0 ? rows[0].mp_access_token : null;
+};
+
+const createMercadoPagoPaymentClient = (accessToken) => {
+    const client = new MercadoPagoConfig({
+        accessToken: accessToken || process.env.MP_ACCESS_TOKEN || 'TEST-00000000-0000-0000-0000-000000000000',
+        options: { timeout: 5000 }
+    });
+    return new Payment(client);
+};
+
+const normalizeMercadoPagoResponse = (response) => (response && typeof response === 'object' && response.body ? response.body : response);
+
+const fetchMercadoPagoPayment = async (paymentClient, paymentId) => {
+    try {
+        return normalizeMercadoPagoResponse(await paymentClient.get({ id: String(paymentId) }));
+    } catch (firstError) {
+        return normalizeMercadoPagoResponse(await paymentClient.get(String(paymentId)));
+    }
+};
+
+const getForwardedValue = (value) => String(value || '').split(',')[0].trim();
+
+const resolvePaymentNotificationUrl = (req) => {
+    const explicitUrl = process.env.MP_WEBHOOK_URL || process.env.PAYMENT_WEBHOOK_URL;
+    if (explicitUrl) return explicitUrl;
+
+    const protocol = getForwardedValue(req.headers['x-forwarded-proto']) || req.protocol || 'https';
+    const host = getForwardedValue(req.headers['x-forwarded-host']) || req.headers.host;
+    if (!host) return null;
+    return `${protocol}://${host}/api/payment/webhook`;
+};
+
+const getWebhookPaymentId = (req) => {
+    const body = req.body || {};
+    const query = req.query || {};
+
+    const bodyPaymentId = body?.data?.id || body?.id;
+    if (bodyPaymentId) return String(bodyPaymentId);
+
+    if (query['data.id']) return String(query['data.id']);
+    if (query.id) return String(query.id);
+
+    const resource = body?.resource || query.resource;
+    if (resource) {
+        const match = String(resource).match(/\/payments\/(\d+)/i);
+        if (match) return match[1];
+    }
+
+    return null;
+};
+
+const mapPaymentStatusToOrderStatus = (paymentStatus) => {
+    const normalized = String(paymentStatus || '').trim().toLowerCase();
+    if (normalized === 'approved') return 'paid';
+    if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(normalized)) return 'canceled';
+    return 'pending';
+};
+
+const syncOrderPaymentStatus = async (connection, remotePayment, context = {}) => {
+    await ensureOrderStockSchema(connection);
+    await ensurePaymentStatusSchema(connection);
+
+    const remotePaymentId = String(remotePayment?.id || '').trim();
+    if (!remotePaymentId) {
+        return { success: false, ignored: true, reason: 'missing_payment_id' };
+    }
+
+    const [rows] = await connection.query(
+        `SELECT 
+            p.id AS payment_row_id,
+            p.order_id,
+            p.payment_status AS local_payment_status,
+            p.transaction_id,
+            o.status AS order_status,
+            o.stock_reserved
+         FROM payments p
+         INNER JOIN orders o ON o.id = p.order_id
+         WHERE p.transaction_id = ?
+         LIMIT 1`,
+        [remotePaymentId]
+    );
+
+    if (rows.length === 0) {
+        return { success: false, ignored: true, reason: 'payment_not_found', paymentId: remotePaymentId };
+    }
+
+    const current = rows[0];
+    const remoteStatus = String(remotePayment.status || 'pending').trim().toLowerCase();
+    const targetOrderStatus = mapPaymentStatusToOrderStatus(remoteStatus);
+    const [items] = await connection.query(
+        'SELECT product_id AS id, quantity FROM order_items WHERE order_id = ?',
+        [current.order_id]
+    );
+
+    let nextOrderStatus = current.order_status;
+    let nextStockReserved = Number(current.stock_reserved) === 1;
+    let stockAction = 'none';
+
+    await connection.query(
+        `UPDATE payments
+         SET payment_status = ?, paid_at = CASE WHEN ? = 'approved' AND paid_at IS NULL THEN NOW() ELSE paid_at END
+         WHERE id = ?`,
+        [remoteStatus, remoteStatus, current.payment_row_id]
+    );
+
+    if (targetOrderStatus === 'paid') {
+        if (current.order_status !== 'canceled') {
+            nextOrderStatus = 'paid';
+            if (!nextStockReserved) {
+                await reserveOrderStock(connection, items);
+                nextStockReserved = true;
+                stockAction = 'reserved';
+            }
+        }
+    } else if (targetOrderStatus === 'canceled') {
+        if (['pending', 'paid', 'canceled'].includes(String(current.order_status || '').toLowerCase())) {
+            nextOrderStatus = 'canceled';
+            if (nextStockReserved) {
+                await restoreOrderStock(connection, items);
+                nextStockReserved = false;
+                stockAction = 'restored';
+            }
+        }
+    } else if (!['paid', 'shipped', 'delivered', 'canceled'].includes(String(current.order_status || '').toLowerCase())) {
+        nextOrderStatus = 'pending';
+    }
+
+    await connection.query(
+        'UPDATE orders SET status = ?, stock_reserved = ? WHERE id = ?',
+        [nextOrderStatus, nextStockReserved ? 1 : 0, current.order_id]
+    );
+
+    return {
+        success: true,
+        ignored: false,
+        orderId: current.order_id,
+        paymentId: remotePaymentId,
+        previousOrderStatus: current.order_status,
+        nextOrderStatus,
+        previousPaymentStatus: current.local_payment_status,
+        nextPaymentStatus: remoteStatus,
+        stockAction
+    };
+};
+
+router.post('/webhook', async (req, res) => {
+    const paymentId = getWebhookPaymentId(req);
+    const eventType = String(req.body?.type || req.query?.type || '').trim().toLowerCase();
+    const topic = String(req.body?.topic || req.query?.topic || '').trim().toLowerCase();
+
+    if (!paymentId || (eventType && eventType !== 'payment') || (topic && topic !== 'payment')) {
+        return res.status(200).json({ success: true, ignored: true });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        const accessToken = await getMercadoPagoAccessToken(connection);
+        const paymentClient = createMercadoPagoPaymentClient(accessToken);
+        const remotePayment = await fetchMercadoPagoPayment(paymentClient, paymentId);
+
+        await connection.beginTransaction();
+        const syncResult = await syncOrderPaymentStatus(connection, remotePayment, { source: 'webhook' });
+        await connection.commit();
+
+        if (syncResult?.orderId) {
+            scheduleOrderPush(syncResult.orderId, 'payment_webhook');
+        }
+
+        await logAudit('MP_WEBHOOK_SYNC', {
+            paymentId,
+            eventType: eventType || topic || 'payment',
+            action: req.body?.action || null,
+            orderId: syncResult.orderId || null,
+            syncResult
+        });
+
+        return res.status(200).json({ success: true, syncResult });
+    } catch (error) {
+        if (connection) await connection.rollback();
+        console.error('Erro ao processar webhook do Mercado Pago:', error);
+        await logAudit('MP_WEBHOOK_SYNC_ERROR', {
+            paymentId,
+            message: error.message
+        });
+        return res.status(500).json({ success: false });
+    } finally {
+        if (connection) connection.release();
+    }
+});
+
 router.post('/process', authenticateCustomer, async (req, res) => {
     let connection;
     try {
         connection = await db.getConnection();
         await connection.beginTransaction();
+        await ensureOrderStockSchema(connection);
+        await ensurePaymentStatusSchema(connection);
 
         // Obter token do banco de dados ou fallback para .env
-        const [rows] = await connection.query('SELECT mp_access_token FROM site_settings LIMIT 1');
-        const dbAccessToken = rows.length > 0 ? rows[0].mp_access_token : null;
-        const accessToken = dbAccessToken || process.env.MP_ACCESS_TOKEN || 'TEST-00000000-0000-0000-0000-000000000000';
-
-        // Inicializa o cliente com o token dinâmico
-        const client = new MercadoPagoConfig({ 
-            accessToken: accessToken, 
-            options: { timeout: 5000 } 
-        });
-
-        const payment = new Payment(client);
+        const accessToken = await getMercadoPagoAccessToken(connection);
+        const payment = createMercadoPagoPaymentClient(accessToken);
 
         const { token, description, installments, payment_method_id, issuer_id, payer, items, shipping, coupon_id, cashback_used } = req.body;
         const normalizedUserId = Number(req.user.id);
@@ -238,15 +486,10 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             [productIds]
         );
         const productMap = new Map(products.map(product => [Number(product.id), product]));
+        const requestedQuantities = aggregateRequestedQuantities(items);
         const normalizedItems = [];
         let serverSubtotal = 0;
-        for (const rawItem of items) {
-            const productId = Number(rawItem.id);
-            const quantity = Number(rawItem.quantity);
-            if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
-                await connection.rollback();
-                return res.status(400).json({ success: false, message: 'Item com quantidade inválida.' });
-            }
+        for (const [productId, quantity] of requestedQuantities.entries()) {
             const product = productMap.get(productId);
             if (!product || !product.is_active) {
                 await connection.rollback();
@@ -256,6 +499,16 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                 await connection.rollback();
                 return res.status(400).json({ success: false, message: `Estoque insuficiente para ${product.name}.` });
             }
+        }
+
+        for (const rawItem of items) {
+            const productId = Number(rawItem.id);
+            const quantity = Number(rawItem.quantity);
+            if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Item com quantidade inválida.' });
+            }
+            const product = productMap.get(productId);
             const unitPrice = Number(product.promotional_price ?? product.price);
             if (!Number.isFinite(unitPrice) || unitPrice < 0) {
                 await connection.rollback();
@@ -485,6 +738,12 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                     [itemValues]
                 );
 
+                await reserveOrderStock(connection, normalizedItems);
+                await connection.query(
+                    'UPDATE orders SET stock_reserved = 1 WHERE id = ?',
+                    [orderId]
+                );
+
                 // --- SEND ORDER NOTIFICATION EMAIL ---
                 try {
                     const [settingsRows] = await connection.query(
@@ -568,6 +827,13 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             payment_method_id: payment_method_id,
             payer: sanitizedPayer
         };
+        const notificationUrl = resolvePaymentNotificationUrl(req);
+        if (notificationUrl) {
+            paymentBody.notification_url = notificationUrl;
+        }
+        if (orderId) {
+            paymentBody.external_reference = String(orderId);
+        }
 
         if (payment_method_id === 'pix') {
             const documentNumber = sanitizedPayer?.identification?.number || '';
@@ -633,6 +899,14 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             else if (result.status === 'rejected' || result.status === 'cancelled') newStatus = 'canceled';
             else if (result.status === 'in_process') newStatus = 'pending';
 
+            if (newStatus === 'canceled') {
+                await restoreOrderStock(connection, normalizedItems);
+                await connection.query(
+                    'UPDATE orders SET stock_reserved = 0 WHERE id = ?',
+                    [orderId]
+                );
+            }
+
             await connection.query(
                 'UPDATE orders SET status = ? WHERE id = ?',
                 [newStatus, orderId]
@@ -662,6 +936,10 @@ router.post('/process', authenticateCustomer, async (req, res) => {
         }
 
         await connection.commit();
+
+        if (orderId) {
+            scheduleOrderPush(orderId, 'checkout');
+        }
 
         if (orderId) {
             await logAudit('ORDER_CREATED', {

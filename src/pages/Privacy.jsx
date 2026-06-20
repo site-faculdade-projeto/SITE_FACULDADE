@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -12,7 +12,8 @@ import {
   Clock, 
   Baby, 
   FileText,
-  ChevronRight
+  ChevronRight,
+  Info, Building2, Store, CheckCircle2, UserCircle, Package, Tag, CreditCard, Truck, RefreshCcw, AlertTriangle, ShieldCheck, FileEdit, Gavel
 } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -22,6 +23,22 @@ import Cart from '@/components/Cart';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '@/context/DataContext';
+import { defaultPrivacySections } from '@/lib/legalDefaults';
+
+const ICONS = {
+  Shield, Database, Cookie, Share2, UserCheck, Lock, Mail, Clock, Baby, FileText,
+  Info, Building2, Store, CheckCircle2, UserCircle, Package, Tag, CreditCard, Truck, RefreshCcw, AlertTriangle, ShieldCheck, FileEdit, Gavel
+};
+
+const normalizeLegalTitle = (title) => {
+  const normalized = String(title || '').trim();
+
+  if (normalized === 'Politica de Privacidade') return 'Política de Privacidade';
+  if (normalized === 'Termos de Servico') return 'Termos de Serviço';
+  if (normalized === 'Como usamos seus dado') return 'Como usamos seus dados';
+
+  return normalized;
+};
 
 const PrivacyPage = () => {
   const [activeSection, setActiveSection] = useState('introducao');
@@ -40,6 +57,32 @@ const PrivacyPage = () => {
     clearCart 
   } = useCart();
 
+  const parseSections = () => {
+    try {
+      if (settings?.privacyPolicyText) {
+        const parsed = JSON.parse(settings.privacyPolicyText);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((section) => ({
+            ...section,
+            title: normalizeLegalTitle(section?.title)
+          }));
+        }
+      }
+    } catch (e) {
+      // Ignora erro e cai no default
+    }
+    return defaultPrivacySections;
+  };
+
+  const sections = useMemo(() => parseSections(), [settings?.privacyPolicyText]);
+  const renderSectionContent = (content) => {
+    const siteName = settings?.siteName || 'Bela Amori';
+    const contactEmail = settings?.contactEmail || 'contato@belaamori.com.br';
+    return String(content || '')
+      .replace(/Bela Amori/g, siteName)
+      .replace(/contato@belaamori\.com\.br/gi, contactEmail);
+  };
+
   useEffect(() => {
     const hash = location.hash.replace('#', '');
     if (hash) {
@@ -56,233 +99,7 @@ const PrivacyPage = () => {
         heroRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
-  }, [location]);
-
-  const sections = [
-    {
-      id: 'introducao',
-      title: 'Introdução',
-      icon: Shield,
-      content: (
-        <div className="space-y-4">
-          <p>A sua privacidade é muito importante para nós. Na {settings?.siteName || 'Bela Amori'}, tratamos seus dados pessoais com transparência, segurança e respeito.</p>
-          <p>Esta Política de Privacidade descreve como coletamos, usamos, armazenamos e protegemos suas informações quando você utiliza nosso site e serviços.</p>
-          <div className="bg-purple-50 p-6 rounded-2xl border border-purple-100">
-            <p className="font-semibold text-purple-800">Compromisso {settings?.siteName || 'Bela Amori'}:</p>
-            <p className="text-gray-600 mt-2">Seguimos rigorosamente a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018) e as melhores práticas de segurança da informação.</p>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'coleta',
-      title: 'Dados que coletamos',
-      icon: Database,
-      content: (
-        <div className="space-y-6">
-          <p>Coletamos apenas os dados necessários para oferecer nossos serviços e melhorar sua experiência.</p>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-gray-50 p-5 rounded-2xl border border-gray-100">
-              <h4 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-purple-600" />
-                Dados que você nos fornece
-              </h4>
-              <ul className="space-y-2 text-sm text-gray-600">
-                <li>• Nome completo e CPF</li>
-                <li>• Endereço de e-mail e telefone</li>
-                <li>• Endereço de entrega e cobrança</li>
-                <li>• Dados de pagamento (processados de forma segura)</li>
-              </ul>
-            </div>
-
-            <div className="bg-gray-50 p-5 rounded-2xl border border-gray-100">
-              <h4 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
-                <Database className="w-5 h-5 text-blue-600" />
-                Dados coletados automaticamente
-              </h4>
-              <ul className="space-y-2 text-sm text-gray-600">
-                <li>• Endereço IP e tipo de dispositivo</li>
-                <li>• Navegador e sistema operacional</li>
-                <li>• Páginas visitadas e produtos visualizados</li>
-                <li>• Origem do tráfego (como você chegou até nós)</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'uso',
-      title: 'Como usamos seus dados',
-      icon: FileText,
-      content: (
-        <div className="space-y-4">
-          <p>Utilizamos suas informações para as seguintes finalidades:</p>
-          <ul className="grid grid-cols-1 gap-3">
-            {[
-              'Processar e entregar seus pedidos',
-              'Enviar atualizações sobre o status da compra',
-              'Prestar suporte e atendimento ao cliente',
-              'Prevenir fraudes e garantir sua segurança',
-              'Personalizar sua experiência e recomendar produtos',
-              'Enviar novidades e promoções (apenas com seu consentimento)'
-            ].map((item, i) => (
-              <li key={i} className="flex items-center gap-3 bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
-                <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" />
-                <span className="text-gray-600">{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )
-    },
-    {
-      id: 'cookies',
-      title: 'Cookies e tecnologias',
-      icon: Cookie,
-      content: (
-        <div className="space-y-4">
-          <p>Utilizamos cookies para melhorar o funcionamento do site e sua experiência de navegação.</p>
-          <div className="space-y-4">
-            <div className="border-l-4 border-purple-500 pl-4 py-1">
-              <h4 className="font-bold text-gray-800">Cookies Essenciais</h4>
-              <p className="text-sm text-gray-600">Necessários para o site funcionar (login, carrinho de compras, etc).</p>
-            </div>
-            <div className="border-l-4 border-blue-500 pl-4 py-1">
-              <h4 className="font-bold text-gray-800">Cookies de Análise</h4>
-              <p className="text-sm text-gray-600">Nos ajudam a entender como os visitantes usam o site.</p>
-            </div>
-            <div className="border-l-4 border-amber-500 pl-4 py-1">
-              <h4 className="font-bold text-gray-800">Cookies de Marketing</h4>
-              <p className="text-sm text-gray-600">Usados para mostrar anúncios relevantes para você.</p>
-            </div>
-          </div>
-          <p className="text-sm text-gray-500 mt-4">Você pode gerenciar suas preferências de cookies nas configurações do seu navegador.</p>
-        </div>
-      )
-    },
-    {
-      id: 'compartilhamento',
-      title: 'Compartilhamento de dados',
-      icon: Share2,
-      content: (
-        <div className="space-y-4">
-          <p>Não vendemos seus dados pessoais. Compartilhamos informações apenas quando necessário para:</p>
-          <ul className="space-y-3 text-gray-600">
-            <li className="flex items-start gap-3">
-              <span className="bg-purple-100 p-1 rounded text-purple-600 text-xs font-bold mt-1">PARCEIROS</span>
-              <span>Transportadoras e fornecedores para realizar a entrega dos produtos.</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="bg-green-100 p-1 rounded text-green-600 text-xs font-bold mt-1">PAGAMENTOS</span>
-              <span>Instituições financeiras e gateways para processar o pagamento.</span>
-            </li>
-            <li className="flex items-start gap-3">
-              <span className="bg-red-100 p-1 rounded text-red-600 text-xs font-bold mt-1">LEGAL</span>
-              <span>Autoridades judiciais ou governamentais, quando exigido por lei.</span>
-            </li>
-          </ul>
-        </div>
-      )
-    },
-    {
-      id: 'seguranca',
-      title: 'Segurança dos dados',
-      icon: Lock,
-      content: (
-        <div className="space-y-4">
-          <p>Adotamos medidas técnicas e organizacionais rigorosas para proteger seus dados:</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-gray-50 p-4 rounded-xl text-center">
-              <Lock className="w-8 h-8 text-purple-600 mx-auto mb-2" />
-              <p className="font-bold text-gray-800">Criptografia SSL</p>
-              <p className="text-xs text-gray-500">Dados trafegam protegidos</p>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-xl text-center">
-              <Shield className="w-8 h-8 text-blue-600 mx-auto mb-2" />
-              <p className="font-bold text-gray-800">Monitoramento 24/7</p>
-              <p className="text-xs text-gray-500">Prevenção contra ataques</p>
-            </div>
-          </div>
-          <p className="text-sm text-gray-600 bg-yellow-50 p-3 rounded-lg border border-yellow-100">
-            Lembre-se: sua senha é pessoal e intransferível. Nunca a compartilhe com ninguém.
-          </p>
-        </div>
-      )
-    },
-    {
-      id: 'direitos',
-      title: 'Seus direitos (LGPD)',
-      icon: UserCheck,
-      content: (
-        <div className="space-y-4">
-          <p>De acordo com a LGPD, você tem direito a:</p>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {[
-              'Confirmar a existência de tratamento de dados',
-              'Acessar seus dados pessoais',
-              'Corrigir dados incompletos ou desatualizados',
-              'Solicitar a anonimização ou bloqueio',
-              'Revogar seu consentimento',
-              'Solicitar a exclusão dos dados'
-            ].map((item, i) => (
-              <li key={i} className="flex items-center gap-2 text-sm text-gray-600">
-                <div className="w-1.5 h-1.5 rounded-full bg-purple-600 shrink-0" />
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )
-    },
-    {
-      id: 'criancas',
-      title: 'Privacidade infantil',
-      icon: Baby,
-      content: (
-        <div className="space-y-4">
-          <p>Embora vendamos produtos para crianças, nosso site é destinado a adultos.</p>
-          <div className="bg-red-50 p-4 rounded-xl border border-red-100 text-red-800">
-            <p className="font-bold mb-1">Atenção:</p>
-            <p className="text-sm">Não coletamos intencionalmente dados pessoais de menores de 18 anos. Se você é menor de idade, deve usar o site apenas com a supervisão de um pai ou responsável.</p>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'retencao',
-      title: 'Retenção de dados',
-      icon: Clock,
-      content: (
-        <div className="space-y-4">
-          <p>Mantemos seus dados pessoais apenas pelo tempo necessário para:</p>
-          <ul className="list-disc list-inside space-y-2 text-gray-600 ml-4">
-            <li>Cumprir as finalidades para as quais foram coletados</li>
-            <li>Cumprir obrigações legais ou regulatórias</li>
-            <li>Exercer direitos em processos judiciais, administrativos ou arbitrais</li>
-          </ul>
-        </div>
-      )
-    },
-    {
-      id: 'contato',
-      title: 'Fale com o DPO',
-      icon: Mail,
-      content: (
-        <div className="space-y-4">
-          <p>Se tiver dúvidas sobre como tratamos seus dados ou quiser exercer seus direitos, entre em contato com nosso Encarregado de Proteção de Dados (DPO):</p>
-          <div className="bg-purple-600 text-white p-6 rounded-2xl shadow-lg shadow-purple-200">
-            <p className="text-purple-200 text-sm mb-1">E-mail para contato</p>
-            <p className="text-xl font-bold">{settings?.contactEmail || 'contato@Bela Amori.com.br'}</p>
-            <div className="mt-4 pt-4 border-t border-purple-500/50">
-              <p className="text-sm">Prazo de resposta: até 15 dias úteis, conforme previsto na LGPD.</p>
-            </div>
-          </div>
-        </div>
-      )
-    }
-  ];
+  }, [location, sections]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
@@ -317,7 +134,8 @@ const PrivacyPage = () => {
                 <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4">Índice</p>
                 <div className="max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
                   {sections.map((section) => {
-                    const Icon = section.icon;
+                    const Icon = typeof section.icon === 'string' ? ICONS[section.icon] : section.icon;
+                    if (!Icon) return null;
                     return (
                       <button
                         key={section.id}
@@ -346,8 +164,10 @@ const PrivacyPage = () => {
             <div className="flex-1" id="privacy-content">
               <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 md:p-12 min-h-[500px]">
                 <AnimatePresence mode="wait">
-                  {sections.map((section) => (
-                    activeSection === section.id && (
+                  {sections.map((section) => {
+                    if (activeSection !== section.id) return null;
+                    const Icon = typeof section.icon === 'string' ? ICONS[section.icon] : section.icon;
+                    return (
                       <motion.div
                         key={section.id}
                         initial={{ opacity: 0, x: 20 }}
@@ -358,17 +178,18 @@ const PrivacyPage = () => {
                       >
                         <div className="flex items-center gap-4 border-b border-gray-100 pb-6">
                           <div className="bg-purple-100 p-3 rounded-2xl">
-                            <section.icon className="w-8 h-8 text-purple-600" />
+                            {Icon && <Icon className="w-8 h-8 text-purple-600" />}
                           </div>
                           <h2 className="text-2xl md:text-3xl font-black text-gray-800">{section.title}</h2>
                         </div>
                         
-                        <div className="prose prose-purple max-w-none text-gray-600 leading-relaxed text-lg">
-                          {section.content}
-                        </div>
+                        <div 
+                          className="prose prose-purple max-w-none text-gray-600 leading-relaxed text-lg"
+                          dangerouslySetInnerHTML={{ __html: renderSectionContent(section.content) }}
+                        />
                       </motion.div>
-                    )
-                  ))}
+                    );
+                  })}
                 </AnimatePresence>
               </div>
 

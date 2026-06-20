@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -35,6 +35,8 @@ const uploadRoutes = require('./routes/upload');
 const searchRoutes = require('./routes/search');
 const bannerRoutes = require('./routes/banners');
 const analyticsRoutes = require('./routes/analytics');
+const erpRoutes = require('./routes/erp');
+const olistRoutes = require('./routes/olist');
 const path = require('path');
 const fs = require('fs');
 
@@ -261,7 +263,13 @@ app.use((req, res, next) => {
   const host = req.headers.host;
   return res.redirect(301, `https://${host}${req.originalUrl}`);
 });
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    if (buf && buf.length > 0) {
+      req.rawBody = buf.toString('utf8');
+    }
+  }
+}));
 app.use(cookieParser());
 const parseAllowedOrigins = (rawValue) =>
   String(rawValue || '')
@@ -458,6 +466,8 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/erp', erpRoutes);
+app.use('/api/olist', olistRoutes);
 
 // Detailed API Health Check
 // Initialize and patch DB on startup

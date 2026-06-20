@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import {
   Save, Plus, Trash2, Truck, CreditCard, Tag, Percent,
   Star, Heart, Bell, Gift, LayoutTemplate, Megaphone,
-  Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit, Camera, ArrowUp, ArrowDown
+  Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit, Camera, ArrowUp, ArrowDown, FileText,
+  Database, Cookie, Share2, UserCheck, Lock, Clock, Baby, Info, Building2, Store, CheckCircle2, UserCircle, Package, RefreshCcw, ShieldCheck, FileEdit, Gavel
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CustomerManagement from '@/components/admin/CustomerManagement';
@@ -15,6 +16,127 @@ import CategoryManager from '@/components/admin/CategoryManager';
 import CategoryShowcaseManager from '@/components/admin/CategoryShowcaseManager';
 import BannersManager from './Banners';
 import SearchTrendsManager from './SearchTrends';
+
+import { defaultPrivacySections, defaultTermsSections } from '@/lib/legalDefaults';
+
+const LEGAL_ICON_OPTIONS = [
+  { value: 'Shield', label: 'Escudo' },
+  { value: 'Database', label: 'Banco de Dados' },
+  { value: 'Cookie', label: 'Cookie' },
+  { value: 'Share2', label: 'Compartilhar' },
+  { value: 'UserCheck', label: 'Usuário Verificado' },
+  { value: 'Lock', label: 'Cadeado' },
+  { value: 'Mail', label: 'E-mail' },
+  { value: 'Clock', label: 'Relógio' },
+  { value: 'Baby', label: 'Infantil' },
+  { value: 'FileText', label: 'Documento' },
+  { value: 'Info', label: 'Informação' },
+  { value: 'Building2', label: 'Empresa' },
+  { value: 'Store', label: 'Loja' },
+  { value: 'CheckCircle2', label: 'Confirmação' },
+  { value: 'UserCircle', label: 'Conta' },
+  { value: 'Package', label: 'Produto' },
+  { value: 'Tag', label: 'Etiqueta' },
+  { value: 'CreditCard', label: 'Cartão' },
+  { value: 'Truck', label: 'Entrega' },
+  { value: 'RefreshCcw', label: 'Troca' },
+  { value: 'AlertTriangle', label: 'Atenção' },
+  { value: 'ShieldCheck', label: 'Proteção' },
+  { value: 'FileEdit', label: 'Alteração' },
+  { value: 'Gavel', label: 'Justiça' }
+];
+
+const LEGAL_ICON_MAP = {
+  Shield,
+  Database,
+  Cookie,
+  Share2,
+  UserCheck,
+  Lock,
+  Mail,
+  Clock,
+  Baby,
+  FileText,
+  Info,
+  Building2,
+  Store,
+  CheckCircle2,
+  UserCircle,
+  Package,
+  Tag,
+  CreditCard,
+  Truck,
+  RefreshCcw,
+  AlertTriangle,
+  ShieldCheck,
+  FileEdit,
+  Gavel
+};
+
+const parseLegalSectionsValue = (value, fallback) => {
+  try {
+    if (value) {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (error) {
+    // Mantem o fallback quando houver dados antigos ou invalidos.
+  }
+
+  return fallback;
+};
+
+const normalizeLegalTitle = (title) => {
+  const normalized = String(title || '').trim();
+
+  if (normalized === 'Politica de Privacidade') return 'Política de Privacidade';
+  if (normalized === 'Termos de Servico') return 'Termos de Serviço';
+  if (normalized === 'Como usamos seus dado') return 'Como usamos seus dados';
+
+  return normalized;
+};
+
+const normalizeLegalSections = (sections) =>
+  (Array.isArray(sections) ? sections : []).map((section) => ({
+    ...section,
+    title: normalizeLegalTitle(section?.title)
+  }));
+
+const createEmptyLegalSection = () => ({
+  id: `section-${Date.now()}`,
+  title: 'Nova Seção',
+  icon: 'FileText',
+  content: '<div class="space-y-4"><p>Clique aqui e edite o conteúdo desta seção.</p></div>'
+});
+
+const EditableLegalContent = ({ value, onCommit }) => {
+  const contentRef = React.useRef(null);
+  const [isFocused, setIsFocused] = useState(false);
+
+  useEffect(() => {
+    if (!isFocused && contentRef.current && contentRef.current.innerHTML !== (value || '')) {
+      contentRef.current.innerHTML = value || '';
+    }
+  }, [isFocused, value]);
+
+  return (
+    <div className="rounded-2xl border border-purple-100 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+      <div
+        ref={contentRef}
+        contentEditable
+        suppressContentEditableWarning
+        onFocus={() => setIsFocused(true)}
+        onBlur={(e) => {
+          setIsFocused(false);
+          onCommit(e.currentTarget.innerHTML);
+        }}
+        className="prose prose-purple max-w-none min-h-[180px] text-gray-600 leading-relaxed text-lg focus:outline-none dark:prose-invert dark:text-gray-200"
+      />
+    </div>
+  );
+};
 
 const ICON_OPTIONS = [
   { value: 'Truck', label: 'Caminhão (Frete)' },
@@ -39,6 +161,8 @@ const SECTIONS = [
   { id: 'maintenance', label: 'Modo Manutenção', icon: AlertTriangle },
   { id: 'oauth_google', label: 'OAuth Google', icon: Shield },
   { id: 'security', label: 'Segurança Admin', icon: Shield },
+  { id: 'olist', label: 'Integração ERP', icon: Store },
+  { id: 'legal', label: 'Políticas e Termos', icon: FileText },
   { id: 'customers', label: 'Gerenciar Clientes', icon: Users },
   { id: 'admin_users', label: 'Gerenciar Administradores', icon: Shield },
 ];
@@ -337,6 +461,8 @@ const normalizeCalibrationSectionOrder = (order) => {
 const SettingsManager = () => {
   const { settings, updateSettings, categories } = useData();
   const [activeSection, setActiveSection] = useState('category_showcases');
+  const [activeLegalEditor, setActiveLegalEditor] = useState('privacy');
+  const [isSaving, setIsSaving] = useState(false);
   const location = useLocation();
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
@@ -390,6 +516,23 @@ const SettingsManager = () => {
   const [loadingTrustedIps, setLoadingTrustedIps] = useState(false);
   const [revokingTrustedIpId, setRevokingTrustedIpId] = useState(null);
   const [revokingAllTrustedIps, setRevokingAllTrustedIps] = useState(false);
+  const [olistConfig, setOlistConfig] = useState(null);
+  const [olistOverview, setOlistOverview] = useState(null);
+  const [olistLogs, setOlistLogs] = useState([]);
+  const [loadingOlistDashboard, setLoadingOlistDashboard] = useState(false);
+  const [loadingOlistLogs, setLoadingOlistLogs] = useState(false);
+  const [testingOlistConnection, setTestingOlistConnection] = useState(false);
+  const [olistConnectionResult, setOlistConnectionResult] = useState(null);
+  const [olistActionLoading, setOlistActionLoading] = useState('');
+  const [connectingErpProvider, setConnectingErpProvider] = useState(false);
+  const [disconnectingErpProvider, setDisconnectingErpProvider] = useState(false);
+  const [olistForms, setOlistForms] = useState({
+    productsPullLimit: '25',
+    productRemoteId: '',
+    orderLocalId: '',
+    orderRemoteId: '',
+    invoiceRemoteId: ''
+  });
 
   const getDefaultTopBarBackground = () => ({
     type: 'gradient',
@@ -672,7 +815,7 @@ const SettingsManager = () => {
     browsThicknessScale: 1,
     faceScale: 1,
     faceVerticalOffset: 0,
-  consentText: 'Ao iniciar o provador virtual, voce concorda com o uso da camera ou foto enviada para gerar a simulacao dos produtos. O resultado pode variar conforme iluminacao, qualidade da imagem e tom de pele.',
+  consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
   consentReferenceImage: '',
     calibrationSectionOrder: DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER
   });
@@ -2269,6 +2412,23 @@ const SettingsManager = () => {
     }
   };
 
+  const saveLegalSettings = async () => {
+    try {
+      setIsSaving(true);
+      const fullPayload = {
+        ...settings,
+        ...formData,
+      };
+      await axios.put('/api/settings', fullPayload);
+      alert('Políticas e Termos salvos com sucesso!');
+    } catch (error) {
+      console.error('Erro ao salvar políticas:', error);
+      alert(error.response?.data?.message || 'Erro ao salvar as políticas.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const saveMaintenanceSettings = async () => {
     try {
       const fullPayload = {
@@ -2331,6 +2491,143 @@ const SettingsManager = () => {
     return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
   };
 
+  const formatOlistDateTime = (value) => {
+    if (!value) return '-';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    return parsed.toLocaleString('pt-BR');
+  };
+
+  const handleOlistRequestError = (error, fallbackMessage) => {
+    console.error(fallbackMessage, error);
+    if (error?.response?.status === 401 || error?.response?.status === 403) {
+      alert('Sessão admin expirou. Faça login novamente para acessar a integração ERP.');
+      return;
+    }
+    alert(error?.response?.data?.message || fallbackMessage);
+  };
+
+  const copyOlistValue = async (value, label) => {
+    if (!value) return;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        alert(`${label} copiado com sucesso.`);
+        return;
+      }
+    } catch (error) {
+      console.error(`Erro ao copiar ${label}:`, error);
+    }
+    alert(`Não foi possível copiar ${label} automaticamente.`);
+  };
+
+  const fetchOlistConfig = async () => {
+    const response = await axios.get('/api/erp/config', adminAuthConfig());
+    setOlistConfig(response.data || null);
+    return response.data;
+  };
+
+  const fetchOlistOverview = async () => {
+    const response = await axios.get('/api/erp/overview', adminAuthConfig());
+    setOlistOverview(response.data || null);
+    return response.data;
+  };
+
+  const fetchOlistLogs = async (limit = 50, options = {}) => {
+    setLoadingOlistLogs(true);
+    try {
+      const response = await axios.get('/api/erp/logs', {
+        ...adminAuthConfig(),
+        params: { limit }
+      });
+      setOlistLogs(response.data?.logs || []);
+      return response.data;
+    } catch (error) {
+      if (!options.silent) {
+        handleOlistRequestError(error, 'Não foi possível carregar os logs do ERP.');
+      }
+      throw error;
+    } finally {
+      setLoadingOlistLogs(false);
+    }
+  };
+
+  const refreshOlistDashboard = async () => {
+    setLoadingOlistDashboard(true);
+    try {
+      await Promise.all([
+        fetchOlistConfig(),
+        fetchOlistOverview(),
+        fetchOlistLogs(50, { silent: true })
+      ]);
+    } catch (error) {
+      handleOlistRequestError(error, 'Não foi possível carregar o painel ERP.');
+    } finally {
+      setLoadingOlistDashboard(false);
+    }
+  };
+
+  const testOlistConnection = async () => {
+    setTestingOlistConnection(true);
+    try {
+      const response = await axios.post('/api/erp/test-connection', {}, adminAuthConfig());
+      setOlistConnectionResult(response.data?.result || null);
+      alert('Conexão com o ERP validada com sucesso.');
+    } catch (error) {
+      setOlistConnectionResult(null);
+      handleOlistRequestError(error, 'Não foi possível testar a conexão com o ERP.');
+    } finally {
+      setTestingOlistConnection(false);
+    }
+  };
+
+  const connectBlingProvider = async () => {
+    setConnectingErpProvider(true);
+    try {
+      const response = await axios.post('/api/erp/oauth/bling/start', {
+        returnOrigin: window.location.origin
+      }, adminAuthConfig());
+
+      const authorizationUrl = response.data?.authorizationUrl;
+      if (!authorizationUrl) {
+        throw new Error('Não foi possível montar a URL de autorização do Bling.');
+      }
+
+      window.open(authorizationUrl, 'bling-oauth', 'width=720,height=820,resizable=yes,scrollbars=yes');
+    } catch (error) {
+      handleOlistRequestError(error, 'Não foi possível iniciar a conexão com o Bling.');
+      setConnectingErpProvider(false);
+    }
+  };
+
+  const disconnectBlingProvider = async () => {
+    if (!window.confirm('Desconectar o Bling deste ambiente? A conexão OAuth local será revogada e será necessário autorizar novamente.')) return;
+    setDisconnectingErpProvider(true);
+    try {
+      await axios.delete('/api/erp/providers/bling/connection', adminAuthConfig());
+      setOlistConnectionResult(null);
+      await refreshOlistDashboard();
+      alert('Conexão local com o Bling removida com sucesso.');
+    } catch (error) {
+      handleOlistRequestError(error, 'Não foi possível desconectar o Bling.');
+    } finally {
+      setDisconnectingErpProvider(false);
+    }
+  };
+
+  const runOlistAction = async (actionKey, actionLabel, requestFactory) => {
+    setOlistActionLoading(actionKey);
+    try {
+      await requestFactory();
+      await Promise.all([fetchOlistOverview(), fetchOlistLogs(50)]);
+      alert(`${actionLabel} executada com sucesso.`);
+    } catch (error) {
+      handleOlistRequestError(error, `Falha ao executar ${actionLabel.toLowerCase()}.`);
+    } finally {
+      setOlistActionLoading('');
+    }
+  };
+
   const fetchTrustedIps = async () => {
     setLoadingTrustedIps(true);
     try {
@@ -2380,7 +2677,29 @@ const SettingsManager = () => {
     if (activeSection === 'security') {
       fetchTrustedIps();
     }
+    if (activeSection === 'olist') {
+      refreshOlistDashboard();
+    }
   }, [activeSection]);
+
+  useEffect(() => {
+    const handleOauthMessage = async (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.source !== 'bling-oauth') return;
+
+      setConnectingErpProvider(false);
+      if (event.data?.success) {
+        alert(event.data?.message || 'Bling conectado com sucesso.');
+        await refreshOlistDashboard();
+        return;
+      }
+
+      alert(event.data?.message || 'Falha ao concluir a conexão com o Bling.');
+    };
+
+    window.addEventListener('message', handleOauthMessage);
+    return () => window.removeEventListener('message', handleOauthMessage);
+  }, []);
 
   const topBarBackground = formData.topBarBackground || getDefaultTopBarBackground();
   const topBarBackgroundType = topBarBackground.type || 'gradient';
@@ -2778,7 +3097,7 @@ const SettingsManager = () => {
                 <div>
                   <h4 className="font-semibold text-gray-800 dark:text-gray-100">Mensagem de consentimento</h4>
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    Este conteudo aparece antes de liberar o envio da foto ou o uso da camera no provador.
+                    Este conteúdo aparece antes de liberar o envio da foto ou o uso da câmera no provador.
                   </p>
                 </div>
 
@@ -5733,8 +6052,8 @@ const SettingsManager = () => {
                   onChange={(e) => setFormData((prev) => ({ ...prev, productAddButtonMode: e.target.value === 'icon_only' ? 'icon_only' : 'text_icon' }))}
                   className="w-full sm:w-72 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                 >
-                  <option value="text_icon">Texto + icone</option>
-                  <option value="icon_only">Somente icone</option>
+                  <option value="text_icon">Texto + ícone</option>
+                  <option value="icon_only">Somente ícone</option>
                 </select>
               </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -7223,6 +7542,474 @@ const SettingsManager = () => {
           </motion.div>
         );
 
+      case 'olist': {
+        const config = olistConfig?.config || {};
+        const activeProvider = olistConfig?.activeProvider || null;
+        const providerCatalog = Array.isArray(olistConfig?.providers) ? olistConfig.providers : [];
+        const activeProviderReady = Boolean(activeProvider?.implementationReady ?? activeProvider);
+        const activeProviderCapabilities = Array.isArray(activeProvider?.capabilities) ? activeProvider.capabilities : [];
+        const connectionEstablished = Boolean(config.connectionEstablished || activeProvider?.connectionEstablished);
+        const activeProviderOperational = activeProvider?.authType === 'oauth2'
+          ? activeProviderReady && connectionEstablished
+          : activeProviderReady;
+        const overview = olistOverview?.overview || null;
+        const webhookUrls = olistOverview?.webhookUrls || olistConfig?.webhookUrls || {};
+        const webhookEntries = Object.entries(webhookUrls);
+        const statusCards = [
+          {
+            label: 'Integração',
+            value: config.enabled ? 'Ativa' : 'Inativa',
+            tone: config.enabled ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
+          },
+          {
+            label: 'Provedor ativo',
+            value: activeProvider?.label || 'Nenhum',
+            tone: activeProvider ? 'text-blue-600 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'
+          },
+          {
+            label: 'Autenticação',
+            value: activeProvider?.authType === 'oauth2' ? 'OAuth 2.0' : 'Token API',
+            tone: 'text-gray-700 dark:text-gray-200'
+          },
+          {
+            label: 'Pronto para uso',
+            value: activeProviderOperational ? 'Sim' : 'Pendente',
+            tone: activeProviderOperational ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
+          },
+          {
+            label: 'Conexão',
+            value: connectionEstablished ? 'Conectado' : 'Desconectado',
+            tone: connectionEstablished ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
+          },
+          {
+            label: 'Autoexportar pedidos',
+            value: config.autoExportOrders ? 'Ligado' : 'Desligado',
+            tone: config.autoExportOrders ? 'text-emerald-600 dark:text-emerald-300' : 'text-gray-600 dark:text-gray-300'
+          }
+        ];
+
+        const overviewCards = overview ? [
+          { label: 'Produtos vinculados', value: overview.productsMapped },
+          { label: 'Contatos vinculados', value: overview.contactsMapped },
+          { label: 'Pedidos exportados', value: overview.ordersExported },
+          { label: 'Notas vinculadas', value: overview.invoicesLinked },
+          { label: 'Rastreios recebidos', value: overview.trackingLinked },
+          { label: 'Falhas 7 dias', value: overview.logsLast7Days?.failed || 0 }
+        ] : [];
+
+        return (
+          <motion.div
+            key="olist"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={refreshOlistDashboard}
+                disabled={loadingOlistDashboard}
+                className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                <RefreshCcw className="w-4 h-4 mr-2" />
+                {loadingOlistDashboard ? 'Atualizando...' : 'Atualizar Painel'}
+              </Button>
+              <Button
+                type="button"
+                onClick={testOlistConnection}
+                disabled={testingOlistConnection || !activeProviderOperational}
+                className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+              >
+                <ShieldCheck className="w-4 h-4 mr-2" />
+                {testingOlistConnection ? 'Testando...' : 'Testar Conexão'}
+              </Button>
+              {activeProvider?.id === 'bling' && !connectionEstablished ? (
+                <Button
+                  type="button"
+                  onClick={connectBlingProvider}
+                  disabled={connectingErpProvider}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <Lock className="w-4 h-4 mr-2" />
+                  {connectingErpProvider ? 'Conectando...' : 'Conectar Bling'}
+                </Button>
+              ) : null}
+              {activeProvider?.id === 'bling' && connectionEstablished ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={disconnectBlingProvider}
+                  disabled={disconnectingErpProvider}
+                  className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  <X className="w-4 h-4 mr-2" />
+                  {disconnectingErpProvider ? 'Desconectando...' : 'Desconectar Bling'}
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b pb-4 dark:border-gray-800">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2 dark:text-gray-100">
+                    <Store className="w-5 h-5 text-theme-primary" />
+                    Integração ERP
+                  </h3>
+                  <p className="text-sm text-gray-500 mt-1 dark:text-gray-400">
+                    Camada genérica de integração preparada para operar múltiplos ERPs com segurança.
+                  </p>
+                </div>
+                <div className="text-xs text-gray-500 dark:text-gray-400">
+                  Provedor atual: <span className="font-medium text-gray-700 dark:text-gray-200">{activeProvider?.label || '-'}</span>
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800 dark:border-blue-900/30 dark:bg-blue-900/10 dark:text-blue-200">
+                  Credenciais de ERP permanecem somente no backend via <strong>.env</strong>. O painel não expõe nem salva segredos no navegador.
+                </div>
+                <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-200">
+                  Para máxima segurança, use o modelo mínimo de privilégios, segredos de webhook e listas de IP quando o provedor suportar esse controle.
+                </div>
+              </div>
+
+              {activeProvider && !activeProviderOperational ? (
+                <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-200">
+                  {activeProvider?.id === 'bling'
+                    ? 'O Bling já está implementado no backend, mas depende de uma autorização OAuth concluída antes das operações protegidas.'
+                    : `O provedor ativo ${activeProvider.label} ainda precisa de configuração adicional para operar.`}
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {statusCards.map((card) => (
+                  <div key={card.label} className="rounded-xl border border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-950/60">
+                    <div className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">{card.label}</div>
+                    <div className={`mt-2 text-lg font-bold ${card.tone}`}>{card.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">Criar produtos locais</div>
+                  <div className="mt-2 text-base font-bold text-gray-800 dark:text-gray-100">
+                    {config.autoCreateProducts ? 'Habilitado' : 'Desabilitado'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">Timeout API</div>
+                  <div className="mt-2 text-base font-bold text-gray-800 dark:text-gray-100">{config.timeoutMs || '-'} ms</div>
+                </div>
+                <div className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">{activeProvider?.id === 'bling' ? 'Empresa conectada' : 'Allowlist Webhook'}</div>
+                  <div className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                    {activeProvider?.id === 'bling'
+                      ? (config.companyName || 'Nenhuma empresa conectada')
+                      : Array.isArray(config.webhookIpAllowlist) && config.webhookIpAllowlist.length > 0
+                      ? config.webhookIpAllowlist.join(', ')
+                      : 'Nenhum IP restrito configurado'}
+                  </div>
+                </div>
+              </div>
+
+              {providerCatalog.length > 0 ? (
+                <div className="space-y-4">
+                  <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">Provedores ERP mapeados</div>
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    {providerCatalog.map((provider) => (
+                      <div key={provider.id} className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-base font-bold text-gray-800 dark:text-gray-100">{provider.label}</div>
+                            <div className="text-sm text-gray-500 dark:text-gray-400">{provider.summary}</div>
+                          </div>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            provider.active
+                              ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/20 dark:text-blue-200'
+                              : provider.implementationReady
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-200'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/20 dark:text-amber-200'
+                          }`}>
+                            {provider.active ? 'Ativo' : provider.connectionEstablished ? 'Conectado' : provider.implementationReady ? 'Pronto' : 'Planejado'}
+                          </span>
+                        </div>
+                        <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+                          Autenticação: {provider.authType === 'oauth2' ? 'OAuth 2.0' : 'Token API'}
+                        </div>
+                        {provider.connectionEstablished ? (
+                          <div className="mt-2 text-xs text-emerald-600 dark:text-emerald-300">Conexão autorizada neste ambiente</div>
+                        ) : null}
+                        <div className="mt-3 space-y-2">
+                          {provider.requirements.map((item) => (
+                            <div key={item} className="text-sm text-gray-700 dark:text-gray-200">
+                              - {item}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
+                <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Resumo Operacional</h3>
+                <span className="text-xs text-gray-500 dark:text-gray-400">Vínculos locais e logs dos últimos 7 dias</span>
+              </div>
+
+              {!overview ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">
+                  {loadingOlistDashboard ? 'Carregando overview do ERP...' : 'Nenhum dado de overview disponível no momento.'}
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {overviewCards.map((card) => (
+                    <div key={card.label} className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                      <div className="text-sm text-gray-500 dark:text-gray-400">{card.label}</div>
+                      <div className="mt-2 text-2xl font-black text-gray-800 dark:text-gray-100">{card.value}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {olistConnectionResult ? (
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900/30 dark:bg-emerald-900/10 dark:text-emerald-200">
+                  Conectado em {formatOlistDateTime(olistConnectionResult.checkedAt)}. Limites atuais: restante {olistConnectionResult.rateLimit?.remaining ?? '-'} de {olistConnectionResult.rateLimit?.limit ?? '-'}.
+                </div>
+              ) : null}
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
+                <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Webhooks</h3>
+                <span className="text-xs text-gray-500 dark:text-gray-400">Retorne HTTP 200 para confirmação de recebimento</span>
+              </div>
+
+              {webhookEntries.length === 0 ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">
+                  Não foi possível montar as URLs públicas automaticamente. Verifique o domínio/base URL do ambiente.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {webhookEntries.map(([key, url]) => (
+                    <div key={key} className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                        <div>
+                          <div className="text-sm font-semibold text-gray-800 capitalize dark:text-gray-100">{key}</div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400">
+                            {key === 'sales' ? 'Pedidos criados/alterados' : key === 'shipping' ? 'Pedidos enviados/rastreio' : key === 'stock' ? 'Atualizações de estoque' : 'Notas fiscais autorizadas'}
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => copyOlistValue(url, `Webhook ${key}`)}
+                          className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                        >
+                          Copiar URL
+                        </Button>
+                      </div>
+                      <input
+                        type="text"
+                        readOnly
+                        value={url}
+                        className="mt-3 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700 outline-none dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
+                <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Operações Manuais</h3>
+                <span className="text-xs text-gray-500 dark:text-gray-400">Use para homologação, reprocessamento e suporte</span>
+              </div>
+
+              <div className="grid gap-4 xl:grid-cols-2">
+                <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800">
+                  <div className="font-semibold text-gray-800 dark:text-gray-100">Puxar produtos em lote</div>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={olistForms.productsPullLimit}
+                    onChange={(e) => setOlistForms((prev) => ({ ...prev, productsPullLimit: e.target.value }))}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="25"
+                  />
+                  <Button
+                    type="button"
+                    disabled={olistActionLoading === 'products_pull' || !activeProviderOperational || !activeProviderCapabilities.includes('products_pull')}
+                    onClick={() => runOlistAction('products_pull', 'Puxar produtos em lote', () =>
+                      axios.post('/api/erp/sync/products/pull', {
+                        limit: Number(olistForms.productsPullLimit || 25)
+                      }, adminAuthConfig())
+                    )}
+                    className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                  >
+                    <Package className="w-4 h-4 mr-2" />
+                    {olistActionLoading === 'products_pull' ? 'Processando...' : 'Puxar Produtos'}
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800">
+                  <div className="font-semibold text-gray-800 dark:text-gray-100">Puxar produto específico do ERP</div>
+                  <input
+                    type="text"
+                    value={olistForms.productRemoteId}
+                    onChange={(e) => setOlistForms((prev) => ({ ...prev, productRemoteId: e.target.value }))}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="ID remoto do produto"
+                  />
+                  <Button
+                    type="button"
+                    disabled={olistActionLoading === 'product_pull' || !olistForms.productRemoteId.trim() || !activeProviderOperational || !activeProviderCapabilities.includes('products_pull')}
+                    onClick={() => runOlistAction('product_pull', 'Puxar produto específico', () =>
+                      axios.post(`/api/erp/sync/products/${encodeURIComponent(olistForms.productRemoteId.trim())}/pull`, {}, adminAuthConfig())
+                    )}
+                    className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                  >
+                    <Database className="w-4 h-4 mr-2" />
+                    {olistActionLoading === 'product_pull' ? 'Processando...' : 'Sincronizar Produto'}
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800">
+                  <div className="font-semibold text-gray-800 dark:text-gray-100">Enviar pedido local para o ERP</div>
+                  <input
+                    type="text"
+                    value={olistForms.orderLocalId}
+                    onChange={(e) => setOlistForms((prev) => ({ ...prev, orderLocalId: e.target.value }))}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="ID local do pedido"
+                  />
+                  <Button
+                    type="button"
+                    disabled={olistActionLoading === 'order_push' || !olistForms.orderLocalId.trim() || !activeProviderOperational || !activeProviderCapabilities.includes('orders_push')}
+                    onClick={() => runOlistAction('order_push', 'Enviar pedido local', () =>
+                      axios.post(`/api/erp/sync/orders/${encodeURIComponent(olistForms.orderLocalId.trim())}/push`, {}, adminAuthConfig())
+                    )}
+                    className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                  >
+                    <Upload className="w-4 h-4 mr-2" />
+                    {olistActionLoading === 'order_push' ? 'Processando...' : 'Enviar Pedido'}
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800">
+                  <div className="font-semibold text-gray-800 dark:text-gray-100">Puxar pedido remoto do ERP</div>
+                  <input
+                    type="text"
+                    value={olistForms.orderRemoteId}
+                    onChange={(e) => setOlistForms((prev) => ({ ...prev, orderRemoteId: e.target.value }))}
+                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="ID remoto do pedido"
+                  />
+                  <Button
+                    type="button"
+                    disabled={olistActionLoading === 'order_pull' || !olistForms.orderRemoteId.trim() || !activeProviderOperational || !activeProviderCapabilities.includes('orders_pull')}
+                    onClick={() => runOlistAction('order_pull', 'Puxar pedido remoto', () =>
+                      axios.post(`/api/erp/sync/orders/remote/${encodeURIComponent(olistForms.orderRemoteId.trim())}/pull`, {}, adminAuthConfig())
+                    )}
+                    className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                  >
+                    <RefreshCcw className="w-4 h-4 mr-2" />
+                    {olistActionLoading === 'order_pull' ? 'Processando...' : 'Sincronizar Pedido'}
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800 xl:col-span-2">
+                  <div className="font-semibold text-gray-800 dark:text-gray-100">Puxar nota fiscal remota</div>
+                  <div className="grid gap-3 md:grid-cols-[1fr_auto]">
+                    <input
+                      type="text"
+                      value={olistForms.invoiceRemoteId}
+                      onChange={(e) => setOlistForms((prev) => ({ ...prev, invoiceRemoteId: e.target.value }))}
+                      className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                      placeholder="ID remoto da nota fiscal"
+                    />
+                    <Button
+                      type="button"
+                      disabled={olistActionLoading === 'invoice_pull' || !olistForms.invoiceRemoteId.trim() || !activeProviderOperational || !activeProviderCapabilities.includes('invoices_pull')}
+                      onClick={() => runOlistAction('invoice_pull', 'Puxar nota fiscal remota', () =>
+                        axios.post(`/api/erp/sync/invoices/${encodeURIComponent(olistForms.invoiceRemoteId.trim())}/pull`, {}, adminAuthConfig())
+                      )}
+                      className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                    >
+                      <Truck className="w-4 h-4 mr-2" />
+                      {olistActionLoading === 'invoice_pull' ? 'Processando...' : 'Sincronizar Nota'}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
+                <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Logs Recentes</h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => fetchOlistLogs(50)}
+                  disabled={loadingOlistLogs}
+                  className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                >
+                  {loadingOlistLogs ? 'Atualizando...' : 'Atualizar Logs'}
+                </Button>
+              </div>
+
+              {loadingOlistLogs ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">Carregando logs do ERP...</div>
+              ) : olistLogs.length === 0 ? (
+                <div className="text-sm text-gray-500 dark:text-gray-400">Nenhum log encontrado para a integração ERP.</div>
+              ) : (
+                <div className="space-y-3">
+                  {olistLogs.map((log) => (
+                    <div key={log.id} className="rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{log.event_type}</span>
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              log.status === 'SUCCESS'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-200'
+                                : log.status === 'FAILED'
+                                  ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-200'
+                                  : 'bg-amber-100 text-amber-700 dark:bg-amber-900/20 dark:text-amber-200'
+                            }`}>
+                              {log.status}
+                            </span>
+                            <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                              {log.direction}
+                            </span>
+                          </div>
+                          <div className="text-sm text-gray-600 dark:text-gray-300">
+                            {log.message || 'Sem mensagem detalhada.'}
+                          </div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400">
+                            {log.entity_type} {log.entity_id ? `#${log.entity_id}` : ''} {log.external_id ? `· externo ${log.external_id}` : ''}
+                          </div>
+                        </div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">
+                          {formatOlistDateTime(log.created_at)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        );
+      }
+
       case 'security':
         return (
           <motion.div
@@ -7370,6 +8157,239 @@ const SettingsManager = () => {
             </div>
           </motion.div>
         );
+
+      case 'legal': {
+        const privacySections = normalizeLegalSections(parseLegalSectionsValue(formData.privacyPolicyText, defaultPrivacySections));
+        const termsSections = normalizeLegalSections(parseLegalSectionsValue(formData.termsOfServiceText, defaultTermsSections));
+
+        const persistLegalSections = (field, nextSections) => {
+          setFormData((prev) => ({
+            ...prev,
+            [field]: JSON.stringify(nextSections)
+          }));
+        };
+
+        const updateLegalSection = (field, sections, index, updates) => {
+          const nextSections = [...sections];
+          nextSections[index] = { ...nextSections[index], ...updates };
+          persistLegalSections(field, nextSections);
+        };
+
+        const moveLegalSection = (field, sections, index, direction) => {
+          const targetIndex = index + direction;
+          if (targetIndex < 0 || targetIndex >= sections.length) return;
+          const nextSections = [...sections];
+          const [current] = nextSections.splice(index, 1);
+          nextSections.splice(targetIndex, 0, current);
+          persistLegalSections(field, nextSections);
+        };
+
+        const addLegalSection = (field, sections) => {
+          persistLegalSections(field, [...sections, createEmptyLegalSection()]);
+        };
+
+        const removeLegalSection = (field, sections, index) => {
+          persistLegalSections(field, sections.filter((_, currentIndex) => currentIndex !== index));
+        };
+
+        const activeLegalConfig = activeLegalEditor === 'privacy'
+          ? {
+              key: 'privacy',
+              title: 'Política de Privacidade',
+              description: 'Edite os tópicos da política em uma visualização parecida com a página final.',
+              field: 'privacyPolicyText',
+              sections: privacySections
+            }
+          : {
+              key: 'terms',
+              title: 'Termos de Serviço',
+              description: 'Edite os tópicos dos termos em uma visualização parecida com a página final.',
+              field: 'termsOfServiceText',
+              sections: termsSections
+            };
+
+        return (
+          <motion.div
+            key="legal"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <div className="flex justify-end">
+              <Button
+                onClick={saveLegalSettings}
+                disabled={isSaving}
+                className="bg-theme-primary text-white hover:bg-theme-primary/90 shadow-md shadow-theme-primary/20"
+              >
+                {isSaving ? (
+                  <span className="flex items-center gap-2">
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    Salvando...
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <Save className="w-4 h-4" />
+                    Salvar {activeLegalConfig.title}
+                  </span>
+                )}
+              </Button>
+            </div>
+
+            <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 md:p-8">
+              <div className="flex items-center gap-4 mb-8">
+                <div className="bg-theme-primary/10 p-3 rounded-2xl">
+                  <FileText className="w-6 h-6 text-theme-primary" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800 dark:text-white">Políticas e Termos</h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Escolha qual página deseja editar e altere os textos em uma visualização próxima da exibição final do site.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-8">
+                <div className="grid gap-3 md:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveLegalEditor('privacy')}
+                    className={`rounded-2xl border px-5 py-4 text-left transition-all ${
+                      activeLegalEditor === 'privacy'
+                        ? 'border-purple-500 bg-purple-50 shadow-sm dark:border-purple-400 dark:bg-purple-900/20'
+                        : 'border-gray-200 bg-white hover:border-purple-200 hover:bg-purple-50/40 dark:border-gray-800 dark:bg-gray-950'
+                    }`}
+                  >
+                    <p className="mt-1 text-lg font-bold text-gray-800 dark:text-white">Política de Privacidade</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveLegalEditor('terms')}
+                    className={`rounded-2xl border px-5 py-4 text-left transition-all ${
+                      activeLegalEditor === 'terms'
+                        ? 'border-purple-500 bg-purple-50 shadow-sm dark:border-purple-400 dark:bg-purple-900/20'
+                        : 'border-gray-200 bg-white hover:border-purple-200 hover:bg-purple-50/40 dark:border-gray-800 dark:bg-gray-950'
+                    }`}
+                  >
+                    <p className="mt-1 text-lg font-bold text-gray-800 dark:text-white">Termos de Serviço</p>
+                  </button>
+                </div>
+
+                <div className="rounded-3xl border border-gray-200 bg-gray-50/70 p-5 dark:border-gray-800 dark:bg-gray-950/60">
+                  <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <h3 className="text-2xl font-black text-gray-900 dark:text-white">{activeLegalConfig.title}</h3>
+                    </div>
+                    <Button
+                      onClick={() => addLegalSection(activeLegalConfig.field, activeLegalConfig.sections)}
+                      variant="outline"
+                      size="sm"
+                      className="gap-2 self-start md:self-auto"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Adicionar Seção
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-6">
+                  {activeLegalConfig.sections.map((section, index) => {
+                    const IconComponent = LEGAL_ICON_MAP[section.icon] || FileText;
+
+                    return (
+                      <div
+                        key={section.id || `${activeLegalConfig.key}-${index}`}
+                        className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900"
+                      >
+                        <div className="border-b border-gray-100 bg-gradient-to-r from-purple-50 to-white p-4 dark:border-gray-800 dark:from-purple-950/20 dark:to-gray-900">
+                          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                            <div className="flex items-start gap-4">
+                              <div className="rounded-2xl bg-purple-100 p-3 dark:bg-purple-900/30">
+                                <IconComponent className="h-6 w-6 text-purple-600 dark:text-purple-300" />
+                              </div>
+                              <div className="space-y-3">
+                                <div>
+                                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">Seção {index + 1}</p>
+                                  <input
+                                    type="text"
+                                    value={section.title || ''}
+                                    onChange={(e) => updateLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index, { title: e.target.value })}
+                                    className="mt-1 w-full min-w-[280px] border-0 bg-transparent p-0 text-2xl font-black text-gray-800 outline-none placeholder:text-gray-300 dark:text-white"
+                                    placeholder="Título da seção"
+                                  />
+                                </div>
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                                  <label className="text-xs font-semibold uppercase tracking-[0.2em] text-gray-400">Ícone</label>
+                                  <div className="flex items-center gap-2 rounded-xl border border-purple-100 bg-purple-50 px-3 py-2 text-sm font-medium text-purple-700 dark:border-purple-900/30 dark:bg-purple-900/20 dark:text-purple-200">
+                                    <IconComponent className="h-4 w-4" />
+                                    <span>{LEGAL_ICON_OPTIONS.find((option) => option.value === (section.icon || 'FileText'))?.label || 'Documento'}</span>
+                                  </div>
+                                  <select
+                                    value={section.icon || 'FileText'}
+                                    onChange={(e) => updateLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index, { icon: e.target.value })}
+                                    className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-purple-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200"
+                                  >
+                                    {LEGAL_ICON_OPTIONS.map((option) => (
+                                      <option key={option.value} value={option.value}>
+                                        {option.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => moveLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index, -1)}
+                                disabled={index === 0}
+                                className="rounded-xl border border-gray-200 p-2 text-gray-500 transition hover:border-purple-200 hover:text-purple-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
+                              >
+                                <ArrowUp className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index, 1)}
+                                disabled={index === activeLegalConfig.sections.length - 1}
+                                className="rounded-xl border border-gray-200 p-2 text-gray-500 transition hover:border-purple-200 hover:text-purple-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
+                              >
+                                <ArrowDown className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index)}
+                                className="rounded-xl border border-red-100 bg-red-50 p-2 text-red-500 transition hover:bg-red-100 dark:border-red-900/30 dark:bg-red-950/20"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="p-5 md:p-8">
+                          <div className="mb-4 flex items-center gap-4 border-b border-gray-100 pb-6 dark:border-gray-800">
+                            <div className="rounded-2xl bg-purple-100 p-3 dark:bg-purple-900/30">
+                              <IconComponent className="h-8 w-8 text-purple-600 dark:text-purple-300" />
+                            </div>
+                            <h4 className="text-2xl md:text-3xl font-black text-gray-800 dark:text-white">{section.title || 'Sem título'}</h4>
+                          </div>
+
+                          <EditableLegalContent
+                            value={section.content || ''}
+                            onCommit={(nextContent) => updateLegalSection(activeLegalConfig.field, activeLegalConfig.sections, index, { content: nextContent })}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        );
+      }
 
       case 'maintenance':
         return (
