@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useRef } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -319,7 +319,8 @@ const Header = ({
     logoSparklesEnabled: true,
     logoSparklesCount: 6,
     logoSparklesIntensity: 70,
-    logoSparklesSpeed: 'normal'
+    logoSparklesSpeed: 'normal',
+    logoSparklesDuration: 4
   });
 
   const normalizeHeaderStarsEffect = (value) => {
@@ -330,18 +331,23 @@ const Header = ({
       logoSparklesEnabled: next.logoSparklesEnabled !== false,
       logoSparklesCount: Math.max(2, Math.min(12, Number(next.logoSparklesCount) || 6)),
       logoSparklesIntensity: Math.max(0, Math.min(100, Number(next.logoSparklesIntensity) || 70)),
-      logoSparklesSpeed: ['slow', 'normal', 'fast'].includes(next.logoSparklesSpeed) ? next.logoSparklesSpeed : 'normal'
+      logoSparklesSpeed: ['slow', 'normal', 'fast'].includes(next.logoSparklesSpeed) ? next.logoSparklesSpeed : 'normal',
+      logoSparklesDuration: Math.max(1, Math.min(20, Number(next.logoSparklesDuration) || 4))
     };
   };
 
   const homeButtonsEffects = normalizeHomeButtonsEffects(settings?.homeButtonsEffects);
   const transparentHeaderOverCarouselEnabled = Boolean(homeButtonsEffects.transparentHeaderOverCarousel);
-  const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled;
+  // On mobile the hero should start below the header/top bar instead of sliding underneath it.
+  const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled && !isNarrowViewport;
   const shouldUseTransparentHeaderOnScroll = transparentHeaderOverCarouselEnabled && isHeaderPinned;
   const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered && !isMobileTransparencyDismissed;
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
+  const shouldAutoGlowLogo = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled && !isHeroHeaderTransparentState;
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
+  const logoSparklesDurationMs = Math.round(headerStarsEffect.logoSparklesDuration * 1000);
+  const logoEffectTriggerActive = isLogoHovered || shouldAutoGlowLogo;
   const logoSparklesIntensityFactor = Math.max(0, Math.min(1.4, headerStarsEffect.logoSparklesIntensity / 70));
   const logoSparklesSpeedMultiplier = headerStarsEffect.logoSparklesSpeed === 'slow'
     ? 1.22
@@ -353,6 +359,40 @@ const Header = ({
     size: Math.round(sparkle.size * (0.82 + (logoSparklesIntensityFactor * 0.28))),
     duration: sparkle.duration * logoSparklesSpeedMultiplier
   }));
+  const [isLogoEffectPlaying, setIsLogoEffectPlaying] = useState(false);
+  const logoEffectTimeoutRef = useRef(null);
+  const prevLogoEffectTriggerRef = useRef(false);
+
+  useEffect(() => {
+    if (!headerStarsEffect.logoSparklesEnabled) {
+      if (logoEffectTimeoutRef.current) {
+        window.clearTimeout(logoEffectTimeoutRef.current);
+        logoEffectTimeoutRef.current = null;
+      }
+      prevLogoEffectTriggerRef.current = false;
+      setIsLogoEffectPlaying(false);
+      return;
+    }
+
+    if (logoEffectTriggerActive && !prevLogoEffectTriggerRef.current) {
+      setIsLogoEffectPlaying(true);
+      if (logoEffectTimeoutRef.current) {
+        window.clearTimeout(logoEffectTimeoutRef.current);
+      }
+      logoEffectTimeoutRef.current = window.setTimeout(() => {
+        setIsLogoEffectPlaying(false);
+        logoEffectTimeoutRef.current = null;
+      }, logoSparklesDurationMs);
+    }
+
+    prevLogoEffectTriggerRef.current = logoEffectTriggerActive;
+  }, [headerStarsEffect.logoSparklesEnabled, logoEffectTriggerActive, logoSparklesDurationMs]);
+
+  useEffect(() => () => {
+    if (logoEffectTimeoutRef.current) {
+      window.clearTimeout(logoEffectTimeoutRef.current);
+    }
+  }, []);
 
   const homeEffectsVariant = homeButtonsEffects.variant || 'classic';
   const intensityFactor = Math.max(
@@ -1040,7 +1080,7 @@ const Header = ({
                         style={{ height: `${logoRenderHeightPx}px` }}
                       />
                       <AnimatePresence>
-                        {isLogoHovered && headerStarsEffect.logoSparklesEnabled && (
+                        {isLogoEffectPlaying && headerStarsEffect.logoSparklesEnabled && (
                           <div className="pointer-events-none absolute inset-0 z-10">
                             {logoSparkles.map((sparkle) => (
                               <motion.span

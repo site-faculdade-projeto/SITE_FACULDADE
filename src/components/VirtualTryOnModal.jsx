@@ -454,8 +454,16 @@ const VirtualTryOnModal = ({
   const lastVideoTimeRef = useRef(-1);
   const smoothedLandmarksRef = useRef(null);
   const photoRenderInFlightRef = useRef(false);
-  const dragScrollStateRef = useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
-  const suppressClickAfterDragRef = useRef(false);
+  const dragScrollStateRef = useRef({
+    container: null,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    moved: false,
+    inputType: null,
+    touchAxis: null
+  });
+  const suppressClickAfterDragUntilRef = useRef(0);
   const desktopSplitDragRef = useRef({ startX: 0, startWidth: 550 });
   const mobileSplitDragRef = useRef({ startY: 0, startHeight: 44 });
   const lastVisibleMobileControlsHeightRef = useRef(44);
@@ -1405,25 +1413,89 @@ const VirtualTryOnModal = ({
     dragScrollStateRef.current = {
       container,
       startX: event.clientX,
+      startY: event.clientY,
       scrollLeft: container.scrollLeft,
-      moved: false
+      moved: false,
+      inputType: 'mouse',
+      touchAxis: null
     };
     container.style.cursor = 'grabbing';
     event.preventDefault();
   }, []);
 
+  const startHorizontalTouchDrag = useCallback((containerRef, event) => {
+    const touch = event.touches?.[0];
+    const container = containerRef.current;
+    if (!touch || !container) return;
+
+    dragScrollStateRef.current = {
+      container,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      scrollLeft: container.scrollLeft,
+      moved: false,
+      inputType: 'touch',
+      touchAxis: null
+    };
+  }, []);
+
   const handleHorizontalClickCapture = useCallback((event) => {
-    if (!suppressClickAfterDragRef.current) return;
+    if (Date.now() > suppressClickAfterDragUntilRef.current) return;
     event.preventDefault();
     event.stopPropagation();
-    suppressClickAfterDragRef.current = false;
+    suppressClickAfterDragUntilRef.current = 0;
   }, []);
 
   const buildHorizontalDragProps = useCallback((containerRef) => ({
     onMouseDown: (event) => startHorizontalDrag(containerRef, event),
+    onTouchStart: (event) => startHorizontalTouchDrag(containerRef, event),
+    onTouchMove: (event) => {
+      const touch = event.touches?.[0];
+      const state = dragScrollStateRef.current;
+      if (!touch || state.inputType !== 'touch' || !state.container) return;
+
+      const deltaX = touch.clientX - state.startX;
+      const deltaY = touch.clientY - state.startY;
+
+      if (!state.touchAxis) {
+        if (Math.abs(deltaX) < 6 && Math.abs(deltaY) < 6) return;
+        state.touchAxis = Math.abs(deltaX) > Math.abs(deltaY) ? 'horizontal' : 'vertical';
+      }
+
+      if (state.touchAxis !== 'horizontal') return;
+
+      if (Math.abs(deltaX) > 4) state.moved = true;
+      state.container.scrollLeft = state.scrollLeft - deltaX;
+      event.preventDefault();
+    },
+    onTouchEnd: () => {
+      const state = dragScrollStateRef.current;
+      if (state.inputType !== 'touch' || !state.container) return;
+      if (state.moved) suppressClickAfterDragUntilRef.current = Date.now() + 220;
+      dragScrollStateRef.current = {
+        container: null,
+        startX: 0,
+        startY: 0,
+        scrollLeft: 0,
+        moved: false,
+        inputType: null,
+        touchAxis: null
+      };
+    },
+    onTouchCancel: () => {
+      dragScrollStateRef.current = {
+        container: null,
+        startX: 0,
+        startY: 0,
+        scrollLeft: 0,
+        moved: false,
+        inputType: null,
+        touchAxis: null
+      };
+    },
     onClickCapture: handleHorizontalClickCapture,
     onDragStart: (event) => event.preventDefault()
-  }), [handleHorizontalClickCapture, startHorizontalDrag]);
+  }), [handleHorizontalClickCapture, startHorizontalDrag, startHorizontalTouchDrag]);
   const updateHorizontalRailUi = useCallback((railKey, container) => {
     if (!container) return;
     const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
@@ -1469,7 +1541,7 @@ const VirtualTryOnModal = ({
         <div
           ref={containerRef}
           className={`virtual-try-on-scroll-rail ${railInsetClass} ${railClassName}`}
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', touchAction: 'pan-y' }}
           {...buildHorizontalDragProps(containerRef)}
         >
           {children}
@@ -1538,7 +1610,17 @@ const VirtualTryOnModal = ({
     return () => {
       cleanups.forEach((cleanup) => cleanup());
     };
-  }, [appliedProducts, availableShades, categories, categoryProducts, isOpen, updateHorizontalRailUi]);
+  }, [
+    appliedProducts,
+    availableShades,
+    categories,
+    categoryProducts,
+    isCanvasFullscreen,
+    isCanvasHidden,
+    isMobileViewport,
+    isOpen,
+    updateHorizontalRailUi
+  ]);
 
   useEffect(() => {
     if (!isDraggingCompare) return undefined;
@@ -1717,9 +1799,17 @@ const VirtualTryOnModal = ({
     const stopHorizontalDrag = () => {
       const state = dragScrollStateRef.current;
       if (!state.container) return;
-      if (state.moved) suppressClickAfterDragRef.current = true;
+      if (state.moved) suppressClickAfterDragUntilRef.current = Date.now() + 220;
       state.container.style.cursor = 'grab';
-      dragScrollStateRef.current = { container: null, startX: 0, scrollLeft: 0, moved: false };
+      dragScrollStateRef.current = {
+        container: null,
+        startX: 0,
+        startY: 0,
+        scrollLeft: 0,
+        moved: false,
+        inputType: null,
+        touchAxis: null
+      };
     };
 
     window.addEventListener('mousemove', handleMouseMove);

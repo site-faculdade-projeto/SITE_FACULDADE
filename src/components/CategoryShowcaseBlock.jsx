@@ -109,16 +109,21 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundPreviewDragRef = useRef({
     isDragging: false,
     startX: 0,
+    startY: 0,
     deltaX: 0,
-    suppressClick: false
+    suppressClick: false,
+    pointerType: 'mouse',
+    lockedAxis: null
   });
   const roundWindowTransitionTimeoutRef = useRef(null);
   const roundPlayerProductsRailRef = useRef(null);
   const roundPlayerProductsDragRef = useRef({
     isDragging: false,
     startX: 0,
+    startY: 0,
     startScrollLeft: 0,
-    suppressClick: false
+    suppressClick: false,
+    lockedAxis: null
   });
   const [carouselMeta, setCarouselMeta] = useState({ currentPage: 0, totalPages: 1 });
   const [brandDurationScale, setBrandDurationScale] = useState(1);
@@ -602,20 +607,34 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     scrollRoundPreviewToIndex(activeRoundPreviewIndex + delta);
   };
 
-  const beginRoundPreviewDrag = (clientX) => {
+  const beginRoundPreviewDrag = (clientX, clientY = 0, pointerType = 'mouse') => {
     if (!isRoundCardSwipeEnabled) return;
     roundPreviewDragRef.current.isDragging = true;
     roundPreviewDragRef.current.startX = clientX;
+    roundPreviewDragRef.current.startY = clientY;
     roundPreviewDragRef.current.deltaX = 0;
     roundPreviewDragRef.current.suppressClick = false;
+    roundPreviewDragRef.current.pointerType = pointerType;
+    roundPreviewDragRef.current.lockedAxis = null;
     setIsRoundPreviewDragging(true);
     setRoundWindowDragOffsetX(0);
   };
 
-  const moveRoundPreviewDrag = (clientX) => {
+  const moveRoundPreviewDrag = (clientX, clientY = 0) => {
     if (!isRoundCardSwipeEnabled) return;
     if (!roundPreviewDragRef.current.isDragging) return;
-    const rawDeltaX = clientX - roundPreviewDragRef.current.startX;
+    const state = roundPreviewDragRef.current;
+    const rawDeltaX = clientX - state.startX;
+    const rawDeltaY = clientY - state.startY;
+    if (state.pointerType !== 'mouse' && !state.lockedAxis) {
+      if (Math.abs(rawDeltaX) < 6 && Math.abs(rawDeltaY) < 6) return;
+      state.lockedAxis = Math.abs(rawDeltaX) > Math.abs(rawDeltaY) ? 'x' : 'y';
+    }
+    if (state.pointerType !== 'mouse' && state.lockedAxis === 'y') {
+      state.deltaX = 0;
+      setRoundWindowDragOffsetX(0);
+      return;
+    }
     let deltaX = rawDeltaX;
     if (shouldLockEdgeDragAtBounds) {
       const isAtFirstCard = activeRoundPreviewIndex <= roundPreviewMinIndex;
@@ -624,9 +643,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         deltaX = 0;
       }
     }
-    roundPreviewDragRef.current.deltaX = deltaX;
+    state.deltaX = deltaX;
     if (Math.abs(deltaX) > 6) {
-      roundPreviewDragRef.current.suppressClick = true;
+      state.suppressClick = true;
     }
     setRoundWindowDragOffsetX(deltaX);
   };
@@ -635,9 +654,12 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     if (!isRoundCardSwipeEnabled) return;
     if (!roundPreviewDragRef.current.isDragging) return;
     const deltaX = roundPreviewDragRef.current.deltaX;
+    const lockedAxis = roundPreviewDragRef.current.lockedAxis;
     const swipeThreshold = viewportWidth < 768 ? 22 : 48;
-    const shouldShift = Math.abs(deltaX) >= swipeThreshold;
+    const shouldShift = lockedAxis !== 'y' && Math.abs(deltaX) >= swipeThreshold;
     roundPreviewDragRef.current.isDragging = false;
+    roundPreviewDragRef.current.lockedAxis = null;
+    roundPreviewDragRef.current.pointerType = 'mouse';
     setIsRoundPreviewDragging(false);
     setRoundWindowDragOffsetX(0);
     if (shouldShift) {
@@ -655,19 +677,27 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     setActiveRoundFullVideoId('');
   };
 
-  const beginRoundProductsDrag = (clientX) => {
+  const beginRoundProductsDrag = (clientX, clientY = 0) => {
     const rail = roundPlayerProductsRailRef.current;
     if (!rail) return;
     roundPlayerProductsDragRef.current.isDragging = true;
     roundPlayerProductsDragRef.current.startX = clientX;
+    roundPlayerProductsDragRef.current.startY = clientY;
     roundPlayerProductsDragRef.current.startScrollLeft = rail.scrollLeft;
     roundPlayerProductsDragRef.current.suppressClick = false;
+    roundPlayerProductsDragRef.current.lockedAxis = null;
   };
 
-  const moveRoundProductsDrag = (clientX) => {
+  const moveRoundProductsDrag = (clientX, clientY = 0) => {
     const rail = roundPlayerProductsRailRef.current;
     if (!rail || !roundPlayerProductsDragRef.current.isDragging) return;
     const delta = clientX - roundPlayerProductsDragRef.current.startX;
+    const deltaY = clientY - roundPlayerProductsDragRef.current.startY;
+    if (!roundPlayerProductsDragRef.current.lockedAxis) {
+      if (Math.abs(delta) < 6 && Math.abs(deltaY) < 6) return;
+      roundPlayerProductsDragRef.current.lockedAxis = Math.abs(delta) > Math.abs(deltaY) ? 'x' : 'y';
+    }
+    if (roundPlayerProductsDragRef.current.lockedAxis === 'y') return;
     if (Math.abs(delta) > 6) {
       roundPlayerProductsDragRef.current.suppressClick = true;
     }
@@ -677,6 +707,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const endRoundProductsDrag = () => {
     if (!roundPlayerProductsDragRef.current.isDragging) return;
     roundPlayerProductsDragRef.current.isDragging = false;
+    roundPlayerProductsDragRef.current.lockedAxis = null;
     if (roundPlayerProductsDragRef.current.suppressClick) {
       window.setTimeout(() => {
         roundPlayerProductsDragRef.current.suppressClick = false;
@@ -1126,19 +1157,25 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             if (!event.isPrimary) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             roundPreviewPointerIdRef.current = event.pointerId;
-            try {
-              event.currentTarget.setPointerCapture(event.pointerId);
-            } catch {
-              // Ignore capture errors and keep drag available.
+            if (event.pointerType === 'mouse') {
+              try {
+                event.currentTarget.setPointerCapture(event.pointerId);
+              } catch {
+                // Ignore capture errors and keep drag available.
+              }
+              event.preventDefault();
             }
-            event.preventDefault();
-            beginRoundPreviewDrag(event.clientX);
+            beginRoundPreviewDrag(event.clientX, event.clientY, event.pointerType);
           } : undefined}
           onPointerMove={isRoundCardSwipeEnabled ? (event) => {
             if (roundPreviewPointerIdRef.current !== event.pointerId) return;
             if (!roundPreviewDragRef.current.isDragging) return;
-            event.preventDefault();
-            moveRoundPreviewDrag(event.clientX);
+            const isHorizontalTouchDrag = roundPreviewDragRef.current.pointerType !== 'mouse'
+              && roundPreviewDragRef.current.lockedAxis === 'x';
+            if (event.pointerType === 'mouse' || isHorizontalTouchDrag) {
+              event.preventDefault();
+            }
+            moveRoundPreviewDrag(event.clientX, event.clientY);
           } : undefined}
           onPointerUp={isRoundCardSwipeEnabled ? (event) => {
             if (roundPreviewPointerIdRef.current !== event.pointerId) return;
@@ -1155,7 +1192,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           className={isRectangleCardLayout
             ? `flex w-full min-w-0 max-w-full flex-nowrap items-end justify-center gap-2 sm:gap-3 overflow-x-hidden overflow-y-visible select-none ${isRoundCardSwipeEnabled ? (isRoundPreviewDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`
             : 'contents'}
-          style={isRectangleCardLayout ? { paddingTop: `${roundCardsTopSpacing}px`, paddingBottom: `${roundCardsBottomSpacing}px`, touchAction: 'none' } : undefined}
+          style={isRectangleCardLayout ? { paddingTop: `${roundCardsTopSpacing}px`, paddingBottom: `${roundCardsBottomSpacing}px`, touchAction: 'pan-y' } : undefined}
         >
         {(isRectangleCardLayout
           ? rectangleWindowEntries
@@ -1451,27 +1488,31 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           <div className="border-t border-white/10 bg-white p-2 sm:p-3">
             <div
               ref={roundPlayerProductsRailRef}
-              className={`flex cursor-grab gap-2 overflow-x-auto pb-1 select-none touch-pan-x active:cursor-grabbing [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 ${activeRoundProducts.length === 1 ? 'justify-center' : ''}`}
+              className={`flex cursor-grab gap-2 overflow-x-auto pb-1 select-none active:cursor-grabbing [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 ${activeRoundProducts.length === 1 ? 'justify-center' : ''}`}
+              style={{ touchAction: 'pan-y' }}
               onMouseDown={(event) => {
                 if (event.button !== 0) return;
-                beginRoundProductsDrag(event.clientX);
+                beginRoundProductsDrag(event.clientX, event.clientY);
               }}
               onMouseMove={(event) => {
                 if (!roundPlayerProductsDragRef.current.isDragging) return;
                 event.preventDefault();
-                moveRoundProductsDrag(event.clientX);
+                moveRoundProductsDrag(event.clientX, event.clientY);
               }}
               onMouseUp={endRoundProductsDrag}
               onMouseLeave={endRoundProductsDrag}
               onTouchStart={(event) => {
                 const touch = event.touches?.[0];
                 if (!touch) return;
-                beginRoundProductsDrag(touch.clientX);
+                beginRoundProductsDrag(touch.clientX, touch.clientY);
               }}
               onTouchMove={(event) => {
                 const touch = event.touches?.[0];
                 if (!touch) return;
-                moveRoundProductsDrag(touch.clientX);
+                moveRoundProductsDrag(touch.clientX, touch.clientY);
+                if (roundPlayerProductsDragRef.current.lockedAxis === 'x') {
+                  event.preventDefault();
+                }
               }}
               onTouchEnd={endRoundProductsDrag}
             >
