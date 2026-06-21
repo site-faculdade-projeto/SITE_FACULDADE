@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   Camera,
   ChevronDown,
+  Gift,
   Image as ImageIcon,
   Info,
   Loader2,
+  Package,
   RefreshCcw,
   ShoppingCart,
   SlidersHorizontal,
@@ -25,17 +28,51 @@ import { LayeredMakeupRenderer } from '@/engine/virtualTryOn/renderer';
 import { useData } from '@/context/DataContext';
 
 const PINK = '#d61a77';
+const BagPlusIcon = ({ className, style }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    style={style}
+    aria-hidden="true"
+  >
+    <path d="M8 9V7a4 4 0 1 1 8 0v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M6.5 9h11l-.7 8.4a2 2 0 0 1-1.99 1.83H9.19A2 2 0 0 1 7.2 17.4L6.5 9Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M12 12v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <path d="M10 14h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+const BUY_BUTTON_ACTION_DELAY_MS = 1180;
+const BUY_BUTTON_FLIGHT_DURATION_MS = 1900;
+const BUY_BUTTON_FEEDBACK_LEAD_MS = 160;
+const BUY_BUTTON_RING_ANIMATION_DURATION_MS = 1320;
+const BUY_BUTTON_FEEDBACK_DURATION_MS = 2800;
+
+const LIVE_LIP_GEOMETRY_SLIDERS = [
+  { key: 'lipsUpperCenterPull', label: 'Centro do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: 0.1, leftLabel: 'Sobe', rightLabel: 'Desce' },
+  { key: 'lipsUpperLateralPull', label: 'Laterais do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: -0.06, leftLabel: 'Sobe', rightLabel: 'Desce' },
+  { key: 'lipsUpperBottomEdgePull', label: 'Base do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: 0.05, leftLabel: 'Sobe a base', rightLabel: 'Desce a base', className: 'sm:col-span-2' },
+  { key: 'lipsLowerExpansion', label: 'Base do Lábio Inferior', min: -0.2, max: 0.2, step: 0.01, defaultValue: -0.07, leftLabel: 'Sobe', rightLabel: 'Desce' },
+  { key: 'lipsSkinMaskPull', label: 'Limpeza da Pele ao Redor', min: -0.4, max: 0, step: 0.01, defaultValue: -0.15, leftLabel: 'Limpa mais', rightLabel: 'Limpa rente' }
+];
 
 const LIVE_CALIBRATION_SECTIONS = [
   {
     id: 'lips',
     title: 'Lábios',
+    sliders: LIVE_LIP_GEOMETRY_SLIDERS
+  },
+  {
+    id: 'lip_liner',
+    title: 'Contorno Labial',
     sliders: [
-      { key: 'lipsUpperCenterPull', label: 'Centro do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: 0.1, leftLabel: 'Sobe', rightLabel: 'Desce' },
-      { key: 'lipsUpperLateralPull', label: 'Laterais do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: -0.06, leftLabel: 'Sobe', rightLabel: 'Desce' },
-      { key: 'lipsUpperBottomEdgePull', label: 'Base do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: 0.05, leftLabel: 'Sobe a base', rightLabel: 'Desce a base', className: 'sm:col-span-2' },
-      { key: 'lipsLowerExpansion', label: 'Base do Lábio Inferior', min: -0.2, max: 0.2, step: 0.01, defaultValue: -0.07, leftLabel: 'Sobe', rightLabel: 'Desce' },
-      { key: 'lipsSkinMaskPull', label: 'Limpeza da Pele ao Redor', min: -0.4, max: 0, step: 0.01, defaultValue: -0.15, leftLabel: 'Limpa mais', rightLabel: 'Limpa rente' }
+      ...LIVE_LIP_GEOMETRY_SLIDERS,
+      { key: 'lipLinerThickness', label: 'Espessura do Contorno Labial', min: 0.6, max: 1.8, step: 0.01, defaultValue: 1, leftLabel: 'Mais fina', rightLabel: 'Mais grossa' },
+      { key: 'lipLinerSoftness', label: 'Suavidade', min: 0.6, max: 1.8, step: 0.01, defaultValue: 1, leftLabel: 'Mais definida', rightLabel: 'Mais esfumada' },
+      { key: 'lipLinerRoundness', label: 'Arredondamento', min: 0.7, max: 1.6, step: 0.01, defaultValue: 1, leftLabel: 'Mais fiel', rightLabel: 'Mais arredondado' },
+      { key: 'lipLinerCupidBowBoost', label: 'Destaque no Arco do Cupido', min: 0.5, max: 1.8, step: 0.01, defaultValue: 1, leftLabel: 'Mais suave', rightLabel: 'Mais marcado' },
+      { key: 'lipLinerLowerCenterBoost', label: 'Destaque no Centro Inferior', min: 0.5, max: 1.8, step: 0.01, defaultValue: 1, leftLabel: 'Mais suave', rightLabel: 'Mais marcado' }
     ]
   },
   {
@@ -89,6 +126,51 @@ const LIVE_CALIBRATION_SECTIONS = [
 
 const DEFAULT_LIVE_CALIBRATION_ORDER = LIVE_CALIBRATION_SECTIONS.map((section) => section.id);
 
+const isEnabledFlag = (value, fallback = true) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value === 1;
+  const normalized = String(value).trim().toLowerCase();
+  if (['1', 'true', 'yes', 'sim', 'on'].includes(normalized)) return true;
+  if (['0', 'false', 'no', 'nao', 'não', 'off'].includes(normalized)) return false;
+  return fallback;
+};
+
+const normalizeCategoryShape = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'rounded') return 'rounded';
+  if (normalized === 'rectangle_horizontal') return 'rectangle_horizontal';
+  if (normalized === 'rectangle_vertical') return 'rectangle_vertical';
+  if (normalized === 'svg') return 'svg';
+  return 'round';
+};
+
+const normalizeCategoryImageFitMode = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'cover') return 'cover';
+  return 'contain';
+};
+
+const normalizeCategoryDisplaySize = (value) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 84;
+  return Math.min(160, Math.max(56, Math.round(parsed)));
+};
+
+const normalizeCategoryDisplayDimension = (value, fallback = 84) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(220, Math.max(56, Math.round(parsed)));
+};
+
+const getCategoryDisplayDimensions = (value) => {
+  const fallbackSize = normalizeCategoryDisplaySize(value?.displaySize ?? value?.display_size);
+  return {
+    width: normalizeCategoryDisplayDimension(value?.displayWidth ?? value?.display_width, fallbackSize),
+    height: normalizeCategoryDisplayDimension(value?.displayHeight ?? value?.display_height, fallbackSize)
+  };
+};
+
 const normalizeLiveCalibrationOrder = (order) => {
   const incomingOrder = Array.isArray(order)
     ? order.filter((id) => DEFAULT_LIVE_CALIBRATION_ORDER.includes(id))
@@ -117,14 +199,20 @@ const areLiveCalibrationSettingsEqual = (left, right) => {
   });
 };
 
-const getCategoryKey = (item) => String(item?.categoryName || item?.category || 'geral').trim();
+const getCategoryKey = (item) => {
+  const categoryId = item?.categoryId ?? item?.category_id ?? item?.id;
+  if (categoryId !== undefined && categoryId !== null && categoryId !== '') {
+    return `category-${categoryId}`;
+  }
+  return String(item?.category || item?.categorySlug || item?.slug || item?.categoryName || item?.name || 'geral').trim();
+};
 
 const buildCatalogProduct = (item) => ({
   ...item,
   images: item?.images || (item?.image ? [item.image] : []),
   colors: item?.colors || [],
   categoryName: item?.categoryName || item?.category || 'Geral',
-  virtualTryOnEnabled: item?.virtualTryOnEnabled !== false && item?.virtual_try_on_enabled !== false
+  virtualTryOnEnabled: isEnabledFlag(item?.virtualTryOnEnabled ?? item?.virtual_try_on_enabled, true)
 });
 
 const buildAppliedEntry = (item, shade) => ({
@@ -179,7 +267,18 @@ const VirtualTryOnModal = ({
   catalogProducts = [],
   onBuyProduct
 }) => {
-  const { settings } = useData();
+  const { settings, categories: categoryDefinitions } = useData();
+  const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
+  const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
+  const addButtonIconSize = Math.max(14, Math.min(28, Number(settings?.homeButtonsEffects?.addIconSize) || 20));
+  const addButtonIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: BagPlusIcon,
+    package: Package,
+    gift: Gift
+  };
+  const isCustomAddButtonIcon = addButtonIconType === 'custom' && Boolean(addButtonIconUrl);
+  const AddButtonIcon = addButtonIconMap[addButtonIconType] || ShoppingCart;
   const [sourceMode, setSourceMode] = useState('photo');
   const [imageUrl, setImageUrl] = useState('');
 
@@ -189,6 +288,11 @@ const VirtualTryOnModal = ({
     lipsUpperBottomEdgePull: 0.05,
     lipsLowerExpansion: -0.07,
     lipsSkinMaskPull: -0.15,
+    lipLinerThickness: 1,
+    lipLinerSoftness: 1,
+    lipLinerRoundness: 1,
+    lipLinerCupidBowBoost: 1,
+    lipLinerLowerCenterBoost: 1,
     cheeksHorizontalOffset: 0,
     cheeksVerticalOffset: 0,
     cheeksRadiusScale: 1.15,
@@ -206,7 +310,7 @@ const VirtualTryOnModal = ({
     browsThicknessScale: 1,
     faceScale: 1,
     faceVerticalOffset: 0,
-    consentText: 'Ao iniciar o provador virtual, voce concorda com o uso da camera ou foto enviada para gerar a simulacao dos produtos. O resultado pode variar conforme iluminacao, qualidade da imagem e tom de pele.',
+    consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
     calibrationSectionOrder: DEFAULT_LIVE_CALIBRATION_ORDER
   }), []);
@@ -226,6 +330,11 @@ const VirtualTryOnModal = ({
   const [finish, setFinish] = useState('natural');
   const [comparePosition, setComparePosition] = useState(54);
   const [isDraggingCompare, setIsDraggingCompare] = useState(false);
+  const [desktopSidebarWidth, setDesktopSidebarWidth] = useState(550);
+  const [isDraggingDesktopSplit, setIsDraggingDesktopSplit] = useState(false);
+  const [buyButtonFxKey, setBuyButtonFxKey] = useState(0);
+  const [isBuyButtonFeedbackActive, setIsBuyButtonFeedbackActive] = useState(false);
+  const [flyingBuyProducts, setFlyingBuyProducts] = useState([]);
   const [isDraggingIntensity, setIsDraggingIntensity] = useState(false);
   const [isDraggingOpacity, setIsDraggingOpacity] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
@@ -247,6 +356,7 @@ const VirtualTryOnModal = ({
   const baseCanvasRef = useRef(null);
   const effectCanvasRef = useRef(null);
   const compareContainerRef = useRef(null);
+  const desktopSplitContainerRef = useRef(null);
   const liveCalibrationPanelRef = useRef(null);
   const liveCalibrationToggleButtonRef = useRef(null);
   const intensitySliderRef = useRef(null);
@@ -254,6 +364,9 @@ const VirtualTryOnModal = ({
   const categoriesScrollRef = useRef(null);
   const productsScrollRef = useRef(null);
   const appliedProductsScrollRef = useRef(null);
+  const shadesScrollRef = useRef(null);
+  const buyButtonRef = useRef(null);
+  const buyButtonIconRef = useRef(null);
   const imageRef = useRef(null);
   const videoRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -268,6 +381,7 @@ const VirtualTryOnModal = ({
   const photoRenderInFlightRef = useRef(false);
   const dragScrollStateRef = useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressClickAfterDragRef = useRef(false);
+  const desktopSplitDragRef = useRef({ startX: 0, startWidth: 550 });
   const liveCalibrationDragRef = useRef({ startX: 0, startY: 0 });
   const liveCalibrationResizeRef = useRef({ startX: 0, startY: 0 });
   const liveCalibrationResizeDirectionRef = useRef(null);
@@ -275,6 +389,13 @@ const VirtualTryOnModal = ({
   const liveCalibrationPanelOffsetRef = useRef({ x: 0, y: 0 });
   const photoAnalysisCacheRef = useRef({ imageUrl: '', rawLandmarks: null, width: 0, height: 0 });
   const shadeTextureCacheRef = useRef(new Map());
+  const productPreviewRefs = useRef(new Map());
+  const skipNextAppliedProductSyncRef = useRef(false);
+  const buyActionTimeoutRef = useRef(null);
+  const buyFeedbackStartTimeoutRef = useRef(null);
+  const buyFeedbackTimeoutRef = useRef(null);
+  const hasInitializedDesktopSplitRef = useRef(false);
+  const hasUserAdjustedDesktopSplitRef = useRef(false);
   const capabilities = useMemo(() => detectGraphicsCapabilities(), []);
   const [shadeTextureCacheVersion, setShadeTextureCacheVersion] = useState(0);
 
@@ -285,9 +406,42 @@ const VirtualTryOnModal = ({
   }, [catalogProducts, product]);
 
   const availableCatalog = useMemo(
-    () => mergedCatalog.filter((item) => item.virtualTryOnEnabled !== false),
+    () => mergedCatalog.filter((item) => isEnabledFlag(item.virtualTryOnEnabled, true)),
     [mergedCatalog]
   );
+  const renderBuyButtonIcon = useCallback((className) => {
+    const iconStyle = { width: `${addButtonIconSize}px`, height: `${addButtonIconSize}px` };
+    if (isCustomAddButtonIcon) {
+      return (
+        <img
+          src={resolveImageUrl(addButtonIconUrl)}
+          alt=""
+          className={`${className} object-contain`}
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFillIcon = addButtonIconType === 'shopping_cart';
+    return <AddButtonIcon className={`${className} ${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
+  }, [AddButtonIcon, addButtonIconSize, addButtonIconType, addButtonIconUrl, isCustomAddButtonIcon, resolveImageUrl]);
+  const setAppliedProductPreviewRef = useCallback((productId, node) => {
+    const key = String(productId || '');
+    if (!key) return;
+    if (node) {
+      productPreviewRefs.current.set(key, node);
+    } else {
+      productPreviewRefs.current.delete(key);
+    }
+  }, []);
+
+  const categoryMetadataByKey = useMemo(() => {
+    const entries = Array.isArray(categoryDefinitions) ? categoryDefinitions : [];
+    return entries.reduce((map, category) => {
+      map.set(getCategoryKey(category), category);
+      return map;
+    }, new Map());
+  }, [categoryDefinitions]);
 
   const categories = useMemo(() => {
     const grouped = new Map();
@@ -297,11 +451,17 @@ const VirtualTryOnModal = ({
     });
     return [...grouped.entries()].map(([key, sample]) => ({
       key,
-      label: key,
-      image: sample.image || sample.images?.[0] || '',
+      label: categoryMetadataByKey.get(key)?.name || sample.categoryName || sample.category || 'Geral',
+      image: categoryMetadataByKey.get(key)?.image_path || sample.image || sample.images?.[0] || '',
+      displayShape: normalizeCategoryShape(categoryMetadataByKey.get(key)?.display_shape),
+      displaySvgPath: categoryMetadataByKey.get(key)?.display_svg_path || '',
+      imageFitMode: normalizeCategoryImageFitMode(categoryMetadataByKey.get(key)?.image_fit_mode),
+      displaySize: normalizeCategoryDisplaySize(categoryMetadataByKey.get(key)?.display_size),
+      displayWidth: getCategoryDisplayDimensions(categoryMetadataByKey.get(key) || {}).width,
+      displayHeight: getCategoryDisplayDimensions(categoryMetadataByKey.get(key) || {}).height,
       sample
     }));
-  }, [availableCatalog]);
+  }, [availableCatalog, categoryMetadataByKey]);
 
   const categoryProducts = useMemo(
     () => availableCatalog.filter((item) => matchesCategory(item, selectedCategoryKey)),
@@ -345,6 +505,10 @@ const VirtualTryOnModal = ({
 
   useEffect(() => {
     if (!activeProduct?.id) return;
+    if (skipNextAppliedProductSyncRef.current) {
+      skipNextAppliedProductSyncRef.current = false;
+      return;
+    }
     setAppliedProducts((prev) => {
       const next = prev.filter((entry) => String(entry.productId) !== String(activeProduct.id));
       return [buildAppliedEntry(activeProduct, activeShade), ...next].slice(0, 8);
@@ -825,6 +989,33 @@ const VirtualTryOnModal = ({
     )));
   }, [activeProduct?.id]);
 
+  const clampDesktopSidebarWidth = useCallback((value) => {
+    const container = desktopSplitContainerRef.current;
+    if (!container) return Math.max(320, Math.round(value));
+
+    const containerRect = container.getBoundingClientRect();
+    const dividerWidth = 16;
+    const minCanvasWidth = 120;
+    const minSidebarWidth = 320;
+    const maxSidebarWidth = Math.max(minSidebarWidth, containerRect.width - minCanvasWidth - dividerWidth);
+
+    return Math.min(maxSidebarWidth, Math.max(minSidebarWidth, Math.round(value)));
+  }, []);
+
+  const handleDesktopSplitDrag = useCallback((clientX) => {
+    const nextWidth = desktopSplitDragRef.current.startWidth - (clientX - desktopSplitDragRef.current.startX);
+    setDesktopSidebarWidth(clampDesktopSidebarWidth(nextWidth));
+  }, [clampDesktopSidebarWidth]);
+
+  const startDesktopSplitDrag = useCallback((clientX) => {
+    desktopSplitDragRef.current = {
+      startX: clientX,
+      startWidth: desktopSidebarWidth
+    };
+    hasUserAdjustedDesktopSplitRef.current = true;
+    setIsDraggingDesktopSplit(true);
+  }, [desktopSidebarWidth]);
+
   const handleReplaceImage = useCallback(() => {
     if (imageUrl?.startsWith('blob:')) URL.revokeObjectURL(imageUrl);
     stopCamera();
@@ -1052,6 +1243,33 @@ const VirtualTryOnModal = ({
   }, [handleOpacityDrag, isDraggingOpacity]);
 
   useEffect(() => {
+    if (!isDraggingDesktopSplit) return undefined;
+
+    const handleMouseMove = (event) => handleDesktopSplitDrag(event.clientX);
+    const handleTouchMove = (event) => {
+      if (event.touches[0]) handleDesktopSplitDrag(event.touches[0].clientX);
+    };
+    const stopDrag = () => setIsDraggingDesktopSplit(false);
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopDrag);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', stopDrag);
+
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopDrag);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', stopDrag);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [handleDesktopSplitDrag, isDraggingDesktopSplit]);
+
+  useEffect(() => {
     if (!isDraggingLiveCalibration) return undefined;
 
     const handleMouseMove = (event) => handleLiveCalibrationPanelDrag(event.clientX, event.clientY);
@@ -1128,21 +1346,68 @@ const VirtualTryOnModal = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!isOpen) {
+      hasInitializedDesktopSplitRef.current = false;
+      hasUserAdjustedDesktopSplitRef.current = false;
+      setDesktopSidebarWidth(550);
+      return;
+    }
+
+    const syncSidebarWidth = () => {
+      const container = desktopSplitContainerRef.current;
+      if (!container) {
+        setDesktopSidebarWidth((current) => clampDesktopSidebarWidth(current));
+        return;
+      }
+
+      if (!hasUserAdjustedDesktopSplitRef.current) {
+        const dividerWidth = 16;
+        const centeredWidth = (container.getBoundingClientRect().width - dividerWidth) / 2;
+        hasInitializedDesktopSplitRef.current = true;
+        setDesktopSidebarWidth(clampDesktopSidebarWidth(centeredWidth));
+        return;
+      }
+
+      setDesktopSidebarWidth((current) => clampDesktopSidebarWidth(current));
+    };
+
+    syncSidebarWidth();
+    const rafId = window.requestAnimationFrame(syncSidebarWidth);
+    let resizeObserver;
+    if (typeof window.ResizeObserver !== 'undefined' && desktopSplitContainerRef.current) {
+      resizeObserver = new window.ResizeObserver(syncSidebarWidth);
+      resizeObserver.observe(desktopSplitContainerRef.current);
+    }
+    window.addEventListener('resize', syncSidebarWidth);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncSidebarWidth);
+    };
+  }, [clampDesktopSidebarWidth, isOpen]);
+
   const intensityKnobOffset = 4 + ((intensity / 100) * 98);
   const opacityKnobOffset = 4 + ((currentAppliedOpacity / 100) * 98);
 
-  const selectCatalogProduct = useCallback(async (catalogItem) => {
+  const selectCatalogProduct = useCallback(async (catalogItem, options = {}) => {
+    const { applyToTryOn = true } = options;
     if (!catalogItem?.id) return;
     if (String(catalogItem.id) === String(activeProduct?.id)) return;
 
     if (String(catalogItem.id) === String(product.id)) {
+      skipNextAppliedProductSyncRef.current = !applyToTryOn;
       setActiveProduct(buildCatalogProduct(product));
       return;
     }
 
     try {
+      skipNextAppliedProductSyncRef.current = !applyToTryOn;
+      setActiveProduct(buildCatalogProduct(catalogItem));
       setIsLoadingProduct(true);
       const response = await axios.get(`/api/products/${catalogItem.id}`);
+      skipNextAppliedProductSyncRef.current = !applyToTryOn;
       setActiveProduct(buildCatalogProduct(response.data));
     } catch (err) {
       console.error('Erro ao carregar produto do provador:', err);
@@ -1151,6 +1416,17 @@ const VirtualTryOnModal = ({
       setIsLoadingProduct(false);
     }
   }, [activeProduct?.id, product]);
+
+  useEffect(() => {
+    if (!categoryProducts.length) return;
+
+    const activeProductIsInSelectedCategory = categoryProducts.some(
+      (item) => String(item.id) === String(activeProduct?.id)
+    );
+
+    if (activeProductIsInSelectedCategory) return;
+    selectCatalogProduct(categoryProducts[0], { applyToTryOn: false });
+  }, [activeProduct?.id, categoryProducts, selectCatalogProduct]);
 
   const removeAppliedProduct = (productId) => {
     setAppliedProducts((prev) => prev.filter((entry) => String(entry.productId) !== String(productId)));
@@ -1176,10 +1452,209 @@ const VirtualTryOnModal = ({
     onClose();
   };
 
+  const handleBuyWithFeedback = useCallback(() => {
+    const targetNode = buyButtonIconRef.current || buyButtonRef.current;
+    const targetRect = targetNode?.getBoundingClientRect?.();
+    const buyEntries = appliedProducts.length > 0
+      ? appliedProducts
+      : [{
+          productId: activeProduct?.id,
+          image: activeProduct?.image || activeProduct?.images?.[0] || '',
+          product: activeProduct
+        }];
+
+    setIsBuyButtonFeedbackActive(false);
+
+    if (buyActionTimeoutRef.current) {
+      window.clearTimeout(buyActionTimeoutRef.current);
+    }
+    if (buyFeedbackStartTimeoutRef.current) {
+      window.clearTimeout(buyFeedbackStartTimeoutRef.current);
+    }
+    if (buyFeedbackTimeoutRef.current) {
+      window.clearTimeout(buyFeedbackTimeoutRef.current);
+    }
+
+    if (targetRect) {
+      const nextFlyingProducts = buyEntries
+        .map((entry, index) => {
+          const sourceNode = productPreviewRefs.current.get(String(entry.productId || ''));
+          const sourceRect = sourceNode?.getBoundingClientRect?.();
+          const imagePath = entry.image || entry.product?.image || entry.product?.images?.[0] || '';
+          if (!imagePath || !sourceRect) return null;
+          return {
+            id: `${Date.now()}-${entry.productId || index}`,
+            src: resolveImageUrl(imagePath),
+            from: {
+              x: sourceRect.left,
+              y: sourceRect.top,
+              width: sourceRect.width,
+              height: sourceRect.height
+            },
+            to: {
+              x: targetRect.left + (targetRect.width / 2) - 16,
+              y: targetRect.top + (targetRect.height / 2) - 16,
+              width: 32,
+              height: 32
+            },
+            arcOffsetX: (index - ((buyEntries.length - 1) / 2)) * 18,
+            arcLift: 42 + (index % 3) * 12
+          };
+        })
+        .filter(Boolean);
+      setFlyingBuyProducts(nextFlyingProducts);
+    } else {
+      setFlyingBuyProducts([]);
+    }
+
+    buyFeedbackStartTimeoutRef.current = window.setTimeout(() => {
+      setBuyButtonFxKey((prev) => prev + 1);
+      setIsBuyButtonFeedbackActive(true);
+      setFlyingBuyProducts([]);
+    }, targetRect ? Math.max(BUY_BUTTON_FLIGHT_DURATION_MS - BUY_BUTTON_FEEDBACK_LEAD_MS, 0) : 0);
+
+    buyActionTimeoutRef.current = window.setTimeout(() => {
+      handleBuy();
+    }, BUY_BUTTON_ACTION_DELAY_MS);
+  }, [activeProduct, appliedProducts, handleBuy, resolveImageUrl]);
+
+  useEffect(() => {
+    if (!isBuyButtonFeedbackActive) return undefined;
+    buyFeedbackTimeoutRef.current = window.setTimeout(() => {
+      setIsBuyButtonFeedbackActive(false);
+    }, BUY_BUTTON_FEEDBACK_DURATION_MS);
+    return () => {
+      if (buyFeedbackTimeoutRef.current) {
+        window.clearTimeout(buyFeedbackTimeoutRef.current);
+      }
+    };
+  }, [buyButtonFxKey, flyingBuyProducts, isBuyButtonFeedbackActive]);
+
+  useEffect(() => () => {
+    if (buyActionTimeoutRef.current) {
+      window.clearTimeout(buyActionTimeoutRef.current);
+    }
+    if (buyFeedbackStartTimeoutRef.current) {
+      window.clearTimeout(buyFeedbackStartTimeoutRef.current);
+    }
+    if (buyFeedbackTimeoutRef.current) {
+      window.clearTimeout(buyFeedbackTimeoutRef.current);
+    }
+  }, []);
+
+  const buyButtonRingGradientId = `virtual-try-on-buy-button-ring-${buyButtonFxKey}`;
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[120] bg-white lg:bg-[#ececef] lg:p-0 overflow-hidden flex flex-col">
+      <style>{`
+        @keyframes virtual-try-on-product-glow-pulse {
+          0%, 100% {
+            box-shadow:
+              0 0 0 1px rgba(214, 26, 119, 0.28),
+              0 0 12px rgba(214, 26, 119, 0.2),
+              0 0 22px rgba(214, 26, 119, 0.12);
+          }
+          50% {
+            box-shadow:
+              0 0 0 2px rgba(214, 26, 119, 0.68),
+              0 0 20px rgba(214, 26, 119, 0.42),
+              0 0 34px rgba(214, 26, 119, 0.24);
+          }
+        }
+
+        @keyframes virtual-try-on-shade-glow-pulse {
+          0%, 100% {
+            box-shadow:
+              0 0 0 1px rgba(214, 26, 119, 0.18),
+              0 0 6px rgba(214, 26, 119, 0.1);
+          }
+          50% {
+            box-shadow:
+              0 0 0 2px rgba(214, 26, 119, 0.36),
+              0 0 10px rgba(214, 26, 119, 0.18);
+          }
+        }
+
+        @keyframes virtual-try-on-buy-button-gold-glow {
+          0% {
+            box-shadow:
+              0 8px 18px rgba(18, 183, 106, 0.2),
+              0 0 0 0 rgba(255, 214, 102, 0);
+          }
+          35% {
+            box-shadow:
+              0 5px 14px rgba(18, 183, 106, 0.18),
+              0 0 0 5px rgba(255, 214, 102, 0.22);
+          }
+          100% {
+            box-shadow:
+              0 12px 24px rgba(18, 183, 106, 0.22),
+              0 0 0 14px rgba(255, 214, 102, 0);
+          }
+        }
+      `}</style>
+      <AnimatePresence>
+        {flyingBuyProducts.map((flyingProduct, index) => (
+          <motion.div
+            key={flyingProduct.id}
+            className="pointer-events-none fixed z-[140] overflow-hidden"
+            initial={{
+              x: flyingProduct.from.x,
+              y: flyingProduct.from.y,
+              width: flyingProduct.from.width,
+              height: flyingProduct.from.height,
+              opacity: 0.98,
+              scale: 1,
+              rotate: 0
+            }}
+            animate={{
+              x: [
+                flyingProduct.from.x,
+                flyingProduct.from.x + ((flyingProduct.to.x - flyingProduct.from.x) * 0.34) + flyingProduct.arcOffsetX,
+                flyingProduct.from.x + ((flyingProduct.to.x - flyingProduct.from.x) * 0.76) + (flyingProduct.arcOffsetX * 0.3),
+                flyingProduct.to.x
+              ],
+              y: [
+                flyingProduct.from.y,
+                Math.min(
+                  flyingProduct.from.y - (flyingProduct.arcLift + 56),
+                  flyingProduct.to.y - 96
+                ),
+                Math.min(
+                  flyingProduct.from.y - Math.max(56, flyingProduct.arcLift * 0.62),
+                  flyingProduct.to.y - 28
+                ),
+                flyingProduct.to.y
+              ],
+              width: [
+                flyingProduct.from.width,
+                Math.max(flyingProduct.from.width * 1.7, flyingProduct.from.width + 54),
+                Math.max(86, flyingProduct.from.width * 0.82),
+                flyingProduct.to.width
+              ],
+              height: [
+                flyingProduct.from.height,
+                Math.max(flyingProduct.from.height * 1.7, flyingProduct.from.height + 54),
+                Math.max(86, flyingProduct.from.height * 0.82),
+                flyingProduct.to.height
+              ],
+              opacity: [0.98, 1, 0.9, 0.72, 0.1],
+              scale: [1, 1.62, 1.08, 0.64, 0.34],
+              rotate: [0, -8 + index, 2 + index, 8, 12]
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 1.9, ease: [0.2, 0.88, 0.2, 1] }}
+          >
+            <img
+              src={flyingProduct.src}
+              alt=""
+              className="h-full w-full object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.2)]"
+            />
+          </motion.div>
+        ))}
+      </AnimatePresence>
       <div className="w-full h-full w-screen mx-auto relative flex flex-col lg:block">
         <button
           type="button"
@@ -1189,27 +1664,31 @@ const VirtualTryOnModal = ({
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex-1 flex flex-col lg:flex-row items-stretch justify-center gap-0 lg:gap-4 lg:pt-4 lg:px-4 h-full overflow-hidden">
+        <div
+          ref={desktopSplitContainerRef}
+          className="flex-1 flex flex-col lg:flex-row items-stretch justify-center gap-0 lg:gap-0 lg:pt-4 lg:px-4 h-full overflow-hidden"
+          style={{ '--virtual-try-on-sidebar-width': `${desktopSidebarWidth}px` }}
+        >
           {/* Camera/Image Area */}
-          <div className="w-full lg:flex-1 h-[55vh] lg:h-full bg-black lg:rounded-sm overflow-hidden relative shrink-0">
+          <div className="w-full lg:flex-1 lg:min-w-0 h-[55vh] lg:h-full bg-black lg:rounded-sm overflow-hidden relative shrink-0">
             <div ref={compareContainerRef} className="relative w-full h-full">
               {(sourceMode === 'photo' && !imageUrl) ? (
                 !hasAcceptedConsent ? (
                   <div className="w-full h-full overflow-y-auto px-6 py-8 text-white">
                     <div className="mx-auto flex min-h-full w-full max-w-[920px] flex-col justify-center gap-6">
                       <div className="rounded-3xl border border-white/10 bg-black/35 p-5 backdrop-blur-sm">
-                        <div className="mb-4 flex items-center gap-3">
-                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10">
-                            <Camera className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <p className="text-xl font-bold">Antes de iniciar o provador</p>
-                            <p className="text-sm text-white/70">Leia e confirme o consentimento para continuar.</p>
-                          </div>
-                        </div>
+                        <div className="flex flex-wrap items-start gap-6">
+                          <div className="min-w-0 flex-[1_1_360px] space-y-5">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10">
+                                <Camera className="h-5 w-5" />
+                              </div>
+                              <div>
+                                <p className="text-xl font-bold">Antes de iniciar o provador</p>
+                                <p className="text-sm text-white/70">Leia e confirme o consentimento para continuar.</p>
+                              </div>
+                            </div>
 
-                        <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_320px] lg:gap-6 lg:space-y-0">
-                          <div className="space-y-5">
                             <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
                               <p className="whitespace-pre-line text-left text-sm leading-6 text-white/90">
                                 {consentText}
@@ -1240,8 +1719,8 @@ const VirtualTryOnModal = ({
                             </div>
                           </div>
 
-                          <div className="space-y-3">
-                            <p className="text-sm font-semibold text-white/90">Posicao recomendada</p>
+                          <div className="w-full flex-[1_1_320px] space-y-3 max-w-full lg:max-w-[320px]">
+                            <p className="text-center text-sm font-semibold text-white/90">Posição recomendada</p>
                             {consentReferenceImage ? (
                               <div className="overflow-hidden rounded-3xl border border-white/10 bg-white/10">
                                 <img
@@ -1256,7 +1735,7 @@ const VirtualTryOnModal = ({
                               </div>
                             )}
                             <p className="text-xs leading-5 text-white/65">
-                              Mantenha o rosto de frente, com boa iluminacao e sem objetos cobrindo olhos, labios ou bochechas.
+                              Mantenha o rosto de frente, com boa iluminação e sem objetos cobrindo olhos, lábios ou bochechas.
                             </p>
                           </div>
                         </div>
@@ -1533,8 +2012,28 @@ const VirtualTryOnModal = ({
             />
           </div>
 
+          <div
+            className={`hidden lg:flex relative w-4 shrink-0 items-center justify-center ${isDraggingDesktopSplit ? 'cursor-ew-resize' : 'cursor-ew-resize'}`}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              startDesktopSplitDrag(event.clientX);
+            }}
+            onTouchStart={(event) => {
+              if (!event.touches[0]) return;
+              startDesktopSplitDrag(event.touches[0].clientX);
+            }}
+            aria-hidden="true"
+          >
+            <div className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 bg-gray-300" />
+            <div className="relative z-10 flex h-16 w-3 items-center justify-center rounded-full border border-gray-300 bg-white shadow-sm">
+              <div className="h-8 w-[3px] rounded-full bg-gray-400" />
+            </div>
+          </div>
+
           {/* Controls Area */}
-          <div className="w-full lg:w-[550px] lg:h-full flex-1 min-h-0 flex flex-col bg-[#ececef] lg:bg-transparent pt-4 lg:pt-0 shrink-0">
+          <div
+            className="w-full lg:w-[var(--virtual-try-on-sidebar-width)] lg:basis-[var(--virtual-try-on-sidebar-width)] lg:flex-none lg:h-full flex-1 min-h-0 flex flex-col bg-[#ececef] lg:bg-transparent pt-4 lg:pt-0 shrink-0"
+          >
             <div className="h-11 flex items-center gap-3 px-4 lg:px-0 text-gray-900 shrink-0">
               <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center">
                 <ArrowLeft className="w-6 h-6" />
@@ -1552,19 +2051,34 @@ const VirtualTryOnModal = ({
                 >
                   {categories.map((category) => {
                     const selected = category.key === selectedCategoryKey;
+                    const categoryShape = normalizeCategoryShape(category.displayShape);
+                    const categoryFitMode = normalizeCategoryImageFitMode(category.imageFitMode);
+                    const { width: categoryDisplayWidth, height: categoryDisplayHeight } = getCategoryDisplayDimensions(category);
+                    const categoryAsset = categoryShape === 'svg' && category.displaySvgPath
+                      ? category.displaySvgPath
+                      : category.image;
+                    const wrapperShapeClass = categoryShape === 'round' ? 'rounded-full' : 'rounded-[24px]';
+                    const assetClass = categoryShape === 'svg' && category.displaySvgPath
+                      ? 'w-full h-full object-contain p-2'
+                      : `w-full h-full ${categoryFitMode === 'cover' ? 'object-cover' : 'object-contain'}`;
                     return (
                       <button
                         key={category.key}
                         type="button"
                         onClick={() => setSelectedCategoryKey(category.key)}
-                        className="shrink-0 w-[84px] flex flex-col items-center"
+                        className="shrink-0 flex flex-col items-center"
+                        style={{ width: `${categoryDisplayWidth}px` }}
                       >
                         <div
-                          className={`w-[84px] h-[84px] rounded-full border-2 overflow-hidden bg-white flex items-center justify-center shrink-0 ${selected ? 'shadow-md' : ''}`}
-                          style={{ borderColor: selected ? PINK : '#d58ab1' }}
+                          className={`border-2 overflow-hidden bg-white flex items-center justify-center shrink-0 ${wrapperShapeClass} ${selected ? 'shadow-md' : ''}`}
+                          style={{
+                            width: `${categoryDisplayWidth}px`,
+                            height: `${categoryDisplayHeight}px`,
+                            borderColor: selected ? PINK : '#d58ab1'
+                          }}
                         >
-                          {category.image ? (
-                            <img src={resolveImageUrl(category.image)} alt={category.label} className="w-[95%] h-[95%] object-contain" />
+                          {categoryAsset ? (
+                            <img src={resolveImageUrl(categoryAsset)} alt={category.label} className={assetClass} />
                           ) : (
                             <Sparkles className="w-6 h-6 text-[#a51b64]" />
                           )}
@@ -1594,8 +2108,11 @@ const VirtualTryOnModal = ({
                           key={item.id}
                           type="button"
                           onClick={() => selectCatalogProduct(item)}
-                          className={`shrink-0 w-[148px] rounded-xl border-2 bg-white p-2 ${selected ? 'shadow-md' : ''}`}
-                          style={{ borderColor: selected ? PINK : '#d9a1be' }}
+                          className={`relative shrink-0 w-[148px] rounded-xl border-2 bg-white p-2 transition-shadow ${selected ? 'shadow-md' : ''}`}
+                          style={{
+                            borderColor: selected ? PINK : '#d9a1be',
+                            animation: selected ? 'virtual-try-on-product-glow-pulse 1.7s ease-in-out infinite' : 'none'
+                          }}
                         >
                           <div className="h-[116px] rounded-md overflow-hidden bg-[#f8f2f5] flex items-center justify-center">
                             {itemImage ? (
@@ -1611,22 +2128,34 @@ const VirtualTryOnModal = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 overflow-x-auto hide-scrollbar pt-2">
+                <div
+                  ref={shadesScrollRef}
+                  className="flex items-start gap-3 overflow-x-auto hide-scrollbar pt-2 cursor-grab select-none"
+                  {...buildHorizontalDragProps(shadesScrollRef)}
+                >
                   {availableShades.map((shade) => {
                     const shadeHex = normalizeHex(shade.colorHex || shade.color_hex);
                     const selected = String(shade.id) === String(activeShade?.id);
                     return (
-                      <button
-                        key={shade.id || shade.name}
-                        type="button"
-                        onClick={() => setSelectedShadeId(shade.id)}
-                        className="w-[42px] h-[42px] rounded-full border-2 shrink-0 overflow-hidden bg-white"
-                        style={{ borderColor: selected ? PINK : '#d58ab1', backgroundColor: shade.imagePath ? 'white' : (shadeHex || 'white') }}
-                      >
-                        {shade.imagePath ? (
-                          <img src={resolveImageUrl(shade.imagePath)} alt={shade.name} className="w-full h-full object-cover" />
-                        ) : null}
-                      </button>
+                      <div key={shade.id || shade.name} className="shrink-0 w-[58px] flex flex-col items-center">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedShadeId(shade.id)}
+                          className="w-[42px] h-[42px] rounded-full border-2 overflow-hidden bg-white transition-shadow"
+                          style={{
+                            borderColor: selected ? PINK : '#d58ab1',
+                            backgroundColor: shade.imagePath ? 'white' : (shadeHex || 'white'),
+                            animation: selected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
+                          }}
+                        >
+                          {shade.imagePath ? (
+                            <img src={resolveImageUrl(shade.imagePath)} alt={shade.name} className="w-full h-full object-cover" />
+                          ) : null}
+                        </button>
+                        <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold text-[#a51b64]' : 'text-gray-700'}`}>
+                          {shade.name || 'Cor'}
+                        </span>
+                      </div>
                     );
                   })}
                 </div>
@@ -1636,12 +2165,96 @@ const VirtualTryOnModal = ({
                 <div className="flex items-center justify-between mb-3 px-1">
                   <h4 className="text-[15px] font-bold text-black">Produtos aplicados</h4>
                   <Button
+                    ref={buyButtonRef}
                     type="button"
-                    variant="outline"
-                    onClick={handleBuy}
-                    className="h-[34px] min-w-[106px] rounded-[9px] border-2 bg-white px-5 text-[14px] font-medium text-gray-800"
+                    onClick={handleBuyWithFeedback}
+                    className={`relative h-[40px] min-w-[126px] overflow-visible rounded-full border border-[#f0aacb] bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition-all duration-300 hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98] ${isBuyButtonFeedbackActive ? 'translate-y-[1px] scale-[0.985]' : ''}`}
+                    style={{
+                      animation: isBuyButtonFeedbackActive ? 'virtual-try-on-buy-button-gold-glow 0.9s cubic-bezier(0.22,1,0.36,1)' : 'none'
+                    }}
                   >
-                    Comprar
+                    <AnimatePresence>
+                      {isBuyButtonFeedbackActive ? (
+                        <>
+                          <motion.svg
+                            key={`buy-button-ring-${buyButtonFxKey}`}
+                            className="pointer-events-none absolute inset-[-2px] h-[calc(100%+4px)] w-[calc(100%+4px)] overflow-visible"
+                            viewBox="0 0 126 40"
+                            preserveAspectRatio="none"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: [0, 1, 1, 0] }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: BUY_BUTTON_RING_ANIMATION_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+                          >
+                            <defs>
+                              <linearGradient id={buyButtonRingGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stopColor="rgba(255,229,145,0.08)" />
+                                <stop offset="26%" stopColor="rgba(255,246,214,0.96)" />
+                                <stop offset="55%" stopColor="rgba(255,212,92,1)" />
+                                <stop offset="80%" stopColor="rgba(255,244,210,0.92)" />
+                                <stop offset="100%" stopColor="rgba(255,229,145,0.08)" />
+                              </linearGradient>
+                            </defs>
+                            <motion.rect
+                              x="1.4"
+                              y="1.4"
+                              width="123.2"
+                              height="37.2"
+                              rx="18.6"
+                              fill="none"
+                              stroke={`url(#${buyButtonRingGradientId})`}
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              pathLength="1"
+                              initial={{ strokeDasharray: '0.16 0.84', strokeDashoffset: 1.04, opacity: 0 }}
+                              animate={{
+                                strokeDasharray: ['0.16 0.84', '0.24 0.76', '0.18 0.82'],
+                                strokeDashoffset: [1.04, 0.42, -0.06],
+                                opacity: [0, 1, 1, 0]
+                              }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: BUY_BUTTON_RING_ANIMATION_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+                              style={{
+                                filter: 'drop-shadow(0 0 4px rgba(255,221,120,0.9)) drop-shadow(0 0 10px rgba(255,205,90,0.42))'
+                              }}
+                            />
+                          </motion.svg>
+                          <motion.span
+                            className="pointer-events-none absolute inset-0 rounded-full"
+                            initial={{ opacity: 0, scale: 0.94 }}
+                            animate={{ opacity: [0, 0.82, 0.35, 0], scale: [0.94, 1.01, 1.05, 1.08] }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                            style={{
+                              background: 'radial-gradient(circle at 50% 50%, rgba(255,231,171,0.34) 0%, rgba(255,210,96,0.22) 42%, rgba(255,210,96,0) 74%)',
+                              filter: 'blur(2px)'
+                            }}
+                          />
+                          <motion.span
+                            className="pointer-events-none absolute inset-[1px] rounded-full"
+                            initial={{ opacity: 0, x: '-32%' }}
+                            animate={{ opacity: [0, 0.95, 0], x: ['-32%', '8%', '34%'] }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.74, ease: [0.22, 1, 0.36, 1] }}
+                            style={{
+                              background: 'linear-gradient(105deg, rgba(255,255,255,0) 24%, rgba(255,241,193,0.16) 40%, rgba(255,220,126,0.92) 50%, rgba(255,247,219,0.48) 58%, rgba(255,255,255,0) 72%)',
+                              mixBlendMode: 'screen'
+                            }}
+                          />
+                        </>
+                      ) : null}
+                    </AnimatePresence>
+                    <span className="relative z-10 flex items-center gap-2">
+                      <motion.span
+                        ref={buyButtonIconRef}
+                        animate={isBuyButtonFeedbackActive ? { y: [0, -4, 0], scale: [1, 1.14, 0.95, 1], rotate: [0, -7, 5, 0] } : { y: 0, scale: 1, rotate: 0 }}
+                        transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
+                        className="flex shrink-0 items-center justify-center"
+                      >
+                        {renderBuyButtonIcon('h-4 w-4 shrink-0')}
+                      </motion.span>
+                      <span>Comprar</span>
+                    </span>
                   </Button>
                 </div>
 
@@ -1655,18 +2268,30 @@ const VirtualTryOnModal = ({
                     return (
                       <div
                         key={`${entry.productId}-${entry.shade?.id || 'default'}`}
-                        className={`shrink-0 w-[242px] rounded-[8px] border bg-[#f7f7f8] p-3 ${selected ? 'shadow-sm' : ''}`}
+                        className={`relative shrink-0 w-[242px] rounded-[8px] border bg-[#f7f7f8] p-3 ${selected ? 'shadow-sm' : ''}`}
                         style={{ borderColor: PINK }}
                       >
-                        <button type="button" onClick={() => setActiveProduct(entry.product)} className="w-full text-left flex gap-3">
-                          <div className="w-[58px] h-[78px] rounded-md bg-white border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => removeAppliedProduct(entry.productId)}
+                          className="absolute top-2 right-2 w-7 h-7 rounded-full border border-gray-400 bg-white flex items-center justify-center text-gray-700"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                        <button type="button" onClick={() => setActiveProduct(entry.product)} className="w-full min-h-[118px] text-left flex items-stretch gap-3">
+                          <div className="w-[92px] self-stretch rounded-md bg-white border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
                             {entry.image ? (
-                              <img src={resolveImageUrl(entry.image)} alt={entry.productName} className="w-[95%] h-[95%] object-contain" />
+                              <img
+                                ref={(node) => setAppliedProductPreviewRef(entry.productId, node)}
+                                src={resolveImageUrl(entry.image)}
+                                alt={entry.productName}
+                                className="w-full h-full object-contain"
+                              />
                             ) : (
                               <Sparkles className="w-4 h-4 text-[#a51b64]" />
                             )}
                           </div>
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1 pt-6">
                             <p className="text-[14px] font-medium text-gray-900 truncate">{entry.productName}</p>
                             <div className="flex items-center gap-2 mt-1 text-[12px] text-gray-700">
                               <span className="w-3 h-3 rounded-full border border-gray-300 inline-block" style={{ backgroundColor: normalizeHex(entry.shade?.colorHex || entry.shade?.color_hex) || '#8b5a3c' }} />
@@ -1674,17 +2299,6 @@ const VirtualTryOnModal = ({
                             </div>
                           </div>
                         </button>
-                        <div className="flex items-center gap-2 mt-3 text-gray-700">
-                          <button type="button" onClick={handleBuy} className="w-7 h-7 rounded-full border border-gray-400 flex items-center justify-center">
-                            <ShoppingCart className="w-3.5 h-3.5" />
-                          </button>
-                          <button type="button" onClick={() => setActiveProduct(entry.product)} className="w-7 h-7 rounded-full border border-gray-400 flex items-center justify-center text-xs">
-                            ↗
-                          </button>
-                          <button type="button" onClick={() => removeAppliedProduct(entry.productId)} className="w-7 h-7 rounded-full border border-gray-400 flex items-center justify-center">
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
                       </div>
                     );
                   })}

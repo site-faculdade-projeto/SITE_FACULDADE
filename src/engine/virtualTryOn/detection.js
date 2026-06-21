@@ -31,13 +31,16 @@ export const sourceTextFromProduct = (product) =>
 export const inferTargets = (product) => {
   const text = sourceTextFromProduct(product);
   const targets = [];
+  const isLipLiner = /(contorno labial|lip liner|l[aá]pis labial|delineador labial|perfilador labial)/i.test(text);
+  const isLipColor = /(batom|gloss|hidra l[áa]bios|lip tint|lipstick|labial|lip\b)/i.test(text);
 
-  if (/(batom|labial|gloss|lip|hidra l[áa]bios|contorno labial)/i.test(text)) targets.push('lips');
+  if (isLipLiner) targets.push('lip_liner');
+  if (isLipColor && !isLipLiner) targets.push('lips');
   if (/(blush)/i.test(text)) targets.push('cheeks');
   if (/(sombra|palette|paleta)/i.test(text)) targets.push('eyeshadow');
   if (/(m[aá]scara|cilios|c[ií]lios)/i.test(text)) targets.push('lashes');
   if (/(sobrancelha)/i.test(text)) targets.push('brows');
-  if (/(base|pele|p[oó] compacto|p[oó] transl[uú]cido|corretivo|contorno)/i.test(text)) targets.push('face');
+  if (/(base|pele|p[oó] compacto|p[oó] transl[uú]cido|corretivo|contorno(?!\s+labial))/i.test(text)) targets.push('face');
 
   return [...new Set(targets.length ? targets : ['lips'])];
 };

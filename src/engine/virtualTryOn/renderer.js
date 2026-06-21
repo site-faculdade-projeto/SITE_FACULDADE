@@ -39,6 +39,154 @@ const drawPolygon = (ctx, points) => {
   ctx.closePath();
 };
 
+const SPLINE_ALPHA = 0.5;
+const SPLINE_SEGMENT_STEPS = 12;
+const SPLINE_EPSILON = 1e-4;
+
+const distanceBetweenPoints = (pointA, pointB) => Math.hypot(
+  (pointB?.x || 0) - (pointA?.x || 0),
+  (pointB?.y || 0) - (pointA?.y || 0)
+);
+
+const interpolateLinearPoint = (pointA, pointB, ratio) => ({
+  x: pointA.x + ((pointB.x - pointA.x) * ratio),
+  y: pointA.y + ((pointB.y - pointA.y) * ratio)
+});
+
+const interpolateTimedPoint = (pointA, pointB, timeA, timeB, time) => {
+  const denominator = timeB - timeA;
+  if (Math.abs(denominator) < SPLINE_EPSILON) return { ...pointB };
+  return interpolateLinearPoint(pointA, pointB, (time - timeA) / denominator);
+};
+
+const getReflectedPoint = (anchorPoint, neighborPoint) => ({
+  x: anchorPoint.x + (anchorPoint.x - neighborPoint.x),
+  y: anchorPoint.y + (anchorPoint.y - neighborPoint.y)
+});
+
+const getCentripetalKnot = (previousKnot, pointA, pointB, alpha = SPLINE_ALPHA) => (
+  previousKnot + Math.pow(Math.max(distanceBetweenPoints(pointA, pointB), SPLINE_EPSILON), alpha)
+);
+
+const getCentripetalCatmullRomPoint = (point0, point1, point2, point3, time) => {
+  const time0 = 0;
+  const time1 = getCentripetalKnot(time0, point0, point1);
+  const time2 = getCentripetalKnot(time1, point1, point2);
+  const time3 = getCentripetalKnot(time2, point2, point3);
+
+  const safeTime = Math.min(Math.max(time, time1), time2);
+
+  const pointA1 = interpolateTimedPoint(point0, point1, time0, time1, safeTime);
+  const pointA2 = interpolateTimedPoint(point1, point2, time1, time2, safeTime);
+  const pointA3 = interpolateTimedPoint(point2, point3, time2, time3, safeTime);
+
+  const pointB1 = interpolateTimedPoint(pointA1, pointA2, time0, time2, safeTime);
+  const pointB2 = interpolateTimedPoint(pointA2, pointA3, time1, time3, safeTime);
+
+  return interpolateTimedPoint(pointB1, pointB2, time1, time2, safeTime);
+};
+
+const appendCentripetalCatmullRomSegment = (ctx, point0, point1, point2, point3, steps = SPLINE_SEGMENT_STEPS) => {
+  const time0 = 0;
+  const time1 = getCentripetalKnot(time0, point0, point1);
+  const time2 = getCentripetalKnot(time1, point1, point2);
+
+  for (let step = 1; step <= steps; step += 1) {
+    const time = time1 + (((time2 - time1) * step) / steps);
+    const nextPoint = getCentripetalCatmullRomPoint(point0, point1, point2, point3, time);
+    ctx.lineTo(nextPoint.x, nextPoint.y);
+  }
+};
+
+const drawSplinePolygon = (ctx, points) => {
+  if (points.length < 3) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+
+  for (let index = 0; index < points.length; index += 1) {
+    const point0 = points[(index - 1 + points.length) % points.length];
+    const point1 = points[index];
+    const point2 = points[(index + 1) % points.length];
+    const point3 = points[(index + 2) % points.length];
+    appendCentripetalCatmullRomSegment(ctx, point0, point1, point2, point3);
+  }
+
+  ctx.closePath();
+};
+
+const drawOpenSplinePath = (ctx, points) => {
+  if (points.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+
+  if (points.length < 3) {
+    ctx.lineTo(points[1].x, points[1].y);
+    return;
+  }
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const point1 = points[index];
+    const point2 = points[index + 1];
+    const point0 = index === 0
+      ? getReflectedPoint(point1, point2)
+      : points[index - 1];
+    const point3 = index === points.length - 2
+      ? getReflectedPoint(point2, point1)
+      : points[index + 2];
+
+    appendCentripetalCatmullRomSegment(ctx, point0, point1, point2, point3);
+  }
+};
+
+const drawSplineStroke = (ctx, points, color, width, blur, blendMode) => {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.filter = `blur(${blur}px)`;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawSplinePolygon(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+};
+
+const drawOpenSplineStroke = (ctx, points, color, width, blur, blendMode) => {
+  if (points.length < 2) return;
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.filter = `blur(${blur}px)`;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawOpenSplinePath(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+};
+
+const fillSplinePolygon = (ctx, points, color, blur, blendMode) => {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.filter = `blur(${blur}px)`;
+  ctx.fillStyle = color;
+  drawSplinePolygon(ctx, points);
+  ctx.fill();
+  ctx.restore();
+};
+
+const maskSplinePolygon = (ctx, points, blur = 0) => {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.filter = `blur(${blur}px)`;
+  drawSplinePolygon(ctx, points);
+  ctx.fill();
+  ctx.restore();
+};
+
 const buildClosedLipBand = (outerPoints, innerPoints) => {
   if (outerPoints.length < 3 || innerPoints.length < 3) return [];
   return [...outerPoints, ...[...innerPoints].reverse()];
@@ -55,6 +203,37 @@ const pullPointsTowards = (sourcePoints, targetPoints, amount = 0) => {
     };
   });
 };
+
+const shapeUpperLipOuter = ({
+  rawUpperOuter,
+  upperInner,
+  lipsUpperLateralPull = 0,
+  lipsUpperCenterPull = 0
+}) => rawUpperOuter.map((point, index) => {
+  const innerPoint = upperInner[index];
+  if (!innerPoint) return point;
+
+  if ((index >= 1 && index <= 3) || (index >= 7 && index <= 9)) {
+    return {
+      x: point.x + (innerPoint.x - point.x) * lipsUpperLateralPull,
+      y: point.y + (innerPoint.y - point.y) * lipsUpperLateralPull
+    };
+  }
+
+  if (index >= 4 && index <= 6) {
+    // Mantemos o "V" do arco do cupido aplicando o maior deslocamento no
+    // vale central e menos nos ombros. Antes estava invertido e isso achatava
+    // a curva, fazendo a linha parecer reta acima da borda.
+    const centerWeight = index === 5 ? 1.08 : 0.42;
+    const pull = lipsUpperCenterPull * centerWeight;
+    return {
+      x: point.x + (innerPoint.x - point.x) * pull,
+      y: point.y + (innerPoint.y - point.y) * pull
+    };
+  }
+
+  return point;
+});
 
 const getAverageLipGap = (upperInnerPoints, lowerInnerPoints) => {
   if (!upperInnerPoints.length || upperInnerPoints.length !== lowerInnerPoints.length) return 0;
@@ -146,6 +325,36 @@ const smoothPointSequence = (points, options = {}) => {
       y: smoothY ? ((prev.y * 0.25) + (point.y * 0.5) + (next.y * 0.25)) : point.y
     };
   });
+};
+
+const smoothClosedPointSequence = (points, options = {}) => {
+  if (points.length < 4) return points;
+  const {
+    smoothX = true,
+    smoothY = true,
+    iterations = 2,
+    tension = 0.22,
+    preserveIndices = []
+  } = options;
+
+  let output = [...points];
+  const totalIterations = Math.max(1, Math.round(iterations));
+
+  for (let iteration = 0; iteration < totalIterations; iteration += 1) {
+    output = output.map((point, index) => {
+      if (preserveIndices.includes(index)) {
+        return point;
+      }
+      const previous = output[(index - 1 + output.length) % output.length];
+      const next = output[(index + 1) % output.length];
+      return {
+        x: smoothX ? ((previous.x * tension) + (point.x * (1 - (tension * 2))) + (next.x * tension)) : point.x,
+        y: smoothY ? ((previous.y * tension) + (point.y * (1 - (tension * 2))) + (next.y * tension)) : point.y
+      };
+    });
+  }
+
+  return output;
 };
 
 const fillSoftPolygon = (ctx, points, color, blur, blendMode) => {
@@ -520,6 +729,20 @@ const drawStroke = (ctx, points, color, width, blur, blendMode) => {
   ctx.restore();
 };
 
+const drawClosedStroke = (ctx, points, color, width, blur, blendMode) => {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.filter = `blur(${blur}px)`;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawPolygon(ctx, points);
+  ctx.stroke();
+  ctx.restore();
+};
+
 const drawBlush = (ctx, {
   center,
   radiusX,
@@ -626,18 +849,19 @@ export class LayeredMakeupRenderer {
   constructor() {
     this.baseLayer = createLayerCanvas();
     this.makeupLayer = createLayerCanvas();
+    this.effectLayer = createLayerCanvas();
     this.finalLayer = createLayerCanvas();
     this.textureLayer = createLayerCanvas();
     this.detailLayer = createLayerCanvas();
     this.maskLayer = createLayerCanvas();
     this.blurLayer = createLayerCanvas();
-    this.backend = this.baseLayer && this.makeupLayer && this.finalLayer && this.textureLayer && this.detailLayer && this.maskLayer && this.blurLayer
+    this.backend = this.baseLayer && this.makeupLayer && this.effectLayer && this.finalLayer && this.textureLayer && this.detailLayer && this.maskLayer && this.blurLayer
       ? 'layered-canvas'
       : 'canvas-2d';
   }
 
   setSize(width, height) {
-    [this.baseLayer, this.makeupLayer, this.finalLayer, this.textureLayer, this.detailLayer, this.maskLayer, this.blurLayer].forEach((canvas) => {
+    [this.baseLayer, this.makeupLayer, this.effectLayer, this.finalLayer, this.textureLayer, this.detailLayer, this.maskLayer, this.blurLayer].forEach((canvas) => {
       if (!canvas) return;
       canvas.width = width;
       canvas.height = height;
@@ -653,6 +877,11 @@ export class LayeredMakeupRenderer {
       lipsUpperBottomEdgePull = 0.05,
       lipsLowerExpansion = -0.07,
       lipsSkinMaskPull = -0.15,
+      lipLinerThickness = 1,
+      lipLinerSoftness = 1,
+      lipLinerRoundness = 1,
+      lipLinerCupidBowBoost = 1,
+      lipLinerLowerCenterBoost = 1,
       cheeksHorizontalOffset = 0,
       cheeksVerticalOffset = 0,
       cheeksRadiusScale = 1.15,
@@ -677,6 +906,7 @@ export class LayeredMakeupRenderer {
     const targetCanvas = this.finalLayer || outputCanvas;
     const baseCanvas = this.baseLayer || outputCanvas;
     const makeupCanvas = this.makeupLayer || outputCanvas;
+    const effectCanvas = this.effectLayer || createLayerCanvas() || outputCanvas;
     const textureCanvas = this.textureLayer || createLayerCanvas() || outputCanvas;
     const detailCanvas = this.detailLayer || createLayerCanvas() || outputCanvas;
     const maskCanvas = this.maskLayer || createLayerCanvas() || outputCanvas;
@@ -686,6 +916,8 @@ export class LayeredMakeupRenderer {
     baseCanvas.height = height;
     makeupCanvas.width = width;
     makeupCanvas.height = height;
+    effectCanvas.width = width;
+    effectCanvas.height = height;
     targetCanvas.width = width;
     targetCanvas.height = height;
     textureCanvas.width = width;
@@ -699,6 +931,7 @@ export class LayeredMakeupRenderer {
 
     const baseCtx = baseCanvas.getContext('2d');
     const makeupCtx = makeupCanvas.getContext('2d');
+    const effectCtx = effectCanvas.getContext('2d');
     const finalCtx = targetCanvas.getContext('2d');
     const textureCtx = textureCanvas.getContext('2d');
     const detailCtx = detailCanvas.getContext('2d', { willReadFrequently: true }) || detailCanvas.getContext('2d');
@@ -745,6 +978,7 @@ export class LayeredMakeupRenderer {
       );
       const blur = (targetMeta.blur || 0) * (finishConfig.blurMultiplier || 1);
       const tint = hexToRgba(color, alpha);
+      effectCtx.clearRect(0, 0, width, height);
 
       if (target === 'lips') {
       const rawUpperOuter = buildPoints(landmarks, UPPER_LIP_OUTER, width, height);
@@ -762,24 +996,11 @@ export class LayeredMakeupRenderer {
       // RECALIBRAGEM FINA DO LÁBIO SUPERIOR E INFERIOR
       // Lábio superior: Subimos levemente as extremidades sem mexer no centro (arco do cupido).
       // Para subir, aplicamos um fator de "pull" negativo, empurrando o ponto para fora.
-      const upperOuter = rawUpperOuter.map((pt, i) => {
-        if ((i >= 1 && i <= 3) || (i >= 7 && i <= 9)) {
-          const innerPt = upperInner[i];
-          const pull = lipsUpperLateralPull;
-          return {
-            x: pt.x + (innerPt.x - pt.x) * pull,
-            y: pt.y + (innerPt.y - pt.y) * pull
-          };
-        }
-        if (i >= 4 && i <= 6) {
-          const innerPt = upperInner[i];
-          const pull = (i === 4 || i === 6) ? lipsUpperCenterPull : (lipsUpperCenterPull / 2);
-          return {
-            x: pt.x + (innerPt.x - pt.x) * pull,
-            y: pt.y + (innerPt.y - pt.y) * pull
-          };
-        }
-        return pt;
+      const upperOuter = shapeUpperLipOuter({
+        rawUpperOuter,
+        upperInner,
+        lipsUpperLateralPull,
+        lipsUpperCenterPull
       });
 
       const fullLipsInner = [...upperInner, ...[...lowerInner].reverse().slice(1, -1)];
@@ -894,8 +1115,8 @@ export class LayeredMakeupRenderer {
 
           detailCtx.putImageData(outputData, sampleBounds.minX, sampleBounds.minY);
           maskPolygon(detailCtx, fullLipsOuter, 0);
-          makeupCtx.drawImage(detailCanvas, 0, 0, width, height);
-          drawClippedSourceDetail(makeupCtx, source, fullLipsOuter, fullLipsInner, shouldCutInnerMouth, {
+          effectCtx.drawImage(detailCanvas, 0, 0, width, height);
+          drawClippedSourceDetail(effectCtx, source, fullLipsOuter, fullLipsInner, shouldCutInnerMouth, {
             alpha: 0.16 * textureStrength,
             blendMode: 'soft-light',
             extraFilter: 'contrast(1.08)'
@@ -906,29 +1127,130 @@ export class LayeredMakeupRenderer {
             blendMode: 'soft-light',
             extraFilter: 'contrast(1.04)'
           });
-          makeupCtx.drawImage(textureCanvas, 0, 0, width, height);
+          effectCtx.drawImage(textureCanvas, 0, 0, width, height);
         }
       } else {
-        fillSoftPolygon(makeupCtx, upperLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
-        fillSoftPolygon(makeupCtx, expandedLowerLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
+        fillSoftPolygon(effectCtx, upperLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
+        fillSoftPolygon(effectCtx, expandedLowerLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
       }
 
       // Usamos a máscara de contenção para manter o batom na silhueta ajustada
-      maskPolygon(makeupCtx, fullLipsOuter, Math.max(blur * 0.2, 0.5));
+      maskPolygon(effectCtx, fullLipsOuter, Math.max(blur * 0.2, 0.5));
       
       // Apagador moderado (ainda importante para evitar vazamento central)
       const skinAbove = buildClosedLipBand(
         pullPointsTowards(rawUpperOuter, upperInner, lipsSkinMaskPull), 
         upperOuter 
       );
-      cutPolygon(makeupCtx, skinAbove, Math.max(blur * 0.2, 0.5));
+      cutPolygon(effectCtx, skinAbove, Math.max(blur * 0.2, 0.5));
 
       // Corta a abertura interna da boca
       // Quando a boca está fechada, não podemos abrir um "buraco" artificial
       // entre os lábios; o recorte interno só entra quando a abertura real existe.
       if (shouldCutInnerMouth) {
-        cutPolygon(makeupCtx, fullLipsInner, Math.max(blur * 0.15, 0.5));
+        cutPolygon(effectCtx, fullLipsInner, Math.max(blur * 0.15, 0.5));
       }
+    }
+
+    if (target === 'lip_liner') {
+      const rawUpperOuter = buildPoints(landmarks, UPPER_LIP_OUTER, width, height);
+      const rawUpperInner = buildPoints(landmarks, UPPER_LIP_INNER, width, height);
+      const lowerOuter = buildPoints(landmarks, LOWER_LIP_OUTER, width, height);
+      const lowerInner = buildPoints(landmarks, LOWER_LIP_INNER, width, height);
+      const normalizedThickness = clampValue(lipLinerThickness || 1, 0.6, 1.8);
+      const normalizedSoftness = clampValue(lipLinerSoftness || 1, 0.6, 1.8);
+      const normalizedRoundness = clampValue(lipLinerRoundness || 1, 0.7, 1.6);
+      const normalizedCupidBowBoost = clampValue(lipLinerCupidBowBoost || 1, 0.5, 1.8);
+      const normalizedLowerCenterBoost = clampValue(lipLinerLowerCenterBoost || 1, 0.5, 1.8);
+
+      const upperInner = pullPointsTowards(rawUpperInner, rawUpperOuter, -lipsUpperBottomEdgePull);
+      
+      const upperOuterPulled = shapeUpperLipOuter({
+        rawUpperOuter,
+        upperInner,
+        lipsUpperLateralPull,
+        lipsUpperCenterPull
+      });
+
+      // O labio superior precisa de uma expansao mais contida para nao criar
+      // uma linha acima do vermilion border; o inferior pode receber um pouco
+      // mais de alcance para manter a base bem definida.
+      const upperLipExpansionFactor = -0.016;
+      const lowerLipExpansionFactor = -0.05;
+      const upperOuter = pullPointsTowards(upperOuterPulled, upperInner, upperLipExpansionFactor);
+      const lowerOuterExpanded = pullPointsTowards(lowerOuter, lowerInner, lowerLipExpansionFactor);
+
+      const fullLipsOuterRaw = [...upperOuter, ...[...lowerOuterExpanded].reverse().slice(1, -1)];
+      const fullLipsInnerRaw = [...upperInner, ...[...lowerInner].reverse().slice(1, -1)];
+
+      const roundnessPasses = normalizedRoundness > 1.18 ? 3 : 2;
+      const tension = 0.22 + ((normalizedRoundness - 1) * 0.15);
+
+      // Indices para proteger da suavização passa-baixa e evitar achatamento:
+      // 5: pico central superior (arco do cupido)
+      // 0 e 10: cantos esquerdo e direito da boca
+      // 15: centro exato do lábio inferior (dependendo da quantia de pontos no lowerOuter)
+      const protectedIndices = [0, 5, 10];
+
+      const fullLipsOuterBase = smoothClosedPointSequence(fullLipsOuterRaw, {
+        smoothX: true, 
+        smoothY: true, 
+        iterations: roundnessPasses, 
+        tension: clampValue(tension, 0.1, 0.4),
+        preserveIndices: protectedIndices
+      });
+      const lipCenter = averagePoint(fullLipsOuterBase);
+      const fullLipsOuterSmoothed = scalePointsAroundCenter(
+        fullLipsOuterBase,
+        lipCenter,
+        1 + (0.002 * normalizedThickness),
+        1
+      );
+
+      const upperOutlineSmoothed = fullLipsOuterSmoothed.slice(0, 11);
+      const lowerOutlineSmoothed = [
+        fullLipsOuterSmoothed[0],
+        ...[...fullLipsOuterSmoothed.slice(11)].reverse(),
+        fullLipsOuterSmoothed[10]
+      ];
+
+      const bandThickness = clampValue(0.14 * normalizedThickness, 0.08, 0.26);
+      const hazeThickness = clampValue(0.21 * normalizedThickness, 0.12, 0.34);
+
+      const fullBandInner = pullPointsTowards(fullLipsOuterSmoothed, fullLipsInnerRaw, bandThickness);
+      const fullHazeInner = pullPointsTowards(fullLipsOuterSmoothed, fullLipsInnerRaw, hazeThickness);
+
+      const fullBand = buildClosedLipBand(fullLipsOuterSmoothed, fullBandInner);
+      const fullHazeBand = buildClosedLipBand(fullLipsOuterSmoothed, fullHazeInner);
+
+      const lipBounds = getBounds(fullLipsOuterSmoothed);
+      
+      const softnessOpacityFactor = clampValue(1.04 - ((normalizedSoftness - 1) * 0.22), 0.76, 1.08);
+      const softnessBlurFactor = clampValue(0.9 + ((normalizedSoftness - 1) * 0.42), 0.72, 1.32);
+      const hazeTint = setColorAlpha(tint, (renderMode === 'photo' ? 0.56 : 0.62) * softnessOpacityFactor);
+      const linerTint = setColorAlpha(tint, (renderMode === 'photo' ? 0.7 : 0.78) * softnessOpacityFactor);
+      const upperAccentTint = setColorAlpha(tint, (renderMode === 'photo' ? 0.72 : 0.8) * normalizedCupidBowBoost * softnessOpacityFactor);
+      const lowerAccentTint = setColorAlpha(tint, (renderMode === 'photo' ? 0.62 : 0.7) * normalizedLowerCenterBoost * softnessOpacityFactor);
+      
+      const contourStrokeWidth = Math.max(lipBounds.width * 0.0106 * normalizedThickness, width * 0.00145 * normalizedThickness, 0.9);
+      const accentStrokeWidth = contourStrokeWidth * 1.3;
+
+      fillSplinePolygon(effectCtx, fullHazeBand, hazeTint, Math.max(blur * 0.9 * softnessBlurFactor, 1.08), blendMode);
+      fillSplinePolygon(effectCtx, fullBand, linerTint, Math.max(blur * 0.42 * softnessBlurFactor, 0.72), blendMode);
+      
+      drawSplineStroke(effectCtx, fullLipsOuterSmoothed, linerTint, contourStrokeWidth, Math.max(blur * 0.14 * softnessBlurFactor, 0.18), blendMode);
+
+      const cupidBowPath = upperOutlineSmoothed.slice(3, 8);
+      const lowerCenterPath = lowerOutlineSmoothed.slice(2, 9);
+      
+      drawOpenSplineStroke(effectCtx, cupidBowPath, upperAccentTint, accentStrokeWidth, Math.max(blur * 0.08 * softnessBlurFactor, 0.14), blendMode);
+      drawOpenSplineStroke(effectCtx, lowerCenterPath, lowerAccentTint, accentStrokeWidth * 0.8, Math.max(blur * 0.1 * softnessBlurFactor, 0.16), blendMode);
+
+      maskSplinePolygon(effectCtx, fullLipsOuterSmoothed, Math.max(blur * 0.06 * softnessBlurFactor, 0.18));
+
+      const skinAboveRaw = pullPointsTowards(rawUpperOuter, upperInner, lipsSkinMaskPull * 0.55);
+      const skinAbove = buildClosedLipBand(skinAboveRaw, upperOutlineSmoothed);
+      cutPolygon(effectCtx, skinAbove, Math.max(blur * 0.16 * softnessBlurFactor, 0.24));
     }
 
     if (target === 'eyeshadow') {
@@ -1037,25 +1359,25 @@ export class LayeredMakeupRenderer {
         const outerSide = innerSide === 'left' ? 'right' : 'left';
         const center = averagePoint(points);
 
-        fillSoftPolygon(makeupCtx, points, tint, blur, blendMode);
+        fillSoftPolygon(effectCtx, points, tint, blur, blendMode);
 
         const innerFade = buildEyeshadowFade(bounds, innerSide, eyeshadowInnerSoftness);
         const outerFade = buildEyeshadowFade(bounds, outerSide, eyeshadowOuterSoftness);
         if (innerFade) {
-          softenPolygon(makeupCtx, innerFade.points, Math.max(blur * 0.65, 1), innerFade.opacity);
+          softenPolygon(effectCtx, innerFade.points, Math.max(blur * 0.65, 1), innerFade.opacity);
         }
         if (outerFade) {
-          softenPolygon(makeupCtx, outerFade.points, Math.max(blur * 0.65, 1), outerFade.opacity);
+          softenPolygon(effectCtx, outerFade.points, Math.max(blur * 0.65, 1), outerFade.opacity);
         }
 
         const centerPoints = scalePointsAroundCenter(points, center, 0.56, 0.9);
         const normalizedCenterIntensity = Math.max(eyeshadowCenterIntensity || 1, 0.1);
         if (normalizedCenterIntensity > 1.001) {
           const centerBoostTint = hexToRgba(color, Math.min(alpha * (normalizedCenterIntensity - 1) * 0.7, 0.72));
-          fillSoftPolygon(makeupCtx, centerPoints, centerBoostTint, Math.max(blur * 0.7, 1), blendMode);
+          fillSoftPolygon(effectCtx, centerPoints, centerBoostTint, Math.max(blur * 0.7, 1), blendMode);
         } else if (normalizedCenterIntensity < 0.999) {
           softenPolygon(
-            makeupCtx,
+            effectCtx,
             centerPoints,
             Math.max(blur * 0.6, 1),
             Math.min((1 - normalizedCenterIntensity) * 0.75, 0.65)
@@ -1074,8 +1396,8 @@ export class LayeredMakeupRenderer {
         return shiftPoints(points, 0, liftDistance);
       };
       const lashWidth = Math.max(width * 0.006 * Math.max(lashesThicknessScale || 1, 0.35), 1.5);
-      drawStroke(makeupCtx, tuneLashLine(buildPoints(landmarks, LEFT_EYE_UPPER, width, height)), tint, lashWidth, blur, blendMode);
-      drawStroke(makeupCtx, tuneLashLine(buildPoints(landmarks, RIGHT_EYE_UPPER, width, height)), tint, lashWidth, blur, blendMode);
+      drawStroke(effectCtx, tuneLashLine(buildPoints(landmarks, LEFT_EYE_UPPER, width, height)), tint, lashWidth, blur, blendMode);
+      drawStroke(effectCtx, tuneLashLine(buildPoints(landmarks, RIGHT_EYE_UPPER, width, height)), tint, lashWidth, blur, blendMode);
     }
 
     if (target === 'brows') {
@@ -1092,8 +1414,8 @@ export class LayeredMakeupRenderer {
           Math.max(browsThicknessScale || 1, 0.4)
         );
       };
-      fillSoftPolygon(makeupCtx, tuneBrows(buildPoints(landmarks, LEFT_BROW, width, height)), tint, blur, blendMode);
-      fillSoftPolygon(makeupCtx, tuneBrows(buildPoints(landmarks, RIGHT_BROW, width, height)), tint, blur, blendMode);
+      fillSoftPolygon(effectCtx, tuneBrows(buildPoints(landmarks, LEFT_BROW, width, height)), tint, blur, blendMode);
+      fillSoftPolygon(effectCtx, tuneBrows(buildPoints(landmarks, RIGHT_BROW, width, height)), tint, blur, blendMode);
     }
 
     if (target === 'face') {
@@ -1106,10 +1428,30 @@ export class LayeredMakeupRenderer {
         Math.max(faceScale || 1, 0.5),
         Math.max(faceScale || 1, 0.5)
       );
-      fillSoftPolygon(makeupCtx, adjustedFaceOval, tint, blur, blendMode);
-      cutPolygon(makeupCtx, buildPoints(landmarks, [...LEFT_EYE_UPPER, ...LEFT_EYE_LOWER], width, height), 2);
-      cutPolygon(makeupCtx, buildPoints(landmarks, [...RIGHT_EYE_UPPER, ...RIGHT_EYE_LOWER], width, height), 2);
-      cutPolygon(makeupCtx, buildPoints(landmarks, LIPS_OUTER, width, height), 1);
+      const buildExpandedCutLoop = (upperIndices, lowerIndices, scaleX, scaleY) => {
+        const upperPoints = buildPoints(landmarks, upperIndices, width, height);
+        const lowerPoints = buildPoints(landmarks, lowerIndices, width, height);
+        const loop = [...upperPoints, ...[...lowerPoints].reverse()];
+        const center = averagePoint(loop);
+        return scalePointsAroundCenter(loop, center, scaleX, scaleY);
+      };
+      const buildSoftCutLoop = (points, scaleX, scaleY) => (
+        scalePointsAroundCenter(points, averagePoint(points), scaleX, scaleY)
+      );
+      const leftEyeHardCut = buildExpandedCutLoop(LEFT_EYE_UPPER, LEFT_EYE_LOWER, 1.24, 1.42);
+      const rightEyeHardCut = buildExpandedCutLoop(RIGHT_EYE_UPPER, RIGHT_EYE_LOWER, 1.24, 1.42);
+      const leftEyeSoftCut = buildSoftCutLoop(leftEyeHardCut, 1.06, 1.1);
+      const rightEyeSoftCut = buildSoftCutLoop(rightEyeHardCut, 1.06, 1.1);
+      const lipsHardCut = buildExpandedCutLoop(UPPER_LIP_OUTER, LOWER_LIP_OUTER, 1.15, 1.25);
+      const lipsSoftCut = buildSoftCutLoop(lipsHardCut, 1.08, 1.12);
+
+      fillSoftPolygon(effectCtx, adjustedFaceOval, tint, blur, blendMode);
+      cutPolygon(effectCtx, leftEyeHardCut, 0);
+      cutPolygon(effectCtx, rightEyeHardCut, 0);
+      cutPolygon(effectCtx, lipsHardCut, 0);
+      softenPolygon(effectCtx, leftEyeSoftCut, Math.max(blur * 0.55, 2.6), 0.96);
+      softenPolygon(effectCtx, rightEyeSoftCut, Math.max(blur * 0.55, 2.6), 0.96);
+      softenPolygon(effectCtx, lipsSoftCut, Math.max(blur * 0.45, 2.1), 0.94);
     }
 
     if (target === 'cheeks') {
@@ -1142,7 +1484,7 @@ export class LayeredMakeupRenderer {
       const cheekTilt = Math.PI / 7.2;
       const outwardShiftX = faceWidth * 0.028 * sizeScale;
       const upwardShiftY = -faceHeight * 0.018 * sizeScale;
-      drawBlush(makeupCtx, {
+      drawBlush(effectCtx, {
         center: adjustedLeftCenter,
         radiusX: blushRadiusX,
         radiusY: blushRadiusY,
@@ -1152,7 +1494,7 @@ export class LayeredMakeupRenderer {
         outwardShiftX: -outwardShiftX,
         outwardShiftY: upwardShiftY
       });
-      drawBlush(makeupCtx, {
+      drawBlush(effectCtx, {
         center: adjustedRightCenter,
         radiusX: blushRadiusX,
         radiusY: blushRadiusY,
@@ -1163,6 +1505,7 @@ export class LayeredMakeupRenderer {
         outwardShiftY: upwardShiftY
       });
     }
+      makeupCtx.drawImage(effectCanvas, 0, 0, width, height);
     });
 
     finalCtx.drawImage(baseCanvas, 0, 0, width, height);

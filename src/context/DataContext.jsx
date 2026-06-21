@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -63,6 +63,20 @@ const coerceTopBarItems = (value) => {
   return [];
 };
 
+const normalizeLegacyVirtualTryOnSettings = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+
+  const legacyTextMap = {
+    'Ao iniciar o provador virtual, voce concorda com o uso da camera ou foto enviada para gerar a simulacao dos produtos. O resultado pode variar conforme iluminacao, qualidade da imagem e tom de pele.':
+      'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.'
+  };
+
+  return {
+    ...value,
+    consentText: legacyTextMap[value.consentText] || value.consentText
+  };
+};
+
 const normalizeSettingsPayload = (raw) => {
   if (!raw || typeof raw !== 'object') return {};
   return {
@@ -70,7 +84,8 @@ const normalizeSettingsPayload = (raw) => {
     navHiddenIds: coerceArray(raw.navHiddenIds),
     navItems: coerceArray(raw.navItems),
     categoryShowcases: coerceArray(raw.categoryShowcases),
-    topBarItems: coerceTopBarItems(raw.topBarItems)
+    topBarItems: coerceTopBarItems(raw.topBarItems),
+    virtualTryOnSettings: normalizeLegacyVirtualTryOnSettings(raw.virtualTryOnSettings)
   };
 };
 
@@ -182,7 +197,7 @@ export const DataProvider = ({ children }) => {
     }
   };
 
-  const fetchCategories = async () => {
+  const fetchCategories = React.useCallback(async () => {
     try {
       const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
       const categoriesUrl = adminToken
@@ -199,7 +214,7 @@ export const DataProvider = ({ children }) => {
       console.error('Erro ao buscar categorias:', error);
       setCategories([]);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const bootstrap = async () => {

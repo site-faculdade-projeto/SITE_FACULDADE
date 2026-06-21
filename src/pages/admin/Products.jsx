@@ -3709,6 +3709,7 @@ const AdminProducts = () => {
                                         >
                                             <option value="auto">Automatico por categoria</option>
                                             <option value="lips">Labios</option>
+                                            <option value="lip_liner">Contorno Labial</option>
                                             <option value="cheeks">Blush / bochechas</option>
                                             <option value="eyeshadow">Olhos / sombra</option>
                                             <option value="lashes">Cilios</option>

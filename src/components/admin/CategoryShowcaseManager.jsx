@@ -100,6 +100,9 @@ const ROUND_FLOAT_ROTATION_FALLBACK = 0;
 const ROUND_FLOAT_SCALE_MIN = 40;
 const ROUND_FLOAT_SCALE_MAX = 220;
 const ROUND_FLOAT_SCALE_FALLBACK = 100;
+const ROUND_FLOAT_BLUR_MIN = 0;
+const ROUND_FLOAT_BLUR_MAX = 40;
+const ROUND_FLOAT_BLUR_FALLBACK = 0;
 const ROUND_EFFECT_OFFSET_MIN = -600;
 const ROUND_EFFECT_OFFSET_MAX = 600;
 const ROUND_EFFECT_OFFSET_FALLBACK = 0;
@@ -166,7 +169,8 @@ const createDefaultRoundFloatingEffect = () => ({
   translateXPx: ROUND_FLOAT_TRANSLATE_X_FALLBACK,
   translateYPx: ROUND_FLOAT_TRANSLATE_Y_FALLBACK,
   rotationDeg: ROUND_FLOAT_ROTATION_FALLBACK,
-  scalePercent: ROUND_FLOAT_SCALE_FALLBACK
+  scalePercent: ROUND_FLOAT_SCALE_FALLBACK,
+  blurPx: ROUND_FLOAT_BLUR_FALLBACK
 });
 
 const createDefaultRoundImageOption = () => ({
@@ -286,7 +290,8 @@ const normalizeRoundImageOption = (value) => {
       translateXPx: clampInt(source?.floatingEffect?.translateXPx, ROUND_FLOAT_TRANSLATE_MIN, ROUND_FLOAT_TRANSLATE_MAX, ROUND_FLOAT_TRANSLATE_X_FALLBACK),
       translateYPx: clampInt(source?.floatingEffect?.translateYPx, ROUND_FLOAT_TRANSLATE_MIN, ROUND_FLOAT_TRANSLATE_MAX, ROUND_FLOAT_TRANSLATE_Y_FALLBACK),
       rotationDeg: clampInt(source?.floatingEffect?.rotationDeg, ROUND_FLOAT_ROTATION_MIN, ROUND_FLOAT_ROTATION_MAX, ROUND_FLOAT_ROTATION_FALLBACK),
-      scalePercent: clampInt(source?.floatingEffect?.scalePercent, ROUND_FLOAT_SCALE_MIN, ROUND_FLOAT_SCALE_MAX, ROUND_FLOAT_SCALE_FALLBACK)
+      scalePercent: clampInt(source?.floatingEffect?.scalePercent, ROUND_FLOAT_SCALE_MIN, ROUND_FLOAT_SCALE_MAX, ROUND_FLOAT_SCALE_FALLBACK),
+      blurPx: clampInt(source?.floatingEffect?.blurPx, ROUND_FLOAT_BLUR_MIN, ROUND_FLOAT_BLUR_MAX, ROUND_FLOAT_BLUR_FALLBACK)
     }
   };
 };
@@ -566,8 +571,8 @@ const CategoryShowcaseManager = () => {
         links.items.forEach((entry) => {
           const depthKey = `${entry.id}:depth`;
           const floatingKey = `${entry.id}:floating`;
-          next[depthKey] = Object.prototype.hasOwnProperty.call(prev, depthKey) ? prev[depthKey] : true;
-          next[floatingKey] = Object.prototype.hasOwnProperty.call(prev, floatingKey) ? prev[floatingKey] : true;
+          next[depthKey] = Object.prototype.hasOwnProperty.call(prev, depthKey) ? prev[depthKey] : false;
+          next[floatingKey] = Object.prototype.hasOwnProperty.call(prev, floatingKey) ? prev[floatingKey] : false;
         });
       });
       return next;
@@ -2407,6 +2412,7 @@ const CategoryShowcaseManager = () => {
                       const roundFloatTranslateYInputKey = `${item.id}:${entry.id}:round-floating-translate-y`;
                       const roundFloatRotationInputKey = `${item.id}:${entry.id}:round-floating-rotation`;
                       const roundFloatScaleInputKey = `${item.id}:${entry.id}:round-floating-scale`;
+                      const roundFloatBlurInputKey = `${item.id}:${entry.id}:round-floating-blur`;
                       const roundFloatOffsetXInputKey = `${item.id}:${entry.id}:round-floating-offset-x`;
                       const roundFloatOffsetYInputKey = `${item.id}:${entry.id}:round-floating-offset-y`;
                       const depthEffect = {
@@ -2417,19 +2423,20 @@ const CategoryShowcaseManager = () => {
                         ...createDefaultRoundFloatingEffect(),
                         ...(entry.floatingEffect || {})
                       };
-                      const previewContainedHeaderImageClass = 'h-full w-auto max-w-full object-contain object-bottom mx-auto';
-                      const previewHeaderImageFitClass = entry.headerImageFit === 'cover'
-                        ? 'w-full h-full object-cover'
-                        : previewContainedHeaderImageClass;
                       const depthPreviewState = depthPreviewPlayback[entry.id] || { paused: false, version: 0 };
                       const floatingPreviewState = floatingPreviewPlayback[entry.id] || { paused: false, version: 0 };
                       const isDepthPreviewPaused = depthPreviewState.paused === true;
                       const isFloatingPreviewPaused = floatingPreviewState.paused === true;
                       const isDepthPreviewMobile = depthPreviewMobileMode[entry.id] === true;
                       const isFloatingPreviewMobile = floatingPreviewMobileMode[entry.id] === true;
+                      const previewFloatingObjectPositionClass = isFloatingPreviewMobile ? 'object-bottom' : 'object-top';
+                      const previewContainedHeaderImageClass = `w-full h-full object-contain ${previewFloatingObjectPositionClass}`;
+                      const previewHeaderImageFitClass = entry.headerImageFit === 'cover'
+                        ? 'w-full h-full object-cover'
+                        : previewContainedHeaderImageClass;
                       const isRoundOptionExpanded = Boolean(expandedRoundOptionCards[entry.id]);
-                      const isDepthEffectExpanded = expandedRoundEffects[`${entry.id}:depth`] !== false;
-                      const isFloatingEffectExpanded = expandedRoundEffects[`${entry.id}:floating`] !== false;
+                      const isDepthEffectExpanded = expandedRoundEffects[`${entry.id}:depth`] === true;
+                      const isFloatingEffectExpanded = expandedRoundEffects[`${entry.id}:floating`] === true;
                       const floatingPreviewMediaType = floatingEffect.mediaType === 'video' ? 'video' : 'image';
                       const floatingPreviewImageUrl = resolveImageUrl(floatingEffect.image || entry.headerImage || entry.image || '');
                       const floatingPreviewMobileImageUrl = resolveImageUrl(floatingEffect.mobileImage || '');
@@ -3621,37 +3628,44 @@ const CategoryShowcaseManager = () => {
                                         </div>
                                       </div>
                                       <div
-                                        className="mt-3 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
+                                        className="mt-3 rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] p-0 dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]"
                                         style={{ height: `${clampInt(entry.headerImageHeightPx, ROUND_HEADER_HEIGHT_MIN, ROUND_HEADER_HEIGHT_MAX, ROUND_HEADER_HEIGHT_FALLBACK)}px` }}
                                       >
-                                        <ShowcaseFloatingImageEffect
-                                          key={`floating-preview-${entry.id}-${floatingPreviewState.version}`}
-                                          mediaType={floatingPreviewMediaType}
-                                          image={floatingPreviewImageUrl}
-                                          mobileImage={floatingPreviewMobileImageUrl}
-                                          videoUrl={floatingPreviewVideoUrl}
-                                          mobileVideoUrl={floatingPreviewMobileVideoUrl}
-                                          posterUrl={floatingPreviewPosterUrl}
-                                          mobilePosterUrl={floatingPreviewMobilePosterUrl}
-                                          alt={entry.headerImageAlt || entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
-                                          lockScaleEnabled={floatingEffect.lockScaleEnabled === true}
-                                          alignX={floatingEffect.alignX}
-                                          alignY={floatingEffect.alignY}
-                                          offsetXPx={floatingEffect.offsetXPx}
-                                          offsetYPx={floatingEffect.offsetYPx}
-                                          imageClassName={entry.headerImageFullWidth === true
-                                            ? previewContainedHeaderImageClass
-                                            : previewHeaderImageFitClass}
-                                          durationMs={floatingEffect.durationMs}
-                                          displayDelayMs={floatingEffect.displayDelayMs}
-                                          translateXPx={floatingEffect.translateXPx}
-                                          translateYPx={floatingEffect.translateYPx}
-                                          rotationDeg={floatingEffect.rotationDeg}
-                                          scalePercent={floatingEffect.scalePercent}
-                                          complexMovementEnabled={floatingEffect.complexMovementEnabled === true}
-                                          useMobileMedia={isFloatingPreviewMobile}
-                                          paused={isFloatingPreviewPaused}
-                                        />
+                                        <div className="w-full bg-transparent relative overflow-visible h-full">
+                                          <div className="relative h-full w-full max-w-full flex justify-center items-start">
+                                            <div className="absolute inset-0 isolate flex items-start justify-center overflow-visible">
+                                              <div className="relative h-full w-full isolate overflow-visible">
+                                                <ShowcaseFloatingImageEffect
+                                                  key={`floating-preview-${entry.id}-${floatingPreviewState.version}`}
+                                                  mediaType={floatingPreviewMediaType}
+                                                  image={floatingPreviewImageUrl}
+                                                  mobileImage={floatingPreviewMobileImageUrl}
+                                                  videoUrl={floatingPreviewVideoUrl}
+                                                  mobileVideoUrl={floatingPreviewMobileVideoUrl}
+                                                  posterUrl={floatingPreviewPosterUrl}
+                                                  mobilePosterUrl={floatingPreviewMobilePosterUrl}
+                                                  alt={entry.headerImageAlt || entry.alt || entry.label || `Opcao ${roundIndex + 1}`}
+                                                  lockScaleEnabled={floatingEffect.lockScaleEnabled === true}
+                                                  alignX={floatingEffect.alignX}
+                                                  alignY={floatingEffect.alignY}
+                                                  offsetXPx={floatingEffect.offsetXPx}
+                                                  offsetYPx={floatingEffect.offsetYPx}
+                                                  imageClassName={previewHeaderImageFitClass}
+                                                  durationMs={floatingEffect.durationMs}
+                                                  displayDelayMs={floatingEffect.displayDelayMs}
+                                                  translateXPx={floatingEffect.translateXPx}
+                                                  translateYPx={floatingEffect.translateYPx}
+                                                  rotationDeg={floatingEffect.rotationDeg}
+                                                  scalePercent={floatingEffect.scalePercent}
+                                                  blurPx={floatingEffect.blurPx}
+                                                  complexMovementEnabled={floatingEffect.complexMovementEnabled === true}
+                                                  useMobileMedia={isFloatingPreviewMobile}
+                                                  paused={isFloatingPreviewPaused}
+                                                />
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
                                       </div>
                                     </div>
                                   ) : (
@@ -3892,6 +3906,28 @@ const CategoryShowcaseManager = () => {
                                           max: ROUND_FLOAT_SCALE_MAX,
                                           fallback: ROUND_FLOAT_SCALE_FALLBACK,
                                           onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, scalePercent: value } })
+                                        })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') e.currentTarget.blur();
+                                        }}
+                                        className="w-full px-1.5 py-1.5 border rounded-lg text-[11px] bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                      />
+                                    </div>
+                                    <div className="grid grid-cols-[minmax(0,1fr)_78px] items-center gap-2 py-1.5">
+                                      <label className="text-[10px] leading-tight font-semibold text-gray-600 dark:text-gray-300">Blur (px)</label>
+                                      <input
+                                        type="number"
+                                        min={ROUND_FLOAT_BLUR_MIN}
+                                        max={ROUND_FLOAT_BLUR_MAX}
+                                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, roundFloatBlurInputKey) ? numericInputDrafts[roundFloatBlurInputKey] : floatingEffect.blurPx}
+                                        onChange={(e) => setNumericDraft(roundFloatBlurInputKey, e.target.value)}
+                                        onBlur={(e) => commitNumericDraft({
+                                          key: roundFloatBlurInputKey,
+                                          rawValue: e.target.value,
+                                          min: ROUND_FLOAT_BLUR_MIN,
+                                          max: ROUND_FLOAT_BLUR_MAX,
+                                          fallback: ROUND_FLOAT_BLUR_FALLBACK,
+                                          onCommit: (value) => updateRoundImageOption(item.id, entry.id, { floatingEffect: { ...floatingEffect, blurPx: value } })
                                         })}
                                         onKeyDown={(e) => {
                                           if (e.key === 'Enter') e.currentTarget.blur();

@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS categories (
   name VARCHAR(100) NOT NULL,
   slug VARCHAR(100) UNIQUE NOT NULL,
   is_active BOOLEAN DEFAULT true,
+  image_path VARCHAR(255) NULL,
+  display_shape VARCHAR(20) DEFAULT 'round',
+  display_svg_path VARCHAR(255) NULL,
+  image_fit_mode VARCHAR(20) DEFAULT 'contain',
+  display_size INT DEFAULT 84,
+  display_width INT DEFAULT 84,
+  display_height INT DEFAULT 84,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

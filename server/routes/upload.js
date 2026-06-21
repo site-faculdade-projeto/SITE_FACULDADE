@@ -14,6 +14,7 @@ const getExtension = (value) => path.extname(value || '').toLowerCase();
 const getSafeImageExtension = (file) => {
   const originalExtension = getExtension(file?.originalname);
   if (originalExtension && !isBlockedExtension(originalExtension)) {
+    if (originalExtension === '.svg') return '.svg';
     return originalExtension === '.jpeg' ? '.jpg' : originalExtension;
   }
 
@@ -22,6 +23,7 @@ const getSafeImageExtension = (file) => {
   if (mime === 'image/webp') return '.webp';
   if (mime === 'image/gif') return '.gif';
   if (mime === 'image/avif') return '.avif';
+  if (mime === 'image/svg+xml') return '.svg';
   return '.jpg';
 };
 const isBlockedExtension = (value) => blockedExtensions.has(getExtension(value));
@@ -87,7 +89,9 @@ const authenticateAdmin = (req, res, next) => {
   }
 
   verifyAdminJwt(token, async (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (err) {
+      return res.status(403).json({ success: false, message: 'Token inválido.' });
+    }
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
     }

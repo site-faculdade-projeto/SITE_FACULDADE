@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -178,62 +178,122 @@ const toBooleanSetting = (value, fallback = true) => {
   return Boolean(value);
 };
 
+const VIRTUAL_TRY_ON_LIP_GEOMETRY_SLIDERS = [
+  {
+    key: 'lipsUpperCenterPull',
+    label: 'Centro do Lábio Superior (Arco do Cupido)',
+    min: -0.3,
+    max: 0.3,
+    step: 0.01,
+    defaultValue: 0.1,
+    leftLabel: 'Sobe',
+    rightLabel: 'Desce'
+  },
+  {
+    key: 'lipsUpperLateralPull',
+    label: 'Laterais do Lábio Superior',
+    min: -0.3,
+    max: 0.3,
+    step: 0.01,
+    defaultValue: -0.06,
+    leftLabel: 'Sobe',
+    rightLabel: 'Desce'
+  },
+  {
+    key: 'lipsUpperBottomEdgePull',
+    label: 'Base do Lábio Superior (Abertura da Boca)',
+    min: -0.3,
+    max: 0.3,
+    step: 0.01,
+    defaultValue: 0.05,
+    leftLabel: 'Sobe a base',
+    rightLabel: 'Desce a base',
+    className: 'md:col-span-2'
+  },
+  {
+    key: 'lipsLowerExpansion',
+    label: 'Base do Lábio Inferior',
+    min: -0.2,
+    max: 0.2,
+    step: 0.01,
+    defaultValue: -0.07,
+    leftLabel: 'Sobe',
+    rightLabel: 'Desce'
+  },
+  {
+    key: 'lipsSkinMaskPull',
+    label: 'Limpeza da Pele ao Redor',
+    min: -0.4,
+    max: 0,
+    step: 0.01,
+    defaultValue: -0.15,
+    leftLabel: 'Limpa mais longe',
+    rightLabel: 'Limpa mais rente'
+  }
+];
+
 const VIRTUAL_TRY_ON_CALIBRATION_SECTIONS = [
   {
     id: 'lips',
     title: 'Lábios',
     description: 'Refina contorno, base e limpeza ao redor da boca.',
+    sliders: VIRTUAL_TRY_ON_LIP_GEOMETRY_SLIDERS
+  },
+  {
+    id: 'lip_liner',
+    title: 'Contorno Labial',
+    description: 'Controla a identificacao do contorno labial com os mesmos ajustes de geometria dos labios, alem da espessura, suavidade e reforcos do contorno labial.',
     sliders: [
+      ...VIRTUAL_TRY_ON_LIP_GEOMETRY_SLIDERS,
       {
-        key: 'lipsUpperCenterPull',
-        label: 'Centro do Lábio Superior (Arco do Cupido)',
-        min: -0.3,
-        max: 0.3,
+        key: 'lipLinerThickness',
+        label: 'Espessura do Contorno Labial',
+        min: 0.6,
+        max: 1.8,
         step: 0.01,
-        defaultValue: 0.1,
-        leftLabel: 'Sobe',
-        rightLabel: 'Desce'
+        defaultValue: 1,
+        leftLabel: 'Mais fina',
+        rightLabel: 'Mais grossa'
       },
       {
-        key: 'lipsUpperLateralPull',
-        label: 'Laterais do Lábio Superior',
-        min: -0.3,
-        max: 0.3,
+        key: 'lipLinerSoftness',
+        label: 'Suavidade',
+        min: 0.6,
+        max: 1.8,
         step: 0.01,
-        defaultValue: -0.06,
-        leftLabel: 'Sobe',
-        rightLabel: 'Desce'
+        defaultValue: 1,
+        leftLabel: 'Mais definida',
+        rightLabel: 'Mais esfumada'
       },
       {
-        key: 'lipsUpperBottomEdgePull',
-        label: 'Base do Lábio Superior (Abertura da Boca)',
-        min: -0.3,
-        max: 0.3,
+        key: 'lipLinerRoundness',
+        label: 'Arredondamento',
+        min: 0.7,
+        max: 1.6,
         step: 0.01,
-        defaultValue: 0.05,
-        leftLabel: 'Sobe a base',
-        rightLabel: 'Desce a base',
-        className: 'md:col-span-2'
+        defaultValue: 1,
+        leftLabel: 'Mais fiel',
+        rightLabel: 'Mais arredondado'
       },
       {
-        key: 'lipsLowerExpansion',
-        label: 'Base do Lábio Inferior',
-        min: -0.2,
-        max: 0.2,
+        key: 'lipLinerCupidBowBoost',
+        label: 'Destaque no Arco do Cupido',
+        min: 0.5,
+        max: 1.8,
         step: 0.01,
-        defaultValue: -0.07,
-        leftLabel: 'Sobe',
-        rightLabel: 'Desce'
+        defaultValue: 1,
+        leftLabel: 'Mais suave',
+        rightLabel: 'Mais marcado'
       },
       {
-        key: 'lipsSkinMaskPull',
-        label: 'Limpeza da Pele ao Redor',
-        min: -0.4,
-        max: 0,
+        key: 'lipLinerLowerCenterBoost',
+        label: 'Destaque no Centro Inferior',
+        min: 0.5,
+        max: 1.8,
         step: 0.01,
-        defaultValue: -0.15,
-        leftLabel: 'Limpa mais longe',
-        rightLabel: 'Limpa mais rente'
+        defaultValue: 1,
+        leftLabel: 'Mais suave',
+        rightLabel: 'Mais marcado'
       }
     ]
   },
@@ -798,6 +858,11 @@ const SettingsManager = () => {
     lipsUpperBottomEdgePull: 0.05,
     lipsLowerExpansion: -0.07,
     lipsSkinMaskPull: -0.15,
+    lipLinerThickness: 1,
+    lipLinerSoftness: 1,
+    lipLinerRoundness: 1,
+    lipLinerCupidBowBoost: 1,
+    lipLinerLowerCenterBoost: 1,
     cheeksHorizontalOffset: 0,
     cheeksVerticalOffset: 0,
     cheeksRadiusScale: 1.15,

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,6 +17,22 @@ import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import ProductCard from './ProductCard';
 import VirtualTryOnModal from './VirtualTryOnModal';
+
+const BagPlusIcon = ({ className, style }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    style={style}
+    aria-hidden="true"
+  >
+    <path d="M8 9V7a4 4 0 1 1 8 0v2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M6.5 9h11l-.7 8.4a2 2 0 0 1-1.99 1.83H9.19A2 2 0 0 1 7.2 17.4L6.5 9Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M12 12v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <path d="M10 14h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
 
 const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const navigate = useNavigate();
@@ -82,8 +98,38 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const { user } = useAuth();
   const { cashbackRules, settings, products } = useData();
   const scrollContainerRef = React.useRef(null);
+  const colorsRailRef = React.useRef(null);
+  const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
+  const suppressColorClickAfterDragRef = React.useRef(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const resolveImageUrl = resolveMediaUrl;
+  const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
+  const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
+  const addButtonIconSize = Math.max(14, Math.min(28, Number(settings?.homeButtonsEffects?.addIconSize) || 20));
+  const addButtonIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: BagPlusIcon,
+    package: Box,
+    gift: Sparkles
+  };
+  const isCustomAddButtonIcon = addButtonIconType === 'custom' && Boolean(addButtonIconUrl);
+  const AddButtonIcon = addButtonIconMap[addButtonIconType] || ShoppingCart;
+  const renderBuyButtonIcon = (className) => {
+    const iconStyle = { width: `${addButtonIconSize}px`, height: `${addButtonIconSize}px` };
+    if (isCustomAddButtonIcon) {
+      return (
+        <img
+          src={resolveImageUrl(addButtonIconUrl)}
+          alt=""
+          className={`${className} object-contain`}
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFillIcon = addButtonIconType === 'shopping_cart';
+    return <AddButtonIcon className={`${className} ${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
+  };
 
   // Scroll to section handler
   const scrollToSection = (id) => {
@@ -102,6 +148,61 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => {
+    const handleMouseMove = (event) => {
+      const state = dragScrollStateRef.current;
+      if (!state.container) return;
+
+      const deltaX = event.clientX - state.startX;
+      if (Math.abs(deltaX) > 4) state.moved = true;
+      state.container.scrollLeft = state.scrollLeft - deltaX;
+    };
+
+    const stopHorizontalDrag = () => {
+      const state = dragScrollStateRef.current;
+      if (!state.container) return;
+
+      if (state.moved) suppressColorClickAfterDragRef.current = true;
+      state.container.style.cursor = 'grab';
+      document.body.style.userSelect = '';
+      dragScrollStateRef.current = { container: null, startX: 0, scrollLeft: 0, moved: false };
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopHorizontalDrag);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopHorizontalDrag);
+      document.body.style.userSelect = '';
+    };
+  }, []);
+
+  const startColorsRailDrag = (event) => {
+    if (event.button !== 0) return;
+
+    const container = colorsRailRef.current;
+    if (!container) return;
+
+    dragScrollStateRef.current = {
+      container,
+      startX: event.clientX,
+      scrollLeft: container.scrollLeft,
+      moved: false
+    };
+
+    container.style.cursor = 'grabbing';
+    document.body.style.userSelect = 'none';
+    event.preventDefault();
+  };
+
+  const handleColorsRailClickCapture = (event) => {
+    if (!suppressColorClickAfterDragRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressColorClickAfterDragRef.current = false;
+  };
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -915,14 +1016,6 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 sm:justify-end sm:text-right">
-                    <div className="flex text-yellow-400">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className={`w-4 h-4 ${(productData.rating_avg && i < Math.round(productData.rating_avg)) ? 'fill-current' : 'text-gray-200'}`} />
-                      ))}
-                    </div>
-                    <span className="text-xs text-gray-500 font-medium ml-1">({productData.rating_count || 0} avaliações)</span>
-                  </div>
                 </div>
 
                 {/* Main Image or Video */}
@@ -1177,7 +1270,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
                     {/* Fixed Color Options Carousel (Always visible) */}
                     <div className="flex items-center gap-2 relative mt-4">
-                      <div className="flex gap-4 overflow-x-auto hide-scrollbar py-4 px-3 w-full">
+                      <div
+                        ref={colorsRailRef}
+                        className="flex gap-4 overflow-x-auto hide-scrollbar py-4 px-3 w-full cursor-grab select-none"
+                        onMouseDown={startColorsRailDrag}
+                        onClickCapture={handleColorsRailClickCapture}
+                        onDragStart={(event) => event.preventDefault()}
+                      >
                         {productData.colors.filter(c => c.isActive !== false).map((color, idx) => {
                           const isSelected = selectedColor?.id === color.id;
                           return (
@@ -1274,7 +1373,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             }}
                             className="h-12 flex-1 btn-primary font-bold text-base rounded-xl shadow-lg shadow-primary/30 transition-all uppercase tracking-wider flex items-center justify-center gap-2"
                           >
-                            <ShoppingCart className="w-5 h-5" />
+                            {renderBuyButtonIcon('w-5 h-5 shrink-0')}
                             Comprar
                           </Button>
                         </div>

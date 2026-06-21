@@ -181,6 +181,52 @@ const ensureProductDisplaySupport = async () => {
   }
 };
 
+const ensureCategoryDisplaySupport = async () => {
+  const categoryColumns = [
+    ['image_path', 'VARCHAR(255) NULL'],
+    ['display_shape', "VARCHAR(20) DEFAULT 'round'"],
+    ['display_svg_path', 'VARCHAR(255) NULL'],
+    ['image_fit_mode', "VARCHAR(20) DEFAULT 'contain'"],
+    ['display_size', 'INT DEFAULT 84'],
+    ['display_width', 'INT DEFAULT 84'],
+    ['display_height', 'INT DEFAULT 84']
+  ];
+
+  for (const [columnName, definition] of categoryColumns) {
+    const exists = await hasColumn('categories', columnName);
+    if (!exists) {
+      await db.query(`ALTER TABLE categories ADD COLUMN ${columnName} ${definition}`);
+    }
+  }
+};
+
+const normalizeCategoryDisplayShape = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'rounded') return 'rounded';
+  if (normalized === 'rectangle_horizontal') return 'rectangle_horizontal';
+  if (normalized === 'rectangle_vertical') return 'rectangle_vertical';
+  if (normalized === 'svg') return 'svg';
+  return 'round';
+};
+
+const normalizeCategoryImageFitMode = (value) => {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'cover') return 'cover';
+  return 'contain';
+};
+
+const normalizeCategoryDisplaySize = (value) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 84;
+  return Math.min(160, Math.max(56, Math.round(parsed)));
+};
+
+const normalizeCategoryDisplayDimension = (value, fallback = 84) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(220, Math.max(56, Math.round(parsed)));
+};
+
 const sanitizeWindowsName = (value, fallback = 'produto') => {
   const normalized = String(value || '')
     .normalize('NFD')
@@ -427,7 +473,9 @@ const authenticateAdmin = (req, res, next) => {
   }
 
   verifyAdminJwt(token, async (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
+    if (err) {
+      return res.status(403).json({ success: false, message: 'Token inválido.' });
+    }
     if (!decoded.isAdmin && !decoded.adminId) {
       return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
     }
@@ -723,11 +771,12 @@ router.get('/', async (req, res) => {
 // GET Categories (Helper for dropdown)
 router.get('/categories/all', async (req, res) => {
   try {
+    await ensureCategoryDisplaySupport();
     const wantsInactive = req.query.include_inactive === 'true';
     const includeInactive = wantsInactive ? await hasValidAdminSession(req) : false;
     const query = includeInactive
-      ? 'SELECT id, name, slug, is_active FROM categories ORDER BY name'
-      : 'SELECT id, name, slug, is_active FROM categories WHERE is_active = 1 ORDER BY name';
+      ? 'SELECT id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height FROM categories ORDER BY name'
+      : 'SELECT id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height FROM categories WHERE is_active = 1 ORDER BY name';
     const [categories] = await db.query(query);
     res.json(categories);
   } catch (error) {
@@ -744,6 +793,7 @@ router.put('/categories/:id/status', authenticateAdmin, async (req, res) => {
   }
 
   try {
+    await ensureCategoryDisplaySupport();
     const [existing] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
@@ -805,15 +855,32 @@ router.get('/categories/check-usage/:slug', async (req, res) => {
 
 // ADD Category
 router.post('/categories', authenticateAdmin, async (req, res) => {
-  const { name } = req.body;
+  const { name, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
   }
+  const normalizedDisplayShape = normalizeCategoryDisplayShape(display_shape);
+  const normalizedDisplayWidth = normalizeCategoryDisplayDimension(display_width, normalizeCategoryDisplaySize(display_size));
+  const normalizedDisplayHeight = normalizeCategoryDisplayDimension(display_height, normalizeCategoryDisplaySize(display_size));
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+    await ensureCategoryDisplaySupport();
     const tempSlug = `temp_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const [result] = await connection.query('INSERT INTO categories (name, slug) VALUES (?, ?)', [name.trim(), tempSlug]);
+    const [result] = await connection.query(
+      'INSERT INTO categories (name, slug, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        name.trim(),
+        tempSlug,
+        image_path || null,
+        normalizedDisplayShape,
+        display_svg_path || null,
+        normalizeCategoryImageFitMode(image_fit_mode),
+        normalizeCategoryDisplaySize(display_size ?? Math.min(normalizedDisplayWidth, normalizedDisplayHeight)),
+        normalizedDisplayWidth,
+        normalizedDisplayHeight
+      ]
+    );
     const categoryId = result.insertId;
     await connection.query('UPDATE categories SET slug = ? WHERE id = ?', [String(categoryId), categoryId]);
     await connection.commit();
@@ -830,16 +897,32 @@ router.post('/categories', authenticateAdmin, async (req, res) => {
 // UPDATE Category
   router.put('/categories/:id', authenticateAdmin, async (req, res) => {
     const { id } = req.params;
-    const { name } = req.body;
+    const { name, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
     }
     try {
+      await ensureCategoryDisplaySupport();
+      const normalizedDisplayWidth = normalizeCategoryDisplayDimension(display_width, normalizeCategoryDisplaySize(display_size));
+      const normalizedDisplayHeight = normalizeCategoryDisplayDimension(display_height, normalizeCategoryDisplaySize(display_size));
       const [existing] = await db.query('SELECT id FROM categories WHERE id = ?', [id]);
       if (existing.length === 0) {
         return res.status(404).json({ success: false, message: 'Categoria não encontrada.' });
       }
-      await db.query('UPDATE categories SET name = ? WHERE id = ?', [name.trim(), id]);
+      await db.query(
+        'UPDATE categories SET name = ?, image_path = ?, display_shape = ?, display_svg_path = ?, image_fit_mode = ?, display_size = ?, display_width = ?, display_height = ? WHERE id = ?',
+        [
+          name.trim(),
+          image_path || null,
+          normalizeCategoryDisplayShape(display_shape),
+          display_svg_path || null,
+          normalizeCategoryImageFitMode(image_fit_mode),
+          normalizeCategoryDisplaySize(display_size ?? Math.min(normalizedDisplayWidth, normalizedDisplayHeight)),
+          normalizedDisplayWidth,
+          normalizedDisplayHeight,
+          id
+        ]
+      );
       res.json({ success: true, message: 'Categoria atualizada com sucesso.' });
     } catch (error) {
       console.error('Erro ao atualizar categoria:', error);

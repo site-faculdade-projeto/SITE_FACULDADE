@@ -14,6 +14,7 @@ export const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 
 
 export const TARGET_META = {
   lips: { label: 'Labios', alpha: 0.5, blur: 6 },
+  lip_liner: { label: 'Contorno Labial', alpha: 0.62, blur: 3.2 },
   cheeks: { label: 'Blush', alpha: 0.34, blur: 20 },
   eyeshadow: { label: 'Olhos', alpha: 0.28, blur: 10 },
   lashes: { label: 'Cilios', alpha: 0.85, blur: 2 },
@@ -23,6 +24,7 @@ export const TARGET_META = {
 
 export const DEFAULT_COLORS = {
   lips: '#b93b62',
+  lip_liner: '#8a5360',
   cheeks: '#d56d88',
   eyeshadow: '#8b5a7a',
   lashes: '#111111',

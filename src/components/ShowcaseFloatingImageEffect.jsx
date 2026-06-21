@@ -33,6 +33,7 @@ const ShowcaseFloatingImageEffect = ({
   translateYPx = 8,
   rotationDeg = 0,
   scalePercent = 100,
+  blurPx = 0,
   lockScaleEnabled = false,
   complexMovementEnabled = false,
   paused = false
@@ -74,13 +75,7 @@ const ShowcaseFloatingImageEffect = ({
         '--showcase-floating-y': `calc(${clampNumber(translateYPx, -240, 240, 8)} * 1cqh / 4)`,
         '--showcase-floating-rotation': `${clampNumber(rotationDeg, -180, 180, 0)}deg`,
         '--showcase-floating-animated-scale': lockScaleEnabled ? 1 : (clampNumber(scalePercent, 40, 220, 100) / 100),
-        overflow: 'hidden',
-        clipPath: 'inset(0 0 0 0)',
-        WebkitClipPath: 'inset(0 0 0 0)',
-        maskImage: 'linear-gradient(#fff, #fff)',
-        WebkitMaskImage: 'linear-gradient(#fff, #fff)',
-        isolation: 'isolate',
-        contain: 'layout paint'
+        isolation: 'isolate'
       }}
     >
       <span
@@ -110,7 +105,8 @@ const ShowcaseFloatingImageEffect = ({
               className="showcase-floating-effect__asset"
               style={{
                 transformOrigin,
-                transform: `scale(${lockScaleEnabled ? (clampNumber(scalePercent, 40, 220, 100) / 100) : 1})`
+                transform: `scale(${lockScaleEnabled ? (clampNumber(scalePercent, 40, 220, 100) / 100) : 1})`,
+                filter: `blur(calc(${clampNumber(blurPx, 0, 40, 0)} * 1cqh / 4))`
               }}
             >
               {normalizedMediaType === 'video' ? (

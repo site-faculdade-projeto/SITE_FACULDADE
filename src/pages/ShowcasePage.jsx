@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -339,6 +339,8 @@ const ShowcasePage = () => {
   const shouldRenderHeaderDepthEffect = !shouldRenderHeaderFloatingEffect
     && headerDepthEffect?.enabled === true
     && Boolean(headerDepthFrontMedia.hasRenderableMedia || headerDepthBackMedia.hasRenderableMedia || activeHeaderImageUrl);
+  const hasFloatingHeaderVisual = headerEffectEntries.some((entry) => entry.type === 'floating')
+    || shouldRenderHeaderFloatingEffect;
   const hasHeaderVisual = hasHeaderEffects || shouldRenderHeaderFloatingEffect || shouldRenderHeaderDepthEffect || Boolean(activeHeaderImageUrl);
   const shouldUseIntrinsicHeaderAspect = shouldUseFullWidthHeaderImage
     && Number.isFinite(headerVisualAspectRatio)
@@ -412,31 +414,23 @@ const ShowcasePage = () => {
         {hasHeaderVisual ? (
           <div className={`mb-6 ${shouldUseFullWidthHeaderImage ? (headerDepthEffect?.fillScreenWidth === true ? 'w-screen relative left-1/2 right-1/2 -mx-[50vw]' : 'w-screen relative left-1/2 right-1/2 -mx-[50vw] px-4 sm:px-6 lg:px-8') : ''}`}>
             <div
-              className="w-full bg-transparent overflow-hidden relative"
+              className={`w-full bg-transparent relative ${hasFloatingHeaderVisual ? 'overflow-visible' : 'overflow-hidden'}`}
               style={shouldUseIntrinsicHeaderAspect
                 ? { aspectRatio: String(headerVisualAspectRatio), maxHeight: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }
                 : { height: `${Math.max(HEADER_HEIGHT_MIN, Math.min(HEADER_HEIGHT_MAX, activeHeaderImageHeight))}px` }}
             >
               <div className="relative h-full w-full max-w-full flex justify-center items-start">
                 <div
-                  className={shouldUseContainedEffectFrame ? 'relative w-full max-w-full flex items-start justify-center overflow-hidden isolate' : 'absolute inset-0 overflow-hidden isolate flex items-start justify-center'}
-                  style={{
-                    ...(shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio), maxHeight: '100%' } : {}),
-                    clipPath: 'inset(0 0 0 0)',
-                    WebkitClipPath: 'inset(0 0 0 0)',
-                    maskImage: 'linear-gradient(#fff, #fff)',
-                    WebkitMaskImage: 'linear-gradient(#fff, #fff)'
-                  }}
+                  className={shouldUseContainedEffectFrame
+                    ? `relative w-full max-w-full flex items-start justify-center isolate ${hasFloatingHeaderVisual ? 'overflow-visible' : 'overflow-hidden'}`
+                    : `absolute inset-0 isolate flex items-start justify-center ${hasFloatingHeaderVisual ? 'overflow-visible' : 'overflow-hidden'}`}
+                  style={shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio), maxHeight: '100%' } : undefined}
                 >
                   <div
-                    className={shouldUseContainedEffectFrame ? 'relative h-full max-w-full overflow-hidden isolate' : 'relative h-full w-full overflow-hidden isolate'}
-                    style={{
-                      ...(shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio) } : {}),
-                      clipPath: 'inset(0 0 0 0)',
-                      WebkitClipPath: 'inset(0 0 0 0)',
-                      maskImage: 'linear-gradient(#fff, #fff)',
-                      WebkitMaskImage: 'linear-gradient(#fff, #fff)'
-                    }}
+                    className={shouldUseContainedEffectFrame
+                      ? `relative h-full max-w-full isolate ${hasFloatingHeaderVisual ? 'overflow-visible' : 'overflow-hidden'}`
+                      : `relative h-full w-full isolate ${hasFloatingHeaderVisual ? 'overflow-visible' : 'overflow-hidden'}`}
+                    style={shouldUseContainedEffectFrame ? { aspectRatio: String(headerVisualAspectRatio) } : undefined}
                   >
                     {hasHeaderEffects ? (
                       <>
@@ -458,14 +452,8 @@ const ShowcasePage = () => {
                             return (
                               <div key={effectEntry.key} className="absolute inset-0 flex items-start justify-center pointer-events-none" style={{ zIndex: effectEntry.effect?.zIndex ?? (index + 1) }}>
                                 <div
-                                  className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
-                                  style={{
-                                    ...(headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }),
-                                    clipPath: 'inset(0 0 0 0)',
-                                    WebkitClipPath: 'inset(0 0 0 0)',
-                                    maskImage: 'linear-gradient(#fff, #fff)',
-                                    WebkitMaskImage: 'linear-gradient(#fff, #fff)'
-                                  }}
+                                  className="relative h-full max-w-full pointer-events-auto overflow-visible isolate"
+                                  style={headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }}
                                 >
                                   <ShowcaseFloatingImageEffect
                                     mediaType={floatingMedia.mediaType}
@@ -489,6 +477,7 @@ const ShowcasePage = () => {
                                     translateYPx={effectEntry.effect?.translateYPx}
                                     rotationDeg={effectEntry.effect?.rotationDeg}
                                     scalePercent={effectEntry.effect?.scalePercent}
+                                    blurPx={effectEntry.effect?.blurPx}
                                     complexMovementEnabled={effectEntry.effect?.complexMovementEnabled === true}
                                   />
                                 </div>
@@ -560,14 +549,8 @@ const ShowcasePage = () => {
                     ) : shouldRenderHeaderFloatingEffect ? (
                       <div className="absolute inset-0 flex items-start justify-center pointer-events-none">
                         <div
-                          className="relative h-full max-w-full pointer-events-auto overflow-hidden isolate"
-                          style={{
-                            ...(headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }),
-                            clipPath: 'inset(0 0 0 0)',
-                            WebkitClipPath: 'inset(0 0 0 0)',
-                            maskImage: 'linear-gradient(#fff, #fff)',
-                            WebkitMaskImage: 'linear-gradient(#fff, #fff)'
-                          }}
+                          className="relative h-full max-w-full pointer-events-auto overflow-visible isolate"
+                          style={headerVisualAspectRatio ? { aspectRatio: String(headerVisualAspectRatio) } : { width: '100%' }}
                         >
                           <ShowcaseFloatingImageEffect
                             key={`showcase-header-floating-${showcase?.id || 'showcase'}-${headerSourceRoundItem?.id || 'default'}`}
@@ -592,6 +575,7 @@ const ShowcasePage = () => {
                             translateYPx={headerFloatingEffect?.translateYPx}
                             rotationDeg={headerFloatingEffect?.rotationDeg}
                             scalePercent={headerFloatingEffect?.scalePercent}
+                            blurPx={headerFloatingEffect?.blurPx}
                             complexMovementEnabled={headerFloatingEffect?.complexMovementEnabled === true}
                           />
                         </div>
