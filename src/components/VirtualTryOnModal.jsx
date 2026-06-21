@@ -28,6 +28,8 @@ import { LayeredMakeupRenderer } from '@/engine/virtualTryOn/renderer';
 import { useData } from '@/context/DataContext';
 
 const PINK = '#d61a77';
+const SELECTION_GOLD = '#f2c14e';
+const SELECTION_GOLD_TEXT = '#9a6a00';
 const BagPlusIcon = ({ className, style }) => (
   <svg
     viewBox="0 0 24 24"
@@ -223,6 +225,52 @@ const buildAppliedEntry = (item, shade) => ({
   product: item,
   shade: shade || null
 });
+const getProductStateKey = (item) => {
+  if (!item) return '';
+  const imagesKey = (item.images || []).map((image) => String(image || '')).join('|');
+  const colorsKey = (item.colors || [])
+    .map((color) => [
+      color?.id,
+      color?.name,
+      color?.colorHex || color?.color_hex,
+      color?.imagePath || color?.image_path,
+      color?.isActive
+    ].join(':'))
+    .join('|');
+  return [
+    item?.id,
+    item?.name,
+    item?.categoryName || item?.category || '',
+    item?.image || '',
+    imagesKey,
+    colorsKey
+  ].join('||');
+};
+const getShadeStateKey = (shade) => {
+  if (!shade) return '';
+  return [
+    shade?.id,
+    shade?.name,
+    shade?.colorHex || shade?.color_hex || '',
+    shade?.imagePath || shade?.image_path || '',
+    shade?.textureIntensity ?? shade?.texture_intensity ?? 100,
+    shade?.textureOpacity ?? shade?.texture_opacity ?? 100
+  ].join('||');
+};
+const areAppliedEntriesEquivalent = (left, right) => {
+  if (!left || !right) return false;
+  return (
+    String(left.productId) === String(right.productId)
+    && String(left.productName || '') === String(right.productName || '')
+    && String(left.categoryName || '') === String(right.categoryName || '')
+    && String(left.image || '') === String(right.image || '')
+    && String(left.shade?.id || '') === String(right.shade?.id || '')
+    && String(left.shade?.name || '') === String(right.shade?.name || '')
+    && String(left.shade?.colorHex || left.shade?.color_hex || '') === String(right.shade?.colorHex || right.shade?.color_hex || '')
+    && Number(left.shade?.textureIntensity ?? left.shade?.texture_intensity ?? 100) === Number(right.shade?.textureIntensity ?? right.shade?.texture_intensity ?? 100)
+    && Number(left.shade?.textureOpacity ?? left.shade?.texture_opacity ?? 100) === Number(right.shade?.textureOpacity ?? right.shade?.texture_opacity ?? 100)
+  );
+};
 
 const matchesCategory = (productItem, categoryKey) => getCategoryKey(productItem) === categoryKey;
 const getShadeTexturePath = (shade) => shade?.imagePath || shade?.image_path || '';
@@ -390,6 +438,7 @@ const VirtualTryOnModal = ({
   const photoAnalysisCacheRef = useRef({ imageUrl: '', rawLandmarks: null, width: 0, height: 0 });
   const shadeTextureCacheRef = useRef(new Map());
   const productPreviewRefs = useRef(new Map());
+  const selectedShadeByProductRef = useRef(new Map());
   const skipNextAppliedProductSyncRef = useRef(false);
   const buyActionTimeoutRef = useRef(null);
   const buyFeedbackStartTimeoutRef = useRef(null);
@@ -399,11 +448,32 @@ const VirtualTryOnModal = ({
   const capabilities = useMemo(() => detectGraphicsCapabilities(), []);
   const [shadeTextureCacheVersion, setShadeTextureCacheVersion] = useState(0);
 
+  const baseProductSyncKey = useMemo(() => {
+    const productImagesKey = (product?.images || []).map((image) => String(image || '')).join('|');
+    const productColorsKey = (product?.colors || [])
+      .map((color) => [
+        color?.id,
+        color?.name,
+        color?.colorHex || color?.color_hex,
+        color?.imagePath || color?.image_path,
+        color?.isActive
+      ].join(':'))
+      .join('|');
+    return [
+      product?.id,
+      product?.name,
+      getCategoryKey(product),
+      product?.image || '',
+      productImagesKey,
+      productColorsKey
+    ].join('||');
+  }, [product]);
+  const baseCatalogProduct = useMemo(() => buildCatalogProduct(product), [baseProductSyncKey, product]);
   const mergedCatalog = useMemo(() => {
     const items = Array.isArray(catalogProducts) ? catalogProducts.map(buildCatalogProduct) : [];
-    const existing = items.some((entry) => String(entry.id) === String(product.id));
-    return existing ? items : [buildCatalogProduct(product), ...items];
-  }, [catalogProducts, product]);
+    const existing = items.some((entry) => String(entry.id) === String(baseCatalogProduct.id));
+    return existing ? items : [baseCatalogProduct, ...items];
+  }, [baseCatalogProduct, catalogProducts]);
 
   const availableCatalog = useMemo(
     () => mergedCatalog.filter((item) => isEnabledFlag(item.virtualTryOnEnabled, true)),
@@ -473,10 +543,20 @@ const VirtualTryOnModal = ({
     () => (activeProduct?.colors || []).filter((color) => color?.isActive !== false),
     [activeProduct]
   );
+  const availableShadeIdsKey = useMemo(
+    () => availableShades.map((shade) => String(shade?.id ?? '')).join('|'),
+    [availableShades]
+  );
+  const activeAppliedEntry = useMemo(
+    () => appliedProducts.find((entry) => String(entry.productId) === String(activeProduct?.id)) || null,
+    [activeProduct?.id, appliedProducts]
+  );
+  const activeProductStateKey = useMemo(() => getProductStateKey(activeProduct), [activeProduct]);
 
   const activeShade = useMemo(() => {
     return availableShades.find((shade) => String(shade.id) === String(selectedShadeId)) || availableShades[0] || selectedColor || null;
   }, [availableShades, selectedColor, selectedShadeId]);
+  const activeShadeStateKey = useMemo(() => getShadeStateKey(activeShade), [activeShade]);
 
   if (!rendererRef.current) {
     rendererRef.current = new LayeredMakeupRenderer();
@@ -489,13 +569,35 @@ const VirtualTryOnModal = ({
   }, [categories, selectedCategoryKey]);
 
   useEffect(() => {
-    setActiveProduct(buildCatalogProduct(product));
-    setSelectedCategoryKey(getCategoryKey(product));
-  }, [product]);
+    setActiveProduct((prev) => (getProductStateKey(prev) === baseProductSyncKey ? prev : baseCatalogProduct));
+    setSelectedCategoryKey((prev) => {
+      const nextCategoryKey = getCategoryKey(product);
+      return prev === nextCategoryKey ? prev : nextCategoryKey;
+    });
+  }, [baseCatalogProduct, baseProductSyncKey, product?.id]);
 
   useEffect(() => {
-    setSelectedShadeId(selectedColor?.id || availableShades[0]?.id || null);
-  }, [selectedColor, availableShades, activeProduct?.id]);
+    const rememberedShadeId = selectedShadeByProductRef.current.get(String(activeProduct?.id || ''));
+    const appliedShadeId = activeAppliedEntry?.shade?.id;
+    const preferredShadeId = (
+      rememberedShadeId !== undefined && rememberedShadeId !== null && rememberedShadeId !== ''
+        ? rememberedShadeId
+        : appliedShadeId !== undefined && appliedShadeId !== null && appliedShadeId !== ''
+          ? appliedShadeId
+          : String(activeProduct?.id) === String(product?.id)
+          ? (selectedColor?.id || null)
+          : null
+    );
+    const matchedPreferredShade = preferredShadeId !== null
+      ? availableShades.find((shade) => String(shade.id) === String(preferredShadeId))
+      : null;
+    const nextShadeId = matchedPreferredShade?.id ?? availableShades[0]?.id ?? null;
+
+    if (activeProduct?.id && nextShadeId !== null && nextShadeId !== undefined && nextShadeId !== '') {
+      selectedShadeByProductRef.current.set(String(activeProduct.id), nextShadeId);
+    }
+    setSelectedShadeId((prev) => (String(prev) === String(nextShadeId) ? prev : nextShadeId));
+  }, [activeAppliedEntry?.shade?.id, activeProduct?.id, availableShadeIdsKey, baseCatalogProduct.id, selectedColor?.id]);
 
   useEffect(() => {
     if (activeTargets.length && !activeTargets.includes(activeTarget)) {
@@ -505,15 +607,45 @@ const VirtualTryOnModal = ({
 
   useEffect(() => {
     if (!activeProduct?.id) return;
+    if (activeShade?.id !== undefined && activeShade?.id !== null && activeShade?.id !== '') {
+      selectedShadeByProductRef.current.set(String(activeProduct.id), activeShade.id);
+    }
     if (skipNextAppliedProductSyncRef.current) {
       skipNextAppliedProductSyncRef.current = false;
       return;
     }
     setAppliedProducts((prev) => {
-      const next = prev.filter((entry) => String(entry.productId) !== String(activeProduct.id));
-      return [buildAppliedEntry(activeProduct, activeShade), ...next].slice(0, 8);
+      const nextEntry = buildAppliedEntry(activeProduct, activeShade);
+      const existingIndex = prev.findIndex((entry) => String(entry.productId) === String(activeProduct.id));
+      const isEquivalent = existingIndex >= 0 && areAppliedEntriesEquivalent(prev[existingIndex], nextEntry);
+
+      if (existingIndex >= 0) {
+        if (isEquivalent) {
+          return prev;
+        }
+        return prev.map((entry, index) => (index === existingIndex ? nextEntry : entry));
+      }
+
+      return [nextEntry, ...prev].slice(0, 8);
     });
-  }, [activeProduct, activeShade]);
+  }, [activeProductStateKey, activeShadeStateKey]);
+
+  const handleShadeSelection = useCallback((shadeId) => {
+    if (activeProduct?.id && shadeId !== undefined && shadeId !== null && shadeId !== '') {
+      selectedShadeByProductRef.current.set(String(activeProduct.id), shadeId);
+    }
+    setSelectedShadeId(shadeId);
+  }, [activeProduct?.id]);
+  const handleAppliedProductSelection = useCallback((entry) => {
+    const rememberedShadeId = entry?.shade?.id || null;
+    if (entry?.productId && rememberedShadeId) {
+      selectedShadeByProductRef.current.set(String(entry.productId), rememberedShadeId);
+    }
+    // Selecionar um item ja aplicado nao deve reaplicar nem reescrever a simulacao.
+    skipNextAppliedProductSyncRef.current = true;
+    setActiveProduct(entry.product);
+    setSelectedShadeId(rememberedShadeId);
+  }, []);
 
   useEffect(() => {
     if (!isOpen || faceLandmarkerRef.current) return undefined;
@@ -693,24 +825,22 @@ const VirtualTryOnModal = ({
   }, [appliedProducts, liveTargetIntensities, resolveImageUrl, shadeTextureCacheVersion]);
 
   const currentAppliedOpacity = useMemo(() => {
-    const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(activeProduct?.id));
-    const rawOpacity = appliedEntry?.shade?.textureOpacity
-      ?? appliedEntry?.shade?.texture_opacity
+    const rawOpacity = activeAppliedEntry?.shade?.textureOpacity
+      ?? activeAppliedEntry?.shade?.texture_opacity
       ?? activeShade?.textureOpacity
       ?? activeShade?.texture_opacity
       ?? 100;
     return Math.max(0, Math.min(100, Number(rawOpacity) || 100));
-  }, [activeProduct?.id, activeShade, appliedProducts]);
+  }, [activeAppliedEntry, activeShade]);
 
   const currentAppliedIntensity = useMemo(() => {
-    const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(activeProduct?.id));
-    const rawIntensity = appliedEntry?.shade?.textureIntensity
-      ?? appliedEntry?.shade?.texture_intensity
+    const rawIntensity = activeAppliedEntry?.shade?.textureIntensity
+      ?? activeAppliedEntry?.shade?.texture_intensity
       ?? activeShade?.textureIntensity
       ?? activeShade?.texture_intensity
       ?? 100;
     return Math.max(0, Math.min(100, Number(rawIntensity) || 100));
-  }, [activeProduct?.id, activeShade, appliedProducts]);
+  }, [activeAppliedEntry, activeShade]);
 
   const visibleLiveCalibrationTargets = useMemo(() => {
     const targetIds = [...new Set(activeEffects.map((effect) => effect.target))];
@@ -1390,32 +1520,51 @@ const VirtualTryOnModal = ({
 
   const intensityKnobOffset = 4 + ((intensity / 100) * 98);
   const opacityKnobOffset = 4 + ((currentAppliedOpacity / 100) * 98);
+  const getAppliedShadeIdForProduct = useCallback((productId) => {
+    const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(productId));
+    return appliedEntry?.shade?.id ?? null;
+  }, [appliedProducts]);
 
   const selectCatalogProduct = useCallback(async (catalogItem, options = {}) => {
     const { applyToTryOn = true } = options;
     if (!catalogItem?.id) return;
     if (String(catalogItem.id) === String(activeProduct?.id)) return;
+    const preservedShadeId = getAppliedShadeIdForProduct(catalogItem.id);
+    const shouldSkipInitialAppliedSync = !applyToTryOn || preservedShadeId !== null;
 
-    if (String(catalogItem.id) === String(product.id)) {
-      skipNextAppliedProductSyncRef.current = !applyToTryOn;
-      setActiveProduct(buildCatalogProduct(product));
+    if (String(catalogItem.id) === String(baseCatalogProduct.id)) {
+      skipNextAppliedProductSyncRef.current = shouldSkipInitialAppliedSync;
+      if (preservedShadeId !== null) {
+        setSelectedShadeId(preservedShadeId);
+      }
+      setActiveProduct(baseCatalogProduct);
       return;
     }
 
     try {
-      skipNextAppliedProductSyncRef.current = !applyToTryOn;
+      skipNextAppliedProductSyncRef.current = shouldSkipInitialAppliedSync;
+      if (preservedShadeId !== null) {
+        setSelectedShadeId(preservedShadeId);
+      }
       setActiveProduct(buildCatalogProduct(catalogItem));
       setIsLoadingProduct(true);
       const response = await axios.get(`/api/products/${catalogItem.id}`);
-      skipNextAppliedProductSyncRef.current = !applyToTryOn;
-      setActiveProduct(buildCatalogProduct(response.data));
+      const nextProduct = buildCatalogProduct(response.data);
+      skipNextAppliedProductSyncRef.current = shouldSkipInitialAppliedSync;
+      setActiveProduct(nextProduct);
+      if (preservedShadeId !== null) {
+        const resolvedShade = (nextProduct.colors || []).find((shade) => String(shade.id) === String(preservedShadeId));
+        if (resolvedShade) {
+          setSelectedShadeId(resolvedShade.id);
+        }
+      }
     } catch (err) {
       console.error('Erro ao carregar produto do provador:', err);
       setError('Nao foi possivel carregar o produto selecionado.');
     } finally {
       setIsLoadingProduct(false);
     }
-  }, [activeProduct?.id, product]);
+  }, [activeProduct?.id, baseCatalogProduct, getAppliedShadeIdForProduct]);
 
   useEffect(() => {
     if (!categoryProducts.length) return;
@@ -1551,29 +1700,35 @@ const VirtualTryOnModal = ({
       <style>{`
         @keyframes virtual-try-on-product-glow-pulse {
           0%, 100% {
+            border-color: rgba(242, 193, 78, 0.82);
             box-shadow:
-              0 0 0 1px rgba(214, 26, 119, 0.28),
-              0 0 12px rgba(214, 26, 119, 0.2),
-              0 0 22px rgba(214, 26, 119, 0.12);
+              inset 0 0 0 1px rgba(255, 225, 138, 0.18),
+              0 0 0 1px rgba(255, 214, 102, 0.2),
+              0 0 10px rgba(255, 214, 102, 0.12);
           }
           50% {
+            border-color: rgba(255, 225, 138, 1);
             box-shadow:
-              0 0 0 2px rgba(214, 26, 119, 0.68),
-              0 0 20px rgba(214, 26, 119, 0.42),
-              0 0 34px rgba(214, 26, 119, 0.24);
+              inset 0 0 0 1px rgba(255, 244, 210, 0.42),
+              0 0 0 2px rgba(255, 224, 130, 0.42),
+              0 0 14px rgba(255, 214, 102, 0.18);
           }
         }
 
         @keyframes virtual-try-on-shade-glow-pulse {
           0%, 100% {
+            border-color: rgba(242, 193, 78, 0.8);
             box-shadow:
-              0 0 0 1px rgba(214, 26, 119, 0.18),
-              0 0 6px rgba(214, 26, 119, 0.1);
+              inset 0 0 0 1px rgba(255, 226, 148, 0.16),
+              0 0 0 1px rgba(255, 214, 102, 0.16),
+              0 0 6px rgba(255, 214, 102, 0.08);
           }
           50% {
+            border-color: rgba(255, 225, 138, 1);
             box-shadow:
-              0 0 0 2px rgba(214, 26, 119, 0.36),
-              0 0 10px rgba(214, 26, 119, 0.18);
+              inset 0 0 0 1px rgba(255, 244, 210, 0.34),
+              0 0 0 2px rgba(255, 224, 130, 0.28),
+              0 0 8px rgba(255, 214, 102, 0.14);
           }
         }
 
@@ -2110,7 +2265,7 @@ const VirtualTryOnModal = ({
                           onClick={() => selectCatalogProduct(item)}
                           className={`relative shrink-0 w-[148px] rounded-xl border-2 bg-white p-2 transition-shadow ${selected ? 'shadow-md' : ''}`}
                           style={{
-                            borderColor: selected ? PINK : '#d9a1be',
+                            borderColor: selected ? SELECTION_GOLD : '#d9a1be',
                             animation: selected ? 'virtual-try-on-product-glow-pulse 1.7s ease-in-out infinite' : 'none'
                           }}
                         >
@@ -2140,10 +2295,10 @@ const VirtualTryOnModal = ({
                       <div key={shade.id || shade.name} className="shrink-0 w-[58px] flex flex-col items-center">
                         <button
                           type="button"
-                          onClick={() => setSelectedShadeId(shade.id)}
+                          onClick={() => handleShadeSelection(shade.id)}
                           className="w-[42px] h-[42px] rounded-full border-2 overflow-hidden bg-white transition-shadow"
                           style={{
-                            borderColor: selected ? PINK : '#d58ab1',
+                            borderColor: selected ? SELECTION_GOLD : '#d58ab1',
                             backgroundColor: shade.imagePath ? 'white' : (shadeHex || 'white'),
                             animation: selected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
                           }}
@@ -2152,7 +2307,7 @@ const VirtualTryOnModal = ({
                             <img src={resolveImageUrl(shade.imagePath)} alt={shade.name} className="w-full h-full object-cover" />
                           ) : null}
                         </button>
-                        <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold text-[#a51b64]' : 'text-gray-700'}`}>
+                        <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold' : 'text-gray-700'}`} style={selected ? { color: SELECTION_GOLD_TEXT } : undefined}>
                           {shade.name || 'Cor'}
                         </span>
                       </div>
@@ -2278,7 +2433,11 @@ const VirtualTryOnModal = ({
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" onClick={() => setActiveProduct(entry.product)} className="w-full min-h-[118px] text-left flex items-stretch gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleAppliedProductSelection(entry)}
+                          className="w-full min-h-[118px] text-left flex items-stretch gap-3"
+                        >
                           <div className="w-[92px] self-stretch rounded-md bg-white border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
                             {entry.image ? (
                               <img
