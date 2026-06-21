@@ -16,6 +16,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
   const isMobileViewport = useResponsiveViewport(767);
+  const isNarrowHeaderViewport = useResponsiveViewport(1023);
   const dragLockRef = useRef(false);
   const videoRefs = useRef({});
   const controlsOffsetYSource = settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY;
@@ -30,6 +31,41 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const mobileHeightPx = Number.isFinite(Number(mobileHeightSource))
     ? Math.max(140, Number(mobileHeightSource))
     : 280;
+  const topBarConfig = settings?.topBarItems;
+  const resolvedTopBar = Array.isArray(topBarConfig)
+    ? {
+        enabled: true,
+        items: topBarConfig,
+        background: null,
+        heightPx: 40
+      }
+    : (topBarConfig && typeof topBarConfig === 'object')
+      ? {
+          enabled: topBarConfig.enabled !== false,
+          items: Array.isArray(topBarConfig.items) ? topBarConfig.items : [],
+          background: topBarConfig.background || null,
+          heightPx: Number.isFinite(Number(topBarConfig.heightPx)) ? Number(topBarConfig.heightPx) : 40
+        }
+      : null;
+  const topBarBackground = resolvedTopBar?.background;
+  const topBarHasSlides = Array.isArray(topBarBackground?.slides)
+    ? topBarBackground.slides.some((slide) => String(slide?.image || '').trim())
+    : false;
+  const topBarHasImageFallback = String(topBarBackground?.image || '').trim().length > 0;
+  const topBarShowsWhenEmpty = Boolean(topBarBackground?.showWhenEmpty);
+  const topBarHasRenderableContent = Boolean(
+    resolvedTopBar
+    && resolvedTopBar.enabled !== false
+    && (
+      resolvedTopBar.items.length > 0
+      || ((topBarHasSlides || topBarHasImageFallback) && topBarShowsWhenEmpty)
+    )
+  );
+  const desktopBelowTopBarEnabled = Boolean(settings?.homeButtonsEffects?.heroCarouselDesktopBelowTopBar);
+  const transparentHeaderOverCarouselEnabled = Boolean(settings?.homeButtonsEffects?.transparentHeaderOverCarousel);
+  const desktopTopBarOffsetPx = !isNarrowHeaderViewport && transparentHeaderOverCarouselEnabled && desktopBelowTopBarEnabled && topBarHasRenderableContent
+    ? Math.max(24, Number(resolvedTopBar?.heightPx) || 40)
+    : 0;
 
   useEffect(() => {
     if (paused || activeSlides.length === 0) return;
@@ -157,7 +193,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const swipeDistanceThreshold = 120;
 
   return (
-    <section id="home" className="relative overflow-hidden w-full">
+    <section id="home" className="relative overflow-hidden w-full" style={desktopTopBarOffsetPx > 0 ? { marginTop: `${desktopTopBarOffsetPx}px` } : undefined}>
       <div
         className="relative w-full overflow-hidden shadow-2xl"
         style={{ height: `${isMobileViewport ? mobileHeightPx : desktopHeightPx}px` }}

@@ -633,10 +633,10 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     return {
       ...baseProduct,
       selectedColor: {
+        ...colorOption,
         id: colorOption.id,
         name: colorOption.name,
-        colorHex: colorOption.colorHex || colorOption.color_hex,
-        image: colorOption.imagePath || colorOption.image_path
+        colorHex: colorOption.colorHex || colorOption.color_hex
       },
       price: colorOption.price || baseProduct.price,
       promotionalPrice: colorOption.promotionalPrice || colorOption.promotional_price || baseProduct.promotionalPrice

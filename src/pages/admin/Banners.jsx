@@ -27,6 +27,9 @@ const BannersManager = () => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
     return String(Number.isFinite(numeric) ? Math.max(140, numeric) : 280);
   });
+  const [carouselDesktopBelowTopBarDraft, setCarouselDesktopBelowTopBarDraft] = useState(() =>
+    Boolean(settings?.homeButtonsEffects?.heroCarouselDesktopBelowTopBar)
+  );
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:5000`
@@ -50,6 +53,7 @@ const BannersManager = () => {
     const mobileHeight = Number(settings?.homeButtonsEffects?.heroCarouselHeightMobile);
     setCarouselDesktopHeightDraft(String(Number.isFinite(desktopHeight) ? Math.max(220, desktopHeight) : 520));
     setCarouselMobileHeightDraft(String(Number.isFinite(mobileHeight) ? Math.max(140, mobileHeight) : 280));
+    setCarouselDesktopBelowTopBarDraft(Boolean(settings?.homeButtonsEffects?.heroCarouselDesktopBelowTopBar));
   }, [settings?.homeButtonsEffects, settings?.heroCarouselControlsOffsetY]);
 
   const handleSaveCarouselControlsPosition = async () => {
@@ -62,7 +66,8 @@ const BannersManager = () => {
         ...(settings?.homeButtonsEffects || {}),
         heroCarouselControlsOffsetY: nextValue,
         heroCarouselHeightDesktop: nextDesktopHeight,
-        heroCarouselHeightMobile: nextMobileHeight
+        heroCarouselHeightMobile: nextMobileHeight,
+        heroCarouselDesktopBelowTopBar: carouselDesktopBelowTopBarDraft
       };
       await updateSettings({
         ...settings,
@@ -72,6 +77,7 @@ const BannersManager = () => {
       setCarouselControlsOffsetYDraft(nextValue);
       setCarouselDesktopHeightDraft(String(nextDesktopHeight));
       setCarouselMobileHeightDraft(String(nextMobileHeight));
+      setCarouselDesktopBelowTopBarDraft(Boolean(carouselDesktopBelowTopBarDraft));
     } finally {
       setSavingCarouselControlsPosition(false);
     }
@@ -756,6 +762,20 @@ const BannersManager = () => {
             />
           </label>
         </div>
+        <label className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm font-semibold text-gray-700 dark:border-gray-800 dark:text-gray-200">
+          <div className="space-y-1">
+            <span>Desktop: iniciar a imagem abaixo da barra superior</span>
+            <p className="text-xs font-normal text-gray-500 dark:text-gray-400">
+              Mantém o carrossel atrás do menu principal, mas começa abaixo da barra superior quando o cabeçalho transparente sobre o carrossel estiver ativo.
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={carouselDesktopBelowTopBarDraft}
+            onChange={(e) => setCarouselDesktopBelowTopBarDraft(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+          />
+        </label>
       </div>
 
       <div className="grid gap-4">

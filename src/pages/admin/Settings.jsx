@@ -8,7 +8,7 @@ import {
   Save, Plus, Trash2, Truck, CreditCard, Tag, Percent,
   Star, Heart, Bell, Gift, LayoutTemplate, Megaphone,
   Mail, Palette, ChevronRight, ChevronDown, Users, Shield, Upload, X, Image, TrendingUp, AlertTriangle, Edit, Camera, ArrowUp, ArrowDown, FileText,
-  Database, Cookie, Share2, UserCheck, Lock, Clock, Baby, Info, Building2, Store, CheckCircle2, UserCircle, Package, RefreshCcw, ShieldCheck, FileEdit, Gavel
+  Database, Cookie, Share2, UserCheck, Lock, Clock, Baby, Info, Building2, Store, CheckCircle2, UserCircle, Package, RefreshCcw, ShieldCheck, FileEdit, Gavel, ShoppingCart
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import CustomerManagement from '@/components/admin/CustomerManagement';
@@ -138,6 +138,25 @@ const EditableLegalContent = ({ value, onCommit }) => {
     </div>
   );
 };
+
+const BagPlusIcon = ({ className, style }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    style={style}
+    aria-hidden="true"
+  >
+    <path d="M6 8h12l-1 11H7L6 8Z" />
+    <path d="M9 8a3 3 0 1 1 6 0" />
+    <path d="M12 12v5" />
+    <path d="M9.5 14.5h5" />
+  </svg>
+);
 
 const ICON_OPTIONS = [
   { value: 'Truck', label: 'Caminhão (Frete)' },
@@ -691,6 +710,7 @@ const SettingsManager = () => {
     cartIcon: 'shopping_cart',
     cartIconUrl: '',
     cartIconSize: 36,
+    cartColorSwatchSize: 16,
     cartIconOnly: false,
     cartLabel: 'Meu Carrinho',
     cartPanelTitle: 'Carrinho de Compras',
@@ -699,6 +719,7 @@ const SettingsManager = () => {
     cartEmptyMessage: 'Você ainda não adicionou nenhum produto à sacola :(',
     cartEmptyCtaLabel: 'Continuar Comprando',
     cartEmptyIconUrl: '',
+    heroCarouselDesktopBelowTopBar: false,
     transparentHeaderOverCarousel: false,
     transparentHeaderOpacity: 24,
     transparentSearchOpacity: 45,
@@ -723,6 +744,7 @@ const SettingsManager = () => {
     'cartIcon',
     'cartIconUrl',
     'cartIconSize',
+    'cartColorSwatchSize',
     'cartIconOnly',
     'cartLabel',
     'cartPanelTitle',
@@ -730,7 +752,8 @@ const SettingsManager = () => {
     'cartEmptyTitle',
     'cartEmptyMessage',
     'cartEmptyCtaLabel',
-    'cartEmptyIconUrl'
+    'cartEmptyIconUrl',
+    'heroCarouselDesktopBelowTopBar'
   ];
   const mergeHomeButtonsEffectsSection = (baseValue, nextValue, allowedKeys) => {
     const base = {
@@ -882,9 +905,26 @@ const SettingsManager = () => {
     browsThicknessScale: 1,
     faceScale: 1,
     faceVerticalOffset: 0,
-  consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
-  consentReferenceImage: '',
+    consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
+    consentReferenceImage: '',
     selectionBorderColor: '#f2c14e',
+    buyEffectActionDelayMs: 1180,
+    buyEffectFlightDurationMs: 1900,
+    buyEffectFeedbackLeadMs: 160,
+    buyEffectButtonFeedbackDurationMs: 2800,
+    buyEffectRingDurationMs: 1320,
+    buyEffectArcSpread: 18,
+    buyEffectArcLiftBase: 42,
+    buyEffectArcLiftStep: 12,
+    buyEffectPeakSizeMultiplier: 1.7,
+    buyEffectMidSizeMultiplier: 0.82,
+    buyEffectPeakScale: 1.62,
+    buyEffectMidScale: 1.08,
+    buyEffectEndScale: 0.34,
+    buyEffectStartOpacity: 0.98,
+    buyEffectMidOpacity: 0.95,
+    buyEffectLateOpacity: 0.88,
+    buyEffectEndOpacity: 0.34,
     calibrationSectionOrder: DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER
   });
 
@@ -2925,9 +2965,140 @@ const SettingsManager = () => {
   const transparentHeaderBlurValue = clampControlValue(homeButtonsEffects.transparentHeaderBlur, 0, 20, 3);
   const addIconSizeValue = clampControlValue(homeButtonsEffects.addIconSize, 12, 30, 20);
   const cartIconSizeValue = clampControlValue(homeButtonsEffects.cartIconSize, 16, 56, 36);
+  const cartColorSwatchSizeValue = clampControlValue(homeButtonsEffects.cartColorSwatchSize, 10, 40, 16);
   const homeButtonsEffectsIntensity = Number.isFinite(Number(homeButtonsEffects.intensity))
     ? Number(homeButtonsEffects.intensity)
     : getDefaultHomeButtonsEffects().intensity;
+  const buyEffectSettings = formData.virtualTryOnSettings || getDefaultVirtualTryOnSettings();
+  const buyEffectActionDelayValue = clampControlValue(buyEffectSettings.buyEffectActionDelayMs, 0, 3000, 1180);
+  const buyEffectFlightDurationValue = clampControlValue(buyEffectSettings.buyEffectFlightDurationMs, 600, 4000, 1900);
+  const buyEffectFeedbackLeadValue = clampControlValue(buyEffectSettings.buyEffectFeedbackLeadMs, 0, 1200, 160);
+  const buyEffectButtonFeedbackDurationValue = clampControlValue(buyEffectSettings.buyEffectButtonFeedbackDurationMs, 400, 5000, 2800);
+  const buyEffectRingDurationValue = clampControlValue(buyEffectSettings.buyEffectRingDurationMs, 300, 3000, 1320);
+  const buyEffectArcSpreadValue = clampControlValue(buyEffectSettings.buyEffectArcSpread, 0, 60, 18);
+  const buyEffectArcLiftBaseValue = clampControlValue(buyEffectSettings.buyEffectArcLiftBase, 0, 120, 42);
+  const buyEffectPeakSizeMultiplierValue = clampControlValue(buyEffectSettings.buyEffectPeakSizeMultiplier, 1, 2.4, 1.7);
+  const buyEffectMidSizeMultiplierValue = clampControlValue(buyEffectSettings.buyEffectMidSizeMultiplier, 0.4, 1.4, 0.82);
+  const buyEffectPeakScaleValue = clampControlValue(buyEffectSettings.buyEffectPeakScale, 1, 2.4, 1.62);
+  const buyEffectMidScaleValue = clampControlValue(buyEffectSettings.buyEffectMidScale, 0.4, 1.6, 1.08);
+  const buyEffectEndScaleValue = clampControlValue(buyEffectSettings.buyEffectEndScale, 0.1, 1, 0.34);
+  const buyEffectStartOpacityValue = clampControlValue(buyEffectSettings.buyEffectStartOpacity, 0.1, 1, 0.98);
+  const buyEffectMidOpacityValue = clampControlValue(buyEffectSettings.buyEffectMidOpacity, 0.1, 1, 0.95);
+  const buyEffectLateOpacityValue = clampControlValue(buyEffectSettings.buyEffectLateOpacity, 0.1, 1, 0.88);
+  const buyEffectEndOpacityValue = clampControlValue(buyEffectSettings.buyEffectEndOpacity, 0.1, 1, 0.34);
+  const previewStageRef = React.useRef(null);
+  const previewProductRef = React.useRef(null);
+  const previewBuyButtonRef = React.useRef(null);
+  const previewBuyButtonIconRef = React.useRef(null);
+  const previewFeedbackStartTimeoutRef = React.useRef(null);
+  const previewAnimationCleanupTimeoutRef = React.useRef(null);
+  const [buyEffectPreviewItem, setBuyEffectPreviewItem] = useState(null);
+  const [isBuyEffectPreviewButtonActive, setIsBuyEffectPreviewButtonActive] = useState(false);
+  const [buyEffectPreviewBurstKey, setBuyEffectPreviewBurstKey] = useState(0);
+  const buyEffectPreviewRingGradientId = `admin-buy-effect-ring-${buyEffectPreviewBurstKey}`;
+  const previewPlaceholderSvg = encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 280"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde7f3"/><stop offset="100%" stop-color="#f7c7dd"/></linearGradient><linearGradient id="lip" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#b01263"/><stop offset="100%" stop-color="#ff4fa2"/></linearGradient></defs><rect width="280" height="280" rx="36" fill="url(#bg)"/><circle cx="140" cy="104" r="56" fill="#fff6fb"/><path d="M89 197c16-30 46-47 82-47s66 17 82 47" fill="#fff6fb"/><path d="M96 116c10 26 31 42 44 42s34-16 44-42" fill="url(#lip)" opacity=".93"/><path d="M98 112c12 14 28 22 42 22s30-8 42-22" fill="#ffd4e6" opacity=".74"/><circle cx="118" cy="95" r="5" fill="#8d2257"/><circle cx="162" cy="95" r="5" fill="#8d2257"/></svg>');
+  const previewExampleImage = resolveImageUrl(buyEffectSettings.consentReferenceImage) || `data:image/svg+xml;charset=UTF-8,${previewPlaceholderSvg}`;
+  const previewAddButtonIconType = String(homeButtonsEffects.addIcon || 'shopping_cart');
+  const previewAddButtonIconUrl = String(homeButtonsEffects.addIconUrl || '').trim();
+  const previewAddButtonIconMap = {
+    shopping_cart: ShoppingCart,
+    shopping_bag: BagPlusIcon,
+    package: Package,
+    gift: Gift
+  };
+  const isPreviewAddButtonCustom = previewAddButtonIconType === 'custom' && Boolean(previewAddButtonIconUrl);
+  const PreviewAddButtonIcon = previewAddButtonIconMap[previewAddButtonIconType] || ShoppingCart;
+  const renderAdminBuyPreviewIcon = (className) => {
+    const iconStyle = { width: `${addIconSizeValue}px`, height: `${addIconSizeValue}px` };
+    if (isPreviewAddButtonCustom) {
+      return (
+        <img
+          src={resolveImageUrl(previewAddButtonIconUrl)}
+          alt=""
+          className={`${className} object-contain`}
+          style={iconStyle}
+          loading="lazy"
+        />
+      );
+    }
+    const shouldFillIcon = previewAddButtonIconType === 'shopping_cart';
+    return (
+      <PreviewAddButtonIcon
+        className={`${className} ${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`}
+        style={iconStyle}
+      />
+    );
+  };
+
+  const clearBuyEffectPreviewTimers = () => {
+    if (previewFeedbackStartTimeoutRef.current) {
+      window.clearTimeout(previewFeedbackStartTimeoutRef.current);
+      previewFeedbackStartTimeoutRef.current = null;
+    }
+    if (previewAnimationCleanupTimeoutRef.current) {
+      window.clearTimeout(previewAnimationCleanupTimeoutRef.current);
+      previewAnimationCleanupTimeoutRef.current = null;
+    }
+  };
+
+  const triggerBuyEffectPreview = () => {
+    const stageNode = previewStageRef.current;
+    const productNode = previewProductRef.current;
+    const buttonNode = previewBuyButtonRef.current;
+    const buttonIconNode = previewBuyButtonIconRef.current;
+    if (!stageNode || !productNode || !buttonNode || !buttonIconNode) return;
+
+    clearBuyEffectPreviewTimers();
+    setIsBuyEffectPreviewButtonActive(false);
+    setBuyEffectPreviewItem(null);
+
+    const stageRect = stageNode.getBoundingClientRect();
+    const fromRect = productNode.getBoundingClientRect();
+    const buttonRect = buttonNode.getBoundingClientRect();
+    const toRect = buttonIconNode.getBoundingClientRect();
+
+    setBuyEffectPreviewItem({
+      key: Date.now(),
+      image: previewExampleImage,
+      from: {
+        x: fromRect.left - stageRect.left,
+        y: fromRect.top - stageRect.top,
+        width: fromRect.width,
+        height: fromRect.height
+      },
+      to: {
+        x: toRect.left - stageRect.left + ((toRect.width - 36) / 2),
+        y: toRect.top - stageRect.top + ((toRect.height - 36) / 2),
+        width: 36,
+        height: 36
+      },
+      arcOffsetX: Math.max(buyEffectArcSpreadValue * 0.35, (buttonRect.left - fromRect.left) * 0.04),
+      arcLift: buyEffectArcLiftBaseValue
+    });
+
+    previewFeedbackStartTimeoutRef.current = window.setTimeout(() => {
+      setBuyEffectPreviewBurstKey((value) => value + 1);
+      setIsBuyEffectPreviewButtonActive(true);
+      previewFeedbackStartTimeoutRef.current = null;
+    }, Math.max(buyEffectFlightDurationValue - buyEffectFeedbackLeadValue, 0));
+
+    previewAnimationCleanupTimeoutRef.current = window.setTimeout(() => {
+      setBuyEffectPreviewItem(null);
+      previewAnimationCleanupTimeoutRef.current = null;
+    }, buyEffectFlightDurationValue + 120);
+  };
+
+  useEffect(() => {
+    if (!isBuyEffectPreviewButtonActive) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setIsBuyEffectPreviewButtonActive(false);
+    }, buyEffectButtonFeedbackDurationValue);
+    return () => window.clearTimeout(timeoutId);
+  }, [buyEffectButtonFeedbackDurationValue, isBuyEffectPreviewButtonActive]);
+
+  useEffect(() => () => {
+    clearBuyEffectPreviewTimers();
+  }, []);
   const searchBarStyle = formData.searchBarStyle || getDefaultSearchBarStyle();
   const headerStarsEffect = formData.headerStarsEffect || getDefaultHeaderStarsEffect();
   const topBarBackgroundPreviewStyle = topBarBackgroundType === 'solid'
@@ -3006,6 +3177,9 @@ const SettingsManager = () => {
   };
   const renderVirtualTryOnSlider = (slider) => {
     const currentValue = formData.virtualTryOnSettings?.[slider.key] ?? slider.defaultValue;
+    const displayValue = typeof slider.formatValue === 'function'
+      ? slider.formatValue(currentValue)
+      : currentValue;
     return (
       <div key={slider.key} className={slider.className || ''}>
         <label className="text-sm font-medium text-gray-600 block mb-1 dark:text-gray-300">
@@ -3022,7 +3196,7 @@ const SettingsManager = () => {
         />
         <div className="text-xs text-gray-400 mt-1 flex justify-between gap-3">
           <span>{slider.leftLabel}</span>
-          <span>{currentValue}</span>
+          <span>{displayValue}</span>
           <span>{slider.rightLabel}</span>
         </div>
       </div>
@@ -3255,6 +3429,240 @@ const SettingsManager = () => {
                       onChange={(e) => updateVirtualTryOnSetting('selectionBorderColor', e.target.value)}
                       className="w-full max-w-[200px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
                     />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-gray-200 p-5 space-y-5 dark:border-gray-800 dark:bg-gray-950/40">
+                <div>
+                  <h4 className="font-semibold text-gray-800 dark:text-gray-100">Animacao da Compra</h4>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Regule o voo da imagem ate o botao `Comprar`, incluindo tempo, arco, zoom e transparencia.
+                  </p>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {[
+                    { key: 'buyEffectActionDelayMs', label: 'Atraso da Compra', min: 0, max: 3000, step: 10, defaultValue: 1180, leftLabel: 'Rapido', rightLabel: 'Tardio', formatValue: (value) => `${value} ms` },
+                    { key: 'buyEffectFlightDurationMs', label: 'Duracao do Voo', min: 600, max: 4000, step: 10, defaultValue: 1900, leftLabel: 'Curto', rightLabel: 'Longo', formatValue: (value) => `${value} ms` },
+                    { key: 'buyEffectFeedbackLeadMs', label: 'Antecedencia do Brilho', min: 0, max: 1200, step: 10, defaultValue: 160, leftLabel: 'Junto', rightLabel: 'Antes', formatValue: (value) => `${value} ms` },
+                    { key: 'buyEffectButtonFeedbackDurationMs', label: 'Duracao do Feedback', min: 400, max: 5000, step: 10, defaultValue: 2800, leftLabel: 'Curto', rightLabel: 'Longo', formatValue: (value) => `${value} ms` },
+                    { key: 'buyEffectRingDurationMs', label: 'Duracao do Brilho do Botao', min: 300, max: 3000, step: 10, defaultValue: 1320, leftLabel: 'Curto', rightLabel: 'Longo', formatValue: (value) => `${value} ms` },
+                    { key: 'buyEffectArcSpread', label: 'Abertura Horizontal do Arco', min: 0, max: 60, step: 1, defaultValue: 18, leftLabel: 'Fechado', rightLabel: 'Aberto', formatValue: (value) => `${value}px` },
+                    { key: 'buyEffectArcLiftBase', label: 'Elevacao Base do Arco', min: 0, max: 120, step: 1, defaultValue: 42, leftLabel: 'Baixa', rightLabel: 'Alta', formatValue: (value) => `${value}px` },
+                    { key: 'buyEffectArcLiftStep', label: 'Variacao de Elevacao', min: 0, max: 40, step: 1, defaultValue: 12, leftLabel: 'Constante', rightLabel: 'Variada', formatValue: (value) => `${value}px` },
+                    { key: 'buyEffectPeakSizeMultiplier', label: 'Zoom Maximo do Tamanho', min: 1, max: 2.4, step: 0.01, defaultValue: 1.7, leftLabel: 'Menor', rightLabel: 'Maior', formatValue: (value) => `${Number(value).toFixed(2)}x` },
+                    { key: 'buyEffectMidSizeMultiplier', label: 'Tamanho na Descida', min: 0.4, max: 1.4, step: 0.01, defaultValue: 0.82, leftLabel: 'Menor', rightLabel: 'Maior', formatValue: (value) => `${Number(value).toFixed(2)}x` },
+                    { key: 'buyEffectPeakScale', label: 'Escala Maxima', min: 1, max: 2.4, step: 0.01, defaultValue: 1.62, leftLabel: 'Menor', rightLabel: 'Maior', formatValue: (value) => `${Number(value).toFixed(2)}x` },
+                    { key: 'buyEffectMidScale', label: 'Escala Intermediaria', min: 0.4, max: 1.6, step: 0.01, defaultValue: 1.08, leftLabel: 'Menor', rightLabel: 'Maior', formatValue: (value) => `${Number(value).toFixed(2)}x` },
+                    { key: 'buyEffectEndScale', label: 'Escala Final', min: 0.1, max: 1, step: 0.01, defaultValue: 0.34, leftLabel: 'Menor', rightLabel: 'Maior', formatValue: (value) => `${Number(value).toFixed(2)}x` },
+                    { key: 'buyEffectStartOpacity', label: 'Opacidade Inicial', min: 0.1, max: 1, step: 0.01, defaultValue: 0.98, leftLabel: 'Mais Clara', rightLabel: 'Mais Forte', formatValue: (value) => `${Math.round(Number(value) * 100)}%` },
+                    { key: 'buyEffectMidOpacity', label: 'Opacidade no Pico', min: 0.1, max: 1, step: 0.01, defaultValue: 0.95, leftLabel: 'Mais Clara', rightLabel: 'Mais Forte', formatValue: (value) => `${Math.round(Number(value) * 100)}%` },
+                    { key: 'buyEffectLateOpacity', label: 'Opacidade na Descida', min: 0.1, max: 1, step: 0.01, defaultValue: 0.88, leftLabel: 'Mais Clara', rightLabel: 'Mais Forte', formatValue: (value) => `${Math.round(Number(value) * 100)}%` },
+                    { key: 'buyEffectEndOpacity', label: 'Opacidade Final', min: 0.1, max: 1, step: 0.01, defaultValue: 0.34, leftLabel: 'Mais Clara', rightLabel: 'Mais Forte', formatValue: (value) => `${Math.round(Number(value) * 100)}%` }
+                  ].map(renderVirtualTryOnSlider)}
+                </div>
+                <div className="rounded-2xl border border-dashed border-[#e8bfd2] bg-[#fff7fb] p-4 dark:border-[#5a2543] dark:bg-[#22111a]">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <h5 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Previa do efeito</h5>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Clique no mesmo botao `Comprar` abaixo para testar a animacao usando os valores atuais.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={triggerBuyEffectPreview}
+                      className="w-full md:w-auto"
+                    >
+                      Reproduzir novamente
+                    </Button>
+                  </div>
+                  <div
+                    ref={previewStageRef}
+                    className="relative mt-4 overflow-hidden rounded-[28px] border border-[#f1cddd] bg-gradient-to-br from-[#fffafc] via-[#fff1f7] to-[#fde8f1] p-5 shadow-inner dark:border-[#5a2543] dark:from-[#24111a] dark:via-[#2c1520] dark:to-[#1b0d15]"
+                  >
+                    <div className="pointer-events-none absolute inset-0 opacity-70" style={{ background: 'radial-gradient(circle at 20% 20%, rgba(255,255,255,0.92), rgba(255,255,255,0) 40%), radial-gradient(circle at 85% 15%, rgba(255,221,236,0.65), rgba(255,221,236,0) 32%), radial-gradient(circle at 55% 100%, rgba(245,188,214,0.28), rgba(245,188,214,0) 38%)' }} />
+                    <div className="relative z-10 flex min-h-[280px] flex-col justify-between gap-6">
+                      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                        <div className="flex items-start gap-4">
+                          <div
+                            ref={previewProductRef}
+                            className="h-24 w-24 overflow-hidden rounded-[22px] border border-white/80 bg-white shadow-[0_14px_36px_rgba(160,39,94,0.16)] md:h-28 md:w-28"
+                          >
+                            <img
+                              src={previewExampleImage}
+                              alt="Imagem de exemplo da animacao de compra"
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="max-w-[260px]">
+                            <p className="text-sm font-semibold text-[#6f1f4c] dark:text-[#f9d4e5]">Imagem de exemplo</p>
+                            <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                              Esta mini vitrine simula o produto saindo do card e indo ate o botao com o mesmo movimento configurado no provador.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="rounded-2xl border border-white/80 bg-white/85 px-4 py-3 text-xs text-gray-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-gray-300">
+                          <p>Duração: {buyEffectFlightDurationValue} ms</p>
+                          <p>Brilho do botão: {buyEffectRingDurationValue} ms</p>
+                          <p>Opacidade final: {Math.round(buyEffectEndOpacityValue * 100)}%</p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+                        <div className="max-w-[300px] text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                          O efeito usa a imagem de referencia enviada no provador virtual. Se nao houver uma imagem enviada, a previa usa uma ilustração padrao.
+                        </div>
+                        <Button
+                          ref={previewBuyButtonRef}
+                          type="button"
+                          onClick={triggerBuyEffectPreview}
+                          className={`relative h-[40px] min-w-[126px] overflow-visible rounded-full border border-[#f0aacb] bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition-all duration-300 hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98] ${isBuyEffectPreviewButtonActive ? 'translate-y-[1px] scale-[0.985]' : ''}`}
+                          style={{
+                            animation: isBuyEffectPreviewButtonActive ? `virtual-try-on-buy-button-gold-glow ${Math.max(0.3, buyEffectRingDurationValue / 1000)}s cubic-bezier(0.22,1,0.36,1)` : 'none'
+                          }}
+                        >
+                          <AnimatePresence>
+                            {isBuyEffectPreviewButtonActive ? (
+                              <>
+                                <motion.svg
+                                  key={`admin-buy-preview-ring-${buyEffectPreviewBurstKey}`}
+                                  className="pointer-events-none absolute inset-[-2px] h-[calc(100%+4px)] w-[calc(100%+4px)] overflow-visible"
+                                  viewBox="0 0 126 40"
+                                  preserveAspectRatio="none"
+                                  initial={{ opacity: 0 }}
+                                  animate={{ opacity: [0, 1, 1, 0] }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: buyEffectRingDurationValue / 1000, ease: [0.22, 1, 0.36, 1] }}
+                                >
+                                  <defs>
+                                    <linearGradient id={buyEffectPreviewRingGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
+                                      <stop offset="0%" stopColor="rgba(255,229,145,0.08)" />
+                                      <stop offset="26%" stopColor="rgba(255,246,214,0.96)" />
+                                      <stop offset="55%" stopColor="rgba(255,212,92,1)" />
+                                      <stop offset="80%" stopColor="rgba(255,244,210,0.92)" />
+                                      <stop offset="100%" stopColor="rgba(255,229,145,0.08)" />
+                                    </linearGradient>
+                                  </defs>
+                                  <motion.rect
+                                    x="1.4"
+                                    y="1.4"
+                                    width="123.2"
+                                    height="37.2"
+                                    rx="18.6"
+                                    fill="none"
+                                    stroke={`url(#${buyEffectPreviewRingGradientId})`}
+                                    strokeWidth="2.1"
+                                    strokeLinecap="round"
+                                    pathLength="1"
+                                    initial={{ strokeDasharray: '0.16 0.84', strokeDashoffset: 1.04, opacity: 0 }}
+                                    animate={{
+                                      strokeDasharray: ['0.16 0.84', '0.24 0.76', '0.18 0.82'],
+                                      strokeDashoffset: [1.04, 0.42, -0.06],
+                                      opacity: [0, 1, 1, 0]
+                                    }}
+                                    exit={{ opacity: 0 }}
+                                    transition={{ duration: buyEffectRingDurationValue / 1000, ease: [0.22, 1, 0.36, 1] }}
+                                    style={{ filter: 'drop-shadow(0 0 4px rgba(255,221,120,0.9)) drop-shadow(0 0 10px rgba(255,205,90,0.42))' }}
+                                  />
+                                </motion.svg>
+                                <motion.span
+                                  className="pointer-events-none absolute inset-0 rounded-full"
+                                  initial={{ opacity: 0, scale: 0.94 }}
+                                  animate={{ opacity: [0, 0.82, 0.35, 0], scale: [0.94, 1.01, 1.05, 1.08] }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: Math.max(0.3, buyEffectRingDurationValue / 1000), ease: [0.22, 1, 0.36, 1] }}
+                                  style={{
+                                    background: 'radial-gradient(circle at 50% 50%, rgba(255,231,171,0.34) 0%, rgba(255,210,96,0.22) 42%, rgba(255,210,96,0) 74%)',
+                                    filter: 'blur(2px)'
+                                  }}
+                                />
+                                <motion.span
+                                  className="pointer-events-none absolute inset-[1px] rounded-full"
+                                  initial={{ opacity: 0, x: '-32%' }}
+                                  animate={{ opacity: [0, 0.95, 0], x: ['-32%', '8%', '34%'] }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: Math.max(0.24, buyEffectRingDurationValue / 1000 * 0.82), ease: [0.22, 1, 0.36, 1] }}
+                                  style={{
+                                    background: 'linear-gradient(105deg, rgba(255,255,255,0) 24%, rgba(255,241,193,0.16) 40%, rgba(255,220,126,0.92) 50%, rgba(255,247,219,0.48) 58%, rgba(255,255,255,0) 72%)',
+                                    mixBlendMode: 'screen'
+                                  }}
+                                />
+                              </>
+                            ) : null}
+                          </AnimatePresence>
+                          <span className="relative z-10 flex items-center gap-2">
+                            <motion.span
+                              ref={previewBuyButtonIconRef}
+                              animate={isBuyEffectPreviewButtonActive ? { y: [0, -4, 0], scale: [1, 1.14, 0.95, 1], rotate: [0, -7, 5, 0] } : { y: 0, scale: 1, rotate: 0 }}
+                              transition={{ duration: Math.max(0.2, buyEffectRingDurationValue / 1000 * 0.62), ease: [0.22, 1, 0.36, 1] }}
+                              className="flex shrink-0 items-center justify-center"
+                            >
+                              {renderAdminBuyPreviewIcon('h-4 w-4 shrink-0')}
+                            </motion.span>
+                            <span>Comprar</span>
+                          </span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <AnimatePresence>
+                      {buyEffectPreviewItem ? (
+                        <motion.div
+                          key={buyEffectPreviewItem.key}
+                          className="pointer-events-none absolute left-0 top-0 z-20 overflow-hidden rounded-[22px] border border-white/85 shadow-[0_18px_44px_rgba(124,19,69,0.22)]"
+                          initial={{
+                            x: buyEffectPreviewItem.from.x,
+                            y: buyEffectPreviewItem.from.y,
+                            width: buyEffectPreviewItem.from.width,
+                            height: buyEffectPreviewItem.from.height,
+                            opacity: buyEffectStartOpacityValue,
+                            scale: 1,
+                            rotate: 0
+                          }}
+                          animate={{
+                            x: [
+                              buyEffectPreviewItem.from.x,
+                              buyEffectPreviewItem.from.x + buyEffectPreviewItem.arcOffsetX,
+                              (buyEffectPreviewItem.from.x + buyEffectPreviewItem.to.x) / 2,
+                              buyEffectPreviewItem.to.x
+                            ],
+                            y: [
+                              buyEffectPreviewItem.from.y,
+                              Math.max(0, buyEffectPreviewItem.from.y - buyEffectPreviewItem.arcLift),
+                              ((buyEffectPreviewItem.from.y + buyEffectPreviewItem.to.y) / 2) - Math.max(12, buyEffectPreviewItem.arcLift * 0.4),
+                              buyEffectPreviewItem.to.y
+                            ],
+                            width: [
+                              buyEffectPreviewItem.from.width,
+                              Math.max(buyEffectPreviewItem.from.width * buyEffectPeakSizeMultiplierValue, buyEffectPreviewItem.from.width + 54),
+                              Math.max(86, buyEffectPreviewItem.from.width * buyEffectMidSizeMultiplierValue),
+                              buyEffectPreviewItem.to.width
+                            ],
+                            height: [
+                              buyEffectPreviewItem.from.height,
+                              Math.max(buyEffectPreviewItem.from.height * buyEffectPeakSizeMultiplierValue, buyEffectPreviewItem.from.height + 54),
+                              Math.max(86, buyEffectPreviewItem.from.height * buyEffectMidSizeMultiplierValue),
+                              buyEffectPreviewItem.to.height
+                            ],
+                            opacity: [buyEffectStartOpacityValue, 1, buyEffectMidOpacityValue, buyEffectLateOpacityValue, buyEffectEndOpacityValue],
+                            scale: [1, buyEffectPeakScaleValue, buyEffectMidScaleValue, 0.64, buyEffectEndScaleValue],
+                            rotate: [0, -8, 2, 8, 12]
+                          }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: buyEffectFlightDurationValue / 1000, ease: [0.2, 0.88, 0.2, 1] }}
+                          style={{ willChange: 'transform, width, height, opacity' }}
+                        >
+                          <img
+                            src={buyEffectPreviewItem.image}
+                            alt=""
+                            className="h-full w-full object-cover"
+                            draggable={false}
+                          />
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
                   </div>
                 </div>
               </div>
@@ -6776,6 +7184,34 @@ const SettingsManager = () => {
                   <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                       {cartIconSizeValue}px
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho da amostra da cor no carrinho (px)</label>
+                  <div className="w-full sm:w-72 flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="10"
+                      max="40"
+                      step="1"
+                      value={cartColorSwatchSizeValue}
+                      onChange={(e) => updateHomeButtonsEffects({ cartColorSwatchSize: clampControlValue(e.target.value, 10, 40, 16) })}
+                      className="w-full accent-theme-primary"
+                    />
+                    <input
+                      type="number"
+                      min="10"
+                      max="40"
+                      step="1"
+                      value={cartColorSwatchSizeValue}
+                      onChange={(e) => updateHomeButtonsEffects({ cartColorSwatchSize: clampControlValue(e.target.value, 10, 40, 16) })}
+                      className="w-20 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="w-full sm:w-72 sm:ml-[calc(18rem+0.75rem)] sm:-mt-1">
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {cartColorSwatchSizeValue}px
                     </p>
                   </div>
                 </div>

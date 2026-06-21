@@ -49,7 +49,7 @@ export const CartProvider = ({ children }) => {
       if (existingItem) {
         return prevItems.map(item =>
           item.cartItemId === cartItemId
-            ? { ...item, quantity: item.quantity + quantity }
+            ? { ...item, ...product, cartItemId, quantity: item.quantity + quantity }
             : item
         );
       }

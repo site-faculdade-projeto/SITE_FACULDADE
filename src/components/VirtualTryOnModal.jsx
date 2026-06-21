@@ -62,11 +62,11 @@ const BagPlusIcon = ({ className, style }) => (
     <path d="M10 14h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
-const BUY_BUTTON_ACTION_DELAY_MS = 1180;
-const BUY_BUTTON_FLIGHT_DURATION_MS = 1900;
-const BUY_BUTTON_FEEDBACK_LEAD_MS = 160;
-const BUY_BUTTON_RING_ANIMATION_DURATION_MS = 1320;
-const BUY_BUTTON_FEEDBACK_DURATION_MS = 2800;
+const clampSettingNumber = (value, min, max, fallback) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+};
 
 const LIVE_LIP_GEOMETRY_SLIDERS = [
   { key: 'lipsUpperCenterPull', label: 'Centro do Lábio Superior', min: -0.3, max: 0.3, step: 0.01, defaultValue: 0.1, leftLabel: 'Sobe', rightLabel: 'Desce' },
@@ -377,6 +377,24 @@ const VirtualTryOnModal = ({
     faceVerticalOffset: 0,
     consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
+    selectionBorderColor: '#f2c14e',
+    buyEffectActionDelayMs: 1180,
+    buyEffectFlightDurationMs: 1900,
+    buyEffectFeedbackLeadMs: 160,
+    buyEffectButtonFeedbackDurationMs: 2800,
+    buyEffectRingDurationMs: 1320,
+    buyEffectArcSpread: 18,
+    buyEffectArcLiftBase: 42,
+    buyEffectArcLiftStep: 12,
+    buyEffectPeakSizeMultiplier: 1.7,
+    buyEffectMidSizeMultiplier: 0.82,
+    buyEffectPeakScale: 1.62,
+    buyEffectMidScale: 1.08,
+    buyEffectEndScale: 0.34,
+    buyEffectStartOpacity: 0.98,
+    buyEffectMidOpacity: 0.95,
+    buyEffectLateOpacity: 0.88,
+    buyEffectEndOpacity: 0.34,
     calibrationSectionOrder: DEFAULT_LIVE_CALIBRATION_ORDER
   }), []);
 
@@ -386,6 +404,23 @@ const VirtualTryOnModal = ({
   }), [defaultVirtualTryOnSettings, settings?.virtualTryOnSettings]);
 
   const selectionBorderColor = mergedDefaultVirtualTryOnSettings.selectionBorderColor || '#f2c14e';
+  const buyEffectActionDelayMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectActionDelayMs, 0, 3000, 1180);
+  const buyEffectFlightDurationMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectFlightDurationMs, 600, 4000, 1900);
+  const buyEffectFeedbackLeadMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectFeedbackLeadMs, 0, 1200, 160);
+  const buyEffectButtonFeedbackDurationMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectButtonFeedbackDurationMs, 400, 5000, 2800);
+  const buyEffectRingDurationMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectRingDurationMs, 300, 3000, 1320);
+  const buyEffectArcSpread = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectArcSpread, 0, 60, 18);
+  const buyEffectArcLiftBase = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectArcLiftBase, 0, 120, 42);
+  const buyEffectArcLiftStep = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectArcLiftStep, 0, 40, 12);
+  const buyEffectPeakSizeMultiplier = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectPeakSizeMultiplier, 1, 2.4, 1.7);
+  const buyEffectMidSizeMultiplier = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectMidSizeMultiplier, 0.4, 1.4, 0.82);
+  const buyEffectPeakScale = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectPeakScale, 1, 2.4, 1.62);
+  const buyEffectMidScale = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectMidScale, 0.4, 1.6, 1.08);
+  const buyEffectEndScale = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectEndScale, 0.1, 1, 0.34);
+  const buyEffectStartOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectStartOpacity, 0.1, 1, 0.98);
+  const buyEffectMidOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectMidOpacity, 0.1, 1, 0.95);
+  const buyEffectLateOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectLateOpacity, 0.1, 1, 0.88);
+  const buyEffectEndOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectEndOpacity, 0.1, 1, 0.34);
   const isMobileViewport = useResponsiveViewport(1023);
 
   const [isCompareEnabled, setIsCompareEnabled] = useState(true);
@@ -1994,8 +2029,8 @@ const VirtualTryOnModal = ({
               width: 32,
               height: 32
             },
-            arcOffsetX: (index - ((buyEntries.length - 1) / 2)) * 18,
-            arcLift: 42 + (index % 3) * 12
+            arcOffsetX: (index - ((buyEntries.length - 1) / 2)) * buyEffectArcSpread,
+            arcLift: buyEffectArcLiftBase + (index % 3) * buyEffectArcLiftStep
           };
         })
         .filter(Boolean);
@@ -2008,24 +2043,35 @@ const VirtualTryOnModal = ({
       setBuyButtonFxKey((prev) => prev + 1);
       setIsBuyButtonFeedbackActive(true);
       setFlyingBuyProducts([]);
-    }, targetRect ? Math.max(BUY_BUTTON_FLIGHT_DURATION_MS - BUY_BUTTON_FEEDBACK_LEAD_MS, 0) : 0);
+    }, targetRect ? Math.max(buyEffectFlightDurationMs - buyEffectFeedbackLeadMs, 0) : 0);
 
     buyActionTimeoutRef.current = window.setTimeout(() => {
       handleBuy();
-    }, BUY_BUTTON_ACTION_DELAY_MS);
-  }, [activeProduct, appliedProducts, handleBuy, resolveImageUrl]);
+    }, buyEffectActionDelayMs);
+  }, [
+    activeProduct,
+    appliedProducts,
+    buyEffectActionDelayMs,
+    buyEffectArcLiftBase,
+    buyEffectArcLiftStep,
+    buyEffectArcSpread,
+    buyEffectFeedbackLeadMs,
+    buyEffectFlightDurationMs,
+    handleBuy,
+    resolveImageUrl
+  ]);
 
   useEffect(() => {
     if (!isBuyButtonFeedbackActive) return undefined;
     buyFeedbackTimeoutRef.current = window.setTimeout(() => {
       setIsBuyButtonFeedbackActive(false);
-    }, BUY_BUTTON_FEEDBACK_DURATION_MS);
+    }, buyEffectButtonFeedbackDurationMs);
     return () => {
       if (buyFeedbackTimeoutRef.current) {
         window.clearTimeout(buyFeedbackTimeoutRef.current);
       }
     };
-  }, [buyButtonFxKey, flyingBuyProducts, isBuyButtonFeedbackActive]);
+  }, [buyButtonFxKey, buyEffectButtonFeedbackDurationMs, flyingBuyProducts, isBuyButtonFeedbackActive]);
 
   useEffect(() => () => {
     if (buyActionTimeoutRef.current) {
@@ -2139,22 +2185,22 @@ const VirtualTryOnModal = ({
               ],
               width: [
                 flyingProduct.from.width,
-                Math.max(flyingProduct.from.width * 1.7, flyingProduct.from.width + 54),
-                Math.max(86, flyingProduct.from.width * 0.82),
+                Math.max(flyingProduct.from.width * buyEffectPeakSizeMultiplier, flyingProduct.from.width + 54),
+                Math.max(86, flyingProduct.from.width * buyEffectMidSizeMultiplier),
                 flyingProduct.to.width
               ],
               height: [
                 flyingProduct.from.height,
-                Math.max(flyingProduct.from.height * 1.7, flyingProduct.from.height + 54),
-                Math.max(86, flyingProduct.from.height * 0.82),
+                Math.max(flyingProduct.from.height * buyEffectPeakSizeMultiplier, flyingProduct.from.height + 54),
+                Math.max(86, flyingProduct.from.height * buyEffectMidSizeMultiplier),
                 flyingProduct.to.height
               ],
-              opacity: [0.98, 1, 0.9, 0.72, 0.1],
-              scale: [1, 1.62, 1.08, 0.64, 0.34],
+              opacity: [buyEffectStartOpacity, 1, buyEffectMidOpacity, buyEffectLateOpacity, buyEffectEndOpacity],
+              scale: [1, buyEffectPeakScale, buyEffectMidScale, 0.64, buyEffectEndScale],
               rotate: [0, -8 + index, 2 + index, 8, 12]
             }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 1.9, ease: [0.2, 0.88, 0.2, 1] }}
+            transition={{ duration: buyEffectFlightDurationMs / 1000, ease: [0.2, 0.88, 0.2, 1] }}
           >
             <img
               src={flyingProduct.src}
@@ -2742,7 +2788,7 @@ const VirtualTryOnModal = ({
                     onClick={handleBuyWithFeedback}
                     className={`relative h-[40px] min-w-[126px] overflow-visible rounded-full border border-[#f0aacb] bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition-all duration-300 hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98] ${isBuyButtonFeedbackActive ? 'translate-y-[1px] scale-[0.985]' : ''}`}
                     style={{
-                      animation: isBuyButtonFeedbackActive ? 'virtual-try-on-buy-button-gold-glow 0.9s cubic-bezier(0.22,1,0.36,1)' : 'none'
+                      animation: isBuyButtonFeedbackActive ? `virtual-try-on-buy-button-gold-glow ${Math.max(0.3, buyEffectRingDurationMs / 1000)}s cubic-bezier(0.22,1,0.36,1)` : 'none'
                     }}
                   >
                     <AnimatePresence>
@@ -2756,7 +2802,7 @@ const VirtualTryOnModal = ({
                             initial={{ opacity: 0 }}
                             animate={{ opacity: [0, 1, 1, 0] }}
                             exit={{ opacity: 0 }}
-                            transition={{ duration: BUY_BUTTON_RING_ANIMATION_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+                            transition={{ duration: buyEffectRingDurationMs / 1000, ease: [0.22, 1, 0.36, 1] }}
                           >
                             <defs>
                               <linearGradient id={buyButtonRingGradientId} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -2785,7 +2831,7 @@ const VirtualTryOnModal = ({
                                 opacity: [0, 1, 1, 0]
                               }}
                               exit={{ opacity: 0 }}
-                              transition={{ duration: BUY_BUTTON_RING_ANIMATION_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }}
+                              transition={{ duration: buyEffectRingDurationMs / 1000, ease: [0.22, 1, 0.36, 1] }}
                               style={{
                                 filter: 'drop-shadow(0 0 4px rgba(255,221,120,0.9)) drop-shadow(0 0 10px rgba(255,205,90,0.42))'
                               }}
@@ -2796,7 +2842,7 @@ const VirtualTryOnModal = ({
                             initial={{ opacity: 0, scale: 0.94 }}
                             animate={{ opacity: [0, 0.82, 0.35, 0], scale: [0.94, 1.01, 1.05, 1.08] }}
                             exit={{ opacity: 0 }}
-                            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                            transition={{ duration: Math.max(0.3, buyEffectRingDurationMs / 1000), ease: [0.22, 1, 0.36, 1] }}
                             style={{
                               background: 'radial-gradient(circle at 50% 50%, rgba(255,231,171,0.34) 0%, rgba(255,210,96,0.22) 42%, rgba(255,210,96,0) 74%)',
                               filter: 'blur(2px)'
@@ -2807,7 +2853,7 @@ const VirtualTryOnModal = ({
                             initial={{ opacity: 0, x: '-32%' }}
                             animate={{ opacity: [0, 0.95, 0], x: ['-32%', '8%', '34%'] }}
                             exit={{ opacity: 0 }}
-                            transition={{ duration: 0.74, ease: [0.22, 1, 0.36, 1] }}
+                            transition={{ duration: Math.max(0.24, buyEffectRingDurationMs / 1000 * 0.82), ease: [0.22, 1, 0.36, 1] }}
                             style={{
                               background: 'linear-gradient(105deg, rgba(255,255,255,0) 24%, rgba(255,241,193,0.16) 40%, rgba(255,220,126,0.92) 50%, rgba(255,247,219,0.48) 58%, rgba(255,255,255,0) 72%)',
                               mixBlendMode: 'screen'
@@ -2820,7 +2866,7 @@ const VirtualTryOnModal = ({
                       <motion.span
                         ref={buyButtonIconRef}
                         animate={isBuyButtonFeedbackActive ? { y: [0, -4, 0], scale: [1, 1.14, 0.95, 1], rotate: [0, -7, 5, 0] } : { y: 0, scale: 1, rotate: 0 }}
-                        transition={{ duration: 0.56, ease: [0.22, 1, 0.36, 1] }}
+                        transition={{ duration: Math.max(0.2, buyEffectRingDurationMs / 1000 * 0.62), ease: [0.22, 1, 0.36, 1] }}
                         className="flex shrink-0 items-center justify-center"
                       >
                         {renderBuyButtonIcon('h-4 w-4 shrink-0')}

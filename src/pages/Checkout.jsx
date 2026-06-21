@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { getCartItemProductImage } from '@/lib/cartItem';
 import BackToTop from '@/components/BackToTop';
 import axios from 'axios';
 import { trackEvent } from '@/lib/analytics';
@@ -369,7 +370,7 @@ const Checkout = () => {
         title: item.name,
         quantity: item.quantity,
         unit_price: item.promotionalPrice || item.price,
-        image: item.selectedColor?.image || ((item.images && item.images.length > 0) ? item.images[0] : item.image),
+        image: getCartItemProductImage(item),
         selected_color_id: item.selectedColor?.id,
         selected_color_name: item.selectedColor?.name
     }));

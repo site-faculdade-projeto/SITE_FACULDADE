@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -51,7 +51,8 @@ const Header = ({
   user,
   onLogout,
   onSelectCategory,
-  overlayOnHeroEnabled = false
+  overlayOnHeroEnabled = false,
+  activateLogoEffectWhenOpaque = false
 }) => {
   const { settings, categories, products } = useData();
   const navigate = useNavigate();
@@ -149,12 +150,14 @@ const Header = ({
     cartIcon: 'shopping_cart',
     cartIconUrl: '',
     cartIconSize: 36,
+    cartColorSwatchSize: 16,
     cartIconOnly: false,
     cartLabel: 'Meu Carrinho',
     cartEmptyTitle: 'Sua sacola está vazia',
     cartEmptyMessage: 'Você ainda não adicionou nenhum produto à sacola :(',
     cartEmptyCtaLabel: 'Continuar Comprando',
     cartEmptyIconUrl: '',
+    heroCarouselDesktopBelowTopBar: false,
     transparentHeaderOverCarousel: false,
     transparentHeaderOpacity: 24,
     transparentSearchOpacity: 45,
@@ -270,9 +273,11 @@ const Header = ({
     const transparentHeaderOpacity = clampNumber(next.transparentHeaderOpacity, 0, 100, defaultHomeButtonsEffects.transparentHeaderOpacity);
     const transparentSearchOpacity = clampNumber(next.transparentSearchOpacity, 0, 100, defaultHomeButtonsEffects.transparentSearchOpacity);
     const transparentHeaderBlur = clampNumber(next.transparentHeaderBlur, 0, 20, defaultHomeButtonsEffects.transparentHeaderBlur);
+    const cartColorSwatchSize = clampNumber(next.cartColorSwatchSize, 10, 40, defaultHomeButtonsEffects.cartColorSwatchSize);
     return {
       ...next,
       intensity: Math.max(0, Math.min(100, intensity)),
+      cartColorSwatchSize,
       transparentHeaderOpacity,
       transparentSearchOpacity,
       transparentHeaderBlur
@@ -343,7 +348,7 @@ const Header = ({
   const shouldUseTransparentHeaderOnScroll = transparentHeaderOverCarouselEnabled && isHeaderPinned;
   const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered && !isMobileTransparencyDismissed;
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
-  const shouldAutoGlowLogo = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled && !isHeroHeaderTransparentState;
+  const shouldAutoGlowLogo = transparentHeaderOverCarouselEnabled && !isHeroHeaderTransparentState && (overlayOnHeroEnabled || activateLogoEffectWhenOpaque);
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
   const logoSparklesDurationMs = Math.round(headerStarsEffect.logoSparklesDuration * 1000);

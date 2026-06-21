@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 import { formatCurrency } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
+import { getCartItemProductImage } from '@/lib/cartItem';
 const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -29,6 +30,103 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     if (!runtimeApiBase) return url;
     return `${runtimeApiBase}${url}`;
+  };
+  const getSelectedColorTexturePath = (selectedColor) => (
+    selectedColor?.imagePath
+    || selectedColor?.image_path
+    || selectedColor?.thumbPath
+    || selectedColor?.thumb_path
+    || ''
+  );
+  const cartColorSwatchSizePx = Math.max(10, Math.min(40, Number(settings?.homeButtonsEffects?.cartColorSwatchSize) || 16));
+  const getSelectedColorDisplayMode = (item) => {
+    const selectedColor = item?.selectedColor || {};
+    const shape = selectedColor.displayShape
+      || selectedColor.display_shape
+      || item?.color_display_shape
+      || item?.colorDisplayShape
+      || 'round';
+    const svgPath = selectedColor.displaySvgPath
+      || selectedColor.display_svg_path
+      || item?.color_display_svg_path
+      || item?.colorDisplaySvgPath
+      || '';
+    if (shape === 'svg' && svgPath) return 'svg';
+    return shape === 'square' ? 'square' : 'round';
+  };
+  const getSelectedColorSvgPath = (item) => (
+    item?.selectedColor?.displaySvgPath
+    || item?.selectedColor?.display_svg_path
+    || item?.color_display_svg_path
+    || item?.colorDisplaySvgPath
+    || ''
+  );
+  const getSelectedColorImageFitClass = (item) => {
+    const fit = item?.selectedColor?.imageFit
+      || item?.selectedColor?.image_fit
+      || item?.color_image_fit
+      || item?.colorImageFit
+      || 'cover';
+    return fit === 'contain' ? 'object-contain' : 'object-cover';
+  };
+  const renderSelectedColorSwatch = (item) => {
+    const selectedColor = item?.selectedColor;
+    if (!selectedColor) return null;
+
+    const imagePath = getSelectedColorTexturePath(selectedColor);
+    const colorHex = selectedColor.colorHex || selectedColor.color_hex || '#e5e7eb';
+    const colorDisplayMode = getSelectedColorDisplayMode(item);
+    const colorImageFitClass = getSelectedColorImageFitClass(item);
+    const colorSvgPath = getSelectedColorSvgPath(item);
+    const colorSvgMaskStyle = colorDisplayMode === 'svg' && colorSvgPath
+      ? {
+          WebkitMaskImage: `url("${resolveImageUrl(colorSvgPath)}")`,
+          maskImage: `url("${resolveImageUrl(colorSvgPath)}")`,
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          maskPosition: 'center',
+          WebkitMaskSize: 'contain',
+          maskSize: 'contain'
+        }
+      : null;
+    const roundedClass = colorDisplayMode === 'square' ? 'rounded-[4px]' : 'rounded-full';
+
+    if (colorDisplayMode === 'svg' && colorSvgMaskStyle) {
+      return (
+        <span className="inline-flex items-center justify-center overflow-hidden" style={{ width: `${cartColorSwatchSizePx}px`, height: `${cartColorSwatchSizePx}px` }}>
+          {imagePath ? (
+            <img
+              src={resolveImageUrl(imagePath)}
+              alt={selectedColor.name || 'Cor'}
+              className={`block h-full w-full ${colorImageFitClass}`}
+              style={colorSvgMaskStyle}
+              loading="lazy"
+            />
+          ) : (
+            <span className="block h-full w-full" style={{ ...colorSvgMaskStyle, backgroundColor: colorHex }} />
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={`inline-block border border-gray-200 overflow-hidden bg-white ${roundedClass}`}
+        style={{ width: `${cartColorSwatchSizePx}px`, height: `${cartColorSwatchSizePx}px` }}
+      >
+        {imagePath ? (
+          <img
+            src={resolveImageUrl(imagePath)}
+            alt={selectedColor.name || 'Cor'}
+            className={`block h-full w-full ${colorImageFitClass}`}
+            loading="lazy"
+          />
+        ) : (
+          <span className="block h-full w-full" style={{ backgroundColor: colorHex }} />
+        )}
+      </span>
+    );
   };
 
   const subtotal = items.reduce((sum, item) => {
@@ -112,14 +210,14 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                   {items.map(item => {
               const currentPrice = item.promotionalPrice || item.price;
               return <motion.div key={item.cartItemId || item.id} initial={{
-                opacity: 0,
+                opacity: 0.88,
                 y: 20
               }} animate={{
                 opacity: 1,
                 y: 0
               }} className="flex gap-4 bg-white border-b border-gray-100 p-4 relative group">
                         <img 
-                          src={item.selectedColor?.image || ((item.images && item.images.length > 0) ? item.images[0] : item.image)} 
+                          src={getCartItemProductImage(item)} 
                           alt={item.name} 
                           className="h-24 w-24 rounded-lg object-contain" 
                         />
@@ -130,10 +228,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                               <h3 className="font-bold text-gray-800 text-sm leading-tight line-clamp-2">{item.name}</h3>
                               {item.selectedColor && (
                                 <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
-                                  <span 
-                                    className="inline-block h-4 w-4 rounded-full border border-gray-200"
-                                    style={{ backgroundColor: item.selectedColor.colorHex }}
-                                  />
+                                  {renderSelectedColorSwatch(item)}
                                   {item.selectedColor.name}
                                 </p>
                               )}

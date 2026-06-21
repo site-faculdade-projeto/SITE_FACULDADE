@@ -121,8 +121,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           promotionalPrice: selectedPromotionalPrice,
           discount: selectedDiscount,
           selectedColor: {
-            ...selectedColor,
-            image: selectedColor.imagePath || selectedColor.linkedImagePath || selectedColor.thumbPath || ''
+            ...selectedColor
           }
         }
       : product;

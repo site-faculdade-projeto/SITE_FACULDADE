@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -9,6 +9,7 @@ import Cart from '@/components/Cart';
 import BackToTop from '@/components/BackToTop';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import ShowcaseFloatingImageEffect from '@/components/ShowcaseFloatingImageEffect';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
@@ -156,7 +157,7 @@ const ShowcasePage = () => {
 
   if (!showcase) {
     return (
-      <div className="min-h-screen">
+      <div className="min-h-screen overflow-x-hidden">
         <Header
           cartItemsCount={cartItemsCount}
           onCartClick={() => setIsCartOpen(true)}
@@ -164,6 +165,7 @@ const ShowcasePage = () => {
           user={user}
           onLogout={logoutUser}
           onSelectCategory={() => navigate('/')}
+          activateLogoEffectWhenOpaque
         />
         <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
           <h1 className="text-2xl font-black text-gray-900">Vitrine não encontrada</h1>
@@ -198,18 +200,9 @@ const ShowcasePage = () => {
   const pageTitle = showcaseName
     ? `${showcaseName} | ${settings?.siteName || 'Bela Amori'}`
     : `Produtos | ${settings?.siteName || 'Bela Amori'}`;
-  const envApiBase = import.meta.env.VITE_API_URL;
-  const browserFallbackApiBase = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000`
-    : 'http://localhost:5000';
-  const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
   const resolveImageUrl = (url) => {
     if (!url) return '';
-    if (url.startsWith('data:')) return url;
-    const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
-    if (normalizedUrl !== url) return normalizedUrl;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `${apiBase}${url}`;
+    return resolveMediaUrl(url);
   };
   const buildEffectMedia = ({
     mediaType,
@@ -386,7 +379,7 @@ const ShowcasePage = () => {
   }, [headerVisualSourceUrl]);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen overflow-x-hidden">
       <Helmet>
         <title>{pageTitle}</title>
       </Helmet>
@@ -398,9 +391,10 @@ const ShowcasePage = () => {
         user={user}
         onLogout={logoutUser}
         onSelectCategory={(category) => navigate('/', { state: { selectCategory: category } })}
+        activateLogoEffectWhenOpaque
       />
 
-      <main className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+      <main className="max-w-[1800px] mx-auto overflow-x-hidden px-4 sm:px-6 lg:px-8 pt-6 pb-12">
         <div className="flex items-center gap-2 text-sm text-gray-500 mb-4">
           <button type="button" onClick={() => navigate('/')} className="hover:text-gray-700 transition-colors">Home</button>
           {showcaseName ? (
