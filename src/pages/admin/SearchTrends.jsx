@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Search, Plus, Trash2, Check, X, TrendingUp, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/context/AuthContext';
@@ -181,7 +182,7 @@ const SearchTrendsManager = () => {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm dark:bg-gray-900 dark:border-gray-800 w-full max-w-full">
-        <div className="overflow-x-auto custom-scrollbar w-full">
+        <HorizontalDragScrollArea className="custom-scrollbar w-full">
           <table className="w-full min-w-[800px] text-left text-sm">
             <thead className="bg-gray-50 border-b border-gray-100 dark:bg-gray-950 dark:border-gray-800">
               <tr>
@@ -233,7 +234,7 @@ const SearchTrendsManager = () => {
               )}
             </tbody>
           </table>
-        </div>
+        </HorizontalDragScrollArea>
       </div>
 
       {/* Modal */}

@@ -1,8 +1,9 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import {
   Save, Plus, Trash2, Truck, CreditCard, Tag, Percent,
   Star, Heart, Bell, Gift, LayoutTemplate, Megaphone,
@@ -3735,13 +3736,13 @@ const SettingsManager = () => {
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
               <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
                   <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Itens de Navegação</h3>
-                  <Button type="button" onClick={handleNavAddItem} variant="outline" size="sm" className="text-theme-primary border-theme-primary/20 hover:bg-theme-primary/5 dark:text-theme-primary-light dark:border-theme-primary-dark/30 dark:hover:bg-theme-primary-dark/20">
+                  <Button type="button" onClick={handleNavAddItem} size="sm" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
                       <Plus className="w-4 h-4 mr-2" />
                       Adicionar Item
                   </Button>
               </div>
 
-              <div className="overflow-x-auto custom-scrollbar">
+              <HorizontalDragScrollArea className="custom-scrollbar">
                 <div className="space-y-4 min-w-[700px]">
                     {formData.navItems.map((item, index) => (
                       <div key={index} className="flex gap-4 items-start bg-gray-50 p-4 rounded-xl dark:bg-gray-950">
@@ -3822,7 +3823,7 @@ const SettingsManager = () => {
                       <p className="text-center text-gray-400 py-4 italic dark:text-gray-500">Nenhum item na navegação.</p>
                   )}
                 </div>
-              </div>
+              </HorizontalDragScrollArea>
             </div>
 
           </motion.div>
@@ -4296,13 +4297,13 @@ const SettingsManager = () => {
             <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-6 dark:bg-gray-900 dark:border-gray-800">
               <div className="flex items-center justify-between border-b pb-4 dark:border-gray-800">
                   <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Itens da Barra</h3>
-                  <Button type="button" onClick={handleAddItem} variant="outline" size="sm" className="text-theme-primary border-theme-primary/20 hover:bg-theme-primary/5 dark:text-theme-primary-light dark:border-theme-primary-dark/30 dark:hover:bg-theme-primary-dark/20">
+                  <Button type="button" onClick={handleAddItem} size="sm" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
                       <Plus className="w-4 h-4 mr-2" />
                       Adicionar Item
                   </Button>
               </div>
 
-              <div className="overflow-x-auto custom-scrollbar">
+              <HorizontalDragScrollArea className="custom-scrollbar">
                 <div className="space-y-4 min-w-[700px]">
                   {formData.topBarItems.map((item, index) => {
                       const iconType = item.iconType || (isIconUrl(item.iconUrl) || isIconUrl(item.icon) ? 'custom' : 'lucide');
@@ -4419,7 +4420,7 @@ const SettingsManager = () => {
                       <p className="text-center text-gray-400 py-4 italic dark:text-gray-500">Nenhum item na barra de avisos.</p>
                   )}
                 </div>
-              </div>
+              </HorizontalDragScrollArea>
             </div>
 
           </motion.div>
@@ -4434,7 +4435,7 @@ const SettingsManager = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
-            <div className="flex justify-start">
+            <div className="flex justify-end">
               <Button onClick={saveVisualSettings} size="lg" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
                 <Save className="w-5 h-5 mr-2" />
                 Salvar Visual
@@ -8652,14 +8653,15 @@ const SettingsManager = () => {
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Whitelist de IP (bypass)</label>
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <button
+                    <Button
                       type="button"
                       onClick={captureMaintenanceIp}
+                      size="sm"
                       disabled={capturingMaintenanceIp}
-                      className="inline-flex items-center gap-2 rounded-lg border border-theme-primary/40 bg-theme-primary/10 px-3 py-1.5 text-xs font-semibold text-theme-primary hover:bg-theme-primary/20 disabled:opacity-60 disabled:cursor-not-allowed dark:border-theme-primary/40 dark:bg-theme-primary/20"
+                      className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
                     >
                       {capturingMaintenanceIp ? 'Capturando...' : 'Capturar meu IP'}
-                    </button>
+                    </Button>
                     <span className="text-xs text-gray-500 dark:text-gray-400">
                       Adiciona automaticamente o IP atual para liberar seu acesso durante manutenção.
                     </span>

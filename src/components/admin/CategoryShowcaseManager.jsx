@@ -1478,8 +1478,7 @@ const CategoryShowcaseManager = () => {
             <Button
               type="button"
               onClick={addItem}
-              variant="outline"
-              className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+              className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
             >
               <Plus className="w-4 h-4 mr-2" />
               Adicionar Vitrine
@@ -1877,10 +1876,9 @@ const CategoryShowcaseManager = () => {
                     <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Imagens Redondas de Atalho (sem carrossel)</p>
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={() => addRoundImageOption(item.id)}
-                      className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+                      className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" />
                       Adicionar Opção Redonda
@@ -4074,10 +4072,9 @@ const CategoryShowcaseManager = () => {
                     <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Carrossel de Marcas da Vitrine</p>
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={() => addBrandSlide(item.id)}
-                      className="text-theme-primary border-theme-primary/30 hover:bg-theme-primary/5"
+                      className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
                     >
                       <Plus className="w-3.5 h-3.5 mr-1" />
                       Adicionar Imagem

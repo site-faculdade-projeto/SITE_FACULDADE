@@ -11,6 +11,23 @@ const StatCard = ({ title, value, subtitle }) => (
   </div>
 );
 
+const EVENT_LABELS_PT = {
+  page_view: 'Visualização de página',
+  product_view: 'Visualização de produto',
+  add_to_cart: 'Adição ao carrinho',
+  begin_checkout: 'Início do checkout',
+  purchase: 'Pedido concluído',
+  js_error: 'Erro de JavaScript'
+};
+
+const translateEventName = (eventName) => {
+  const normalizedEventName = String(eventName || '').trim();
+  if (!normalizedEventName) return '-';
+
+  return EVENT_LABELS_PT[normalizedEventName]
+    || normalizedEventName.replace(/_/g, ' ');
+};
+
 const Observability = () => {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({
@@ -75,7 +92,7 @@ const Observability = () => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Observabilidade</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Visão consolidada de segurança, performance e analytics.</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Visão consolidada de segurança, desempenho e análises.</p>
         </div>
         <Button variant="secondary" className="gap-2 shrink-0" onClick={fetchOverview} disabled={loading}>
           <RefreshCw className="h-4 w-4" />
@@ -84,9 +101,9 @@ const Observability = () => {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Security Logs (24h)" value={data.summary.securityLogsRecent24h || 0} subtitle={`Total: ${data.summary.securityLogsTotal || 0}`} />
-        <StatCard title="System Críticos (24h)" value={data.summary.systemCriticalRecent24h || 0} subtitle={`Total: ${data.summary.systemLogsTotal || 0}`} />
-        <StatCard title="Analytics (24h)" value={data.summary.analyticsEventsRecent24h || 0} subtitle={`Total: ${data.summary.analyticsEventsTotal || 0}`} />
+        <StatCard title="Logs de Segurança (24h)" value={data.summary.securityLogsRecent24h || 0} subtitle={`Total: ${data.summary.securityLogsTotal || 0}`} />
+        <StatCard title="Eventos Críticos do Sistema (24h)" value={data.summary.systemCriticalRecent24h || 0} subtitle={`Total: ${data.summary.systemLogsTotal || 0}`} />
+        <StatCard title="Eventos de Análise (24h)" value={data.summary.analyticsEventsRecent24h || 0} subtitle={`Total: ${data.summary.analyticsEventsTotal || 0}`} />
         <StatCard
           title="Latência Média (24h)"
           value={`${Math.round(Number(data.summary.performanceAvgDurationMs24h || 0))}ms`}
@@ -110,7 +127,7 @@ const Observability = () => {
                 <div key={`${route.route}-${route.method}-${index}`} className="rounded-lg border border-gray-100 px-3 py-2 text-sm dark:border-gray-800">
                   <div className="font-medium text-gray-800 dark:text-gray-200">{route.method} {route.route}</div>
                   <div className="text-xs text-gray-500 dark:text-gray-400">
-                    Média: {route.avgDurationMs}ms • Hits: {route.hits}
+                    Média: {route.avgDurationMs}ms • Ocorrências: {route.hits}
                   </div>
                 </div>
               ))}
@@ -121,7 +138,7 @@ const Observability = () => {
         <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
           <div className="mb-4 flex items-center gap-2 text-gray-700 dark:text-gray-200">
             <Activity className="h-4 w-4" />
-            <h3 className="font-semibold">Top Eventos Analytics (24h)</h3>
+            <h3 className="font-semibold">Principais Eventos de Análise (24h)</h3>
           </div>
           {loading ? (
             <p className="text-sm text-gray-500 dark:text-gray-400">Carregando...</p>
@@ -131,7 +148,7 @@ const Observability = () => {
             <div className="space-y-2">
               {data.topAnalyticsEvents.map((eventItem, index) => (
                 <div key={`${eventItem.event_name}-${index}`} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-sm dark:border-gray-800">
-                  <span className="text-gray-700 dark:text-gray-200">{eventItem.event_name}</span>
+                  <span className="text-gray-700 dark:text-gray-200">{translateEventName(eventItem.event_name)}</span>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-200">
                     {eventItem.total}
                   </span>
@@ -148,7 +165,7 @@ const Observability = () => {
           <h3 className="font-semibold">Funil de Conversão (24h)</h3>
         </div>
         <div className="grid gap-3 md:grid-cols-5">
-          <StatCard title="Views" value={data.funnel.pageViews || 0} subtitle="page_view" />
+          <StatCard title="Visualizações" value={data.funnel.pageViews || 0} subtitle={translateEventName('page_view')} />
           <StatCard title="Produto" value={data.funnel.productViews || 0} subtitle={`${data.rates.productViewRate || 0}%`} />
           <StatCard title="Carrinho" value={data.funnel.addToCart || 0} subtitle={`${data.rates.addToCartRate || 0}%`} />
           <StatCard title="Checkout" value={data.funnel.beginCheckout || 0} subtitle={`${data.rates.checkoutStartRate || 0}%`} />

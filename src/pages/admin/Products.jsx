@@ -7,6 +7,7 @@ import {
   LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import MoneyInput from '@/components/ui/MoneyInput';
 import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
@@ -139,6 +140,8 @@ const AdminProducts = () => {
   const [creatingCopyFolders, setCreatingCopyFolders] = useState(false);
   const [repairingAssetDependencies, setRepairingAssetDependencies] = useState(false);
   const [cleaningOrphanAssetReferences, setCleaningOrphanAssetReferences] = useState(false);
+  const [showHiddenMaintenanceButtons, setShowHiddenMaintenanceButtons] = useState(false);
+  const productsTitleClickTimesRef = useRef([]);
   
   const { toast } = useToast();
   const envApiBase = import.meta.env.VITE_API_URL;
@@ -1505,6 +1508,18 @@ const AdminProducts = () => {
   const brandListRef = useRef(null);
   const supplierListRef = useRef(null);
 
+  const handleProductsTitleClick = () => {
+    const now = Date.now();
+    const recentClicks = productsTitleClickTimesRef.current.filter((timestamp) => now - timestamp <= 900);
+    recentClicks.push(now);
+    productsTitleClickTimesRef.current = recentClicks;
+
+    if (recentClicks.length >= 3) {
+      setShowHiddenMaintenanceButtons((currentValue) => !currentValue);
+      productsTitleClickTimesRef.current = [];
+    }
+  };
+
   const getYouTubeId = (url) => {
     if (!url) return null;
     const trimmedUrl = url.trim();
@@ -2797,7 +2812,17 @@ const AdminProducts = () => {
     <div>
       <div className="flex flex-col gap-4 mb-8 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-100">Produtos</h1>
+          <div className="group relative inline-block">
+            <h1
+              className="cursor-help select-none text-3xl font-bold text-gray-800 dark:text-gray-100"
+              onClick={handleProductsTitleClick}
+            >
+              Produtos
+            </h1>
+            <div className="pointer-events-none absolute left-0 top-full z-20 mt-2 hidden w-max max-w-xs rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 shadow-lg group-hover:block dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300">
+              Clique 3 vezes rapidamente no titulo para mostrar ou ocultar estes botoes.
+            </div>
+          </div>
           <p className="text-gray-500 dark:text-gray-400">Gerencie seu catálogo de produtos</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -2888,34 +2913,38 @@ const AdminProducts = () => {
               <span className="hidden sm:inline">Prévia de Impressão</span>
               <span className="sm:hidden">Imprimir</span>
             </Button>
-            <Button
-              variant="outline"
-              className="gap-2 flex-1 sm:flex-none"
-              onClick={handleRepairAssetDependencies}
-              disabled={repairingAssetDependencies || products.length === 0}
-            >
-              <RefreshCw size={16} className={repairingAssetDependencies ? 'animate-spin' : ''} />
-              <span className="hidden sm:inline">
-                {repairingAssetDependencies ? 'Corrigindo Dependências...' : 'Corrigir Dependências'}
-              </span>
-              <span className="sm:hidden">
-                {repairingAssetDependencies ? 'Corrigindo...' : 'Corrigir'}
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="gap-2 flex-1 sm:flex-none"
-              onClick={handleCleanupOrphanAssetReferences}
-              disabled={cleaningOrphanAssetReferences || products.length === 0}
-            >
-              <AlertTriangle size={16} className={cleaningOrphanAssetReferences ? 'animate-pulse' : ''} />
-              <span className="hidden sm:inline">
-                {cleaningOrphanAssetReferences ? 'Limpando Órfãs...' : 'Limpar Órfãs'}
-              </span>
-              <span className="sm:hidden">
-                {cleaningOrphanAssetReferences ? 'Limpando...' : 'Órfãs'}
-              </span>
-            </Button>
+            {showHiddenMaintenanceButtons && (
+              <>
+                <Button
+                  variant="outline"
+                  className="gap-2 flex-1 sm:flex-none"
+                  onClick={handleRepairAssetDependencies}
+                  disabled={repairingAssetDependencies || products.length === 0}
+                >
+                  <RefreshCw size={16} className={repairingAssetDependencies ? 'animate-spin' : ''} />
+                  <span className="hidden sm:inline">
+                    {repairingAssetDependencies ? 'Corrigindo Dependências...' : 'Corrigir Dependências'}
+                  </span>
+                  <span className="sm:hidden">
+                    {repairingAssetDependencies ? 'Corrigindo...' : 'Corrigir'}
+                  </span>
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2 flex-1 sm:flex-none"
+                  onClick={handleCleanupOrphanAssetReferences}
+                  disabled={cleaningOrphanAssetReferences || products.length === 0}
+                >
+                  <AlertTriangle size={16} className={cleaningOrphanAssetReferences ? 'animate-pulse' : ''} />
+                  <span className="hidden sm:inline">
+                    {cleaningOrphanAssetReferences ? 'Limpando Órfãs...' : 'Limpar Órfãs'}
+                  </span>
+                  <span className="sm:hidden">
+                    {cleaningOrphanAssetReferences ? 'Limpando...' : 'Órfãs'}
+                  </span>
+                </Button>
+              </>
+            )}
             <div className="relative" ref={columnDropdownRef}>
               <Button
                 variant="outline"
@@ -2999,7 +3028,7 @@ const AdminProducts = () => {
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-x-auto dark:bg-gray-900 dark:border-gray-800 custom-scrollbar w-full max-w-full">
+      <HorizontalDragScrollArea className="bg-white rounded-xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 custom-scrollbar w-full max-w-full">
         <table className="w-full min-w-[1200px]">
           <thead className="bg-gray-50 text-left dark:bg-gray-950">
             <tr>
@@ -3205,7 +3234,7 @@ const AdminProducts = () => {
           )}
         </tbody>
         </table>
-      </div>
+      </HorizontalDragScrollArea>
 
       {/* Modal */}
       {isModalOpen && (
@@ -3277,29 +3306,31 @@ const AdminProducts = () => {
 
                 {/* Content */}
                 <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-900 relative">
-                    <div className="p-8 pb-0 max-w-7xl mx-auto flex justify-start items-center">
-                        {/* Active Status Toggle */}
-                        <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800 self-start">
-                            <div className="relative inline-flex items-center cursor-pointer">
-                              <input 
-                                type="checkbox" 
-                                id="is_active_toggle"
-                                className="sr-only peer"
-                                checked={formData.is_active}
-                                onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
-                              />
-                              <label htmlFor="is_active_toggle" className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500 cursor-pointer dark:bg-gray-800 dark:after:bg-gray-100 dark:after:border-gray-700"></label>
-                            </div>
-                            <div className="flex flex-col">
-                                <span className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                                    {formData.is_active ? 'Ativo' : 'Inativo'}
-                                </span>
-                                <span className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
-                                    {formData.is_active ? 'Visível na loja.' : 'Oculto na loja.'}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
+                    {activeTab === 'general' && (
+                      <div className="p-8 pb-0 max-w-7xl mx-auto flex justify-start items-center">
+                          {/* Active Status Toggle */}
+                          <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800 self-start">
+                              <div className="relative inline-flex items-center cursor-pointer">
+                                <input 
+                                  type="checkbox" 
+                                  id="is_active_toggle"
+                                  className="sr-only peer"
+                                  checked={formData.is_active}
+                                  onChange={(e) => setFormData({...formData, is_active: e.target.checked})}
+                                />
+                                <label htmlFor="is_active_toggle" className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500 cursor-pointer dark:bg-gray-800 dark:after:bg-gray-100 dark:after:border-gray-700"></label>
+                              </div>
+                              <div className="flex flex-col">
+                                  <span className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                                      {formData.is_active ? 'Ativo' : 'Inativo'}
+                                  </span>
+                                  <span className="text-[10px] text-gray-500 dark:text-gray-400 leading-tight">
+                                      {formData.is_active ? 'Visível na loja.' : 'Oculto na loja.'}
+                                  </span>
+                              </div>
+                          </div>
+                      </div>
+                    )}
                     <form onSubmit={handleSubmit} className="flex flex-col xl:flex-row p-8 pt-4 pb-24 gap-8 mx-auto max-w-7xl">
                         
                         <div className="flex-1 space-y-8 min-w-0">

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Play, Star, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Star, Volume2, VolumeX, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { formatCurrency } from '@/lib/utils';
@@ -177,7 +177,11 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       controls: autoplay ? '0' : '1',
       modestbranding: '1',
       playsinline: '1',
-      enablejsapi: '0'
+      enablejsapi: '0',
+      fs: '0',
+      disablekb: '1',
+      iv_load_policy: '3',
+      cc_load_policy: '0'
     });
     if (autoplay) {
       query.set('autoplay', '1');
@@ -1275,20 +1279,13 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                       referrerPolicy="strict-origin-when-cross-origin"
                     />
                   ) : hasRectangleYouTube ? (
-                    <>
-                      <img
-                        src={resolvedEntryImage || youtubeThumbnailUrl}
-                        alt={entry.alt || labelText || 'Prévia do vídeo'}
-                        className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
-                        draggable={false}
-                        loading="lazy"
-                      />
-                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/10">
-                        <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-black/70 text-white shadow-lg backdrop-blur-sm">
-                          <Play className="h-6 w-6 fill-current" />
-                        </span>
-                      </span>
-                    </>
+                    <img
+                      src={resolvedEntryImage || youtubeThumbnailUrl}
+                      alt={entry.alt || labelText || 'Prévia do vídeo'}
+                      className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
+                      draggable={false}
+                      loading="lazy"
+                    />
                   ) : (
                     depthEffectEnabled ? (
                       <ShowcaseDepthImageEffect

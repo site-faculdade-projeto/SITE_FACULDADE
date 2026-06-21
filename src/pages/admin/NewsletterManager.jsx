@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Mail, Users, Send, CheckCircle, AlertCircle, Loader2, Edit2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -322,7 +323,7 @@ const NewsletterManager = () => {
               />
             </div>
           </div>
-          <div className="overflow-x-auto">
+          <HorizontalDragScrollArea>
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-100 dark:bg-gray-950 dark:border-gray-800">
                 <tr>
@@ -381,7 +382,7 @@ const NewsletterManager = () => {
                 )}
               </tbody>
             </table>
-          </div>
+          </HorizontalDragScrollArea>
           <div className="p-4 border-t border-gray-100 bg-gray-50 text-xs text-gray-500 flex justify-between items-center dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
             <span>{selectedSubscribers.length} assinantes selecionados de {subscribers.length} totais.</span>
             {selectedSubscribers.length < subscribers.length && (
@@ -394,7 +395,7 @@ const NewsletterManager = () => {
       )}
       {activeTab === 'history' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
-          <div className="overflow-x-auto">
+          <HorizontalDragScrollArea>
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-100 dark:bg-gray-950 dark:border-gray-800">
                   <tr>
@@ -465,7 +466,7 @@ const NewsletterManager = () => {
                   )}
                 </tbody>
             </table>
-          </div>
+          </HorizontalDragScrollArea>
         </div>
       )}
     </div>

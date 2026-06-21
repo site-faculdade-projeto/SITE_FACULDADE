@@ -6,6 +6,7 @@ import {
   CheckCircle, XCircle, AlertTriangle, FileText, Info
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import { useToast } from '@/components/ui/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -166,7 +167,7 @@ const AdminOrders = () => {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto custom-scrollbar w-full max-w-full dark:bg-gray-900 dark:border-gray-800">
+      <HorizontalDragScrollArea className="bg-white rounded-2xl shadow-sm border border-gray-100 custom-scrollbar w-full max-w-full dark:bg-gray-900 dark:border-gray-800">
         <table className="w-full min-w-[800px] text-left">
           <thead className="bg-gray-50 text-gray-500 text-xs uppercase font-bold dark:bg-gray-950 dark:text-gray-400">
             <tr>
@@ -220,7 +221,7 @@ const AdminOrders = () => {
             )}
           </tbody>
         </table>
-      </div>
+      </HorizontalDragScrollArea>
 
       {/* Details Modal */}
       <AnimatePresence>
