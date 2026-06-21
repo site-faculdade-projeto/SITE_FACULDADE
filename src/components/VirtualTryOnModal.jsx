@@ -11,6 +11,8 @@ import {
   Image as ImageIcon,
   Info,
   Loader2,
+  Maximize2,
+  Minimize2,
   Package,
   RefreshCcw,
   ShoppingCart,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { Button } from '@/components/ui/button';
+import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 import { DEFAULT_COLORS, IMAGE_MODE, MODEL_PATH, TARGET_META, VIDEO_MODE, WASM_PATH } from '@/engine/virtualTryOn/constants';
 import { detectGraphicsCapabilities, getActiveTargets, normalizeHex, smoothLandmarks } from '@/engine/virtualTryOn/detection';
 import { FINISH_OPTIONS } from '@/engine/virtualTryOn/finishPresets';
@@ -383,6 +386,7 @@ const VirtualTryOnModal = ({
   }), [defaultVirtualTryOnSettings, settings?.virtualTryOnSettings]);
 
   const selectionBorderColor = mergedDefaultVirtualTryOnSettings.selectionBorderColor || '#f2c14e';
+  const isMobileViewport = useResponsiveViewport(1023);
 
   const [isCompareEnabled, setIsCompareEnabled] = useState(true);
   const [isLiveCalibrationOpen, setIsLiveCalibrationOpen] = useState(false);
@@ -395,6 +399,10 @@ const VirtualTryOnModal = ({
   const [isDraggingCompare, setIsDraggingCompare] = useState(false);
   const [desktopSidebarWidth, setDesktopSidebarWidth] = useState(550);
   const [isDraggingDesktopSplit, setIsDraggingDesktopSplit] = useState(false);
+  const [mobileControlsHeight, setMobileControlsHeight] = useState(44);
+  const [isDraggingMobileSplit, setIsDraggingMobileSplit] = useState(false);
+  const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const [isCanvasHidden, setIsCanvasHidden] = useState(false);
   const [buyButtonFxKey, setBuyButtonFxKey] = useState(0);
   const [isBuyButtonFeedbackActive, setIsBuyButtonFeedbackActive] = useState(false);
   const [flyingBuyProducts, setFlyingBuyProducts] = useState([]);
@@ -449,6 +457,8 @@ const VirtualTryOnModal = ({
   const dragScrollStateRef = useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressClickAfterDragRef = useRef(false);
   const desktopSplitDragRef = useRef({ startX: 0, startWidth: 550 });
+  const mobileSplitDragRef = useRef({ startY: 0, startHeight: 44 });
+  const lastVisibleMobileControlsHeightRef = useRef(44);
   const liveCalibrationDragRef = useRef({ startX: 0, startY: 0 });
   const liveCalibrationResizeRef = useRef({ startX: 0, startY: 0 });
   const liveCalibrationResizeDirectionRef = useRef(null);
@@ -1112,7 +1122,7 @@ const VirtualTryOnModal = ({
             setError('');
             await renderEffectFrame(video, rawLandmarks, width, height, 0.82, 'video');
           } else {
-            setError('Nenhum rosto foi encontrado no quadro atual da camera.');
+            setError('Nenhum rosto foi encontrado no quadro atual da câmera.');
           }
         }
       } catch (err) {
@@ -1191,6 +1201,67 @@ const VirtualTryOnModal = ({
     hasUserAdjustedDesktopSplitRef.current = true;
     setIsDraggingDesktopSplit(true);
   }, [desktopSidebarWidth]);
+
+  const clampMobileControlsHeight = useCallback((value) => {
+    const container = desktopSplitContainerRef.current;
+    if (!container) return Math.min(68, Math.max(18, Math.round(value)));
+
+    const containerRect = container.getBoundingClientRect();
+    const minPreviewHeight = 220;
+    const minControlsHeight = 150;
+    const dividerHeight = 40;
+    const maxControlsPercent = ((containerRect.height - minPreviewHeight - dividerHeight) / Math.max(containerRect.height, 1)) * 100;
+    const minControlsPercent = (minControlsHeight / Math.max(containerRect.height, 1)) * 100;
+
+    return Math.min(
+      Math.max(Math.round(maxControlsPercent), 18),
+      Math.max(Math.round(minControlsPercent), Math.min(68, Math.max(18, Math.round(value))))
+    );
+  }, []);
+
+  const handleMobileSplitDrag = useCallback((clientY) => {
+    const container = desktopSplitContainerRef.current;
+    if (!container) return;
+
+    const deltaY = clientY - mobileSplitDragRef.current.startY;
+    const containerHeight = Math.max(container.getBoundingClientRect().height, 1);
+    const maxControlsPercent = clampMobileControlsHeight(100);
+    const nextHeight = mobileSplitDragRef.current.startHeight - ((deltaY / containerHeight) * 100);
+
+    const fullscreenThresholdPercent = Math.max(8, Math.round((90 / containerHeight) * 100));
+    if (nextHeight <= fullscreenThresholdPercent) {
+      setMobileControlsHeight(clampMobileControlsHeight(nextHeight));
+      setIsDraggingMobileSplit(false);
+      setIsCanvasHidden(false);
+      setIsCanvasFullscreen(true);
+      return;
+    }
+
+    const hideCanvasThresholdPercent = maxControlsPercent + Math.max(8, Math.round((70 / containerHeight) * 100));
+    if (nextHeight >= hideCanvasThresholdPercent) {
+      const clampedHeight = clampMobileControlsHeight(nextHeight);
+      lastVisibleMobileControlsHeightRef.current = clampedHeight;
+      setMobileControlsHeight(clampedHeight);
+      setIsDraggingMobileSplit(false);
+      setIsCanvasFullscreen(false);
+      setIsCanvasHidden(true);
+      return;
+    }
+
+    const clampedHeight = clampMobileControlsHeight(nextHeight);
+    lastVisibleMobileControlsHeightRef.current = clampedHeight;
+    setMobileControlsHeight(clampedHeight);
+  }, [clampMobileControlsHeight]);
+
+  const startMobileSplitDrag = useCallback((clientY) => {
+    mobileSplitDragRef.current = {
+      startY: clientY,
+      startHeight: mobileControlsHeight
+    };
+    setIsCanvasFullscreen(false);
+    setIsCanvasHidden(false);
+    setIsDraggingMobileSplit(true);
+  }, [mobileControlsHeight]);
 
   const handleReplaceImage = useCallback(() => {
     if (imageUrl?.startsWith('blob:')) URL.revokeObjectURL(imageUrl);
@@ -1382,13 +1453,14 @@ const VirtualTryOnModal = ({
   const renderHorizontalRail = useCallback((railKey, containerRef, railClassName, children, wrapperClassName = '') => {
     const railUi = horizontalRailUi[railKey] || { canScroll: false, canScrollLeft: false, canScrollRight: false };
     const railInsetClass = `${railUi.canScrollLeft ? 'pl-10' : ''} ${railUi.canScrollRight ? 'pr-10' : ''}`.trim();
+    const railNavButtonClassName = 'absolute top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-md backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95 touch-manipulation sm:h-8 sm:w-8';
     return (
       <div className={`relative ${wrapperClassName}`}>
         {railUi.canScrollLeft ? (
           <button
             type="button"
             onClick={() => scrollHorizontalRail(containerRef, -1)}
-            className="absolute left-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+            className={`${railNavButtonClassName} left-1`}
             aria-label="Rolar para a esquerda"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -1406,7 +1478,7 @@ const VirtualTryOnModal = ({
           <button
             type="button"
             onClick={() => scrollHorizontalRail(containerRef, 1)}
-            className="absolute right-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+            className={`${railNavButtonClassName} right-1`}
             aria-label="Rolar para a direita"
           >
             <ChevronRight className="h-4 w-4" />
@@ -1536,6 +1608,51 @@ const VirtualTryOnModal = ({
       document.body.style.userSelect = '';
     };
   }, [handleDesktopSplitDrag, isDraggingDesktopSplit]);
+
+  useEffect(() => {
+    if (!isDraggingMobileSplit) return undefined;
+
+    const handleMouseMove = (event) => handleMobileSplitDrag(event.clientY);
+    const handleTouchMove = (event) => {
+      if (event.touches[0]) handleMobileSplitDrag(event.touches[0].clientY);
+    };
+    const stopDrag = () => setIsDraggingMobileSplit(false);
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopDrag);
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', stopDrag);
+
+    document.body.style.cursor = 'ns-resize';
+    document.body.style.userSelect = 'none';
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopDrag);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', stopDrag);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [handleMobileSplitDrag, isDraggingMobileSplit]);
+
+  useEffect(() => {
+    if (!isCanvasFullscreen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsCanvasFullscreen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [isCanvasFullscreen]);
 
   useEffect(() => {
     if (!isDraggingLiveCalibration) return undefined;
@@ -1961,7 +2078,7 @@ const VirtualTryOnModal = ({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-2 right-2 lg:top-4 lg:right-4 z-30 w-11 h-11 rounded-full bg-white lg:bg-[#b01362] text-gray-800 lg:text-white flex items-center justify-center shadow-lg"
+          className={`${isCanvasFullscreen ? 'hidden' : 'flex'} absolute top-2 right-2 lg:top-4 lg:right-4 z-30 w-11 h-11 rounded-full bg-white lg:bg-[#b01362] text-gray-800 lg:text-white items-center justify-center shadow-lg`}
         >
           <X className="w-5 h-5" />
         </button>
@@ -1969,10 +2086,33 @@ const VirtualTryOnModal = ({
         <div
           ref={desktopSplitContainerRef}
           className="flex-1 flex flex-col lg:flex-row items-stretch justify-center gap-0 lg:gap-0 lg:pt-4 lg:px-4 h-full overflow-hidden"
-          style={{ '--virtual-try-on-sidebar-width': `${desktopSidebarWidth}px` }}
+          style={{
+            '--virtual-try-on-sidebar-width': `${desktopSidebarWidth}px`,
+            '--virtual-try-on-mobile-controls-height': `${mobileControlsHeight}%`
+          }}
         >
           {/* Camera/Image Area */}
-          <div className="w-full lg:flex-1 lg:min-w-0 h-[55vh] lg:h-full bg-black lg:rounded-sm overflow-hidden relative shrink-0">
+          <div
+            className={`${isCanvasHidden && isMobileViewport ? 'hidden' : ''} ${isCanvasFullscreen ? 'fixed inset-0 z-40 h-screen w-screen rounded-none' : 'w-full lg:flex-1 lg:min-w-0 shrink-0 lg:rounded-sm'} bg-black overflow-hidden relative`}
+            style={isMobileViewport && !isCanvasFullscreen ? {
+              height: `calc(100% - var(--virtual-try-on-mobile-controls-height) - 24px)`
+            } : undefined}
+          >
+            {isCanvasFullscreen && (
+              <div className="absolute top-4 right-4 z-30">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setIsCanvasFullscreen(false)}
+                  className="h-10 w-10 rounded-full border border-white/20 bg-black/35 text-white/85 shadow-sm backdrop-blur-sm hover:bg-black/50 hover:text-white"
+                  title="Sair da tela cheia"
+                  aria-label="Sair da tela cheia"
+                >
+                  <Minimize2 className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
             <div ref={compareContainerRef} className="relative w-full h-full">
               {(sourceMode === 'photo' && !imageUrl) ? (
                 !hasAcceptedConsent ? (
@@ -2214,6 +2354,17 @@ const VirtualTryOnModal = ({
                   )}
 
                   <div className="absolute right-4 bottom-8 lg:bottom-4 flex flex-col gap-3 z-10">
+                    {!isCanvasFullscreen && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCanvasFullscreen(true)}
+                        className="w-10 h-10 rounded-full shadow flex items-center justify-center transition-colors bg-white text-gray-700"
+                        title="Ver canvas em tela cheia"
+                        aria-label="Ver canvas em tela cheia"
+                      >
+                        <Maximize2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       ref={liveCalibrationToggleButtonRef}
                       type="button"
@@ -2246,11 +2397,6 @@ const VirtualTryOnModal = ({
                     >
                       <RefreshCcw className="w-4 h-4" />
                     </button>
-                  </div>
-                  
-                  {/* Chevron Down for Mobile Drawer handle effect */}
-                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-20 lg:hidden w-10 h-10 bg-white rounded-full border border-gray-200 flex items-center justify-center shadow-sm">
-                    <ChevronDown className="w-5 h-5 text-gray-600" />
                   </div>
                 </>
               )}
@@ -2289,34 +2435,77 @@ const VirtualTryOnModal = ({
             />
           </div>
 
-          <div
-            className={`hidden lg:flex relative w-4 shrink-0 items-center justify-center ${isDraggingDesktopSplit ? 'cursor-ew-resize' : 'cursor-ew-resize'}`}
-            onMouseDown={(event) => {
-              event.preventDefault();
-              startDesktopSplitDrag(event.clientX);
-            }}
-            onTouchStart={(event) => {
-              if (!event.touches[0]) return;
-              startDesktopSplitDrag(event.touches[0].clientX);
-            }}
-            aria-hidden="true"
-          >
-            <div className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 bg-gray-300" />
-            <div className="relative z-10 flex h-16 w-3 items-center justify-center rounded-full border border-gray-300 bg-white shadow-sm">
-              <div className="h-8 w-[3px] rounded-full bg-gray-400" />
+          {!isCanvasFullscreen && !isCanvasHidden && (
+            <div
+              className={`flex lg:hidden relative h-6 shrink-0 items-center justify-center ${isDraggingMobileSplit ? 'cursor-ns-resize' : 'cursor-ns-resize'}`}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                startMobileSplitDrag(event.clientY);
+              }}
+              onTouchStart={(event) => {
+                if (!event.touches[0]) return;
+                startMobileSplitDrag(event.touches[0].clientY);
+              }}
+              aria-hidden="true"
+            >
+              <div className="absolute inset-x-6 top-1/2 h-px -translate-y-1/2 bg-gray-300" />
+              <div className="relative z-10 flex h-3 w-16 items-center justify-center rounded-full border border-gray-300 bg-white shadow-sm">
+                <div className="h-[3px] w-8 rounded-full bg-gray-400" />
+              </div>
             </div>
-          </div>
+          )}
+
+          {!isCanvasFullscreen && (
+            <div
+              className={`hidden lg:flex relative w-4 shrink-0 items-center justify-center ${isDraggingDesktopSplit ? 'cursor-ew-resize' : 'cursor-ew-resize'}`}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                startDesktopSplitDrag(event.clientX);
+              }}
+              onTouchStart={(event) => {
+                if (!event.touches[0]) return;
+                startDesktopSplitDrag(event.touches[0].clientX);
+              }}
+              aria-hidden="true"
+            >
+              <div className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 bg-gray-300" />
+              <div className="relative z-10 flex h-16 w-3 items-center justify-center rounded-full border border-gray-300 bg-white shadow-sm">
+                <div className="h-8 w-[3px] rounded-full bg-gray-400" />
+              </div>
+            </div>
+          )}
 
           {/* Controls Area */}
-          <div
-            className="w-full lg:w-[var(--virtual-try-on-sidebar-width)] lg:basis-[var(--virtual-try-on-sidebar-width)] lg:flex-none lg:h-full flex-1 min-h-0 flex flex-col bg-[#ececef] lg:bg-transparent pt-4 lg:pt-0 shrink-0"
-          >
+          {!isCanvasFullscreen && (
+            <div
+              className="w-full lg:w-[var(--virtual-try-on-sidebar-width)] lg:basis-[var(--virtual-try-on-sidebar-width)] lg:flex-none lg:h-full min-h-0 flex flex-col bg-[#ececef] lg:bg-transparent pt-4 lg:pt-0 shrink-0"
+              style={isMobileViewport ? {
+                height: isCanvasHidden ? '100%' : 'var(--virtual-try-on-mobile-controls-height)'
+              } : undefined}
+            >
             <div className="h-11 flex items-center gap-3 px-4 lg:px-0 text-gray-900 shrink-0">
               <button type="button" onClick={onClose} className="w-8 h-8 flex items-center justify-center">
                 <ArrowLeft className="w-6 h-6" />
               </button>
               <span className="font-medium text-[18px]">Voltar</span>
             </div>
+
+            {isCanvasHidden && isMobileViewport && (
+              <div className="px-4 pb-3 lg:hidden">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setIsCanvasHidden(false);
+                    setMobileControlsHeight(clampMobileControlsHeight(lastVisibleMobileControlsHeightRef.current || 44));
+                  }}
+                  className="w-full rounded-xl border-[#d9a1be] bg-white text-[#a51b64] hover:bg-[#fff3f8]"
+                >
+                  <ImageIcon className="w-4 h-4 mr-2" />
+                  Mostrar visualização
+                </Button>
+              </div>
+            )}
 
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 lg:px-0 flex flex-col gap-4 lg:gap-6 pb-6 lg:pb-0 lg:pt-8">
               <section className="rounded-md border bg-[#ececef] p-2.5 lg:w-full" style={{ borderColor: PINK }}>
@@ -2607,7 +2796,8 @@ const VirtualTryOnModal = ({
                 )}
               </section>
             </div>
-          </div>
+            </div>
+          )}
         </div>
 
         {(error || cameraPermissionError) && (
