@@ -2,12 +2,42 @@ param(
   [string]$MySqlHost = "127.0.0.1",
   [int]$MySqlPort = 3306,
   [string]$MySqlUser = "root",
-  [string]$MySqlPassword = "",
+  [System.Security.SecureString]$MySqlSecret,
   [string]$DatabaseName = "u773840637_BelAmori_DB",
   [string]$DumpPath = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+function Convert-SecureStringToPlainText {
+  param(
+    [Parameter(Mandatory)]
+    [System.Security.SecureString]$Value
+  )
+
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+  try {
+    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+  }
+  finally {
+    if ($bstr -ne [IntPtr]::Zero) {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+  }
+}
+
+function Resolve-MySqlCliPassword {
+  param(
+    [string]$Prompt
+  )
+
+  if ($null -ne $MySqlSecret) {
+    return Convert-SecureStringToPlainText -Value $MySqlSecret
+  }
+
+  $secureSecret = Read-Host $Prompt -AsSecureString
+  return Convert-SecureStringToPlainText -Value $secureSecret
+}
 
 function Find-MySqlExe {
   $candidates = @(
@@ -38,9 +68,7 @@ if (-not (Test-Path $DumpPath)) {
   throw "Arquivo SQL nao encontrado em: $DumpPath"
 }
 
-if ([string]::IsNullOrWhiteSpace($MySqlPassword)) {
-  $MySqlPassword = Read-Host "Digite a senha do MySQL/MariaDB local"
-}
+$mysqlCliPassword = Resolve-MySqlCliPassword -Prompt "Digite a senha do MySQL/MariaDB local"
 
 $mysqlExe = Find-MySqlExe
 $tempSql = Join-Path $env:TEMP "sitebibimix-import-$(Get-Date -Format 'yyyyMMdd-HHmmss').sql"
@@ -59,12 +87,12 @@ Write-Host "Importando dump para o banco:" $DatabaseName
 Write-Host "Arquivo:" $DumpPath
 
 $mysqlArgs = @(
-  "--host=$MySqlHost",
-  "--port=$MySqlPort",
-  "--user=$MySqlUser",
+  ('--host={0}' -f $MySqlHost),
+  ('--port={0}' -f $MySqlPort),
+  ('--user={0}' -f $MySqlUser),
   "--default-character-set=utf8mb4",
   "--binary-mode=1",
-  "--password=$MySqlPassword"
+  ('--password={0}' -f $mysqlCliPassword)
 )
 
 try {

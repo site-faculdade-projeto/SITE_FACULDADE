@@ -2,12 +2,42 @@ param(
   [string]$MySqlHost = "127.0.0.1",
   [int]$MySqlPort = 3306,
   [string]$MySqlUser = "bibimix_app",
-  [string]$MySqlPassword = "",
+  [System.Security.SecureString]$MySqlSecret,
   [string]$DatabaseName = "bibimix_db",
   [string]$DumpPath = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+function Convert-SecureStringToPlainText {
+  param(
+    [Parameter(Mandatory)]
+    [System.Security.SecureString]$Value
+  )
+
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+  try {
+    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+  }
+  finally {
+    if ($bstr -ne [IntPtr]::Zero) {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+  }
+}
+
+function Resolve-MySqlCliPassword {
+  param(
+    [string]$Prompt
+  )
+
+  if ($null -ne $MySqlSecret) {
+    return Convert-SecureStringToPlainText -Value $MySqlSecret
+  }
+
+  $secureSecret = Read-Host $Prompt -AsSecureString
+  return Convert-SecureStringToPlainText -Value $secureSecret
+}
 
 function Find-Exe($commandName, $fallbacks) {
   $detected = Get-Command $commandName -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue
@@ -28,9 +58,7 @@ if (-not (Test-Path $DumpPath)) {
   throw "Dump nao encontrado em: $DumpPath"
 }
 
-if ([string]::IsNullOrWhiteSpace($MySqlPassword)) {
-  $MySqlPassword = Read-Host "Digite a senha do MySQL local"
-}
+$mysqlCliPassword = Resolve-MySqlCliPassword -Prompt "Digite a senha do MySQL local"
 
 $mysqlExe = Find-Exe "mysql" @(
   "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe",
@@ -48,8 +76,31 @@ $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $backupPath = Join-Path $PSScriptRoot "bibimix_db-backup-before-import-$timestamp.sql"
 $tempSql = Join-Path $env:TEMP "bibimix-import-data-only-$timestamp.sql"
 
+$mysqldumpArgs = @(
+  ('--host={0}' -f $MySqlHost),
+  ('--port={0}' -f $MySqlPort),
+  ('--user={0}' -f $MySqlUser),
+  ('--password={0}' -f $mysqlCliPassword),
+  "--no-tablespaces",
+  "--skip-lock-tables",
+  "--single-transaction",
+  "--default-character-set=utf8mb4",
+  $DatabaseName
+)
+
+$mysqlArgs = @(
+  "--force",
+  ('--host={0}' -f $MySqlHost),
+  ('--port={0}' -f $MySqlPort),
+  ('--user={0}' -f $MySqlUser),
+  ('--password={0}' -f $mysqlCliPassword),
+  "--default-character-set=utf8mb4",
+  ('--database={0}' -f $DatabaseName),
+  "--binary-mode=1"
+)
+
 Write-Host "Gerando backup em:" $backupPath
-& $mysqldumpExe --host=$MySqlHost --port=$MySqlPort --user=$MySqlUser --password=$MySqlPassword --no-tablespaces --skip-lock-tables --single-transaction --default-character-set=utf8mb4 $DatabaseName > $backupPath
+& $mysqldumpExe @mysqldumpArgs > $backupPath
 if ($LASTEXITCODE -ne 0) {
   throw "Falha ao gerar backup do banco atual."
 }
@@ -65,15 +116,20 @@ $transformed = "SET FOREIGN_KEY_CHECKS=0;`r`n`r`n" + $transformed + "`r`n`r`nSET
 
 [System.IO.File]::WriteAllText($tempSql, $transformed, [System.Text.UTF8Encoding]::new($false))
 
-Write-Host "Importando dados do dump para:" $DatabaseName
-Get-Content -Path $tempSql -Raw | & $mysqlExe --force --host=$MySqlHost --port=$MySqlPort --user=$MySqlUser --password=$MySqlPassword --default-character-set=utf8mb4 --database=$DatabaseName --binary-mode=1
-if ($LASTEXITCODE -ne 0) {
-  throw "Importacao falhou. Backup disponivel em: $backupPath"
+try {
+  Write-Host "Importando dados do dump para:" $DatabaseName
+  Get-Content -Path $tempSql -Raw | & $mysqlExe @mysqlArgs
+  if ($LASTEXITCODE -ne 0) {
+    throw "Importacao falhou. Backup disponivel em: $backupPath"
+  }
+
+  Write-Host ""
+  Write-Host "Importacao concluida com sucesso." -ForegroundColor Green
+  Write-Host "Banco atualizado:" $DatabaseName
+  Write-Host "Backup salvo em:" $backupPath
 }
-
-Remove-Item $tempSql -Force
-
-Write-Host ""
-Write-Host "Importacao concluida com sucesso." -ForegroundColor Green
-Write-Host "Banco atualizado:" $DatabaseName
-Write-Host "Backup salvo em:" $backupPath
+finally {
+  if (Test-Path $tempSql) {
+    Remove-Item $tempSql -Force
+  }
+}

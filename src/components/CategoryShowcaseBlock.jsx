@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Star, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Play, Star, Volume2, VolumeX, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { formatCurrency } from '@/lib/utils';
@@ -762,24 +762,33 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const roundPreviewEnabled = isRectangleCardLayout && roundImageLinks?.previewOnScrollEnabled !== false;
   const roundPreviewMuted = true;
   useEffect(() => {
-    if (!isRectangleCardLayout || !roundPreviewEnabled) {
+    if (!isRectangleCardLayout || !roundPreviewEnabled || activeRoundFullVideoId) {
       setStableRoundYouTubePreviewEntryId('');
       return undefined;
     }
-    if (isRoundPreviewDragging || isRoundWindowTransitioning || !centeredRoundEntryId) {
+    if (
+      isRoundPreviewDragging
+      || isRoundWindowTransitioning
+      || !centeredRoundEntryId
+      || visibleRoundVideoIds[centeredRoundEntryId] !== true
+    ) {
       setStableRoundYouTubePreviewEntryId('');
       return undefined;
     }
     const timeoutId = window.setTimeout(() => {
-      setStableRoundYouTubePreviewEntryId(centeredRoundEntryId);
-    }, 220);
+      setStableRoundYouTubePreviewEntryId((current) => (
+        current === centeredRoundEntryId ? current : centeredRoundEntryId
+      ));
+    }, 420);
     return () => window.clearTimeout(timeoutId);
   }, [
     isRectangleCardLayout,
     roundPreviewEnabled,
-    centeredRoundEntryId,
+    activeRoundFullVideoId,
     isRoundPreviewDragging,
-    isRoundWindowTransitioning
+    isRoundWindowTransitioning,
+    centeredRoundEntryId,
+    visibleRoundVideoIds
   ]);
   const activeRoundEntry = useMemo(
     () => roundItems.find((entry) => String(entry.id) === String(activeRoundFullVideoId)) || null,
@@ -1168,16 +1177,18 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           const hasRectanglePlayableMedia = hasRectangleVideo || hasRectangleYouTube;
           const isFullVideoPlaying = hasRectanglePlayableMedia && activeRoundFullVideoId === entry.id;
           const shouldPlayYouTubePreview = hasRectangleYouTube
-            && !isFullVideoPlaying
             && roundPreviewEnabled
+            && !isFullVideoPlaying
+            && visibleRoundVideoIds[String(entry.id)] === true
             && String(entry.id) === stableRoundYouTubePreviewEntryId;
           const previewProduct = roundPreviewProductById[String(entry.id)];
-          const youtubeEmbedUrl = hasRectangleYouTube
+          const youtubeEmbedUrl = shouldPlayYouTubePreview
             ? toYouTubeEmbedUrl({
               videoId: youtubeVideoId,
-              autoplay: shouldPlayYouTubePreview,
-              muted: shouldPlayYouTubePreview ? roundPreviewMuted : false,
-              startAt: shouldPlayYouTubePreview ? roundVideoPreviewStart : 0
+              autoplay: true,
+              muted: roundPreviewMuted,
+              startAt: roundVideoPreviewStart,
+              endAt: roundVideoPreviewStart + roundVideoPreviewDuration
             })
             : '';
           const youtubeThumbnailUrl = hasRectangleYouTube ? toYouTubeThumbnailUrl(youtubeVideoId) : '';
@@ -1259,18 +1270,25 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                       src={youtubeEmbedUrl}
                       title={entry.alt || labelText || 'Vídeo do YouTube'}
                       className={`h-full w-full ${roundCardCornerRadiusClass} pointer-events-none select-none scale-y-[1.04] origin-center`}
-                      loading="lazy"
+                      loading="eager"
                       allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                       referrerPolicy="strict-origin-when-cross-origin"
                     />
                   ) : hasRectangleYouTube ? (
-                    <img
-                      src={resolvedEntryImage || youtubeThumbnailUrl}
-                      alt={entry.alt || labelText || 'Prévia do vídeo'}
-                      className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
-                      draggable={false}
-                      loading="lazy"
-                    />
+                    <>
+                      <img
+                        src={resolvedEntryImage || youtubeThumbnailUrl}
+                        alt={entry.alt || labelText || 'Prévia do vídeo'}
+                        className={`h-full w-full ${roundCardCornerRadiusClass} ${roundImageObjectClass}`}
+                        draggable={false}
+                        loading="lazy"
+                      />
+                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/10">
+                        <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-black/70 text-white shadow-lg backdrop-blur-sm">
+                          <Play className="h-6 w-6 fill-current" />
+                        </span>
+                      </span>
+                    </>
                   ) : (
                     depthEffectEnabled ? (
                       <ShowcaseDepthImageEffect

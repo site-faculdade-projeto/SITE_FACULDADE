@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   Camera,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Gift,
   Image as ImageIcon,
   Info,
@@ -28,8 +30,20 @@ import { LayeredMakeupRenderer } from '@/engine/virtualTryOn/renderer';
 import { useData } from '@/context/DataContext';
 
 const PINK = '#d61a77';
-const SELECTION_GOLD = '#f2c14e';
-const SELECTION_GOLD_TEXT = '#9a6a00';
+
+const hexToRgba = (hex, alpha) => {
+  let c;
+  if (/^#([A-Fa-f0-9]{3}){1,2}$/.test(hex)) {
+    c = hex.substring(1).split('');
+    if (c.length === 3) {
+      c = [c[0], c[0], c[1], c[1], c[2], c[2]];
+    }
+    c = '0x' + c.join('');
+    return 'rgba(' + [(c >> 16) & 255, (c >> 8) & 255, c & 255].join(',') + ',' + alpha + ')';
+  }
+  return `rgba(242, 193, 78, ${alpha})`;
+};
+
 const BagPlusIcon = ({ className, style }) => (
   <svg
     viewBox="0 0 24 24"
@@ -368,13 +382,14 @@ const VirtualTryOnModal = ({
     ...(settings?.virtualTryOnSettings || {})
   }), [defaultVirtualTryOnSettings, settings?.virtualTryOnSettings]);
 
+  const selectionBorderColor = mergedDefaultVirtualTryOnSettings.selectionBorderColor || '#f2c14e';
+
   const [isCompareEnabled, setIsCompareEnabled] = useState(true);
   const [isLiveCalibrationOpen, setIsLiveCalibrationOpen] = useState(false);
   const [isDraggingLiveCalibration, setIsDraggingLiveCalibration] = useState(false);
   const [isResizingLiveCalibration, setIsResizingLiveCalibration] = useState(false);
   const [liveCalibrationPanelOffset, setLiveCalibrationPanelOffset] = useState({ x: 0, y: 0 });
   const [liveCalibrationPanelSize, setLiveCalibrationPanelSize] = useState({ width: 360, height: 440 });
-  const [intensity, setIntensity] = useState(100);
   const [finish, setFinish] = useState('natural');
   const [comparePosition, setComparePosition] = useState(54);
   const [isDraggingCompare, setIsDraggingCompare] = useState(false);
@@ -383,7 +398,6 @@ const VirtualTryOnModal = ({
   const [buyButtonFxKey, setBuyButtonFxKey] = useState(0);
   const [isBuyButtonFeedbackActive, setIsBuyButtonFeedbackActive] = useState(false);
   const [flyingBuyProducts, setFlyingBuyProducts] = useState([]);
-  const [isDraggingIntensity, setIsDraggingIntensity] = useState(false);
   const [isDraggingOpacity, setIsDraggingOpacity] = useState(false);
   const [isModelLoading, setIsModelLoading] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
@@ -401,13 +415,18 @@ const VirtualTryOnModal = ({
   const [appliedProducts, setAppliedProducts] = useState([]);
   const [liveVirtualTryOnSettings, setLiveVirtualTryOnSettings] = useState(mergedDefaultVirtualTryOnSettings);
   const [liveTargetIntensities, setLiveTargetIntensities] = useState({});
+  const [horizontalRailUi, setHorizontalRailUi] = useState({
+    categories: { canScroll: false, canScrollLeft: false, canScrollRight: false },
+    products: { canScroll: false, canScrollLeft: false, canScrollRight: false },
+    shades: { canScroll: false, canScrollLeft: false, canScrollRight: false },
+    appliedProducts: { canScroll: false, canScrollLeft: false, canScrollRight: false }
+  });
   const baseCanvasRef = useRef(null);
   const effectCanvasRef = useRef(null);
   const compareContainerRef = useRef(null);
   const desktopSplitContainerRef = useRef(null);
   const liveCalibrationPanelRef = useRef(null);
   const liveCalibrationToggleButtonRef = useRef(null);
-  const intensitySliderRef = useRef(null);
   const opacitySliderRef = useRef(null);
   const categoriesScrollRef = useRef(null);
   const productsScrollRef = useRef(null);
@@ -438,7 +457,9 @@ const VirtualTryOnModal = ({
   const photoAnalysisCacheRef = useRef({ imageUrl: '', rawLandmarks: null, width: 0, height: 0 });
   const shadeTextureCacheRef = useRef(new Map());
   const productPreviewRefs = useRef(new Map());
+  const shadeOptionRefs = useRef(new Map());
   const selectedShadeByProductRef = useRef(new Map());
+  const pendingShadeRevealRef = useRef(null);
   const skipNextAppliedProductSyncRef = useRef(false);
   const buyActionTimeoutRef = useRef(null);
   const buyFeedbackStartTimeoutRef = useRef(null);
@@ -577,6 +598,26 @@ const VirtualTryOnModal = ({
   }, [baseCatalogProduct, baseProductSyncKey, product?.id]);
 
   useEffect(() => {
+    if (!isOpen) return;
+
+    const nextCategoryKey = getCategoryKey(product);
+    const nextShadeId = selectedColor?.id ?? baseCatalogProduct?.colors?.find((shade) => shade?.isActive !== false)?.id ?? null;
+
+    setSelectedCategoryKey((prev) => (prev === nextCategoryKey ? prev : nextCategoryKey));
+    setActiveProduct((prev) => (
+      getProductStateKey(prev) === baseProductSyncKey
+        ? prev
+        : baseCatalogProduct
+    ));
+
+    if (baseCatalogProduct?.id && nextShadeId !== null && nextShadeId !== undefined && nextShadeId !== '') {
+      selectedShadeByProductRef.current.set(String(baseCatalogProduct.id), nextShadeId);
+    }
+
+    setSelectedShadeId((prev) => (String(prev) === String(nextShadeId) ? prev : nextShadeId));
+  }, [baseCatalogProduct, baseProductSyncKey, isOpen, product, selectedColor?.id]);
+
+  useEffect(() => {
     const rememberedShadeId = selectedShadeByProductRef.current.get(String(activeProduct?.id || ''));
     const appliedShadeId = activeAppliedEntry?.shade?.id;
     const preferredShadeId = (
@@ -636,16 +677,55 @@ const VirtualTryOnModal = ({
     }
     setSelectedShadeId(shadeId);
   }, [activeProduct?.id]);
+
+  const scrollToShadeOption = useCallback((shadeId, behavior = 'smooth') => {
+    if (shadeId === undefined || shadeId === null || shadeId === '') return;
+    const container = shadesScrollRef.current;
+    const shadeElement = shadeOptionRefs.current.get(String(shadeId));
+    if (!container || !shadeElement) return;
+
+    // O scrollIntoView nativo do navegador lida perfeitamente com centralização
+    // e recalcula a rota mesmo se o layout (como pr-10) mudar durante a animação.
+    shadeElement.scrollIntoView({ behavior, inline: 'center', block: 'nearest' });
+  }, []);
+
   const handleAppliedProductSelection = useCallback((entry) => {
     const rememberedShadeId = entry?.shade?.id || null;
     if (entry?.productId && rememberedShadeId) {
       selectedShadeByProductRef.current.set(String(entry.productId), rememberedShadeId);
     }
+    pendingShadeRevealRef.current = rememberedShadeId ? String(rememberedShadeId) : null;
     // Selecionar um item ja aplicado nao deve reaplicar nem reescrever a simulacao.
     skipNextAppliedProductSyncRef.current = true;
     setActiveProduct(entry.product);
     setSelectedShadeId(rememberedShadeId);
   }, []);
+
+  useEffect(() => {
+    const pendingShadeId = pendingShadeRevealRef.current;
+    if (!pendingShadeId) return undefined;
+    if (String(activeShade?.id || '') !== String(pendingShadeId)) return undefined;
+    if (typeof window === 'undefined') {
+      pendingShadeRevealRef.current = null;
+      return undefined;
+    }
+
+    const animationFrameId = window.requestAnimationFrame(() => {
+      scrollToShadeOption(pendingShadeId, 'smooth');
+      
+      // Retentativa curta para garantir que, caso o pr-10/pl-10 (botões laterais) 
+      // apareça e mude o scrollWidth, a rolagem alcance o novo limite.
+      setTimeout(() => {
+        scrollToShadeOption(pendingShadeId, 'smooth');
+      }, 250);
+
+      pendingShadeRevealRef.current = null;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(animationFrameId);
+    };
+  }, [activeShadeStateKey, activeProductStateKey, scrollToShadeOption]);
 
   useEffect(() => {
     if (!isOpen || faceLandmarkerRef.current) return undefined;
@@ -833,15 +913,6 @@ const VirtualTryOnModal = ({
     return Math.max(0, Math.min(100, Number(rawOpacity) || 100));
   }, [activeAppliedEntry, activeShade]);
 
-  const currentAppliedIntensity = useMemo(() => {
-    const rawIntensity = activeAppliedEntry?.shade?.textureIntensity
-      ?? activeAppliedEntry?.shade?.texture_intensity
-      ?? activeShade?.textureIntensity
-      ?? activeShade?.texture_intensity
-      ?? 100;
-    return Math.max(0, Math.min(100, Number(rawIntensity) || 100));
-  }, [activeAppliedEntry, activeShade]);
-
   const visibleLiveCalibrationTargets = useMemo(() => {
     const targetIds = [...new Set(activeEffects.map((effect) => effect.target))];
     return targetIds.length ? targetIds : activeTargets;
@@ -867,10 +938,6 @@ const VirtualTryOnModal = ({
     });
   }, [visibleLiveCalibrationTargets]);
 
-  useEffect(() => {
-    setIntensity((prev) => (prev === currentAppliedIntensity ? prev : currentAppliedIntensity));
-  }, [currentAppliedIntensity]);
-
   const drawBaseFrame = useCallback((source, width, height) => {
     if (!baseCanvasRef.current) return;
     const canvas = baseCanvasRef.current;
@@ -892,13 +959,13 @@ const VirtualTryOnModal = ({
       width,
       height,
       effects: activeEffects,
-      intensity,
+      intensity: 100,
       finish,
       virtualTryOnSettings: liveVirtualTryOnSettings,
       renderMode
     });
     return landmarks;
-  }, [activeEffects, finish, intensity, liveVirtualTryOnSettings]);
+  }, [activeEffects, finish, liveVirtualTryOnSettings]);
 
   useEffect(() => {
     const renderPreview = async () => {
@@ -1079,27 +1146,6 @@ const VirtualTryOnModal = ({
     const pct = ((clientX - rect.left) / rect.width) * 100;
     setComparePosition(Math.min(96, Math.max(4, pct)));
   }, []);
-
-  const handleIntensityDrag = useCallback((clientY) => {
-    if (!intensitySliderRef.current) return;
-    const rect = intensitySliderRef.current.getBoundingClientRect();
-    const pct = ((rect.bottom - clientY) / rect.height) * 100;
-    const nextIntensity = Math.min(100, Math.max(0, Math.round(pct)));
-    setIntensity(nextIntensity);
-    if (!activeProduct?.id) return;
-    setAppliedProducts((prev) => prev.map((entry) => (
-      String(entry.productId) === String(activeProduct.id)
-        ? {
-          ...entry,
-          shade: {
-            ...(entry.shade || {}),
-            textureIntensity: nextIntensity,
-            texture_intensity: nextIntensity
-          }
-        }
-        : entry
-    )));
-  }, [activeProduct?.id]);
 
   const handleOpacityDrag = useCallback((clientY) => {
     if (!opacitySliderRef.current || !activeProduct?.id) return;
@@ -1307,6 +1353,120 @@ const VirtualTryOnModal = ({
     onClickCapture: handleHorizontalClickCapture,
     onDragStart: (event) => event.preventDefault()
   }), [handleHorizontalClickCapture, startHorizontalDrag]);
+  const updateHorizontalRailUi = useCallback((railKey, container) => {
+    if (!container) return;
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    const nextState = {
+      canScroll: maxScrollLeft > 2,
+      canScrollLeft: container.scrollLeft > 2,
+      canScrollRight: container.scrollLeft < (maxScrollLeft - 2)
+    };
+    setHorizontalRailUi((prev) => {
+      const currentState = prev[railKey];
+      if (
+        currentState?.canScroll === nextState.canScroll
+        && currentState?.canScrollLeft === nextState.canScrollLeft
+        && currentState?.canScrollRight === nextState.canScrollRight
+      ) {
+        return prev;
+      }
+      return { ...prev, [railKey]: nextState };
+    });
+  }, []);
+  const scrollHorizontalRail = useCallback((containerRef, direction) => {
+    const container = containerRef.current;
+    if (!container) return;
+    const amount = Math.max(120, Math.round(container.clientWidth * 0.72)) * direction;
+    container.scrollBy({ left: amount, behavior: 'smooth' });
+  }, []);
+  const renderHorizontalRail = useCallback((railKey, containerRef, railClassName, children, wrapperClassName = '') => {
+    const railUi = horizontalRailUi[railKey] || { canScroll: false, canScrollLeft: false, canScrollRight: false };
+    const railInsetClass = `${railUi.canScrollLeft ? 'pl-10' : ''} ${railUi.canScrollRight ? 'pr-10' : ''}`.trim();
+    return (
+      <div className={`relative ${wrapperClassName}`}>
+        {railUi.canScrollLeft ? (
+          <button
+            type="button"
+            onClick={() => scrollHorizontalRail(containerRef, -1)}
+            className="absolute left-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+            aria-label="Rolar para a esquerda"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        ) : null}
+        <div
+          ref={containerRef}
+          className={`virtual-try-on-scroll-rail ${railInsetClass} ${railClassName}`}
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+          {...buildHorizontalDragProps(containerRef)}
+        >
+          {children}
+        </div>
+        {railUi.canScrollRight ? (
+          <button
+            type="button"
+            onClick={() => scrollHorizontalRail(containerRef, 1)}
+            className="absolute right-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+            aria-label="Rolar para a direita"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+    );
+  }, [buildHorizontalDragProps, horizontalRailUi, scrollHorizontalRail]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const rails = [
+      ['categories', categoriesScrollRef],
+      ['products', productsScrollRef],
+      ['shades', shadesScrollRef],
+      ['appliedProducts', appliedProductsScrollRef]
+    ];
+    const cleanups = [];
+
+    rails.forEach(([railKey, containerRef]) => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const syncRailUi = () => updateHorizontalRailUi(railKey, container);
+      syncRailUi();
+      const animationFrameId = window.requestAnimationFrame(syncRailUi);
+      const delayedSyncId = window.setTimeout(syncRailUi, 180);
+
+      container.addEventListener('scroll', syncRailUi, { passive: true });
+      const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+        ? new window.ResizeObserver(syncRailUi)
+        : null;
+      resizeObserver?.observe(container);
+      window.addEventListener('resize', syncRailUi);
+
+      const railImages = Array.from(container.querySelectorAll('img'));
+      railImages.forEach((image) => {
+        if (image.complete) return;
+        image.addEventListener('load', syncRailUi);
+        image.addEventListener('error', syncRailUi);
+      });
+
+      cleanups.push(() => {
+        window.cancelAnimationFrame(animationFrameId);
+        window.clearTimeout(delayedSyncId);
+        container.removeEventListener('scroll', syncRailUi);
+        resizeObserver?.disconnect();
+        window.removeEventListener('resize', syncRailUi);
+        railImages.forEach((image) => {
+          image.removeEventListener('load', syncRailUi);
+          image.removeEventListener('error', syncRailUi);
+        });
+      });
+    });
+
+    return () => {
+      cleanups.forEach((cleanup) => cleanup());
+    };
+  }, [appliedProducts, availableShades, categories, categoryProducts, isOpen, updateHorizontalRailUi]);
 
   useEffect(() => {
     if (!isDraggingCompare) return undefined;
@@ -1327,28 +1487,6 @@ const VirtualTryOnModal = ({
       window.removeEventListener('touchend', stopDrag);
     };
   }, [handleCompareDrag, isDraggingCompare]);
-
-  useEffect(() => {
-    if (!isDraggingIntensity) return undefined;
-
-    const handleMouseMove = (event) => handleIntensityDrag(event.clientY);
-    const handleTouchMove = (event) => {
-      if (event.touches[0]) handleIntensityDrag(event.touches[0].clientY);
-    };
-    const stopDrag = () => setIsDraggingIntensity(false);
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', stopDrag);
-    window.addEventListener('touchmove', handleTouchMove, { passive: true });
-    window.addEventListener('touchend', stopDrag);
-
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', stopDrag);
-      window.removeEventListener('touchmove', handleTouchMove);
-      window.removeEventListener('touchend', stopDrag);
-    };
-  }, [handleIntensityDrag, isDraggingIntensity]);
 
   useEffect(() => {
     if (!isDraggingOpacity) return undefined;
@@ -1518,7 +1656,6 @@ const VirtualTryOnModal = ({
     };
   }, [clampDesktopSidebarWidth, isOpen]);
 
-  const intensityKnobOffset = 4 + ((intensity / 100) * 98);
   const opacityKnobOffset = 4 + ((currentAppliedOpacity / 100) * 98);
   const getAppliedShadeIdForProduct = useCallback((productId) => {
     const appliedEntry = appliedProducts.find((entry) => String(entry.productId) === String(productId));
@@ -1526,7 +1663,7 @@ const VirtualTryOnModal = ({
   }, [appliedProducts]);
 
   const selectCatalogProduct = useCallback(async (catalogItem, options = {}) => {
-    const { applyToTryOn = true } = options;
+    const { applyToTryOn = true, loadProductDetails = true } = options;
     if (!catalogItem?.id) return;
     if (String(catalogItem.id) === String(activeProduct?.id)) return;
     const preservedShadeId = getAppliedShadeIdForProduct(catalogItem.id);
@@ -1546,7 +1683,11 @@ const VirtualTryOnModal = ({
       if (preservedShadeId !== null) {
         setSelectedShadeId(preservedShadeId);
       }
-      setActiveProduct(buildCatalogProduct(catalogItem));
+      const nextCatalogProduct = buildCatalogProduct(catalogItem);
+      setActiveProduct(nextCatalogProduct);
+      if (!loadProductDetails) {
+        return;
+      }
       setIsLoadingProduct(true);
       const response = await axios.get(`/api/products/${catalogItem.id}`);
       const nextProduct = buildCatalogProduct(response.data);
@@ -1574,7 +1715,7 @@ const VirtualTryOnModal = ({
     );
 
     if (activeProductIsInSelectedCategory) return;
-    selectCatalogProduct(categoryProducts[0], { applyToTryOn: false });
+    selectCatalogProduct(categoryProducts[0], { applyToTryOn: false, loadProductDetails: false });
   }, [activeProduct?.id, categoryProducts, selectCatalogProduct]);
 
   const removeAppliedProduct = (productId) => {
@@ -1700,35 +1841,35 @@ const VirtualTryOnModal = ({
       <style>{`
         @keyframes virtual-try-on-product-glow-pulse {
           0%, 100% {
-            border-color: rgba(242, 193, 78, 0.82);
+            border-color: ${hexToRgba(selectionBorderColor, 0.82)};
             box-shadow:
-              inset 0 0 0 1px rgba(255, 225, 138, 0.18),
-              0 0 0 1px rgba(255, 214, 102, 0.2),
-              0 0 10px rgba(255, 214, 102, 0.12);
+              inset 0 0 0 1px ${hexToRgba(selectionBorderColor, 0.18)},
+              0 0 0 1px ${hexToRgba(selectionBorderColor, 0.2)},
+              0 0 10px ${hexToRgba(selectionBorderColor, 0.12)};
           }
           50% {
-            border-color: rgba(255, 225, 138, 1);
+            border-color: ${hexToRgba(selectionBorderColor, 1)};
             box-shadow:
-              inset 0 0 0 1px rgba(255, 244, 210, 0.42),
-              0 0 0 2px rgba(255, 224, 130, 0.42),
-              0 0 14px rgba(255, 214, 102, 0.18);
+              inset 0 0 0 1px ${hexToRgba(selectionBorderColor, 0.42)},
+              0 0 0 2px ${hexToRgba(selectionBorderColor, 0.42)},
+              0 0 14px ${hexToRgba(selectionBorderColor, 0.18)};
           }
         }
 
         @keyframes virtual-try-on-shade-glow-pulse {
           0%, 100% {
-            border-color: rgba(242, 193, 78, 0.8);
+            border-color: ${hexToRgba(selectionBorderColor, 0.8)};
             box-shadow:
-              inset 0 0 0 1px rgba(255, 226, 148, 0.16),
-              0 0 0 1px rgba(255, 214, 102, 0.16),
-              0 0 6px rgba(255, 214, 102, 0.08);
+              inset 0 0 0 1px ${hexToRgba(selectionBorderColor, 0.16)},
+              0 0 0 1px ${hexToRgba(selectionBorderColor, 0.16)},
+              0 0 6px ${hexToRgba(selectionBorderColor, 0.08)};
           }
           50% {
-            border-color: rgba(255, 225, 138, 1);
+            border-color: ${hexToRgba(selectionBorderColor, 1)};
             box-shadow:
-              inset 0 0 0 1px rgba(255, 244, 210, 0.34),
-              0 0 0 2px rgba(255, 224, 130, 0.28),
-              0 0 8px rgba(255, 214, 102, 0.14);
+              inset 0 0 0 1px ${hexToRgba(selectionBorderColor, 0.34)},
+              0 0 0 2px ${hexToRgba(selectionBorderColor, 0.28)},
+              0 0 8px ${hexToRgba(selectionBorderColor, 0.14)};
           }
         }
 
@@ -1748,6 +1889,12 @@ const VirtualTryOnModal = ({
               0 12px 24px rgba(18, 183, 106, 0.22),
               0 0 0 14px rgba(255, 214, 102, 0);
           }
+        }
+
+        .virtual-try-on-scroll-rail::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
         }
       `}</style>
       <AnimatePresence>
@@ -1940,31 +2087,6 @@ const VirtualTryOnModal = ({
                     </div>
                   )}
                   <div className="absolute left-3 bottom-8 lg:bottom-3 flex items-end gap-3 z-10">
-                    <div className="flex flex-col items-center gap-2">
-                      <span className="text-[10px] font-bold text-white/90">{intensity}%</span>
-                      <button
-                        ref={intensitySliderRef}
-                        type="button"
-                        onMouseDown={(event) => {
-                          handleIntensityDrag(event.clientY);
-                          setIsDraggingIntensity(true);
-                        }}
-                        onTouchStart={(event) => {
-                          if (event.touches[0]) handleIntensityDrag(event.touches[0].clientY);
-                          setIsDraggingIntensity(true);
-                        }}
-                        className="relative h-[122px] w-6 rounded-full bg-white/15 border border-white/30 p-1 touch-none"
-                        aria-label="Controlar intensidade do efeito"
-                      >
-                        <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-white/10" />
-                        <div
-                          className="absolute left-1/2 w-4 h-4 rounded-full bg-white text-[8px] font-bold text-gray-800 flex items-center justify-center shadow -translate-x-1/2"
-                          style={{ bottom: `${intensityKnobOffset}px` }}
-                        >
-                          {Math.round(intensity / 10) * 10}
-                        </div>
-                      </button>
-                    </div>
                     <div className="flex flex-col items-center gap-2">
                       <span className="text-[10px] font-bold text-white/90">{currentAppliedOpacity}%</span>
                       <button
@@ -2199,11 +2321,11 @@ const VirtualTryOnModal = ({
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 lg:px-0 flex flex-col gap-4 lg:gap-6 pb-6 lg:pb-0 lg:pt-8">
               <section className="rounded-md border bg-[#ececef] p-2.5 lg:w-full" style={{ borderColor: PINK }}>
                 <h4 className="text-[15px] font-bold text-black mb-3">Categorias</h4>
-                <div
-                  ref={categoriesScrollRef}
-                  className="flex gap-3 overflow-x-auto pb-1 hide-scrollbar cursor-grab select-none"
-                  {...buildHorizontalDragProps(categoriesScrollRef)}
-                >
+                {renderHorizontalRail(
+                  'categories',
+                  categoriesScrollRef,
+                  'flex gap-3 overflow-x-auto pb-1 hide-scrollbar cursor-grab select-none',
+                  <>
                   {categories.map((category) => {
                     const selected = category.key === selectedCategoryKey;
                     const categoryShape = normalizeCategoryShape(category.displayShape);
@@ -2244,17 +2366,18 @@ const VirtualTryOnModal = ({
                       </button>
                     );
                   })}
-                </div>
+                  </>
+                )}
               </section>
 
               <section className="rounded-md border bg-[#ececef] p-2.5 lg:w-full" style={{ borderColor: PINK }}>
                 <h4 className="text-[15px] font-bold text-black mb-3">Produtos</h4>
                 <div className="min-h-[172px]">
-                  <div
-                    ref={productsScrollRef}
-                    className="flex gap-3 overflow-x-auto pb-2 hide-scrollbar cursor-grab select-none"
-                    {...buildHorizontalDragProps(productsScrollRef)}
-                  >
+                  {renderHorizontalRail(
+                    'products',
+                    productsScrollRef,
+                    'flex gap-3 overflow-x-auto pb-2 hide-scrollbar cursor-grab select-none',
+                    <>
                     {categoryProducts.map((item) => {
                       const selected = String(item.id) === String(activeProduct?.id);
                       const itemImage = item.image || item.images?.[0] || '';
@@ -2265,7 +2388,7 @@ const VirtualTryOnModal = ({
                           onClick={() => selectCatalogProduct(item)}
                           className={`relative shrink-0 w-[148px] rounded-xl border-2 bg-white p-2 transition-shadow ${selected ? 'shadow-md' : ''}`}
                           style={{
-                            borderColor: selected ? SELECTION_GOLD : '#d9a1be',
+                            borderColor: selected ? selectionBorderColor : '#d9a1be',
                             animation: selected ? 'virtual-try-on-product-glow-pulse 1.7s ease-in-out infinite' : 'none'
                           }}
                         >
@@ -2280,25 +2403,38 @@ const VirtualTryOnModal = ({
                         </button>
                       );
                     })}
-                  </div>
+                    </>
+                  )}
                 </div>
 
-                <div
-                  ref={shadesScrollRef}
-                  className="flex items-start gap-3 overflow-x-auto hide-scrollbar pt-2 cursor-grab select-none"
-                  {...buildHorizontalDragProps(shadesScrollRef)}
-                >
+                {renderHorizontalRail(
+                  'shades',
+                  shadesScrollRef,
+                  'flex items-start gap-3 overflow-x-auto pt-2 hide-scrollbar cursor-grab select-none',
+                  <>
                   {availableShades.map((shade) => {
                     const shadeHex = normalizeHex(shade.colorHex || shade.color_hex);
                     const selected = String(shade.id) === String(activeShade?.id);
                     return (
-                      <div key={shade.id || shade.name} className="shrink-0 w-[58px] flex flex-col items-center">
+                      <div
+                        key={shade.id || shade.name}
+                        ref={(node) => {
+                          const shadeKey = String(shade.id || shade.name || '');
+                          if (!shadeKey) return;
+                          if (node) {
+                            shadeOptionRefs.current.set(shadeKey, node);
+                          } else {
+                            shadeOptionRefs.current.delete(shadeKey);
+                          }
+                        }}
+                        className="shrink-0 w-[58px] flex flex-col items-center"
+                      >
                         <button
                           type="button"
                           onClick={() => handleShadeSelection(shade.id)}
                           className="w-[42px] h-[42px] rounded-full border-2 overflow-hidden bg-white transition-shadow"
                           style={{
-                            borderColor: selected ? SELECTION_GOLD : '#d58ab1',
+                            borderColor: selected ? selectionBorderColor : '#d58ab1',
                             backgroundColor: shade.imagePath ? 'white' : (shadeHex || 'white'),
                             animation: selected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
                           }}
@@ -2307,13 +2443,15 @@ const VirtualTryOnModal = ({
                             <img src={resolveImageUrl(shade.imagePath)} alt={shade.name} className="w-full h-full object-cover" />
                           ) : null}
                         </button>
-                        <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold' : 'text-gray-700'}`} style={selected ? { color: SELECTION_GOLD_TEXT } : undefined}>
+                        <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold' : 'text-gray-700'}`} style={selected ? { color: selectionBorderColor } : undefined}>
                           {shade.name || 'Cor'}
                         </span>
                       </div>
                     );
                   })}
-                </div>
+                  </>,
+                  'mt-2'
+                )}
               </section>
 
               <section className="min-h-[190px] flex flex-col lg:w-full">
@@ -2413,18 +2551,21 @@ const VirtualTryOnModal = ({
                   </Button>
                 </div>
 
-                <div
-                  ref={appliedProductsScrollRef}
-                  className="flex gap-2 overflow-x-auto hide-scrollbar cursor-grab select-none"
-                  {...buildHorizontalDragProps(appliedProductsScrollRef)}
-                >
+                {renderHorizontalRail(
+                  'appliedProducts',
+                  appliedProductsScrollRef,
+                  'flex gap-2 overflow-x-auto hide-scrollbar cursor-grab select-none',
+                  <>
                   {appliedProducts.map((entry) => {
                     const selected = String(entry.productId) === String(activeProduct?.id);
                     return (
                       <div
                         key={`${entry.productId}-${entry.shade?.id || 'default'}`}
-                        className={`relative shrink-0 w-[242px] rounded-[8px] border bg-[#f7f7f8] p-3 ${selected ? 'shadow-sm' : ''}`}
-                        style={{ borderColor: PINK }}
+                        className={`relative shrink-0 w-[242px] rounded-[8px] border bg-[#f7f7f8] p-3 transition-shadow ${selected ? 'shadow-md' : ''}`}
+                        style={{
+                          borderColor: selected ? selectionBorderColor : '#d9a1be',
+                          animation: selected ? 'virtual-try-on-product-glow-pulse 1.7s ease-in-out infinite' : 'none'
+                        }}
                       >
                         <button
                           type="button"
@@ -2461,7 +2602,9 @@ const VirtualTryOnModal = ({
                       </div>
                     );
                   })}
-                </div>
+                  </>,
+                  'mt-1'
+                )}
               </section>
             </div>
           </div>

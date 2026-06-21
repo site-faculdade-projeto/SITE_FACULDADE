@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -101,6 +101,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const colorsRailRef = React.useRef(null);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
+  const [colorsRailUi, setColorsRailUi] = useState({
+    canScroll: false,
+    canScrollLeft: false,
+    canScrollRight: false
+  });
   const [showBackToTop, setShowBackToTop] = useState(false);
   const resolveImageUrl = resolveMediaUrl;
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
@@ -203,6 +208,54 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     event.stopPropagation();
     suppressColorClickAfterDragRef.current = false;
   };
+
+  const updateColorsRailUi = React.useCallback(() => {
+    const container = colorsRailRef.current;
+    if (!container) return;
+
+    const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth);
+    const nextState = {
+      canScroll: maxScrollLeft > 2,
+      canScrollLeft: container.scrollLeft > 2,
+      canScrollRight: container.scrollLeft < (maxScrollLeft - 2)
+    };
+
+    setColorsRailUi((prev) => (
+      prev.canScroll === nextState.canScroll
+      && prev.canScrollLeft === nextState.canScrollLeft
+      && prev.canScrollRight === nextState.canScrollRight
+        ? prev
+        : nextState
+    ));
+  }, []);
+
+  const scrollColorsRail = React.useCallback((direction) => {
+    const container = colorsRailRef.current;
+    if (!container) return;
+    const amount = Math.max(120, Math.round(container.clientWidth * 0.72)) * direction;
+    container.scrollBy({ left: amount, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const container = colorsRailRef.current;
+    if (!container) return undefined;
+
+    const syncRailUi = () => updateColorsRailUi();
+    syncRailUi();
+
+    container.addEventListener('scroll', syncRailUi, { passive: true });
+    const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+      ? new window.ResizeObserver(syncRailUi)
+      : null;
+    resizeObserver?.observe(container);
+    window.addEventListener('resize', syncRailUi);
+
+    return () => {
+      container.removeEventListener('scroll', syncRailUi);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncRailUi);
+    };
+  }, [productData.colors, updateColorsRailUi]);
 
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1103,7 +1156,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         variant="ghost" 
                         size="icon" 
                         onClick={handlePrevImage}
-                        className="pointer-events-auto bg-white/80 rounded-full shadow-sm hover:bg-white hover:scale-110 transition-all"
+                        className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </Button>
@@ -1111,7 +1164,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         variant="ghost" 
                         size="icon" 
                         onClick={handleNextImage}
-                        className="pointer-events-auto bg-white/80 rounded-full shadow-sm hover:bg-white hover:scale-110 transition-all"
+                        className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
                       >
                         <ChevronRight className="w-5 h-5" />
                       </Button>
@@ -1269,10 +1322,25 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </button>
 
                     {/* Fixed Color Options Carousel (Always visible) */}
-                    <div className="flex items-center gap-2 relative mt-4">
+                    <div className="relative mt-4">
+                      {colorsRailUi.canScrollLeft ? (
+                        <button
+                          type="button"
+                          onClick={() => scrollColorsRail(-1)}
+                          className="absolute left-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                          aria-label="Rolar cores para a esquerda"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                      ) : null}
                       <div
                         ref={colorsRailRef}
-                        className="flex gap-4 overflow-x-auto hide-scrollbar py-4 px-3 w-full cursor-grab select-none"
+                        className={`flex w-full gap-4 overflow-x-auto hide-scrollbar cursor-grab select-none py-4 ${
+                          colorsRailUi.canScrollLeft ? 'pl-12' : 'pl-3'
+                        } ${
+                          colorsRailUi.canScrollRight ? 'pr-12' : 'pr-3'
+                        }`}
+                        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                         onMouseDown={startColorsRailDrag}
                         onClickCapture={handleColorsRailClickCapture}
                         onDragStart={(event) => event.preventDefault()}
@@ -1286,7 +1354,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                 setSelectedColor(color);
                                 switchToColorLinkedImage(color);
                               }}
-                              className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-10"
+                              className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-0"
                             >
                               <div className={`transition-all duration-300 relative ${
                                 isSelected 
@@ -1310,6 +1378,16 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           );
                         })}
                       </div>
+                      {colorsRailUi.canScrollRight ? (
+                        <button
+                          type="button"
+                          onClick={() => scrollColorsRail(1)}
+                          className="absolute right-1 top-1/2 z-20 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                          aria-label="Rolar cores para a direita"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 )}
@@ -1407,10 +1485,10 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           maxLength={9}
                           className="w-full h-11 pl-4 pr-14 rounded-xl border border-gray-200 focus:border-theme-primary focus:outline-none text-sm bg-gray-50 transition-all"
                        />
-                       <button 
-                         onClick={calculateFreight}
-                         className="absolute right-1.5 h-8 px-4 btn-secondary font-bold rounded-full text-[10px] shadow-md hover:shadow-lg hover:shadow-theme-primary/30 transition-all active:scale-95 tracking-widest"
-                       >
+                      <button 
+                        onClick={calculateFreight}
+                        className="absolute right-1.5 h-8 px-4 btn-primary font-bold rounded-full text-[10px] shadow-lg shadow-primary/30 hover:bg-primary/90 transition-all active:scale-95 tracking-widest text-primary-foreground"
+                      >
                          OK
                        </button>
                      </div>

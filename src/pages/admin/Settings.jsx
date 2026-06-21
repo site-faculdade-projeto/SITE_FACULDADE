@@ -882,6 +882,7 @@ const SettingsManager = () => {
     faceVerticalOffset: 0,
   consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
   consentReferenceImage: '',
+    selectionBorderColor: '#f2c14e',
     calibrationSectionOrder: DEFAULT_VIRTUAL_TRY_ON_CALIBRATION_ORDER
   });
 
@@ -3223,6 +3224,36 @@ const SettingsManager = () => {
                       />
                     </div>
                   )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-gray-200 p-5 space-y-5 dark:border-gray-800 dark:bg-gray-950/40">
+                <div>
+                  <h4 className="font-semibold text-gray-800 dark:text-gray-100">Visual de Seleção</h4>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Defina a cor da borda luminosa para o produto e a cor selecionados no provador.
+                  </p>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div
+                    className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-gray-200 shadow-inner"
+                    style={{ backgroundColor: formData.virtualTryOnSettings?.selectionBorderColor || '#f2c14e' }}
+                  >
+                    <input
+                      type="color"
+                      value={formData.virtualTryOnSettings?.selectionBorderColor || '#f2c14e'}
+                      onChange={(e) => updateVirtualTryOnSetting('selectionBorderColor', e.target.value)}
+                      className="h-full w-full cursor-pointer opacity-0"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <input
+                      type="text"
+                      value={formData.virtualTryOnSettings?.selectionBorderColor || '#f2c14e'}
+                      onChange={(e) => updateVirtualTryOnSetting('selectionBorderColor', e.target.value)}
+                      className="w-full max-w-[200px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+                    />
+                  </div>
                 </div>
               </div>
 

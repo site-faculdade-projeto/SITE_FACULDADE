@@ -2,12 +2,42 @@ param(
   [string]$MySqlHost = "127.0.0.1",
   [int]$MySqlPort = 3306,
   [string]$MySqlUser = "bibimix_app",
-  [string]$MySqlPassword = "",
+  [System.Security.SecureString]$MySqlSecret,
   [string]$DatabaseName = "bibimix_db",
   [string]$DumpPath = "C:\Users\Ricardo Gomes\Desktop\SITEBIBIMIX\SITEBIBIMIX\banco.sql"
 )
 
 $ErrorActionPreference = "Stop"
+
+function Convert-SecureStringToPlainText {
+  param(
+    [Parameter(Mandatory)]
+    [System.Security.SecureString]$Value
+  )
+
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)
+  try {
+    return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+  }
+  finally {
+    if ($bstr -ne [IntPtr]::Zero) {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+  }
+}
+
+function Resolve-MySqlCliPassword {
+  param(
+    [string]$Prompt
+  )
+
+  if ($null -ne $MySqlSecret) {
+    return Convert-SecureStringToPlainText -Value $MySqlSecret
+  }
+
+  $secureSecret = Read-Host $Prompt -AsSecureString
+  return Convert-SecureStringToPlainText -Value $secureSecret
+}
 
 function Find-Exe($commandName, $fallbacks) {
   $detected = Get-Command $commandName -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue
@@ -24,9 +54,7 @@ if (-not (Test-Path $DumpPath)) {
   throw "Dump nao encontrado em: $DumpPath"
 }
 
-if ([string]::IsNullOrWhiteSpace($MySqlPassword)) {
-  $MySqlPassword = Read-Host "Digite a senha do MySQL local"
-}
+$mysqlCliPassword = Resolve-MySqlCliPassword -Prompt "Digite a senha do MySQL local"
 
 $mysqlExe = Find-Exe "mysql" @(
   "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe",
@@ -99,13 +127,28 @@ foreach ($statement in $statements) {
 [System.IO.File]::WriteAllText($tempSql, $builder.ToString(), [System.Text.UTF8Encoding]::new($false))
 
 Write-Host "Importando dados do dump para:" $DatabaseName
-Get-Content -Path $tempSql -Raw | & $mysqlExe --host=$MySqlHost --port=$MySqlPort --user=$MySqlUser --password=$MySqlPassword --default-character-set=utf8mb4 --database=$DatabaseName --binary-mode=1
-if ($LASTEXITCODE -ne 0) {
-  throw "Importacao falhou."
+$mysqlArgs = @(
+  ('--host={0}' -f $MySqlHost),
+  ('--port={0}' -f $MySqlPort),
+  ('--user={0}' -f $MySqlUser),
+  ('--password={0}' -f $mysqlCliPassword),
+  "--default-character-set=utf8mb4",
+  ('--database={0}' -f $DatabaseName),
+  "--binary-mode=1"
+)
+
+try {
+  Get-Content -Path $tempSql -Raw | & $mysqlExe @mysqlArgs
+  if ($LASTEXITCODE -ne 0) {
+    throw "Importacao falhou."
+  }
+
+  Write-Host ""
+  Write-Host "Importacao de dados concluida com sucesso." -ForegroundColor Green
+  Write-Host "Tabelas atualizadas:" $tables.Count
 }
-
-Remove-Item $tempSql -Force
-
-Write-Host ""
-Write-Host "Importacao de dados concluida com sucesso." -ForegroundColor Green
-Write-Host "Tabelas atualizadas:" $tables.Count
+finally {
+  if (Test-Path $tempSql) {
+    Remove-Item $tempSql -Force
+  }
+}
