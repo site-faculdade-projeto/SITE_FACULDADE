@@ -336,7 +336,8 @@ function Home() {
               image: String(slide?.image || ''),
               alt: String(slide?.alt || ''),
               label: String(slide?.label || ''),
-              productIds: Array.isArray(slide?.productIds) ? slide.productIds.map((id) => String(id)) : []
+              productIds: Array.isArray(slide?.productIds) ? slide.productIds.map((id) => String(id)) : [],
+              linkedRoundItemId: String(slide?.linkedRoundItemId || '')
             }))
             : []
         },

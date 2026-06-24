@@ -87,6 +87,7 @@ const ProductPage = () => {
         user={user}
         onLogout={logoutUser}
         onSelectCategory={() => navigate('/')}
+        activateLogoEffectWhenOpaque
       />
       
       <main className="pt-4 pb-20">

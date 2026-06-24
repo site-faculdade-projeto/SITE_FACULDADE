@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -49,9 +49,22 @@ const ShowcasePage = () => {
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
     return roundItems.find((entry) => String(entry?.id) === roundItemId) || null;
   }, [searchParams, showcase]);
+  const selectedBrandSlide = useMemo(() => {
+    const brandSlideId = String(searchParams.get('brandSlide') || '').trim();
+    if (!brandSlideId || !showcase) return null;
+    const slides = Array.isArray(showcase?.brandCarousel?.slides) ? showcase.brandCarousel.slides : [];
+    return slides.find((slide) => String(slide?.id) === brandSlideId) || null;
+  }, [searchParams, showcase]);
+  const linkedBrandRoundItem = useMemo(() => {
+    const linkedRoundItemId = String(selectedBrandSlide?.linkedRoundItemId || '').trim();
+    if (!linkedRoundItemId || !showcase) return null;
+    const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+    return roundItems.find((entry) => String(entry?.id) === linkedRoundItemId) || null;
+  }, [selectedBrandSlide, showcase]);
+  const preferredHeaderRoundItem = selectedRoundItem || linkedBrandRoundItem || null;
 
   const headerSourceRoundItem = useMemo(() => {
-    if (selectedRoundItem) return selectedRoundItem;
+    if (preferredHeaderRoundItem) return preferredHeaderRoundItem;
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
     return roundItems.find((entry) => (
       entry?.floatingEffect?.enabled
@@ -59,31 +72,18 @@ const ShowcasePage = () => {
       || entry?.headerImage
       || entry?.image
     )) || null;
-  }, [selectedRoundItem, showcase]);
+  }, [preferredHeaderRoundItem, showcase]);
+  const headerEffectSourceItems = useMemo(() => {
+    if (preferredHeaderRoundItem) return [preferredHeaderRoundItem];
+    return Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
+  }, [preferredHeaderRoundItem, showcase]);
   const headerEffectEntries = useMemo(() => {
-    const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
-    return roundItems
-      .map((entry, index) => {
+    return headerEffectSourceItems
+      .flatMap((entry, index) => {
         const floatingEffect = entry?.floatingEffect || null;
         const depthEffect = entry?.depthEffect || null;
         const fallbackImage = entry?.headerImage || entry?.image || '';
-        if (floatingEffect?.enabled === true && (
-          floatingEffect?.image
-          || floatingEffect?.mobileImage
-          || floatingEffect?.videoUrl
-          || floatingEffect?.mobileVideoUrl
-          || floatingEffect?.posterUrl
-          || floatingEffect?.mobilePosterUrl
-          || fallbackImage
-        )) {
-          return {
-            key: `floating-${entry?.id || index}`,
-            type: 'floating',
-            entry,
-            image: fallbackImage,
-            effect: floatingEffect
-          };
-        }
+        const entries = [];
         if (depthEffect?.enabled === true && (
           depthEffect?.frontImage
           || depthEffect?.frontMobileImage
@@ -99,18 +99,35 @@ const ShowcasePage = () => {
           || depthEffect?.backMobilePosterUrl
           || fallbackImage
         )) {
-          return {
+          entries.push({
             key: `depth-${entry?.id || index}`,
             type: 'depth',
             entry,
             image: fallbackImage,
             effect: depthEffect
-          };
+          });
         }
-        return null;
+        if (floatingEffect?.enabled === true && (
+          floatingEffect?.image
+          || floatingEffect?.mobileImage
+          || floatingEffect?.videoUrl
+          || floatingEffect?.mobileVideoUrl
+          || floatingEffect?.posterUrl
+          || floatingEffect?.mobilePosterUrl
+          || fallbackImage
+        )) {
+          entries.push({
+            key: `floating-${entry?.id || index}`,
+            type: 'floating',
+            entry,
+            image: fallbackImage,
+            effect: floatingEffect
+          });
+        }
+        return entries;
       })
       .filter(Boolean);
-  }, [showcase]);
+  }, [headerEffectSourceItems]);
 
   const filteredShowcaseProducts = useMemo(() => {
     if (selectedRoundItem && Array.isArray(selectedRoundItem.productIds)) {
@@ -119,16 +136,12 @@ const ShowcasePage = () => {
           .map((id) => productsMap.get(String(id)))
           .filter(Boolean);
     }
-    const brandSlideId = String(searchParams.get('brandSlide') || '').trim();
-    if (!brandSlideId || !showcase) return showcaseProducts;
-    const slides = Array.isArray(showcase?.brandCarousel?.slides) ? showcase.brandCarousel.slides : [];
-    const matchedSlide = slides.find((slide) => String(slide?.id) === brandSlideId);
-    if (!matchedSlide || !Array.isArray(matchedSlide.productIds)) return showcaseProducts;
+    if (!selectedBrandSlide || !Array.isArray(selectedBrandSlide.productIds)) return showcaseProducts;
     const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
-    return matchedSlide.productIds
+    return selectedBrandSlide.productIds
       .map((id) => productsMap.get(String(id)))
       .filter(Boolean);
-  }, [searchParams, showcase, showcaseProducts, products, selectedRoundItem]);
+  }, [showcaseProducts, products, selectedRoundItem, selectedBrandSlide]);
 
   const sortedShowcaseProducts = useMemo(() => {
     const list = [...filteredShowcaseProducts];
@@ -196,7 +209,8 @@ const ShowcasePage = () => {
 
   const showcaseName = String(showcase.name || '').trim();
   const selectedRoundLabel = String(selectedRoundItem?.label || selectedRoundItem?.alt || '').trim();
-  const breadcrumbTitle = selectedRoundLabel || showcaseName;
+  const selectedBrandLabel = String(selectedBrandSlide?.label || selectedBrandSlide?.alt || '').trim();
+  const breadcrumbTitle = selectedRoundLabel || selectedBrandLabel || showcaseName;
   const pageTitle = showcaseName
     ? `${showcaseName} | ${settings?.siteName || 'Bela Amori'}`
     : `Produtos | ${settings?.siteName || 'Bela Amori'}`;

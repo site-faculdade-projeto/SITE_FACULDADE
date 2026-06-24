@@ -112,7 +112,8 @@ const createDefaultBrandSlide = () => ({
   image: '',
   alt: '',
   label: '',
-  productIds: []
+  productIds: [],
+  linkedRoundItemId: ''
 });
 
 const createDefaultRoundDepthEffect = () => ({
@@ -198,7 +199,8 @@ const normalizeBrandSlide = (value) => {
     image: String(source.image || ''),
     alt: String(source.alt || '').slice(0, 120),
     label: String(source.label || '').slice(0, 60),
-    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : []
+    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
+    linkedRoundItemId: String(source.linkedRoundItemId || '').trim()
   };
 };
 
@@ -796,7 +798,7 @@ const CategoryShowcaseManager = () => {
         ...item,
         brandCarousel: {
           ...current,
-          slides: [...current.slides, createDefaultBrandSlide()]
+          slides: [createDefaultBrandSlide(), ...current.slides]
         }
       };
     }));
@@ -1516,6 +1518,19 @@ const CategoryShowcaseManager = () => {
             const roundPreviewStartInputKey = `${item.id}:round-preview-start`;
             const roundPreviewDurationInputKey = `${item.id}:round-preview-duration`;
             const roundAutoAdvanceInputKey = `${item.id}:round-auto-advance-seconds`;
+            const brandEffectEntries = (roundImageLinks.items || [])
+              .filter((entry) => entry?.floatingEffect?.enabled === true || entry?.depthEffect?.enabled === true);
+            const brandEffectLinkOptions = brandEffectEntries
+              .map((entry, entryIndex) => {
+                const entryLabel = String(entry?.label || entry?.alt || `Opcao ${entryIndex + 1}`).trim();
+                const effectTypeLabel = entry?.floatingEffect?.enabled === true
+                  ? (entry?.depthEffect?.enabled === true ? 'Flutuante + profundidade' : 'Animacao flutuante')
+                  : 'Profundidade com duas imagens';
+                return {
+                  value: String(entry?.id || ''),
+                  label: `${entryLabel} (${effectTypeLabel})`
+                };
+              });
             return (
             <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
               <div className="flex items-center gap-2 mb-4">
@@ -4174,7 +4189,44 @@ const CategoryShowcaseManager = () => {
                     </div>
                   </div>
                   <div className="space-y-3">
-                    {brandCarousel.slides.map((slide, slideIndex) => (
+                    {brandCarousel.slides.map((slide, slideIndex) => {
+                      const linkedBrandEffectEntry = brandEffectEntries.find((entry) => String(entry?.id) === String(slide.linkedRoundItemId || '')) || null;
+                      const linkedBrandFloatingEffect = linkedBrandEffectEntry?.floatingEffect || null;
+                      const linkedBrandDepthEffect = linkedBrandEffectEntry?.depthEffect || null;
+                      const linkedBrandPreviewImageClass = linkedBrandEffectEntry?.headerImageFit === 'cover'
+                        ? 'w-full h-full object-cover'
+                        : 'w-full h-full object-contain object-top';
+                      const linkedBrandFloatingMediaType = linkedBrandFloatingEffect?.mediaType === 'video' ? 'video' : 'image';
+                      const linkedBrandFloatingImageUrl = resolveImageUrl(linkedBrandFloatingEffect?.image || linkedBrandEffectEntry?.headerImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandFloatingMobileImageUrl = resolveImageUrl(linkedBrandFloatingEffect?.mobileImage || '');
+                      const linkedBrandFloatingVideoUrl = resolveImageUrl(linkedBrandFloatingEffect?.videoUrl || '');
+                      const linkedBrandFloatingMobileVideoUrl = resolveImageUrl(linkedBrandFloatingEffect?.mobileVideoUrl || '');
+                      const linkedBrandFloatingPosterUrl = resolveImageUrl(linkedBrandFloatingEffect?.posterUrl || linkedBrandFloatingEffect?.image || linkedBrandEffectEntry?.headerImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandFloatingMobilePosterUrl = resolveImageUrl(linkedBrandFloatingEffect?.mobilePosterUrl || linkedBrandFloatingEffect?.mobileImage || '');
+                      const hasLinkedBrandFloatingPreviewMedia = linkedBrandFloatingMediaType === 'video'
+                        ? Boolean(linkedBrandFloatingVideoUrl || linkedBrandFloatingPosterUrl)
+                        : Boolean(linkedBrandFloatingImageUrl);
+                      const linkedBrandDepthFrontMediaType = linkedBrandDepthEffect?.frontMediaType === 'video' ? 'video' : 'image';
+                      const linkedBrandDepthBackMediaType = linkedBrandDepthEffect?.backMediaType === 'video' ? 'video' : 'image';
+                      const linkedBrandDepthFrontImageUrl = resolveImageUrl(linkedBrandDepthEffect?.frontImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandDepthFrontMobileImageUrl = resolveImageUrl(linkedBrandDepthEffect?.frontMobileImage || '');
+                      const linkedBrandDepthFrontVideoUrl = resolveImageUrl(linkedBrandDepthEffect?.frontVideoUrl || '');
+                      const linkedBrandDepthFrontMobileVideoUrl = resolveImageUrl(linkedBrandDepthEffect?.frontMobileVideoUrl || '');
+                      const linkedBrandDepthFrontPosterUrl = resolveImageUrl(linkedBrandDepthEffect?.frontPosterUrl || linkedBrandDepthEffect?.frontImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandDepthFrontMobilePosterUrl = resolveImageUrl(linkedBrandDepthEffect?.frontMobilePosterUrl || linkedBrandDepthEffect?.frontMobileImage || '');
+                      const linkedBrandDepthBackImageUrl = resolveImageUrl(linkedBrandDepthEffect?.backImage || linkedBrandDepthEffect?.frontImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandDepthBackMobileImageUrl = resolveImageUrl(linkedBrandDepthEffect?.backMobileImage || '');
+                      const linkedBrandDepthBackVideoUrl = resolveImageUrl(linkedBrandDepthEffect?.backVideoUrl || '');
+                      const linkedBrandDepthBackMobileVideoUrl = resolveImageUrl(linkedBrandDepthEffect?.backMobileVideoUrl || '');
+                      const linkedBrandDepthBackPosterUrl = resolveImageUrl(linkedBrandDepthEffect?.backPosterUrl || linkedBrandDepthEffect?.backImage || linkedBrandDepthEffect?.frontImage || linkedBrandEffectEntry?.image || '');
+                      const linkedBrandDepthBackMobilePosterUrl = resolveImageUrl(linkedBrandDepthEffect?.backMobilePosterUrl || linkedBrandDepthEffect?.backMobileImage || '');
+                      const hasLinkedBrandDepthPreviewMedia = (
+                        (linkedBrandDepthFrontMediaType === 'video' ? Boolean(linkedBrandDepthFrontVideoUrl || linkedBrandDepthFrontPosterUrl) : Boolean(linkedBrandDepthFrontImageUrl))
+                        || (linkedBrandDepthBackMediaType === 'video' ? Boolean(linkedBrandDepthBackVideoUrl || linkedBrandDepthBackPosterUrl) : Boolean(linkedBrandDepthBackImageUrl))
+                      );
+                      const shouldShowLinkedBrandFloatingPreview = linkedBrandFloatingEffect?.enabled === true && hasLinkedBrandFloatingPreviewMedia;
+                      const shouldShowLinkedBrandDepthPreview = !shouldShowLinkedBrandFloatingPreview && linkedBrandDepthEffect?.enabled === true && hasLinkedBrandDepthPreviewMedia;
+                      return (
                       <div key={slide.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                           <div>
@@ -4233,6 +4285,123 @@ const CategoryShowcaseManager = () => {
                             />
                           </div>
                         ) : null}
+                        <div className="mt-3 rounded-lg border border-theme-primary/15 bg-theme-primary/[0.03] p-3 dark:border-theme-primary/20 dark:bg-theme-primary/[0.08]">
+                          <label className="block text-[11px] font-semibold text-gray-600 mb-1 dark:text-gray-300">
+                            Efeito do topo ao abrir esta marca
+                          </label>
+                          <select
+                            value={slide.linkedRoundItemId || ''}
+                            onChange={(e) => updateBrandSlide(item.id, slide.id, { linkedRoundItemId: e.target.value })}
+                            className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          >
+                            <option value="">Sem efeito vinculado</option>
+                            {brandEffectLinkOptions.map((option) => (
+                              <option key={`${slide.id}-${option.value}`} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-gray-400">
+                            Ao clicar nesta marca, a vitrine usa a animacao da opcao escolhida em `Imagens redondas/retangulares` no topo da pagina.
+                          </p>
+                          {brandEffectLinkOptions.length === 0 ? (
+                            <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+                              Nenhuma opcao com profundidade ou animacao flutuante ativa foi encontrada para esta vitrine.
+                            </p>
+                          ) : null}
+                          {linkedBrandEffectEntry ? (
+                            <div className="mt-3 rounded-lg border border-gray-200 bg-white/80 p-2 dark:border-gray-800 dark:bg-gray-950/70">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-semibold text-gray-600 dark:text-gray-300">Mini previa do efeito vinculado</p>
+                                <span className="text-[10px] text-theme-primary">
+                                  {String(linkedBrandEffectEntry.label || linkedBrandEffectEntry.alt || 'Opcao vinculada').trim()}
+                                </span>
+                              </div>
+                              {shouldShowLinkedBrandFloatingPreview ? (
+                                <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]" style={{ height: '110px' }}>
+                                  <div className="w-full bg-transparent relative overflow-visible h-full">
+                                    <div className="relative h-full w-full max-w-full flex justify-center items-start">
+                                      <div className="absolute inset-0 isolate flex items-start justify-center overflow-visible">
+                                        <div className="relative h-full w-full isolate overflow-visible">
+                                          <ShowcaseFloatingImageEffect
+                                            key={`brand-linked-floating-preview-${slide.id}-${linkedBrandEffectEntry.id}`}
+                                            mediaType={linkedBrandFloatingMediaType}
+                                            image={linkedBrandFloatingImageUrl}
+                                            mobileImage={linkedBrandFloatingMobileImageUrl}
+                                            videoUrl={linkedBrandFloatingVideoUrl}
+                                            mobileVideoUrl={linkedBrandFloatingMobileVideoUrl}
+                                            posterUrl={linkedBrandFloatingPosterUrl}
+                                            mobilePosterUrl={linkedBrandFloatingMobilePosterUrl}
+                                            alt={linkedBrandEffectEntry.headerImageAlt || linkedBrandEffectEntry.alt || linkedBrandEffectEntry.label || `Marca ${slideIndex + 1}`}
+                                            lockScaleEnabled={linkedBrandFloatingEffect?.lockScaleEnabled === true}
+                                            alignX={linkedBrandFloatingEffect?.alignX}
+                                            alignY={linkedBrandFloatingEffect?.alignY}
+                                            offsetXPx={linkedBrandFloatingEffect?.offsetXPx}
+                                            offsetYPx={linkedBrandFloatingEffect?.offsetYPx}
+                                            imageClassName={linkedBrandPreviewImageClass}
+                                            durationMs={linkedBrandFloatingEffect?.durationMs}
+                                            displayDelayMs={linkedBrandFloatingEffect?.displayDelayMs}
+                                            translateXPx={linkedBrandFloatingEffect?.translateXPx}
+                                            translateYPx={linkedBrandFloatingEffect?.translateYPx}
+                                            rotationDeg={linkedBrandFloatingEffect?.rotationDeg}
+                                            scalePercent={linkedBrandFloatingEffect?.scalePercent}
+                                            blurPx={linkedBrandFloatingEffect?.blurPx}
+                                            complexMovementEnabled={linkedBrandFloatingEffect?.complexMovementEnabled === true}
+                                            paused={false}
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : shouldShowLinkedBrandDepthPreview ? (
+                                <div className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.98)_0%,_rgba(247,244,255,0.92)_55%,_rgba(241,235,255,0.88)_100%)] dark:border-gray-800 dark:bg-[radial-gradient(circle_at_center,_rgba(17,24,39,0.96)_0%,_rgba(31,41,55,0.94)_55%,_rgba(15,23,42,0.96)_100%)]" style={{ height: '110px' }}>
+                                  <ShowcaseDepthImageEffect
+                                    key={`brand-linked-depth-preview-${slide.id}-${linkedBrandEffectEntry.id}`}
+                                    frontMediaType={linkedBrandDepthFrontMediaType}
+                                    frontImage={linkedBrandDepthFrontImageUrl}
+                                    frontMobileImage={linkedBrandDepthFrontMobileImageUrl}
+                                    frontVideoUrl={linkedBrandDepthFrontVideoUrl}
+                                    frontMobileVideoUrl={linkedBrandDepthFrontMobileVideoUrl}
+                                    frontPosterUrl={linkedBrandDepthFrontPosterUrl}
+                                    frontMobilePosterUrl={linkedBrandDepthFrontMobilePosterUrl}
+                                    backMediaType={linkedBrandDepthBackMediaType}
+                                    backImage={linkedBrandDepthBackImageUrl}
+                                    backMobileImage={linkedBrandDepthBackMobileImageUrl}
+                                    backVideoUrl={linkedBrandDepthBackVideoUrl}
+                                    backMobileVideoUrl={linkedBrandDepthBackMobileVideoUrl}
+                                    backPosterUrl={linkedBrandDepthBackPosterUrl}
+                                    backMobilePosterUrl={linkedBrandDepthBackMobilePosterUrl}
+                                    fallbackImage={linkedBrandEffectEntry.image ? resolveImageUrl(linkedBrandEffectEntry.image) : ''}
+                                    alt={linkedBrandEffectEntry.headerImageAlt || linkedBrandEffectEntry.alt || linkedBrandEffectEntry.label || `Marca ${slideIndex + 1}`}
+                                    lockScaleEnabled={linkedBrandDepthEffect?.lockScaleEnabled !== false}
+                                    alignX={linkedBrandDepthEffect?.alignX}
+                                    alignY={linkedBrandDepthEffect?.alignY}
+                                    offsetXPx={linkedBrandDepthEffect?.offsetXPx}
+                                    offsetYPx={linkedBrandDepthEffect?.offsetYPx}
+                                    imageClassName={linkedBrandDepthEffect?.fillScreenWidth === true ? 'w-full h-full object-contain object-top' : linkedBrandPreviewImageClass}
+                                    durationMs={linkedBrandDepthEffect?.durationMs}
+                                    delayMs={linkedBrandDepthEffect?.delayMs}
+                                    distancePx={linkedBrandDepthEffect?.distancePx}
+                                    backOffsetXPx={linkedBrandDepthEffect?.backOffsetXPx}
+                                    backOffsetYPx={linkedBrandDepthEffect?.backOffsetYPx}
+                                    backTravelXPx={linkedBrandDepthEffect?.backTravelXPx}
+                                    backTravelYPx={linkedBrandDepthEffect?.backTravelYPx}
+                                    backScalePercent={linkedBrandDepthEffect?.backScalePercent}
+                                    backRotationDeg={linkedBrandDepthEffect?.backRotationDeg}
+                                    backBlurPx={linkedBrandDepthEffect?.backBlurPx}
+                                    backOpacity={(Number(linkedBrandDepthEffect?.backOpacityPercent) || ROUND_DEPTH_BACK_OPACITY_FALLBACK) / 100}
+                                    paused={false}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="mt-2 rounded-lg border border-dashed border-gray-200 bg-white/70 p-2 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-400">
+                                  A opcao vinculada existe, mas ainda não tem midia suficiente para mostrar a previa.
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
                         <div className="mt-3 rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
                           <button
                             type="button"
@@ -4349,7 +4518,7 @@ const CategoryShowcaseManager = () => {
                           ) : null}
                         </div>
                       </div>
-                    ))}
+                    );})}
                     {brandCarousel.slides.length === 0 ? (
                       <p className="text-xs text-gray-500 dark:text-gray-400">
                         Nenhuma imagem de marca adicionada.
