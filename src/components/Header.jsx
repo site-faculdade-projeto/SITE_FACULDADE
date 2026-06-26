@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -1377,21 +1377,28 @@ const Header = ({
               </div>
 
               {/* Mobile Actions */}
-              <div className="flex md:hidden items-center gap-1 z-50">
+              <div className="flex md:hidden min-w-0 items-center gap-1 z-50">
                 {/* User Account (Mobile) */}
-                <div className="relative">
+                <div className="relative min-w-0 flex-1 max-w-[190px]">
                   <button
                     type="button"
-                    className={`relative group flex items-center cursor-pointer rounded-md bg-transparent hover:bg-white/10 hover:rounded-xl px-3 py-1.5 h-10 transition-all duration-200 ${
-                      user ? 'min-w-[190px] justify-between' : 'min-w-[108px]'
+                    className={`relative group flex w-full min-w-0 items-center cursor-pointer rounded-md bg-transparent hover:bg-white/10 hover:rounded-xl px-3 py-1.5 transition-all duration-200 ${
+                      user ? 'justify-between' : 'min-w-[108px]'
                     }`}
                     onClick={handleAccountClick}
                   >
-                    <div className="relative z-10 flex items-center gap-2 font-semibold text-white text-base">
-                      <User className="w-6 h-6" />
-                      <span className="truncate max-w-[150px]">{user ? `Olá, ${userDisplayName}` : 'Entrar'}</span>
+                    <div className="relative z-10 flex min-w-0 items-center gap-2 font-semibold text-white text-base">
+                      <User className="w-6 h-6 shrink-0" />
+                      {user ? (
+                        <span className="min-w-0 flex-1 leading-tight">
+                          <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-white/80">Olá</span>
+                          <span className="block truncate text-[15px] font-semibold text-white">{userDisplayName}</span>
+                        </span>
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate">Entrar</span>
+                      )}
                       <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : 'rotate-0'}`}
+                        className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isUserMenuOpen ? 'rotate-180' : 'rotate-0'}`}
                       />
                     </div>
                   </button>
@@ -1432,12 +1439,12 @@ const Header = ({
                 </div>
 
                 {/* Vertical Separator */}
-                <div className="h-6 w-px bg-white/30 mx-1"></div>
+                <div className="h-6 w-px shrink-0 bg-white/30 mx-1"></div>
 
                 <Button
                   variant="ghost"
                   onClick={onCartClick}
-                  className="relative group flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-visible transition-all duration-300 max-[380px]:gap-0 max-[380px]:px-0.5"
+                  className="relative group shrink-0 flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-visible transition-all duration-300 max-[380px]:gap-0 max-[380px]:px-0.5"
                 >
                   {homeButtonEffectsNodes}
                   <div className="relative shrink-0">

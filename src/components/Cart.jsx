@@ -222,10 +222,10 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                           className="h-24 w-24 rounded-lg object-contain" 
                         />
                         
-                        <div className="flex-1 flex flex-col">
-                          <div className="flex justify-between items-start mb-2">
-                            <div className="pr-6">
-                              <h3 className="font-bold text-gray-800 text-sm leading-tight line-clamp-2">{item.name}</h3>
+                        <div className="flex-1 flex flex-col min-w-0">
+                          <div className="mb-2 pr-10">
+                            <div className="min-w-0 pr-2">
+                              <h3 className="font-bold text-gray-800 text-sm leading-tight break-words line-clamp-2">{item.name}</h3>
                               {item.selectedColor && (
                                 <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
                                   {renderSelectedColorSwatch(item)}
@@ -237,7 +237,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                               size="icon" 
                               variant="ghost" 
                               onClick={() => onRemoveItem(item.cartItemId || item.id)} 
-                              className="absolute top-4 right-2 w-8 h-8 rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                              className="absolute top-2 right-2 w-8 h-8 rounded-full text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>

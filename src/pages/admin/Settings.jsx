@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -908,6 +908,7 @@ const SettingsManager = () => {
     consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
     selectionBorderColor: '#f2c14e',
+    shadeIconSizePx: 42,
     buyEffectActionDelayMs: 1180,
     buyEffectFlightDurationMs: 1900,
     buyEffectFeedbackLeadMs: 160,
@@ -3430,6 +3431,19 @@ const SettingsManager = () => {
                       className="w-full max-w-[200px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
                     />
                   </div>
+                </div>
+                <div className="max-w-md">
+                  {renderVirtualTryOnSlider({
+                    key: 'shadeIconSizePx',
+                    label: 'Tamanho do icone da cor',
+                    min: 24,
+                    max: 72,
+                    step: 1,
+                    defaultValue: 42,
+                    leftLabel: 'Menor',
+                    rightLabel: 'Maior',
+                    formatValue: (value) => `${value}px`
+                  })}
                 </div>
               </div>
 

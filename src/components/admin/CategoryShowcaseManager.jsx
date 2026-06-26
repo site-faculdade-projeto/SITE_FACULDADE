@@ -521,12 +521,15 @@ const CategoryShowcaseManager = () => {
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [searchByShowcase, setSearchByShowcase] = useState({});
   const [categoryFilterByShowcase, setCategoryFilterByShowcase] = useState({});
+  const [brandFilterByShowcase, setBrandFilterByShowcase] = useState({});
   const [expandedProductsByShowcase, setExpandedProductsByShowcase] = useState({});
   const [searchByBrandSlide, setSearchByBrandSlide] = useState({});
   const [categoryFilterByBrandSlide, setCategoryFilterByBrandSlide] = useState({});
+  const [brandFilterByBrandSlide, setBrandFilterByBrandSlide] = useState({});
   const [expandedBrandProducts, setExpandedBrandProducts] = useState({});
   const [searchByRoundOption, setSearchByRoundOption] = useState({});
   const [categoryFilterByRoundOption, setCategoryFilterByRoundOption] = useState({});
+  const [brandFilterByRoundOption, setBrandFilterByRoundOption] = useState({});
   const [expandedRoundProducts, setExpandedRoundProducts] = useState({});
   const [expandedRoundOptionCards, setExpandedRoundOptionCards] = useState({});
   const [expandedRoundEffects, setExpandedRoundEffects] = useState({});
@@ -587,6 +590,7 @@ const CategoryShowcaseManager = () => {
       name: String(product.name || ''),
       sku: String(product.sku || ''),
       category: String(product.categoryName || product.category || ''),
+      brand: String(product.brandName || product.brand || ''),
       imageThumb: String(product.imageThumb || product.image || ''),
       isActive: product.isActive !== false
     })),
@@ -595,6 +599,10 @@ const CategoryShowcaseManager = () => {
 
   const categoryOptions = useMemo(
     () => Array.from(new Set(productOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+  const brandOptions = useMemo(
+    () => Array.from(new Set(productOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [productOptions]
   );
 
@@ -638,12 +646,15 @@ const CategoryShowcaseManager = () => {
   const getFilteredProducts = (showcaseId) => {
     const term = String(searchByShowcase[showcaseId] || '').toLowerCase().trim();
     const category = String(categoryFilterByShowcase[showcaseId] || '');
+    const brand = String(brandFilterByShowcase[showcaseId] || '');
     return productOptions.filter((product) => {
       const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
         || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term);
-      return matchesCategory && matchesTerm;
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
     });
   };
 
@@ -676,12 +687,15 @@ const CategoryShowcaseManager = () => {
   const getFilteredProductsForBrandSlide = (slideId) => {
     const term = String(searchByBrandSlide[slideId] || '').toLowerCase().trim();
     const category = String(categoryFilterByBrandSlide[slideId] || '');
+    const brand = String(brandFilterByBrandSlide[slideId] || '');
     return productOptions.filter((product) => {
       const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
         || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term);
-      return matchesCategory && matchesTerm;
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
     });
   };
 
@@ -692,12 +706,15 @@ const CategoryShowcaseManager = () => {
   const getFilteredProductsForRoundOption = (optionId) => {
     const term = String(searchByRoundOption[optionId] || '').toLowerCase().trim();
     const category = String(categoryFilterByRoundOption[optionId] || '');
+    const brand = String(brandFilterByRoundOption[optionId] || '');
     return productOptions.filter((product) => {
       const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
         || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term);
-      return matchesCategory && matchesTerm;
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
     });
   };
 
@@ -3970,12 +3987,12 @@ const CategoryShowcaseManager = () => {
                           </button>
                           {expandedRoundProducts[entry.id] ? (
                             <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
                                 <input
                                   type="text"
                                   value={searchByRoundOption[entry.id] || ''}
                                   onChange={(e) => setSearchByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                                  placeholder="Buscar por nome ou SKU..."
+                                  placeholder="Buscar por nome, SKU ou marca..."
                                   className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                                 />
                                 <select
@@ -3986,6 +4003,16 @@ const CategoryShowcaseManager = () => {
                                   <option value="">Todas as categorias</option>
                                   {categoryOptions.map((category) => (
                                     <option key={`${entry.id}-${category}`} value={category}>{category}</option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={brandFilterByRoundOption[entry.id] || ''}
+                                  onChange={(e) => setBrandFilterByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                >
+                                  <option value="">Todas as marcas</option>
+                                  {brandOptions.map((brand) => (
+                                    <option key={`${entry.id}-${brand}`} value={brand}>{brand}</option>
                                   ))}
                                 </select>
                               </div>
@@ -4140,7 +4167,7 @@ const CategoryShowcaseManager = () => {
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                       <p className="mt-1 text-[10px] text-gray-500 dark:text-gray-400">
-                        A velocidade final ajusta automaticamente conforme a largura total da faixa.
+                        O tempo configurado e obedecido em qualquer tamanho de tela, mantendo a mesma velocidade visual.
                       </p>
                     </div>
                     <div>
@@ -4417,12 +4444,12 @@ const CategoryShowcaseManager = () => {
                           </button>
                           {expandedBrandProducts[slide.id] ? (
                             <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
                                 <input
                                   type="text"
                                   value={searchByBrandSlide[slide.id] || ''}
                                   onChange={(e) => setSearchByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
-                                  placeholder="Buscar por nome ou SKU..."
+                                  placeholder="Buscar por nome, SKU ou marca..."
                                   className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                                 />
                                 <select
@@ -4433,6 +4460,16 @@ const CategoryShowcaseManager = () => {
                                   <option value="">Todas as categorias</option>
                                   {categoryOptions.map((category) => (
                                     <option key={`${slide.id}-${category}`} value={category}>{category}</option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={brandFilterByBrandSlide[slide.id] || ''}
+                                  onChange={(e) => setBrandFilterByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
+                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                >
+                                  <option value="">Todas as marcas</option>
+                                  {brandOptions.map((brand) => (
+                                    <option key={`${slide.id}-${brand}`} value={brand}>{brand}</option>
                                   ))}
                                 </select>
                               </div>
@@ -4542,12 +4579,12 @@ const CategoryShowcaseManager = () => {
                     </button>
                     {expandedProductsByShowcase[item.id] ? (
                     <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
                         <input
                           type="text"
                           value={searchByShowcase[item.id] || ''}
                           onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                          placeholder="Buscar por nome ou SKU..."
+                          placeholder="Buscar por nome, SKU ou marca..."
                           className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                         />
                         <select
@@ -4558,6 +4595,16 @@ const CategoryShowcaseManager = () => {
                           <option value="">Todas as categorias</option>
                           {categoryOptions.map((category) => (
                             <option key={category} value={category}>{category}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={brandFilterByShowcase[item.id] || ''}
+                          onChange={(e) => setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="">Todas as marcas</option>
+                          {brandOptions.map((brand) => (
+                            <option key={`${item.id}-${brand}`} value={brand}>{brand}</option>
                           ))}
                         </select>
                       </div>

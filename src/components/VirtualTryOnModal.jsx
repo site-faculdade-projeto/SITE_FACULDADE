@@ -291,6 +291,24 @@ const areAppliedEntriesEquivalent = (left, right) => {
 
 const matchesCategory = (productItem, categoryKey) => getCategoryKey(productItem) === categoryKey;
 const getShadeTexturePath = (shade) => shade?.imagePath || shade?.image_path || '';
+const getSafeShade = (shade) => (
+  shade && typeof shade === 'object' ? shade : {}
+);
+const getShadeDisplayMode = (shade) => {
+  const safeShade = getSafeShade(shade);
+  const shape = safeShade.displayShape || safeShade.display_shape || 'round';
+  const svgPath = safeShade.displaySvgPath || safeShade.display_svg_path || '';
+  if (shape === 'svg' && svgPath) return 'svg';
+  return shape === 'square' ? 'square' : 'round';
+};
+const getShadeSvgPath = (shade) => {
+  const safeShade = getSafeShade(shade);
+  return safeShade.displaySvgPath || safeShade.display_svg_path || '';
+};
+const getShadeImageFitClass = (shade) => {
+  const safeShade = getSafeShade(shade);
+  return ((safeShade.imageFit || safeShade.image_fit || 'cover') === 'contain') ? 'object-contain' : 'object-cover';
+};
 const KNOWN_MEDIAPIPE_INFO_MESSAGE = 'Created TensorFlow Lite XNNPACK delegate for CPU.';
 
 const withSuppressedMediapipeInfo = async (callback) => {
@@ -378,6 +396,7 @@ const VirtualTryOnModal = ({
     consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
     selectionBorderColor: '#f2c14e',
+    shadeIconSizePx: 42,
     buyEffectActionDelayMs: 1180,
     buyEffectFlightDurationMs: 1900,
     buyEffectFeedbackLeadMs: 160,
@@ -421,6 +440,8 @@ const VirtualTryOnModal = ({
   const buyEffectMidOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectMidOpacity, 0.1, 1, 0.95);
   const buyEffectLateOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectLateOpacity, 0.1, 1, 0.88);
   const buyEffectEndOpacity = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectEndOpacity, 0.1, 1, 0.34);
+  const shadeIconSizePx = clampSettingNumber(mergedDefaultVirtualTryOnSettings.shadeIconSizePx, 24, 72, 42);
+  const shadeRailItemWidth = Math.max(58, shadeIconSizePx + 16);
   const isMobileViewport = useResponsiveViewport(1023);
 
   const [isCompareEnabled, setIsCompareEnabled] = useState(true);
@@ -730,6 +751,86 @@ const VirtualTryOnModal = ({
     }
     setSelectedShadeId(shadeId);
   }, [activeProduct?.id]);
+  const renderShadeSwatch = useCallback((shade, { isSelected = false } = {}) => {
+    const safeShade = getSafeShade(shade);
+    const shadeHex = normalizeHex(safeShade.colorHex || safeShade.color_hex);
+    const shadeTexturePath = getShadeTexturePath(safeShade);
+    const shadeDisplayMode = getShadeDisplayMode(safeShade);
+    const shadeImageFitClass = getShadeImageFitClass(safeShade);
+    const shadeSvgPath = getShadeSvgPath(safeShade);
+    const shadeSvgMaskStyle = shadeDisplayMode === 'svg' && shadeSvgPath
+      ? {
+          WebkitMaskImage: `url("${resolveImageUrl(shadeSvgPath)}")`,
+          maskImage: `url("${resolveImageUrl(shadeSvgPath)}")`,
+          WebkitMaskRepeat: 'no-repeat',
+          maskRepeat: 'no-repeat',
+          WebkitMaskPosition: 'center',
+          maskPosition: 'center',
+          WebkitMaskSize: 'contain',
+          maskSize: 'contain'
+        }
+      : null;
+    const isSvgDisplay = shadeDisplayMode === 'svg' && shadeSvgMaskStyle;
+    const roundedClass = shadeDisplayMode === 'square'
+      ? 'rounded-xl'
+      : (shadeDisplayMode === 'svg' ? '' : 'rounded-full');
+    const buttonClassName = isSvgDisplay
+      ? 'overflow-visible bg-transparent transition-shadow p-0 border-0'
+      : `border-2 overflow-hidden bg-white transition-shadow ${roundedClass}`;
+    const buttonSizeStyle = {
+      width: `${shadeIconSizePx}px`,
+      height: `${shadeIconSizePx}px`
+    };
+    const svgAssetStyle = isSvgDisplay
+      ? {
+          ...shadeSvgMaskStyle,
+          filter: isSelected ? `drop-shadow(0 0 3px ${selectionBorderColor}) drop-shadow(0 0 6px ${selectionBorderColor})` : 'none'
+        }
+      : null;
+
+    if (isSvgDisplay) {
+      return (
+        <button
+          type="button"
+          onClick={() => handleShadeSelection(shade.id)}
+          className={buttonClassName}
+          style={{
+            ...buttonSizeStyle,
+            animation: isSelected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
+          }}
+        >
+          {shadeTexturePath ? (
+            <img
+              src={resolveImageUrl(shadeTexturePath)}
+              alt={shade.name || 'Cor'}
+              className={`w-full h-full ${shadeImageFitClass}`}
+              style={svgAssetStyle}
+            />
+          ) : (
+            <span className="block w-full h-full" style={{ ...svgAssetStyle, backgroundColor: shadeHex || '#ffffff' }} />
+          )}
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => handleShadeSelection(shade.id)}
+        className={buttonClassName}
+        style={{
+          ...buttonSizeStyle,
+          borderColor: isSelected ? selectionBorderColor : '#d58ab1',
+          backgroundColor: shadeTexturePath ? 'white' : (shadeHex || 'white'),
+          animation: isSelected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
+        }}
+      >
+        {shadeTexturePath ? (
+          <img src={resolveImageUrl(shadeTexturePath)} alt={shade.name || 'Cor'} className={`w-full h-full ${shadeImageFitClass}`} />
+        ) : null}
+      </button>
+    );
+  }, [handleShadeSelection, resolveImageUrl, selectionBorderColor, shadeIconSizePx]);
 
   const scrollToShadeOption = useCallback((shadeId, behavior = 'smooth') => {
     if (shadeId === undefined || shadeId === null || shadeId === '') return;
@@ -2738,7 +2839,6 @@ const VirtualTryOnModal = ({
                   'flex items-start gap-3 overflow-x-auto pt-2 hide-scrollbar cursor-grab select-none',
                   <>
                   {availableShades.map((shade) => {
-                    const shadeHex = normalizeHex(shade.colorHex || shade.color_hex);
                     const selected = String(shade.id) === String(activeShade?.id);
                     return (
                       <div
@@ -2752,22 +2852,10 @@ const VirtualTryOnModal = ({
                             shadeOptionRefs.current.delete(shadeKey);
                           }
                         }}
-                        className="shrink-0 w-[58px] flex flex-col items-center"
+                        className="shrink-0 flex flex-col items-center"
+                        style={{ width: `${shadeRailItemWidth}px` }}
                       >
-                        <button
-                          type="button"
-                          onClick={() => handleShadeSelection(shade.id)}
-                          className="w-[42px] h-[42px] rounded-full border-2 overflow-hidden bg-white transition-shadow"
-                          style={{
-                            borderColor: selected ? selectionBorderColor : '#d58ab1',
-                            backgroundColor: shade.imagePath ? 'white' : (shadeHex || 'white'),
-                            animation: selected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
-                          }}
-                        >
-                          {shade.imagePath ? (
-                            <img src={resolveImageUrl(shade.imagePath)} alt={shade.name} className="w-full h-full object-cover" />
-                          ) : null}
-                        </button>
+                        {renderShadeSwatch(shade, { isSelected: selected })}
                         <span className={`mt-1 text-center text-[10px] leading-tight break-words ${selected ? 'font-semibold' : 'text-gray-700'}`} style={selected ? { color: selectionBorderColor } : undefined}>
                           {shade.name || 'Cor'}
                         </span>
