@@ -23,6 +23,8 @@ const parseNumber = (value, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const normalizeSkuKey = (value) => String(value || '').trim().toLowerCase();
+
 const normalizeIp = value => String(value || '').trim().replace(/^::ffff:/, '');
 
 const ipv4ToInt = (ip) => {
@@ -86,6 +88,16 @@ const toDateTimeSql = value => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString().slice(0, 19).replace('T', ' ');
+};
+
+const getRemoteOlistItemId = (item) => {
+  const colorRemoteId = Number(item?.color_olist_product_id || 0);
+  if (Number(item?.color_option_id || 0) > 0) {
+    return colorRemoteId > 0 ? colorRemoteId : null;
+  }
+
+  const productRemoteId = Number(item?.olist_product_id || 0);
+  return productRemoteId > 0 ? productRemoteId : null;
 };
 
 const getOlistConfig = () => {
@@ -173,6 +185,14 @@ const ensureSchema = async (connection) => {
   await ensureColumn(connection, 'orders', 'olist_order_id', 'BIGINT NULL');
   await ensureColumn(connection, 'orders', 'olist_invoice_id', 'BIGINT NULL');
   await ensureColumn(connection, 'orders', 'olist_last_synced_at', 'DATETIME NULL');
+  await ensureColumn(connection, 'product_color_options', 'stock', 'INT DEFAULT 0');
+  await ensureColumn(connection, 'product_color_options', 'sku', 'VARCHAR(50) NULL');
+  await ensureColumn(connection, 'product_color_options', 'bling_product_id', 'BIGINT NULL');
+  await ensureColumn(connection, 'product_color_options', 'olist_product_id', 'BIGINT NULL');
+  await ensureColumn(connection, 'order_items', 'color_option_id', 'INT NULL');
+  await ensureColumn(connection, 'order_items', 'color_name', 'VARCHAR(120) NULL');
+  await ensureColumn(connection, 'order_items', 'color_hex', 'VARCHAR(20) NULL');
+  await ensureColumn(connection, 'order_items', 'color_image', 'VARCHAR(255) NULL');
   await ensureColumn(connection, 'orders', 'tracking_code', 'VARCHAR(120) NULL');
   await ensureColumn(connection, 'orders', 'tracking_url', 'VARCHAR(500) NULL');
   await ensureColumn(connection, 'orders', 'tracking_carrier', 'VARCHAR(120) NULL');
@@ -305,6 +325,30 @@ const upsertProductFromRemote = async (connection, remoteProduct, options = {}) 
   const description = String(remoteProduct?.descricaoComplementar || remoteProduct?.descricao || '').trim();
   const isActive = String(remoteProduct?.situacao || 'A').toUpperCase() !== 'E';
 
+  const [matchedColorOptions] = await connection.query(
+    `SELECT id, product_id
+     FROM product_color_options
+     WHERE olist_product_id = ? OR (? <> '' AND sku = ?)
+     LIMIT 1`,
+    [remoteId, sku, sku]
+  );
+
+  if (matchedColorOptions.length > 0) {
+    const colorOption = matchedColorOptions[0];
+    await connection.query(
+      `UPDATE product_color_options
+       SET price = ?,
+           promotional_price = ?,
+           stock = ?,
+           sku = ?,
+           is_active = ?,
+           olist_product_id = ?
+       WHERE id = ?`,
+      [price, promotionalPrice, stock, sku, isActive ? 1 : 0, remoteId, colorOption.id]
+    );
+    return { status: 'SUCCESS', action: 'updated_color', localColorId: colorOption.id, localId: colorOption.product_id, remoteId, sku };
+  }
+
   if (matched.length > 0) {
     const localId = matched[0].id;
     await connection.query(
@@ -358,33 +402,58 @@ const getRemoteInvoice = async (client, invoiceId) => {
 const aggregateItems = items => {
   const totals = new Map();
   for (const item of items) {
-    const productId = Number(item.id);
+    const productId = Number(item.id || item.product_id);
+    const colorOptionId = Number(item.color_option_id || item.selected_color_id);
     const quantity = Math.max(0, Math.trunc(parseNumber(item.quantity, 0)));
     if (!productId || quantity <= 0) continue;
-    totals.set(productId, (totals.get(productId) || 0) + quantity);
+    const key = colorOptionId > 0 ? `color:${colorOptionId}` : `product:${productId}`;
+    const previous = totals.get(key);
+    totals.set(key, {
+      type: colorOptionId > 0 ? 'color' : 'product',
+      productId,
+      colorOptionId: colorOptionId > 0 ? colorOptionId : null,
+      quantity: (previous?.quantity || 0) + quantity
+    });
   }
   return totals;
 };
 
 const reserveStock = async (connection, items) => {
   const totals = aggregateItems(items);
-  for (const [productId, quantity] of totals.entries()) {
-    const [result] = await connection.query(
-      'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
-      [quantity, productId, quantity]
-    );
+  for (const stockRequest of totals.values()) {
+    const [result] = stockRequest.type === 'color'
+      ? await connection.query(
+        'UPDATE product_color_options SET stock = stock - ? WHERE id = ? AND stock >= ?',
+        [stockRequest.quantity, stockRequest.colorOptionId, stockRequest.quantity]
+      )
+      : await connection.query(
+        'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
+        [stockRequest.quantity, stockRequest.productId, stockRequest.quantity]
+      );
     if (!result.affectedRows) {
-      throw new Error(`Estoque insuficiente para reservar o produto ${productId}.`);
+      throw new Error(
+        stockRequest.type === 'color'
+          ? `Estoque insuficiente para reservar a cor ${stockRequest.colorOptionId}.`
+          : `Estoque insuficiente para reservar o produto ${stockRequest.productId}.`
+      );
     }
   }
 };
 
 const restoreStock = async (connection, items) => {
   const totals = aggregateItems(items);
-  for (const [productId, quantity] of totals.entries()) {
+  for (const stockRequest of totals.values()) {
+    if (stockRequest.type === 'color') {
+      await connection.query(
+        'UPDATE product_color_options SET stock = stock + ? WHERE id = ?',
+        [stockRequest.quantity, stockRequest.colorOptionId]
+      );
+      continue;
+    }
+
     await connection.query(
       'UPDATE products SET stock = stock + ? WHERE id = ?',
-      [quantity, productId]
+      [stockRequest.quantity, stockRequest.productId]
     );
   }
 };
@@ -458,10 +527,10 @@ const buildContactPayload = (order) => {
 
 const buildOrderPayload = (order) => {
   const items = order.items.map(item => ({
-    produto: { id: Number(item.olist_product_id) },
+    produto: { id: Number(getRemoteOlistItemId(item)) },
     quantidade: Number(item.quantity),
     valorUnitario: parseNumber(item.price_snapshot, 0),
-    infoAdicional: item.selected_color_name ? `Cor: ${item.selected_color_name}` : undefined
+    infoAdicional: item.color_name ? `Cor: ${item.color_name}` : undefined
   }));
 
   const customerCpf = sanitizeDigits(order.cpf || '');
@@ -579,14 +648,19 @@ const loadOrderForSync = async (connection, orderId) => {
        oi.id,
        oi.order_id,
        oi.product_id,
+       oi.color_option_id,
        oi.quantity,
        oi.price_snapshot,
-       oi.selected_color_name,
+       oi.color_name,
+       oi.color_hex,
+       pco.olist_product_id AS color_olist_product_id,
+       pco.sku AS color_sku,
        pr.name AS product_name,
-       pr.sku,
+       COALESCE(pco.sku, pr.sku) AS sku,
        pr.olist_product_id
      FROM order_items oi
      LEFT JOIN products pr ON pr.id = oi.product_id
+     LEFT JOIN product_color_options pco ON pco.id = oi.color_option_id
      WHERE oi.order_id = ?`,
     [orderId]
   );
@@ -610,7 +684,11 @@ const syncOrderStatusFromRemote = async (connection, localOrder, remoteOrder) =>
   };
 
   if (nextStatus === 'canceled' && String(localOrder.status || '').toLowerCase() !== 'canceled' && Number(localOrder.stock_reserved || 0) === 1) {
-    const itemsForStock = localOrder.items.map(item => ({ id: item.product_id, quantity: item.quantity }));
+    const itemsForStock = localOrder.items.map(item => ({
+      id: item.product_id,
+      quantity: item.quantity,
+      color_option_id: item.color_option_id || null
+    }));
     await restoreStock(connection, itemsForStock);
     updateFields.stock_reserved = 0;
     await connection.query(
@@ -692,9 +770,9 @@ const pushOrderToOlist = async (orderId, options = {}) => {
       return { success: false, skipped: true, reason: 'order_not_found' };
     }
 
-    const unmappedItems = order.items.filter(item => !Number(item.olist_product_id || 0));
+    const unmappedItems = order.items.filter(item => !getRemoteOlistItemId(item));
     if (unmappedItems.length > 0) {
-      const skus = unmappedItems.map(item => item.sku || `produto:${item.product_id}`).join(', ');
+      const skus = unmappedItems.map(item => item.sku || item.color_sku || `produto:${item.product_id}`).join(', ');
       const message = `Produtos sem vínculo com a Olist: ${skus}`;
       await logSync({
         direction: 'PUSH',
@@ -868,6 +946,203 @@ const pullProductsFromOlist = async (options = {}) => {
   };
 };
 
+const collectOlistRemoteProductsBySku = async (client, skuKeys, options = {}) => {
+  const pageSize = Math.min(Math.max(Number(options.pageSize) || 100, 1), 100);
+  const maxPages = Math.min(Math.max(Number(options.maxPages) || 20, 1), 100);
+  const matches = new Map();
+  let scannedPages = 0;
+  let scannedProducts = 0;
+
+  for (let page = 0; page < maxPages; page += 1) {
+    const offset = page * pageSize;
+    const response = await performOlistRequest(client, {
+      method: 'get',
+      url: '/produtos',
+      params: { limit: pageSize, offset }
+    });
+
+    const items = Array.isArray(response.data?.itens) ? response.data.itens : [];
+    scannedPages += 1;
+    if (items.length === 0) break;
+
+    for (const item of items) {
+      scannedProducts += 1;
+      const remoteId = Number(item?.id || 0);
+      const sku = String(item?.sku || '').trim();
+      const skuKey = normalizeSkuKey(sku);
+      if (!remoteId || !skuKey || !skuKeys.has(skuKey)) continue;
+
+      const current = matches.get(skuKey) || [];
+      if (!current.some((candidate) => Number(candidate.remoteId) === remoteId)) {
+        current.push({
+          remoteId,
+          sku,
+          name: String(item?.nome || '').trim() || null
+        });
+        matches.set(skuKey, current);
+      }
+    }
+
+    if (items.length < pageSize) break;
+  }
+
+  return { matches, scannedPages, scannedProducts };
+};
+
+const reconcileColorMappingsFromOlist = async (options = {}) => {
+  const config = getOlistConfig();
+  if (!config.enabled) {
+    return { success: false, skipped: true, reason: 'integration_disabled' };
+  }
+
+  const apply = Boolean(options.apply);
+  const limit = Math.min(Math.max(Number(options.limit) || 100, 1), 500);
+  const maxPages = Math.min(Math.max(Number(options.maxPages) || 20, 1), 100);
+  const client = createOlistClient();
+  const connection = await db.getConnection();
+
+  try {
+    await ensureSchema(connection);
+
+    const [localRows] = await connection.query(
+      `SELECT
+         pco.id,
+         pco.product_id,
+         pco.name,
+         pco.sku,
+         pco.olist_product_id,
+         p.name AS product_name
+       FROM product_color_options pco
+       INNER JOIN products p ON p.id = pco.product_id
+       WHERE pco.sku IS NOT NULL
+         AND TRIM(pco.sku) <> ''
+         AND (pco.olist_product_id IS NULL OR pco.olist_product_id = 0)
+       ORDER BY pco.product_id DESC, pco.sort_order ASC, pco.id DESC
+       LIMIT ?`,
+      [limit]
+    );
+
+    if (localRows.length === 0) {
+      return {
+        success: true,
+        apply,
+        summary: {
+          analyzed: 0,
+          matched: 0,
+          applied: 0,
+          ambiguous: 0,
+          notFound: 0,
+          scannedPages: 0,
+          scannedProducts: 0
+        },
+        matches: [],
+        ambiguous: [],
+        notFound: []
+      };
+    }
+
+    const skuKeys = new Set(localRows.map((row) => normalizeSkuKey(row.sku)).filter(Boolean));
+    const remoteIndex = await collectOlistRemoteProductsBySku(client, skuKeys, { maxPages });
+
+    const matched = [];
+    const ambiguous = [];
+    const notFound = [];
+
+    for (const row of localRows) {
+      const skuKey = normalizeSkuKey(row.sku);
+      const candidates = remoteIndex.matches.get(skuKey) || [];
+      const baseEntry = {
+        colorOptionId: Number(row.id),
+        productId: Number(row.product_id),
+        productName: row.product_name,
+        colorName: row.name,
+        sku: row.sku
+      };
+
+      if (candidates.length === 1) {
+        const candidate = candidates[0];
+        const entry = { ...baseEntry, remoteId: candidate.remoteId, remoteName: candidate.name, provider: 'olist' };
+
+        if (apply) {
+          await connection.query(
+            'UPDATE product_color_options SET olist_product_id = ? WHERE id = ?',
+            [candidate.remoteId, row.id]
+          );
+          await logSync({
+            direction: 'MANUAL',
+            eventType: 'color_mapping_reconcile',
+            entityType: 'product_color_option',
+            entityId: String(row.id),
+            externalId: String(candidate.remoteId),
+            status: 'SUCCESS',
+            message: `Vínculo da cor conciliado por SKU (${row.sku}).`,
+            response: entry
+          }, connection);
+        }
+
+        matched.push(entry);
+        continue;
+      }
+
+      if (candidates.length > 1) {
+        ambiguous.push({
+          ...baseEntry,
+          provider: 'olist',
+          candidates: candidates.map((candidate) => ({
+            remoteId: candidate.remoteId,
+            remoteName: candidate.name,
+            sku: candidate.sku
+          }))
+        });
+        continue;
+      }
+
+      notFound.push({ ...baseEntry, provider: 'olist' });
+    }
+
+    const summary = {
+      analyzed: localRows.length,
+      matched: matched.length,
+      applied: apply ? matched.length : 0,
+      ambiguous: ambiguous.length,
+      notFound: notFound.length,
+      scannedPages: remoteIndex.scannedPages,
+      scannedProducts: remoteIndex.scannedProducts
+    };
+
+    await logSync({
+      direction: 'MANUAL',
+      eventType: 'color_mapping_reconcile',
+      entityType: 'product_color_option',
+      status: 'SUCCESS',
+      message: apply
+        ? `Conciliação de cores da Olist aplicada. ${matched.length} vínculo(s) atualizados.`
+        : `Prévia de conciliação de cores da Olist gerada. ${matched.length} vínculo(s) encontrado(s).`,
+      response: { summary, sampleMatches: matched.slice(0, 10), sampleAmbiguous: ambiguous.slice(0, 10), sampleNotFound: notFound.slice(0, 10) }
+    }, connection);
+
+    return {
+      success: true,
+      apply,
+      summary,
+      matches: matched.slice(0, 25),
+      ambiguous: ambiguous.slice(0, 25),
+      notFound: notFound.slice(0, 25)
+    };
+  } catch (error) {
+    await logSync({
+      direction: 'MANUAL',
+      eventType: 'color_mapping_reconcile',
+      entityType: 'product_color_option',
+      status: 'FAILED',
+      message: error.message
+    }, connection);
+    throw error;
+  } finally {
+    connection.release();
+  }
+};
+
 const testOlistConnection = async () => {
   const config = getOlistConfig();
   if (!config.token) {
@@ -930,7 +1205,7 @@ const syncOrderFromOlist = async (remoteOrderId, options = {}) => {
 
     const localOrder = rows[0];
     const [items] = await connection.query(
-      'SELECT product_id AS id, quantity FROM order_items WHERE order_id = ?',
+      'SELECT product_id AS id, quantity, color_option_id FROM order_items WHERE order_id = ?',
       [localOrder.id]
     );
     localOrder.items = items;
@@ -1093,6 +1368,7 @@ module.exports = {
   pushOrderToOlist,
   scheduleOrderPush,
   pullProductsFromOlist,
+  reconcileColorMappingsFromOlist,
   testOlistConnection,
   syncProductFromOlist,
   syncOrderFromOlist,

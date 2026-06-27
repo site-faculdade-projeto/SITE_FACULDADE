@@ -16,6 +16,7 @@ import CashbackRules from '@/pages/admin/CashbackRules';
 import CouponsManager from '@/pages/admin/Coupons';
 import ProductsManager from '@/pages/admin/Products';
 import NewsletterManager from '@/pages/admin/NewsletterManager';
+import StockAlerts from '@/pages/admin/StockAlerts';
 import PaymentSettings from '@/pages/admin/PaymentSettings';
 import AdminOrders from '@/pages/admin/Orders';
 import AdminCategories from '@/pages/admin/Categories';
@@ -135,6 +136,7 @@ const App = () => {
                 <Route path="qa" element={<QAManager />} />
                 <Route path="calculator" element={<SalesCalculator />} />
                 <Route path="newsletter" element={<NewsletterManager />} />
+                <Route path="stock-alerts" element={<StockAlerts />} />
                 <Route path="contact-messages" element={<ContactMessages />} />
                 <Route path="search-trends" element={<SearchTrendsManager />} />
                 <Route path="audit-logs" element={<AuditLogs />} />

@@ -2254,7 +2254,7 @@ const VirtualTryOnModal = ({
       <AnimatePresence>
         {flyingBuyProducts.map((flyingProduct, index) => (
           <motion.div
-            key={flyingProduct.id}
+            key={`flying-${flyingProduct.id ?? 'no-id'}-${index}`}
             className="pointer-events-none fixed z-[140] overflow-hidden"
             initial={{
               x: flyingProduct.from.x,
@@ -2804,12 +2804,12 @@ const VirtualTryOnModal = ({
                     productsScrollRef,
                     'flex gap-3 overflow-x-auto pb-2 hide-scrollbar cursor-grab select-none',
                     <>
-                    {categoryProducts.map((item) => {
+                    {categoryProducts.map((item, index) => {
                       const selected = String(item.id) === String(activeProduct?.id);
                       const itemImage = item.image || item.images?.[0] || '';
                       return (
                         <button
-                          key={item.id}
+                          key={`category-product-${item.id ?? 'no-id'}-${index}`}
                           type="button"
                           onClick={() => selectCatalogProduct(item)}
                           className={`relative shrink-0 w-[148px] rounded-xl border-2 bg-white p-2 transition-shadow ${selected ? 'shadow-md' : ''}`}
@@ -2838,13 +2838,13 @@ const VirtualTryOnModal = ({
                   shadesScrollRef,
                   'flex items-start gap-3 overflow-x-auto pt-2 hide-scrollbar cursor-grab select-none',
                   <>
-                  {availableShades.map((shade) => {
+                  {availableShades.map((shade, index) => {
                     const selected = String(shade.id) === String(activeShade?.id);
                     return (
                       <div
-                        key={shade.id || shade.name}
+                        key={`shade-${shade.id ?? 'no-id'}-${shade.name ?? 'no-name'}-${index}`}
                         ref={(node) => {
-                          const shadeKey = String(shade.id || shade.name || '');
+                          const shadeKey = String(shade.id ?? shade.name ?? index);
                           if (!shadeKey) return;
                           if (node) {
                             shadeOptionRefs.current.set(shadeKey, node);

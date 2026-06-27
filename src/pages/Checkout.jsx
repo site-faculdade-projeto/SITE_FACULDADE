@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -1012,16 +1012,19 @@ const Checkout = () => {
                 
                 <div className="space-y-4 mb-6 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
                   {cartItems.map((item) => (
-                    <div key={item.id} className="flex gap-4 py-3 border-b border-gray-50 last:border-0 items-center">
+                    <div key={item.cartItemId || item.id} className="flex gap-4 py-3 border-b border-gray-50 last:border-0 items-center">
                       <div className="w-20 h-20 bg-gray-50 rounded-xl flex items-center justify-center p-2 shrink-0 border border-gray-100 shadow-sm">
                         <img 
-                          src={(item.images && item.images.length > 0) ? item.images[0] : item.image} 
+                          src={getCartItemProductImage(item)} 
                           alt={item.name} 
                           className="w-full h-full object-contain mix-blend-multiply"
                         />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-gray-800 line-clamp-2 leading-tight">{item.name}</p>
+                        {item.selectedColor?.name && (
+                          <p className="text-xs text-gray-500 mt-1">Cor: {item.selectedColor.name}</p>
+                        )}
                         <p className="text-xs text-gray-500 mt-1">Qtd: {item.quantity}</p>
                       </div>
                       <div className="text-right shrink-0">

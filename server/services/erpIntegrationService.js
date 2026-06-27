@@ -5,6 +5,7 @@ const {
   ensureSchema: ensureOlistSchema,
   testOlistConnection,
   pullProductsFromOlist,
+  reconcileColorMappingsFromOlist,
   syncProductFromOlist,
   pushOrderToOlist,
   syncOrderFromOlist,
@@ -20,6 +21,7 @@ const {
   clearConnection: clearBlingConnection,
   testBlingConnection,
   pullProductsFromBling,
+  reconcileColorMappingsFromBling,
   syncProductFromBling,
   pushOrderToBling,
   syncOrderFromBling,
@@ -34,7 +36,7 @@ const PROVIDERS = {
     authType: 'api_token',
     docsUrl: 'https://api-docs.erp.olist.com/documentacao/comecando/autenticacao',
     summary: 'Integracao pronta por token de API com pedidos, produtos, estoque, notas e webhooks.',
-    capabilities: ['orders_push', 'orders_pull', 'products_pull', 'invoices_pull', 'webhooks'],
+    capabilities: ['orders_push', 'orders_pull', 'products_pull', 'invoices_pull', 'webhooks', 'color_reconciliation'],
     requirements: [
       'Token de API do ERP',
       'Cadastro manual das URLs de webhook',
@@ -49,7 +51,7 @@ const PROVIDERS = {
     authType: 'oauth2',
     docsUrl: 'https://developer.bling.com.br/bling-api',
     summary: 'Adaptador OAuth 2.0 com armazenamento criptografado de tokens, refresh automatico, webhooks com HMAC e sincronizacao segura.',
-    capabilities: ['orders_push', 'orders_pull', 'products_pull', 'invoices_pull', 'webhooks', 'oauth2', 'oauth_connect'],
+    capabilities: ['orders_push', 'orders_pull', 'products_pull', 'invoices_pull', 'webhooks', 'oauth2', 'oauth_connect', 'color_reconciliation'],
     requirements: [
       'Aplicativo OAuth 2.0 cadastrado no Bling',
       'Client ID, Client Secret e Redirect URI configurados no backend',
@@ -392,6 +394,16 @@ const syncInvoiceFromActiveErp = async (remoteInvoiceId, options = {}) => {
   throw new Error(`Sincronização de nota fiscal não implementada para ${activeProvider.label}.`);
 };
 
+const reconcileColorMappingsFromActiveErp = async (options = {}) => {
+  const activeProvider = await ensureActiveProviderIsReady();
+  if (!activeProvider.capabilities.includes('color_reconciliation')) {
+    throw new Error(`Conciliação de cores não implementada para ${activeProvider.label}.`);
+  }
+  if (activeProvider.id === 'olist') return reconcileColorMappingsFromOlist(options);
+  if (activeProvider.id === 'bling') return reconcileColorMappingsFromBling(options);
+  throw new Error(`Conciliação de cores não implementada para ${activeProvider.label}.`);
+};
+
 const scheduleOrderPush = (orderId, reason = 'auto') => {
   const activeProvider = getActiveProviderDefinition();
   if (!activeProvider || activeProvider.implementationStatus !== 'ready') return;
@@ -429,5 +441,6 @@ module.exports = {
   pushOrderToActiveErp,
   syncOrderFromActiveErp,
   syncInvoiceFromActiveErp,
+  reconcileColorMappingsFromActiveErp,
   scheduleOrderPush
 };

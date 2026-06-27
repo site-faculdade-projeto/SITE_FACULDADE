@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../database');
 const { verifyUserJwt } = require('../jwt');
 const { scheduleOrderPush } = require('../services/erpIntegrationService');
+const { processPendingStockAlertsForItems } = require('../services/stockAlertService');
 
 const getIpAddress = req => {
   const forwarded = req.headers['x-forwarded-for'];
@@ -12,6 +13,7 @@ const getIpAddress = req => {
 let auditReady = false;
 let orderStockSchemaReady = false;
 let paymentStatusSchemaReady = false;
+let orderItemsColorSchemaReady = false;
 const ensureAuditLogsTable = async () => {
   if (auditReady) return;
   await db.query(`
@@ -47,6 +49,35 @@ const ensurePaymentStatusSchema = async (connection) => {
     "ALTER TABLE payments MODIFY COLUMN payment_status ENUM('pending','approved','failed','refunded','cancelled','rejected','in_process') DEFAULT 'pending'"
   );
   paymentStatusSchemaReady = true;
+};
+
+const hasColumn = async (connection, tableName, columnName) => {
+  const [rows] = await connection.query(
+    `SELECT COUNT(*) AS count
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [tableName, columnName]
+  );
+  return Number(rows[0]?.count || 0) > 0;
+};
+
+const ensureOrderItemsColorSchema = async (connection) => {
+  if (orderItemsColorSchemaReady) return;
+
+  const requiredColumns = [
+    ['color_option_id', 'INT NULL'],
+    ['color_name', 'VARCHAR(120) NULL'],
+    ['color_hex', 'VARCHAR(20) NULL'],
+    ['color_image', 'VARCHAR(255) NULL']
+  ];
+
+  for (const [columnName, definition] of requiredColumns) {
+    if (!(await hasColumn(connection, 'order_items', columnName))) {
+      await connection.query(`ALTER TABLE order_items ADD COLUMN ${columnName} ${definition}`);
+    }
+  }
+
+  orderItemsColorSchemaReady = true;
 };
 
 const logAudit = async (action, details) => {
@@ -144,6 +175,7 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         await connection.beginTransaction();
         await ensureOrderStockSchema(connection);
         await ensurePaymentStatusSchema(connection);
+        await ensureOrderItemsColorSchema(connection);
 
         const orderId = req.params.id;
         const userId = req.user.id;
@@ -213,13 +245,22 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         }
 
         // 5. Stock Reversal
+        let restoredItems = [];
         if (Number(order.stock_reserved) === 1) {
             const [items] = await connection.query('SELECT * FROM order_items WHERE order_id = ?', [orderId]);
+            restoredItems = items;
             for (const item of items) {
-                await connection.query(
-                    'UPDATE products SET stock = stock + ? WHERE id = ?',
-                    [item.quantity, item.product_id]
-                );
+                if (item.color_option_id) {
+                    await connection.query(
+                        'UPDATE product_color_options SET stock = stock + ? WHERE id = ?',
+                        [item.quantity, item.color_option_id]
+                    );
+                } else {
+                    await connection.query(
+                        'UPDATE products SET stock = stock + ? WHERE id = ?',
+                        [item.quantity, item.product_id]
+                    );
+                }
             }
             await connection.query(
                 'UPDATE orders SET stock_reserved = 0 WHERE id = ?',
@@ -249,6 +290,11 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
         );
 
         await connection.commit();
+        if (restoredItems.length > 0) {
+            processPendingStockAlertsForItems(restoredItems).catch((stockAlertError) => {
+                console.error('Erro ao processar avisos de reposição após cancelamento do pedido:', stockAlertError);
+            });
+        }
         scheduleOrderPush(orderId, 'customer_cancel');
         await logAudit('ORDER_CANCELED', {
             orderId,

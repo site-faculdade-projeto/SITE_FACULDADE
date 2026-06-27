@@ -303,6 +303,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           >
             {activeColors.map((color) => {
               const isSelected = String(selectedColor?.id) === String(color.id);
+              const isOutOfStock = Number(color?.stock || 0) <= 0;
               return (
                 <button
                   key={color.id || color.name}
@@ -316,10 +317,15 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
                     e.stopPropagation();
                     setSelectedColor(color);
                   }}
-                  className={`shrink-0 flex items-center justify-center rounded-full p-1 transition-all ${isSelected ? 'ring-2 ring-theme-primary ring-offset-2' : 'hover:scale-105'}`}
+                  className={`relative shrink-0 flex items-center justify-center rounded-full p-[2px] transition-all ${isSelected ? 'ring-1 ring-theme-primary/85 ring-offset-0' : 'hover:scale-105'}`}
                   aria-label={color.name || 'Selecionar cor'}
                   title={color.name || ''}
                 >
+                  {isOutOfStock && (
+                    <span className="pointer-events-none absolute inset-[3px] z-10 flex items-center justify-center overflow-hidden rounded-full">
+                      <span className="h-[1.5px] w-[88%] -rotate-45 bg-red-600" />
+                    </span>
+                  )}
                   {renderColorSwatch(color)}
                 </button>
               );

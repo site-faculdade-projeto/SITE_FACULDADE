@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
   ChevronLeft, ChevronRight, X, PlayCircle,
-  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles
+  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles, Menu
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -138,6 +138,9 @@ const AdminProducts = () => {
   const [confirmSkuGen, setConfirmSkuGen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [creatingCopyFolders, setCreatingCopyFolders] = useState(false);
+  const [backfillingColorSkus, setBackfillingColorSkus] = useState(false);
+  const [colorSkuBackfillLimit, setColorSkuBackfillLimit] = useState('1000');
+  const [colorSkuBackfillResult, setColorSkuBackfillResult] = useState(null);
   const [repairingAssetDependencies, setRepairingAssetDependencies] = useState(false);
   const [cleaningOrphanAssetReferences, setCleaningOrphanAssetReferences] = useState(false);
   const [showHiddenMaintenanceButtons, setShowHiddenMaintenanceButtons] = useState(false);
@@ -221,6 +224,105 @@ const AdminProducts = () => {
     });
   };
 
+  const sanitizeStockInput = (value) => {
+    if (value === '' || value === null || value === undefined) return '';
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return '';
+    return String(Math.max(0, Math.trunc(parsed)));
+  };
+
+  const normalizeSkuToken = (value) => {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+  };
+
+  const buildCompactColorSkuCode = (value) => {
+    const parts = normalizeSkuToken(value)
+      .split('-')
+      .filter(Boolean)
+      .slice(0, 2);
+
+    if (parts.length === 0) return '';
+    return parts.map((part) => part.slice(0, 3)).filter(Boolean).join('-');
+  };
+
+  const buildAutoColorSku = (productSku, colorName) => {
+    const baseSku = normalizeSkuToken(productSku);
+    const colorCode = buildCompactColorSkuCode(colorName);
+    if (!baseSku || !colorCode) return '';
+    return `${baseSku}-${colorCode}`;
+  };
+
+const PRODUCT_SELECTION_ACCENT_STORAGE_KEY = 'admin-products-selection-accent-color';
+const DEFAULT_SELECTION_ACCENT_COLOR = '#6366F1';
+
+const normalizeHexColor = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return DEFAULT_SELECTION_ACCENT_COLOR;
+  const prefixed = raw.startsWith('#') ? raw : `#${raw}`;
+  if (/^#([0-9a-fA-F]{3})$/.test(prefixed)) {
+    const [, shortHex] = prefixed.match(/^#([0-9a-fA-F]{3})$/) || [];
+    return `#${shortHex.split('').map((char) => `${char}${char}`).join('').toUpperCase()}`;
+  }
+  if (/^#([0-9a-fA-F]{6})$/.test(prefixed)) {
+    return prefixed.toUpperCase();
+  }
+  return DEFAULT_SELECTION_ACCENT_COLOR;
+};
+
+const hexToRgb = (hexColor) => {
+  const normalized = normalizeHexColor(hexColor).replace('#', '');
+  return {
+    r: Number.parseInt(normalized.slice(0, 2), 16),
+    g: Number.parseInt(normalized.slice(2, 4), 16),
+    b: Number.parseInt(normalized.slice(4, 6), 16)
+  };
+};
+
+const colorWithAlpha = (hexColor, alpha) => {
+  const { r, g, b } = hexToRgb(hexColor);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+  const syncAutoColorSkus = (colors, productSku) => {
+    let changed = false;
+    const nextColors = (Array.isArray(colors) ? colors : []).map((color) => {
+      if (color?.skuManuallyEdited) return color;
+      const nextSku = buildAutoColorSku(productSku, color?.name);
+      if ((color?.sku || '') === nextSku && color?.skuManuallyEdited === false) return color;
+      changed = true;
+      return {
+        ...color,
+        sku: nextSku,
+        skuManuallyEdited: false
+      };
+    });
+
+    return { changed, colors: nextColors };
+  };
+
+  const updateProductSku = (value) => {
+    setFormData((prev) => {
+      const nextSku = value;
+      const syncedColors = syncAutoColorSkus(prev.colors, nextSku);
+      return {
+        ...prev,
+        sku: nextSku,
+        colors: syncedColors.changed ? syncedColors.colors : prev.colors
+      };
+    });
+  };
+
+  const hasMeaningfulColors = (colors) => (
+    Array.isArray(colors) &&
+    colors.some((color) => String(color?.name || '').trim())
+  );
+
   const normalizeColors = (colors, images = [], displayDefaults = {}) => {
     if (!Array.isArray(colors)) return [];
 
@@ -234,6 +336,11 @@ const AdminProducts = () => {
 
       return {
         ...color,
+        stock: sanitizeStockInput(color.stock),
+        sku: color.sku || '',
+        skuManuallyEdited: Boolean(String(color.sku || '').trim()),
+        blingProductId: color.blingProductId ? String(color.blingProductId) : (color.bling_product_id ? String(color.bling_product_id) : ''),
+        olistProductId: color.olistProductId ? String(color.olistProductId) : (color.olist_product_id ? String(color.olist_product_id) : ''),
         displayShape: color.displayShape || color.display_shape || displayDefaults.displayShape || 'round',
         displaySvgPath: color.displaySvgPath || color.display_svg_path || displayDefaults.displaySvgPath || '',
         imageFit: color.imageFit || color.image_fit || displayDefaults.imageFit || 'cover',
@@ -380,9 +487,20 @@ const AdminProducts = () => {
   ]);
 
   // Form State
-  const [expandedImageIndex, setExpandedImageIndex] = useState(0);
+  const [expandedImageIndex, setExpandedImageIndex] = useState(null);
   const [expandedVideoIndex, setExpandedVideoIndex] = useState(null);
   const [expandedColorSections, setExpandedColorSections] = useState({});
+  const [isColorStockTableExpanded, setIsColorStockTableExpanded] = useState(false);
+  const [isSupplierSectionExpanded, setIsSupplierSectionExpanded] = useState(false);
+  const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
+  const [isSectionsSidebarCollapsed, setIsSectionsSidebarCollapsed] = useState(false);
+  const [editingColorStockRow, setEditingColorStockRow] = useState(null);
+  const [editingColorStockValue, setEditingColorStockValue] = useState('');
+  const [selectionAccentColor, setSelectionAccentColor] = useState(() => {
+    if (typeof window === 'undefined') return DEFAULT_SELECTION_ACCENT_COLOR;
+    return normalizeHexColor(window.localStorage.getItem(PRODUCT_SELECTION_ACCENT_STORAGE_KEY));
+  });
+  const [editableColorFields, setEditableColorFields] = useState({});
   const [formData, setFormData] = useState({
     name: '',
     brand_id: '',
@@ -421,6 +539,34 @@ const AdminProducts = () => {
     virtual_try_on_target: 'auto',
     is_active: false
   });
+  const usesColorInventory = hasMeaningfulColors(formData.colors);
+  const colorStockTableRows = (formData.colors || [])
+    .filter((color) => String(color?.name || '').trim())
+    .map((color, index) => ({
+      id: color?.id || `draft-color-stock-${index}`,
+      index,
+      name: String(color?.name || '').trim(),
+      stock: color?.stock === '' || color?.stock === null || color?.stock === undefined ? 0 : color.stock
+    }));
+  const currentSelectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(formData.supplier_id));
+  const currentSelectedBrand = brands.find((brand) => String(brand.id) === String(formData.brand_id));
+  const selectionAccentStyles = {
+    selectedSurface: {
+      borderColor: colorWithAlpha(selectionAccentColor, 0.52),
+      backgroundColor: colorWithAlpha(selectionAccentColor, 0.14)
+    },
+    selectedSurfaceStrong: {
+      borderColor: colorWithAlpha(selectionAccentColor, 0.58),
+      backgroundColor: colorWithAlpha(selectionAccentColor, 0.18)
+    },
+    softInput: {
+      borderColor: colorWithAlpha(selectionAccentColor, 0.35),
+      backgroundColor: colorWithAlpha(selectionAccentColor, 0.08)
+    },
+    accentText: {
+      color: selectionAccentColor
+    }
+  };
   const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('40');
   const [productDescriptionFontSizeDraft, setProductDescriptionFontSizeDraft] = useState('18');
   const [duplicateSourceProductId, setDuplicateSourceProductId] = useState(null);
@@ -675,6 +821,15 @@ const AdminProducts = () => {
     setShouldRefreshTableOnClose(false);
     setDuplicateSourceProductId(null);
     setDuplicateAssetPaths([]);
+    setExpandedImageIndex(null);
+    setExpandedColorSections({});
+    setIsColorStockTableExpanded(false);
+    setIsSupplierSectionExpanded(false);
+    setIsBrandSectionExpanded(false);
+    setIsSectionsSidebarCollapsed(false);
+    setEditingColorStockRow(null);
+    setEditingColorStockValue('');
+    setEditableColorFields({});
   };
 
   const handleCloseModal = async () => {
@@ -712,6 +867,15 @@ const AdminProducts = () => {
       };
     setFormData(emptyData);
     setInitialFormData(emptyData);
+    setExpandedImageIndex(null);
+    setExpandedColorSections({});
+    setIsColorStockTableExpanded(false);
+    setIsSupplierSectionExpanded(false);
+    setIsBrandSectionExpanded(false);
+    setIsSectionsSidebarCollapsed(false);
+    setEditingColorStockRow(null);
+    setEditingColorStockValue('');
+    setEditableColorFields({});
     setActiveTab('general');
     setShouldRefreshTableOnClose(false);
     setIsModalOpen(true);
@@ -771,6 +935,15 @@ const AdminProducts = () => {
       setEditingProduct(product);
       setDuplicateSourceProductId(null);
       setDuplicateAssetPaths([]);
+      setExpandedImageIndex(null);
+      setExpandedColorSections({});
+      setIsColorStockTableExpanded(false);
+      setIsSupplierSectionExpanded(false);
+      setIsBrandSectionExpanded(false);
+      setIsSectionsSidebarCollapsed(false);
+      setEditingColorStockRow(null);
+      setEditingColorStockValue('');
+      setEditableColorFields({});
       setBoxValue('');
       setBoxQuantity('');
       let parsedInitialSpecs = [{ label: '', value: '' }];
@@ -937,7 +1110,13 @@ const AdminProducts = () => {
         // Ensure arrays are copied by value
         images: [...formData.images],
         videos: [...formData.videos],
-        colors: formData.colors.map(color => ({ ...color })),
+        colors: formData.colors.map(color => ({
+          ...color,
+          sku: '',
+          skuManuallyEdited: false,
+          blingProductId: '',
+          olistProductId: ''
+        })),
         specs: formData.specs.map(spec => ({ ...spec })),
     };
     
@@ -956,7 +1135,7 @@ const AdminProducts = () => {
   const generateSku = () => {
     // Generates a random SKU in BBM-XXXXXX format to match the backend style
     const randomPart = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
-    setFormData(prev => ({ ...prev, sku: `BBM-${randomPart}` }));
+    updateProductSku(`BBM-${randomPart}`);
     setConfirmSkuGen(false);
   };
 
@@ -971,12 +1150,29 @@ const AdminProducts = () => {
   const handleSubmit = async (e, options = {}) => {
     e?.preventDefault?.();
     const { closeAfterSave = false } = options;
+    const meaningfulColors = (formData.colors || []).filter((color) => String(color?.name || '').trim());
+    const isUsingColorInventory = meaningfulColors.length > 0;
 
     // Validação Manual
-    if (!formData.name || !formData.price || !formData.category_id || !formData.stock) {
+    if (!formData.name || !formData.price || !formData.category_id) {
         toast({ title: "Campos Obrigatórios", description: "Por favor, preencha todos os campos obrigatórios na aba Geral.", variant: "destructive" });
         setActiveTab('general');
         return;
+    }
+
+    if (!isUsingColorInventory && formData.stock === '') {
+      toast({ title: "Estoque Obrigatório", description: "Preencha o estoque geral ou cadastre estoque nas cores.", variant: "destructive" });
+      setActiveTab('general');
+      return;
+    }
+
+    if (isUsingColorInventory) {
+      const colorWithoutStock = meaningfulColors.find((color) => color.stock === '');
+      if (colorWithoutStock) {
+        toast({ title: "Estoque por Cor Obrigatório", description: "Cada cor cadastrada precisa ter um estoque informado.", variant: "destructive" });
+        setActiveTab('media');
+        return;
+      }
     }
 
     try {
@@ -992,7 +1188,7 @@ const AdminProducts = () => {
         supplier_price: formData.supplier_price ? parseFloat(formData.supplier_price) : null,
         box_value: formData.box_value ? parseFloat(formData.box_value) : null,
         box_quantity: formData.box_quantity ? parseInt(formData.box_quantity) : null,
-        stock: parseInt(formData.stock),
+        stock: isUsingColorInventory ? 0 : parseInt(formData.stock),
         category_id: parseInt(formData.category_id),
         images: formData.images
           .map((img) => ({
@@ -1012,6 +1208,10 @@ const AdminProducts = () => {
             sortOrder: index,
             price: c.price ? parseFloat(c.price) : null,
             promotionalPrice: c.promotionalPrice ? parseFloat(c.promotionalPrice) : null,
+            stock: c.stock === '' ? 0 : parseInt(c.stock),
+            sku: c.sku?.trim() || '',
+            blingProductId: c.blingProductId?.trim() || '',
+            olistProductId: c.olistProductId?.trim() || '',
             displayShape: c.displayShape || c.display_shape || 'round',
             displaySvgPath: c.displaySvgPath || c.display_svg_path || '',
             imageFit: c.imageFit || c.image_fit || 'cover',
@@ -1490,6 +1690,42 @@ const AdminProducts = () => {
     }
   };
 
+  const handleBackfillColorSkus = async () => {
+    const normalizedLimit = Math.min(Math.max(Number(colorSkuBackfillLimit) || 1000, 1), 10000);
+    const confirmed = window.confirm(
+      `Esse processo vai preencher os SKUs das cores que ja existem no banco e ainda estao vazios. Limite desta execucao: ${normalizedLimit}. Deseja continuar?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setBackfillingColorSkus(true);
+      setColorSkuBackfillLimit(String(normalizedLimit));
+
+      const response = await axios.post('/api/products/colors/backfill-skus', {
+        limit: normalizedLimit
+      });
+      const result = response.data || {};
+      const summary = result.summary || {};
+
+      setColorSkuBackfillResult(result);
+      toast({
+        title: 'Preenchimento concluido',
+        description: `Analisadas: ${summary.analyzed || 0} | Atualizadas: ${summary.updated || 0} | Puladas: ${summary.skipped || 0}`
+      });
+
+      await refreshAllProducts();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: error.response?.data?.message || 'Falha ao preencher os SKUs das cores existentes.',
+        variant: 'destructive'
+      });
+    } finally {
+      setBackfillingColorSkus(false);
+    }
+  };
+
   const handleConfirmProductsPrint = () => {
     const includeImage = printImageMode === 'with';
     const html = buildProductsPrintHtml(includeImage, true, printLayoutMode, printGridColumns);
@@ -1507,6 +1743,11 @@ const AdminProducts = () => {
   const categoryListRef = useRef(null);
   const brandListRef = useRef(null);
   const supplierListRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(PRODUCT_SELECTION_ACCENT_STORAGE_KEY, normalizeHexColor(selectionAccentColor));
+  }, [selectionAccentColor]);
 
   const handleProductsTitleClick = () => {
     const now = Date.now();
@@ -1530,7 +1771,7 @@ const AdminProducts = () => {
 
   const addImage = () => {
     setFormData({ ...formData, images: [...formData.images, { url: '', thumb: '', alt: '', editorId: createEditorId() }] });
-    setExpandedImageIndex(formData.images.length);
+    setExpandedImageIndex(null);
   };
 
   const updateImageField = (index, field, value) => {
@@ -1559,6 +1800,11 @@ const AdminProducts = () => {
             colorHex: '', // Starts empty instead of #000000
             price: '',
             promotionalPrice: '',
+            stock: '',
+            sku: '',
+            skuManuallyEdited: false,
+            blingProductId: '',
+            olistProductId: '',
             imagePath: '',
             thumbPath: '',
             displayShape: 'round',
@@ -1583,9 +1829,46 @@ const AdminProducts = () => {
   const updateColorField = (index, field, value) => {
     setFormData(prev => {
       const newColors = [...prev.colors];
-      newColors[index] = { ...newColors[index], [field]: value };
+      const currentColor = newColors[index] || {};
+
+      if (field === 'sku') {
+        const trimmedSku = String(value || '').trim();
+        newColors[index] = {
+          ...currentColor,
+          sku: trimmedSku || buildAutoColorSku(prev.sku, currentColor.name),
+          skuManuallyEdited: Boolean(trimmedSku)
+        };
+        return { ...prev, colors: newColors };
+      }
+
+      if (field === 'name') {
+        const nextColor = { ...currentColor, name: value };
+        if (!currentColor?.skuManuallyEdited) {
+          nextColor.sku = buildAutoColorSku(prev.sku, value);
+          nextColor.skuManuallyEdited = false;
+        }
+        newColors[index] = nextColor;
+        return { ...prev, colors: newColors };
+      }
+
+      newColors[index] = { ...currentColor, [field]: value };
       return { ...prev, colors: newColors };
     });
+  };
+
+  const openColorStockInlineEdit = (row) => {
+    setEditingColorStockRow(row.id);
+    setEditingColorStockValue(String(row.stock === '' || row.stock === null || row.stock === undefined ? 0 : row.stock));
+  };
+
+  const cancelColorStockInlineEdit = () => {
+    setEditingColorStockRow(null);
+    setEditingColorStockValue('');
+  };
+
+  const commitColorStockInlineEdit = (row) => {
+    updateColorField(row.index, 'stock', sanitizeStockInput(editingColorStockValue));
+    cancelColorStockInlineEdit();
   };
 
   const removeColor = (index) => {
@@ -1931,6 +2214,42 @@ const AdminProducts = () => {
   };
 
   const getColorSectionKey = (image, color, index) => `${image.editorId}-${color?.id || `draft-${index}`}`;
+  const getColorFieldEditKey = (image, color, index, field) => `${getColorSectionKey(image, color, index)}-${field}`;
+  const getColorFieldEditTitle = (isEditable) => (
+    isEditable
+      ? 'Campo liberado para edicao. Ao sair do campo, ele volta a travar.'
+      : 'De 2 cliques para editar. Ao sair do campo, ele volta a travar.'
+  );
+  const getProtectedColorInputClassName = (isEditable) => (
+    `w-full border rounded-lg p-2.5 text-sm outline-none dark:border-gray-800 dark:text-gray-100 ${
+      isEditable
+        ? 'bg-white focus:ring-2 focus:ring-theme-primary dark:bg-gray-950'
+        : 'cursor-pointer bg-gray-100/80 text-gray-600 dark:bg-gray-900/70 dark:text-gray-300'
+    }`
+  );
+  const unlockColorField = (event, image, color, index, field) => {
+    const fieldKey = getColorFieldEditKey(image, color, index, field);
+    const input = event.currentTarget;
+    setEditableColorFields((prev) => ({
+      ...prev,
+      [fieldKey]: true
+    }));
+    window.requestAnimationFrame(() => {
+      input.focus();
+      if (typeof input.select === 'function') {
+        input.select();
+      }
+    });
+  };
+  const lockColorField = (image, color, index, field) => {
+    const fieldKey = getColorFieldEditKey(image, color, index, field);
+    setEditableColorFields((prev) => {
+      if (!prev[fieldKey]) return prev;
+      const nextState = { ...prev };
+      delete nextState[fieldKey];
+      return nextState;
+    });
+  };
 
   const renderColorSwatch = (color, options = {}) => {
     const fallbackShape = options.fallbackShape ?? formData.color_display_shape ?? 'round';
@@ -2043,35 +2362,56 @@ const AdminProducts = () => {
 
         {linkedColors.length > 0 ? (
           <div className="space-y-4">
-            {linkedColors.map(({ color, index }, linkedColorPosition) => (
-              <div key={getColorSectionKey(image, color, index)} className="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
+            {linkedColors.map(({ color, index }, linkedColorPosition) => {
+              const sectionKey = getColorSectionKey(image, color, index);
+              const stockEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'stock')]);
+              const skuEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'sku')]);
+              const blingEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'blingProductId')]);
+              const olistEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'olistProductId')]);
+
+              return (
+              <div key={sectionKey} className="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
                 <button
                   type="button"
                   onClick={() =>
                     setExpandedColorSections((prev) => ({
                       ...prev,
-                      [getColorSectionKey(image, color, index)]: !(prev[getColorSectionKey(image, color, index)] ?? true)
+                      [sectionKey]: !(prev[sectionKey] ?? false)
                     }))
                   }
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                  className="w-full grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition"
+                  style={selectionAccentStyles.selectedSurfaceStrong}
                 >
                   <span className="min-w-0 flex items-center gap-3">
                     {renderColorSwatch(color, {
                       sizeClass: color.imagePath ? 'w-20 h-20' : 'w-16 h-16',
                       textClass: 'text-xs'
                     })}
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">
                         {color.name?.trim() || `Opção ${index + 1}`}
                       </span>
+                      <span className="block truncate text-base font-bold" style={selectionAccentStyles.accentText}>
+                        {color.sku?.trim() || 'Sem SKU'}
+                      </span>
                       <span className="block text-[11px] text-gray-500 dark:text-gray-400">
-                        {(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'Ativa • Clique para ocultar' : 'Clique para expandir'}
+                        {(expandedColorSections[sectionKey] ?? false)
+                          ? 'Ativa'
+                          : 'Clique para expandir'}
                       </span>
                     </span>
                   </span>
-                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'rotate-180' : ''}`} />
+                  <span className="flex min-w-[72px] flex-col items-center justify-center px-2 text-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      Estoque
+                    </span>
+                    <span className="text-2xl font-extrabold leading-none" style={selectionAccentStyles.accentText}>
+                      {color.stock === '' ? 0 : color.stock}
+                    </span>
+                  </span>
+                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${(expandedColorSections[sectionKey] ?? false) ? 'rotate-180' : ''}`} />
                 </button>
-                <div className={(expandedColorSections[getColorSectionKey(image, color, index)] ?? true) ? 'block border-t border-gray-200 dark:border-gray-800' : 'hidden'}>
+                <div className={(expandedColorSections[sectionKey] ?? false) ? 'block border-t border-gray-200 dark:border-gray-800' : 'hidden'}>
                   <div className="p-5 space-y-5 bg-gray-50/70 dark:bg-gray-950/20">
                     <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)] gap-4 items-start">
                       <div className="space-y-4">
@@ -2170,7 +2510,8 @@ const AdminProducts = () => {
                                     if (input) input.click();
                                   }}
                                   disabled={uploadingImage}
-                                  className="text-[11px] font-bold px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                  className="text-[11px] font-bold px-3 py-1.5 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                  style={{ ...selectionAccentStyles.selectedSurface, ...selectionAccentStyles.accentText }}
                                 >
                                   <FileImage className="w-3.5 h-3.5" />
                                   {color.imagePath ? 'Alterar Imagem da Opção' : 'Upload de Imagem da Opção'}
@@ -2212,6 +2553,86 @@ const AdminProducts = () => {
                                 </label>
                               </div>
                             </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+                      <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                        <label className="text-xs font-bold text-gray-500 uppercase">Estoque da cor</label>
+                        <input
+                          type="number"
+                          min="0"
+                          readOnly={!stockEditable}
+                          title={getColorFieldEditTitle(stockEditable)}
+                          className={getProtectedColorInputClassName(stockEditable)}
+                          placeholder="0"
+                          value={color.stock ?? ''}
+                          onDoubleClick={(event) => unlockColorField(event, image, color, index, 'stock')}
+                          onBlur={() => lockColorField(image, color, index, 'stock')}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          onChange={(e) => updateColorField(index, 'stock', sanitizeStockInput(e.target.value))}
+                        />
+                      </div>
+                      <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                        <label className="text-xs font-bold text-gray-500 uppercase">SKU da cor</label>
+                        <input
+                          type="text"
+                          readOnly={!skuEditable}
+                          title={getColorFieldEditTitle(skuEditable)}
+                          className={getProtectedColorInputClassName(skuEditable)}
+                          placeholder="Gerado automaticamente"
+                          value={color.sku || ''}
+                          onDoubleClick={(event) => unlockColorField(event, image, color, index, 'sku')}
+                          onBlur={() => lockColorField(image, color, index, 'sku')}
+                          onChange={(e) => updateColorField(index, 'sku', e.target.value)}
+                        />
+                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                          Usa o `SKU` do produto + um código curto da cor. Se editar manualmente, o valor deixa de ser sincronizado automaticamente.
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold uppercase text-gray-500">Integrações ERP</span>
+                          <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                            Passe o mouse no campo e dê 2 cliques para editar
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-gray-500 uppercase">Bling ID da cor</label>
+                            <input
+                              type="number"
+                              min="1"
+                              readOnly={!blingEditable}
+                              title={getColorFieldEditTitle(blingEditable)}
+                              className={getProtectedColorInputClassName(blingEditable)}
+                              placeholder="Opcional"
+                              value={color.blingProductId || ''}
+                              onDoubleClick={(event) => unlockColorField(event, image, color, index, 'blingProductId')}
+                              onBlur={() => lockColorField(image, color, index, 'blingProductId')}
+                              onChange={(e) => updateColorField(index, 'blingProductId', e.target.value.replace(/[^\d]/g, ''))}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-xs font-bold text-gray-500 uppercase">Olist ID da cor</label>
+                            <input
+                              type="number"
+                              min="1"
+                              readOnly={!olistEditable}
+                              title={getColorFieldEditTitle(olistEditable)}
+                              className={getProtectedColorInputClassName(olistEditable)}
+                              placeholder="Opcional"
+                              value={color.olistProductId || ''}
+                              onDoubleClick={(event) => unlockColorField(event, image, color, index, 'olistProductId')}
+                              onBlur={() => lockColorField(image, color, index, 'olistProductId')}
+                              onChange={(e) => updateColorField(index, 'olistProductId', e.target.value.replace(/[^\d]/g, ''))}
+                            />
                           </div>
                         </div>
                       </div>
@@ -2329,7 +2750,8 @@ const AdminProducts = () => {
                                   if (input) input.click();
                                 }}
                                 disabled={uploadingImage}
-                                className="text-[11px] font-bold px-3 py-1.5 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="text-[11px] font-bold px-3 py-1.5 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                style={{ ...selectionAccentStyles.selectedSurface, ...selectionAccentStyles.accentText }}
                               >
                                 <FileImage className="w-3.5 h-3.5" />
                                 {color.displaySvgPath ? 'Trocar SVG' : 'Upload de SVG'}
@@ -2407,7 +2829,8 @@ const AdminProducts = () => {
                   </div>
                 </div>
               </div>
-            ))}
+            );
+            })}
           </div>
         ) : (
           <div className="text-center py-12 border-2 border-dashed border-gray-200 rounded-xl dark:border-gray-800">
@@ -2843,6 +3266,105 @@ const AdminProducts = () => {
         </div>
       </div>
 
+      {showHiddenMaintenanceButtons && (
+        <div className="mb-6 rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-gray-800 dark:text-gray-100">Preencher SKUs antigos das cores</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Gera os `SKU`s vazios em `product_color_options` usando o `SKU` do produto + um codigo curto da cor.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="space-y-1">
+                <label className="text-xs font-bold uppercase text-gray-500">Limite por execucao</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  className="w-full rounded-lg border p-2.5 text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100 sm:w-40"
+                  value={colorSkuBackfillLimit}
+                  onChange={(e) => setColorSkuBackfillLimit(e.target.value)}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                onClick={handleBackfillColorSkus}
+                disabled={backfillingColorSkus || products.length === 0}
+              >
+                <RefreshCw className={`h-4 w-4 ${backfillingColorSkus ? 'animate-spin' : ''}`} />
+                {backfillingColorSkus ? 'Preenchendo SKUs...' : 'Preencher SKUs das Cores'}
+              </Button>
+            </div>
+          </div>
+
+          {colorSkuBackfillResult && (
+            <div className="mt-4 space-y-4 border-t border-gray-100 pt-4 dark:border-gray-800">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950">
+                  <div className="text-[11px] font-bold uppercase text-gray-500">Analisadas</div>
+                  <div className="mt-1 text-2xl font-bold text-gray-900 dark:text-gray-100">
+                    {colorSkuBackfillResult.summary?.analyzed || 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                  <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Atualizadas</div>
+                  <div className="mt-1 text-2xl font-bold text-emerald-800 dark:text-emerald-200">
+                    {colorSkuBackfillResult.summary?.updated || 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-amber-100 bg-amber-50 p-3 dark:border-amber-900/60 dark:bg-amber-950/30">
+                  <div className="text-[11px] font-bold uppercase text-amber-700 dark:text-amber-300">Puladas</div>
+                  <div className="mt-1 text-2xl font-bold text-amber-800 dark:text-amber-200">
+                    {colorSkuBackfillResult.summary?.skipped || 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="rounded-lg border border-gray-100 p-3 dark:border-gray-800">
+                  <div className="mb-2 text-xs font-bold uppercase text-gray-500">Exemplos gerados</div>
+                  {Array.isArray(colorSkuBackfillResult.updated) && colorSkuBackfillResult.updated.length > 0 ? (
+                    <div className="space-y-2">
+                      {colorSkuBackfillResult.updated.slice(0, 5).map((item) => (
+                        <div
+                          key={`updated-${item.colorOptionId}`}
+                          className="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-gray-950 dark:text-gray-200"
+                        >
+                          <strong>{item.productName || `Produto #${item.productId}`}</strong> - {item.colorName || 'Cor sem nome'} - {item.sku}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Nenhum SKU foi gerado nesta execucao.</p>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-gray-100 p-3 dark:border-gray-800">
+                  <div className="mb-2 text-xs font-bold uppercase text-gray-500">Itens pulados</div>
+                  {Array.isArray(colorSkuBackfillResult.skipped) && colorSkuBackfillResult.skipped.length > 0 ? (
+                    <div className="space-y-2">
+                      {colorSkuBackfillResult.skipped.slice(0, 5).map((item) => (
+                        <div
+                          key={`skipped-${item.colorOptionId}`}
+                          className="rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-gray-950 dark:text-gray-200"
+                        >
+                          <strong>{item.productName || `Produto #${item.productId}`}</strong> - {item.colorName || 'Cor sem nome'} - {item.reason || 'Sem motivo informado'}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Nenhum item foi pulado nesta execucao.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Search */}
       <div className="bg-white p-4 rounded-xl shadow-sm mb-6 border border-gray-100 flex flex-wrap gap-4 dark:bg-gray-900 dark:border-gray-800">
         <div className="relative flex-1 min-w-[260px]">
@@ -3248,9 +3770,25 @@ const AdminProducts = () => {
             
             <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
                 {/* Sidebar */}
-                <aside className="w-full md:w-64 border-r bg-gray-50 p-4 overflow-y-auto shrink-0 dark:bg-gray-950 dark:border-gray-800">
-                    <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest px-4 mb-4">Seções</p>
-                    <div className="space-y-2 grid grid-cols-1 sm:grid-cols-3 md:grid-cols-1 gap-2 md:gap-0">
+                {!isSectionsSidebarCollapsed && (
+                <aside
+                    className="shrink-0 w-full overflow-y-auto border-b bg-gray-50 p-4 transition-all duration-300 dark:border-gray-800 dark:bg-gray-950 md:w-64 md:border-b-0 md:border-r"
+                >
+                    <div className="flex h-full flex-col">
+                    <div className="mb-4 flex items-center justify-between px-4">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">
+                      Seções
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => setIsSectionsSidebarCollapsed(true)}
+                        className="rounded-lg p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                        title="Recolher seções"
+                    >
+                        <ChevronLeft className="h-5 w-5" />
+                    </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 space-y-2 sm:grid-cols-3 md:grid-cols-1 md:gap-0">
                         <button 
                             type="button"
                             onClick={() => setActiveTab('general')}
@@ -3273,16 +3811,6 @@ const AdminProducts = () => {
                         </button>
                         <button 
                             type="button"
-                            onClick={() => setActiveTab('shipping')}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'shipping' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
-                        >
-                            <Truck className={`w-5 h-5 shrink-0 ${activeTab === 'shipping' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
-                            <span className={`${activeTab === 'shipping' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
-                              Expedição & Frete
-                            </span>
-                        </button>
-                        <button 
-                            type="button"
                             onClick={() => setActiveTab('details')}
                             className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'details' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
                         >
@@ -3301,13 +3829,40 @@ const AdminProducts = () => {
                               Imagem Copy
                             </span>
                         </button>
+                        <button 
+                            type="button"
+                            onClick={() => setActiveTab('shipping')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'shipping' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <Truck className={`w-5 h-5 shrink-0 ${activeTab === 'shipping' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
+                            <span className={`${activeTab === 'shipping' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Expedição & Frete
+                            </span>
+                        </button>
+                    </div>
                     </div>
                 </aside>
+                )}
 
                 {/* Content */}
                 <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-900 relative">
+                    {isSectionsSidebarCollapsed && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSectionsSidebarCollapsed(false)}
+                        className="absolute top-4 left-4 z-20 rounded-lg bg-theme-primary p-2 text-theme-primary-foreground shadow-lg shadow-theme-primary/20 transition-all hover:bg-theme-primary/90"
+                        style={{
+                          borderStyle: 'solid',
+                          borderColor: 'var(--color-primary-border, var(--color-primary-bg, #6b21a8))',
+                          borderWidth: 'var(--color-primary-border-width, 0px)'
+                        }}
+                        title="Expandir seções"
+                      >
+                        <Menu className="h-5 w-5" />
+                      </button>
+                    )}
                     {activeTab === 'general' && (
-                      <div className="p-8 pb-0 max-w-7xl mx-auto flex justify-start items-center">
+                      <div className={`p-8 pb-0 max-w-7xl mx-auto flex items-start justify-between gap-4 ${isSectionsSidebarCollapsed ? 'pt-20' : ''}`}>
                           {/* Active Status Toggle */}
                           <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800 self-start">
                               <div className="relative inline-flex items-center cursor-pointer">
@@ -3329,6 +3884,19 @@ const AdminProducts = () => {
                                   </span>
                               </div>
                           </div>
+                          <label className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-900 self-start">
+                              <span
+                                  className="h-8 w-8 rounded-full border border-white shadow-sm"
+                                  style={{ backgroundColor: selectionAccentColor }}
+                              />
+                              <input
+                                  type="color"
+                                  value={selectionAccentColor}
+                                  onChange={(e) => setSelectionAccentColor(normalizeHexColor(e.target.value))}
+                                  className="h-10 w-16 cursor-pointer rounded border-0 bg-transparent p-0"
+                                  aria-label="Escolher cor de destaque"
+                              />
+                          </label>
                       </div>
                     )}
                     <form onSubmit={handleSubmit} className="flex flex-col xl:flex-row p-8 pt-4 pb-24 gap-8 mx-auto max-w-7xl">
@@ -3346,7 +3914,7 @@ const AdminProducts = () => {
                                         <label className="text-sm font-bold text-gray-700 dark:text-gray-300">SKU (Código)</label>
                                     <div className="flex gap-2">
                                         <input type="text" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none placeholder:text-gray-400 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500" 
-                                            value={formData.sku} onChange={e => setFormData({...formData, sku: e.target.value})} placeholder="Deixe vazio para gerar automaticamente" />
+                                            value={formData.sku} onChange={e => updateProductSku(e.target.value)} placeholder="Deixe vazio para gerar automaticamente" />
                                         
                                         {confirmSkuGen ? (
                                             <div className="flex gap-2 animate-in fade-in slide-in-from-right-2">
@@ -3405,15 +3973,24 @@ const AdminProducts = () => {
                                       />
                                   </div>
                                   <div className="space-y-2">
-                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Estoque <span className="text-red-500">*</span></label>
+                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">
+                                        {usesColorInventory ? 'Estoque Geral (ignorado quando houver cores)' : 'Estoque '}
+                                        {!usesColorInventory ? <span className="text-red-500">*</span> : null}
+                                      </label>
                                       <input 
                                           type="number" 
-                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none disabled:opacity-60 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
                                           value={formData.stock} 
-                                          onChange={e => setFormData({...formData, stock: e.target.value})} 
+                                          onChange={e => setFormData({...formData, stock: sanitizeStockInput(e.target.value)})} 
                                           onFocus={e => e.target.select()}
                                           placeholder="0" 
+                                          disabled={usesColorInventory}
                                       />
+                                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                                        {usesColorInventory
+                                          ? 'As compras vão usar o estoque configurado em cada opção de cor.'
+                                          : 'Use este campo para produtos sem variacao de cor.'}
+                                      </p>
                                   </div>
                               </div>
 
@@ -3470,241 +4047,358 @@ const AdminProducts = () => {
                                   </div>
                               </div>
                               
+                            <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsColorStockTableExpanded((prev) => !prev)}
+                                    className="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                    style={selectionAccentStyles.selectedSurfaceStrong}
+                                >
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">
+                                            Estoque por cor
+                                        </span>
+                                        <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                            {colorStockTableRows.length > 0
+                                                ? `${colorStockTableRows.length} ${colorStockTableRows.length === 1 ? 'cor cadastrada' : 'cores cadastradas'} neste produto`
+                                                : 'Nenhuma cor cadastrada neste produto'}
+                                        </span>
+                                    </span>
+                                    <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isColorStockTableExpanded ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                <div className={isColorStockTableExpanded ? 'block mt-4' : 'hidden'}>
+                                    <div className="rounded-xl border border-gray-200 bg-white overflow-hidden dark:border-gray-800 dark:bg-gray-900">
+                                        <div className="grid grid-cols-[minmax(0,1fr)_148px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950">
+                                            <span className="text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Nome da cor</span>
+                                            <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Estoque</span>
+                                        </div>
+
+                                        {colorStockTableRows.length > 0 ? (
+                                            <div className="divide-y divide-gray-200 dark:divide-gray-800">
+                                                {colorStockTableRows.map((row) => (
+                                                    <div
+                                                        key={row.id}
+                                                        className="grid grid-cols-[minmax(0,1fr)_148px] gap-4 px-4 py-3 items-center"
+                                                    >
+                                                        <span className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">
+                                                            {row.name}
+                                                        </span>
+                                                        {editingColorStockRow === row.id ? (
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={editingColorStockValue}
+                                                                onChange={(e) => setEditingColorStockValue(sanitizeStockInput(e.target.value))}
+                                                                onBlur={() => commitColorStockInlineEdit(row)}
+                                                                onKeyDown={(e) => {
+                                                                  if (e.key === 'Enter') {
+                                                                    e.preventDefault();
+                                                                    commitColorStockInlineEdit(row);
+                                                                  }
+                                                                  if (e.key === 'Escape') {
+                                                                    e.preventDefault();
+                                                                    cancelColorStockInlineEdit();
+                                                                  }
+                                                                }}
+                                                                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-center text-xl font-extrabold outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100"
+                                                                autoFocus
+                                                            />
+                                                        ) : (
+                                                            <span
+                                                                className="block text-center text-xl font-extrabold leading-tight cursor-pointer select-none"
+                                                                style={selectionAccentStyles.accentText}
+                                                                title="Dê 2 cliques para editar o estoque da cor."
+                                                                onDoubleClick={() => openColorStockInlineEdit(row)}
+                                                            >
+                                                                {row.stock}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="px-4 py-6 text-sm text-gray-500 dark:text-gray-400">
+                                                Este produto ainda não possui cores cadastradas.
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
                             {/* Supplier Selection inside General Tab */}
                             <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6" ref={supplierListRef}>
-                                <div className="flex justify-between items-center mb-4 shrink-0">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Fornecedor</label>
-                                    <div className="flex gap-2">
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleStartAddSupplier}
-                                            title="Adicionar"
-                                            disabled={isAddingSupplier || isEditingSupplier}
-                                            className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Plus className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleStartEditSupplier}
-                                            title="Editar"
-                                            disabled={isAddingSupplier || isEditingSupplier || !formData.supplier_id}
-                                            className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Edit className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleDeleteSupplier}
-                                            title="Excluir"
-                                            disabled={isAddingSupplier || isEditingSupplier || !formData.supplier_id}
-                                            className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSupplierSectionExpanded((prev) => !prev)}
+                                    className="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                    style={selectionAccentStyles.selectedSurfaceStrong}
+                                >
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">Fornecedor</span>
+                                        <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                            {currentSelectedSupplier?.name || 'Sem fornecedor selecionado'}
+                                        </span>
+                                    </span>
+                                    <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isSupplierSectionExpanded ? 'rotate-180' : ''}`} />
+                                </button>
 
-                                {isAddingSupplier || isEditingSupplier ? (
-                                    <div className="flex gap-2 mb-4">
+                                <div className={isSupplierSectionExpanded ? 'block mt-4' : 'hidden'}>
+                                    <div className="flex justify-end items-center mb-4 shrink-0">
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleStartAddSupplier}
+                                                title="Adicionar"
+                                                disabled={isAddingSupplier || isEditingSupplier}
+                                                className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Plus className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleStartEditSupplier}
+                                                title="Editar"
+                                                disabled={isAddingSupplier || isEditingSupplier || !formData.supplier_id}
+                                                className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Edit className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleDeleteSupplier}
+                                                title="Excluir"
+                                                disabled={isAddingSupplier || isEditingSupplier || !formData.supplier_id}
+                                                className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    {isAddingSupplier || isEditingSupplier ? (
+                                        <div className="flex gap-2 mb-4">
+                                            <input
+                                                type="text"
+                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                                value={supplierNameDraft}
+                                                onChange={e => setSupplierNameDraft(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        if (isEditingSupplier) {
+                                                            confirmUpdateSupplier();
+                                                        } else {
+                                                            confirmAddSupplier();
+                                                        }
+                                                    }
+                                                }}
+                                                placeholder="Ex: Distribuidora Central"
+                                            />
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                onClick={isEditingSupplier ? confirmUpdateSupplier : confirmAddSupplier}
+                                                title="Salvar"
+                                                className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Check className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={cancelSupplierForm}
+                                                title="Cancelar"
+                                                className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </Button>
+                                        </div>
+                                    ) : null}
+
+                                    <div className="mb-3 relative shrink-0">
+                                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                                         <input
                                             type="text"
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
-                                            value={supplierNameDraft}
-                                            onChange={e => setSupplierNameDraft(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    if (isEditingSupplier) {
-                                                        confirmUpdateSupplier();
-                                                    } else {
-                                                        confirmAddSupplier();
-                                                    }
-                                                }
-                                            }}
-                                            placeholder="Ex: Distribuidora Central"
+                                            placeholder="Buscar fornecedor..."
+                                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
+                                            value={supplierSearchTerm}
+                                            onChange={(e) => setSupplierSearchTerm(e.target.value)}
+                                            style={selectionAccentStyles.softInput}
                                         />
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            onClick={isEditingSupplier ? confirmUpdateSupplier : confirmAddSupplier}
-                                            title="Salvar"
-                                            className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Check className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={cancelSupplierForm}
-                                            title="Cancelar"
-                                            className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                ) : null}
-
-                                <div className="mb-3 relative shrink-0">
-                                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                    <input
-                                        type="text"
-                                        placeholder="Buscar fornecedor..."
-                                        className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
-                                        value={supplierSearchTerm}
-                                        onChange={(e) => setSupplierSearchTerm(e.target.value)}
-                                    />
-                                </div>
-
-                                <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
-                                    <div
-                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.supplier_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
-                                        onClick={() => setFormData({ ...formData, supplier_id: '' })}
-                                    >
-                                        <span className={`text-sm font-medium ${!formData.supplier_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
-                                            Sem fornecedor
-                                        </span>
-                                        {!formData.supplier_id && <Check className="w-4 h-4 text-indigo-500" />}
                                     </div>
 
-                                    {suppliers.filter((supplier) => supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase())).map((supplier) => (
+                                    <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
                                         <div
-                                            key={supplier.id}
-                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.supplier_id === String(supplier.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
-                                            onClick={() => setFormData({ ...formData, supplier_id: String(supplier.id) })}
+                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.supplier_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                            onClick={() => setFormData({ ...formData, supplier_id: '' })}
+                                            style={!formData.supplier_id ? selectionAccentStyles.selectedSurface : undefined}
                                         >
-                                            <span className={`text-sm font-medium truncate pr-2 ${formData.supplier_id === String(supplier.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
-                                                {supplier.name}
+                                            <span className={`text-sm font-medium ${!formData.supplier_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
+                                                Sem fornecedor
                                             </span>
-                                            {formData.supplier_id === String(supplier.id) && <Check className="w-4 h-4 shrink-0 text-indigo-500" />}
+                                            {!formData.supplier_id && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
                                         </div>
-                                    ))}
+
+                                        {suppliers.filter((supplier) => supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase())).map((supplier) => (
+                                            <div
+                                                key={supplier.id}
+                                                className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.supplier_id === String(supplier.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                onClick={() => setFormData({ ...formData, supplier_id: String(supplier.id) })}
+                                                style={formData.supplier_id === String(supplier.id) ? selectionAccentStyles.selectedSurface : undefined}
+                                            >
+                                                <span className={`text-sm font-medium truncate pr-2 ${formData.supplier_id === String(supplier.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                                    {supplier.name}
+                                                </span>
+                                                {formData.supplier_id === String(supplier.id) && <Check className="w-4 h-4 shrink-0" style={selectionAccentStyles.accentText} />}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
 
                             {/* Brand Selection inside General Tab */}
                             <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mt-6" ref={brandListRef}>
-                                <div className="flex justify-between items-center mb-4 shrink-0">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Marca</label>
-                                    <div className="flex gap-2">
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleStartAddBrand}
-                                            title="Adicionar"
-                                            disabled={isAddingBrand || isEditingBrand}
-                                            className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Plus className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleStartEditBrand}
-                                            title="Editar"
-                                            disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
-                                            className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Edit className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={handleDeleteBrand}
-                                            title="Excluir"
-                                            disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
-                                            className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                                
-                                {isAddingBrand || isEditingBrand ? (
-                                    <div className="flex gap-2 mb-4">
-                                        <input
-                                            type="text"
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
-                                            value={brandNameDraft}
-                                            onChange={e => setBrandNameDraft(e.target.value)}
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                if (isEditingBrand) {
-                                                    confirmUpdateBrand();
-                                                } else {
-                                                    confirmAddBrand();
-                                                }
-                                                }
-                                            }}
-                                            placeholder="Ex: Mattel"
-                                        />
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
-                                            title="Salvar"
-                                            className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <Check className="w-4 h-4" />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="icon"
-                                            variant="outline"
-                                            onClick={cancelBrandForm}
-                                            title="Cancelar"
-                                            className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                        >
-                                            <X className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                ) : null}
-
-                                <div className="mb-3 relative shrink-0">
-                                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-                                    <input
-                                        type="text"
-                                        placeholder="Buscar marca..."
-                                        className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
-                                        value={brandSearchTerm}
-                                        onChange={(e) => setBrandSearchTerm(e.target.value)}
-                                    />
-                                </div>
-
-                                <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
-                                    <div 
-                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.brand_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
-                                        onClick={() => setFormData({...formData, brand_id: ''})}
-                                    >
-                                        <span className={`text-sm font-medium ${!formData.brand_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
-                                            Sem marca
+                                <button
+                                    type="button"
+                                    onClick={() => setIsBrandSectionExpanded((prev) => !prev)}
+                                    className="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                    style={selectionAccentStyles.selectedSurfaceStrong}
+                                >
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">Marca</span>
+                                        <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                            {currentSelectedBrand?.name || 'Sem marca selecionada'}
                                         </span>
-                                        {!formData.brand_id && <Check className="w-4 h-4 text-indigo-500" />}
+                                    </span>
+                                    <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isBrandSectionExpanded ? 'rotate-180' : ''}`} />
+                                </button>
+
+                                <div className={isBrandSectionExpanded ? 'block mt-4' : 'hidden'}>
+                                    <div className="flex justify-end items-center mb-4 shrink-0">
+                                        <div className="flex gap-2">
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleStartAddBrand}
+                                                title="Adicionar"
+                                                disabled={isAddingBrand || isEditingBrand}
+                                                className="h-8 w-8 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Plus className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleStartEditBrand}
+                                                title="Editar"
+                                                disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
+                                                className="h-8 w-8 rounded-full border-sky-200 text-sky-600 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Edit className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handleDeleteBrand}
+                                                title="Excluir"
+                                                disabled={isAddingBrand || isEditingBrand || !formData.brand_id}
+                                                className="h-8 w-8 rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </Button>
+                                        </div>
                                     </div>
                                     
-                                    {brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase())).map(brand => (
-                                        <div 
-                                            key={brand.id}
-                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
-                                            onClick={() => setFormData({...formData, brand_id: String(brand.id)})}
-                                        >
-                                            <span className={`text-sm font-medium truncate pr-2 ${formData.brand_id === String(brand.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
-                                                {brand.name}
-                                            </span>
-                                            {formData.brand_id === String(brand.id) && <Check className="w-4 h-4 shrink-0 text-indigo-500" />}
+                                    {isAddingBrand || isEditingBrand ? (
+                                        <div className="flex gap-2 mb-4">
+                                            <input
+                                                type="text"
+                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                                value={brandNameDraft}
+                                                onChange={e => setBrandNameDraft(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    if (isEditingBrand) {
+                                                        confirmUpdateBrand();
+                                                    } else {
+                                                        confirmAddBrand();
+                                                    }
+                                                    }
+                                                }}
+                                                placeholder="Ex: Mattel"
+                                            />
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
+                                                title="Salvar"
+                                                className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Check className="w-4 h-4" />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={cancelBrandForm}
+                                                title="Cancelar"
+                                                className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </Button>
                                         </div>
-                                    ))}
+                                    ) : null}
+
+                                    <div className="mb-3 relative shrink-0">
+                                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                                        <input
+                                            type="text"
+                                            placeholder="Buscar marca..."
+                                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
+                                            value={brandSearchTerm}
+                                            onChange={(e) => setBrandSearchTerm(e.target.value)}
+                                            style={selectionAccentStyles.softInput}
+                                        />
+                                    </div>
+
+                                    <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
+                                        <div 
+                                            className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.brand_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                            onClick={() => setFormData({...formData, brand_id: ''})}
+                                            style={!formData.brand_id ? selectionAccentStyles.selectedSurface : undefined}
+                                        >
+                                            <span className={`text-sm font-medium ${!formData.brand_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
+                                                Sem marca
+                                            </span>
+                                            {!formData.brand_id && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
+                                        </div>
+                                        
+                                        {brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase())).map(brand => (
+                                            <div 
+                                                key={brand.id}
+                                                className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                onClick={() => setFormData({...formData, brand_id: String(brand.id)})}
+                                                style={formData.brand_id === String(brand.id) ? selectionAccentStyles.selectedSurface : undefined}
+                                            >
+                                                <span className={`text-sm font-medium truncate pr-2 ${formData.brand_id === String(brand.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                                    {brand.name}
+                                                </span>
+                                                {formData.brand_id === String(brand.id) && <Check className="w-4 h-4 shrink-0" style={selectionAccentStyles.accentText} />}
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
 
@@ -3775,7 +4469,8 @@ const AdminProducts = () => {
                                         <button 
                                             type="button" 
                                             onClick={() => setExpandedImageIndex(expandedImageIndex === index ? null : index)}
-                                            className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                            className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition"
+                                            style={selectionAccentStyles.selectedSurfaceStrong}
                                         >
                                             <span className="min-w-0">
                                                 <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
@@ -3814,7 +4509,8 @@ const AdminProducts = () => {
                                                         const input = document.getElementById(`upload-main-${index}`);
                                                         if (input) input.click();
                                                     }}
-                                                    className="p-2 bg-white/90 hover:bg-white dark:bg-gray-900/90 dark:hover:bg-gray-900 text-indigo-600 rounded-lg shadow-md transition-colors"
+                                                    className="p-2 bg-white/90 hover:bg-white dark:bg-gray-900/90 dark:hover:bg-gray-900 rounded-lg shadow-md transition-colors"
+                                                    style={selectionAccentStyles.accentText}
                                                     title="Alterar Imagem"
                                                 >
                                                     <FileImage className="w-4 h-4" />
@@ -3932,7 +4628,8 @@ const AdminProducts = () => {
                                                   if (input) input.click();
                                                 }}
                                                 disabled={uploadingImage}
-                                                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                style={{ ...selectionAccentStyles.selectedSurface, ...selectionAccentStyles.accentText }}
                                               >
                                                 <FileImage className="w-4.5 h-4.5" />
                                                 {img.thumb ? 'Alterar Miniatura' : 'Upload de Miniatura'}
@@ -3981,7 +4678,8 @@ const AdminProducts = () => {
                                           <button 
                                               type="button" 
                                               onClick={() => setExpandedVideoIndex(expandedVideoIndex === index ? null : index)}
-                                              className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                              className="flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition"
+                                              style={selectionAccentStyles.selectedSurfaceStrong}
                                           >
                                               <span className="min-w-0">
                                                   <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
@@ -4040,7 +4738,8 @@ const AdminProducts = () => {
                                                 <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">URL ou Enviar Vídeo</label>
                                                 <div className="flex gap-3 items-center">
                                                     <div 
-                                                        className={`h-12 px-4 rounded-lg border-2 border-dashed border-indigo-300 flex gap-2 items-center justify-center flex-shrink-0 bg-indigo-50 hover:bg-indigo-100 hover:border-indigo-400 text-indigo-600 transition-all shadow-sm ${uploadingImage ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                        className={`h-12 px-4 rounded-lg border-2 border-dashed flex gap-2 items-center justify-center flex-shrink-0 transition-all shadow-sm ${uploadingImage ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                                                        style={{ ...selectionAccentStyles.selectedSurfaceStrong, ...selectionAccentStyles.accentText }}
                                                         onClick={() => {
                                                             if (uploadingImage) return;
                                                             const input = document.getElementById(`upload-video-${index}`);
@@ -4463,7 +5162,7 @@ const AdminProducts = () => {
                                  </div>
                              </div>
 
-                             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+                            <div className="rounded-2xl border border-gray-100 bg-gradient-to-r from-purple-50 to-white p-5 dark:border-gray-800 dark:from-purple-950/20 dark:to-gray-900">
                                 <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                                   <div>
                                     <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Estilo da descrição deste produto</h3>
@@ -4493,7 +5192,7 @@ const AdminProducts = () => {
                                   </div>
                                 </div>
 
-                                <div className="mt-5 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6">
+                                <div className="mt-5 space-y-6">
                                   <div className="space-y-4">
                                     <div>
                                       <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
@@ -4572,7 +5271,7 @@ const AdminProducts = () => {
 
                                   <div className="rounded-2xl border border-white/70 bg-white/80 p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950/70">
                                     <p className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prévia no site</p>
-                                    <div className="mt-3 rounded-xl border border-gray-200 bg-white p-4 min-h-[220px] dark:border-gray-800 dark:bg-gray-950">
+                                    <div className="mt-3 rounded-xl border border-gray-200 bg-[#f3f4f6] p-6 lg:p-10 min-h-[220px] dark:border-gray-800 dark:bg-[#f3f4f6]">
                                       <p className={`break-words ${productDescriptionPreviewClass}`} style={productDescriptionPreviewStyle}>
                                         {formData.description || 'A descricao detalhada aparecera aqui com o estilo escolhido para este produto.'}
                                       </p>
@@ -4702,11 +5401,12 @@ const AdminProducts = () => {
                                     <div 
                                         className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${!formData.category_id ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
                                         onClick={() => setFormData({...formData, category_id: ''})}
+                                        style={!formData.category_id ? selectionAccentStyles.selectedSurface : undefined}
                                     >
                                         <span className={`text-sm font-medium ${!formData.category_id ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
                                             Sem categoria
                                         </span>
-                                        {!formData.category_id && <Check className="w-4 h-4 text-indigo-500" />}
+                                        {!formData.category_id && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
                                     </div>
                                     
                                     {visibleCategories.map(category => (
@@ -4714,11 +5414,12 @@ const AdminProducts = () => {
                                             key={category.id}
                                             className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.category_id === String(category.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
                                             onClick={() => setFormData({...formData, category_id: String(category.id)})}
+                                            style={formData.category_id === String(category.id) ? selectionAccentStyles.selectedSurface : undefined}
                                         >
                                             <span className={`text-sm font-medium ${formData.category_id === String(category.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
                                                 {category.name}
                                             </span>
-                                            {formData.category_id === String(category.id) && <Check className="w-4 h-4 text-indigo-500" />}
+                                            {formData.category_id === String(category.id) && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
                                         </div>
                                     ))}
                                 </div>

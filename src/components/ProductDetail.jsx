@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,6 +9,7 @@ import {
   Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
@@ -17,6 +18,17 @@ import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import ProductCard from './ProductCard';
 import VirtualTryOnModal from './VirtualTryOnModal';
+
+const STOCK_LIMIT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="#FF1212" stroke-width="3"/><path d="M10.2 10.2L21.8 21.8" stroke="#FF1212" stroke-width="3" stroke-linecap="round"/></svg>'
+)}") 16 16, not-allowed`;
+
+const formatStockAlertPhoneInput = (value) => {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  return `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`;
+};
 
 const BagPlusIcon = ({ className, style }) => (
   <svg
@@ -93,6 +105,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const [selectedColor, setSelectedColor] = useState(null);
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState(false);
   const [isVirtualTryOnOpen, setIsVirtualTryOnOpen] = useState(false);
+  const [isStockAlertModalOpen, setIsStockAlertModalOpen] = useState(false);
+  const [stockAlertSubmitting, setStockAlertSubmitting] = useState(false);
+  const [stockAlertForm, setStockAlertForm] = useState({
+    email: '',
+    phone: ''
+  });
   const { toast } = useToast();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { user } = useAuth();
@@ -317,12 +335,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
         const res = await axios.get(`/api/products/${product.id}`);
         setProductData(prev => ({ ...prev, ...res.data }));
         
-        // Auto-select first active color if available
+        // Auto-select first active in-stock color when available
         if (res.data.colors && res.data.colors.length > 0) {
           const activeColors = res.data.colors.filter(c => c.isActive !== false);
           if (activeColors.length > 0) {
-            setSelectedColor(activeColors[0]);
-            switchToColorLinkedImage(activeColors[0], res.data.images || []);
+            const firstAvailableColor = activeColors.find((color) => Number(color.stock) > 0) || activeColors[0];
+            setSelectedColor(firstAvailableColor);
+            switchToColorLinkedImage(firstAvailableColor, res.data.images || []);
           }
         }
       } catch (err) {
@@ -394,6 +413,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       calculateInitialFreight();
     }
   }, [user, product.id]); // Only run when user or product changes
+
+  const openStockAlertModal = React.useCallback(() => {
+    setStockAlertForm({
+      email: String(user?.email || '').trim(),
+      phone: formatStockAlertPhoneInput(user?.phone || '')
+    });
+    setIsStockAlertModalOpen(true);
+  }, [user]);
+
+  const closeStockAlertModal = React.useCallback(() => {
+    if (stockAlertSubmitting) return;
+    setIsStockAlertModalOpen(false);
+  }, [stockAlertSubmitting]);
 
   const images = (productData.images && productData.images.length > 0) 
     ? productData.images 
@@ -643,9 +675,66 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     };
   };
 
+  const activeColors = React.useMemo(
+    () => (productData.colors || []).filter((color) => color.isActive !== false),
+    [productData.colors]
+  );
+
+  const getAvailableStock = React.useCallback((colorOption = null) => {
+    if (colorOption && colorOption.id) {
+      const colorStock = Number(colorOption.stock);
+      return Number.isFinite(colorStock) && colorStock >= 0 ? colorStock : 0;
+    }
+    const productStock = Number(productData.stock);
+    return Number.isFinite(productStock) && productStock >= 0 ? productStock : 0;
+  }, [productData.stock]);
+
+  const selectedAvailableStock = getAvailableStock(selectedColor);
+  const usesColorInventory = activeColors.length > 0;
+  const canPurchaseCurrentSelection = usesColorInventory
+    ? Boolean(selectedColor) && selectedAvailableStock > 0
+    : selectedAvailableStock > 0;
+  const isQuantityIncreaseBlockedByStock = canPurchaseCurrentSelection && quantity >= selectedAvailableStock;
+
+  useEffect(() => {
+    if (activeColors.length === 0) {
+      setSelectedColor(null);
+      return;
+    }
+
+    setSelectedColor((previous) => {
+      const matched = activeColors.find((color) => color.id === previous?.id);
+      if (matched) return matched;
+
+      const firstInStockColor = activeColors.find((color) => getAvailableStock(color) > 0);
+      return firstInStockColor || activeColors[0];
+    });
+  }, [activeColors, getAvailableStock]);
+
+  useEffect(() => {
+    if (quantity < 1) {
+      setQuantity(1);
+      return;
+    }
+
+    if (canPurchaseCurrentSelection && quantity > selectedAvailableStock) {
+      setQuantity(selectedAvailableStock);
+    }
+  }, [canPurchaseCurrentSelection, quantity, selectedAvailableStock]);
+
   const addConfiguredProductToCart = (baseProduct, colorOption = null, itemQuantity = 1) => {
+    const availableStock = getAvailableStock(colorOption);
+    if (availableStock <= 0) {
+      toast({
+        variant: "destructive",
+        title: "Produto sem estoque",
+        description: "A opcao selecionada nao esta disponivel no momento."
+      });
+      return;
+    }
+
     const productToAdd = buildCartProduct(baseProduct, colorOption);
-    onAddToCart(productToAdd, itemQuantity);
+    onAddToCart(productToAdd, Math.min(itemQuantity, availableStock));
     toast({
       variant: "primary",
       title: "Item(ns) adicionado(s) ao carrinho",
@@ -653,6 +742,24 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   };
 
   const handleAddToCart = () => {
+    if (usesColorInventory && !selectedColor) {
+      toast({
+        variant: "destructive",
+        title: "Selecione uma cor",
+        description: "Escolha uma opcao antes de comprar."
+      });
+      return;
+    }
+
+    if (!canPurchaseCurrentSelection) {
+      toast({
+        variant: "destructive",
+        title: "Sem estoque",
+        description: "A opcao selecionada esta indisponivel no momento."
+      });
+      return;
+    }
+
     addConfiguredProductToCart(productData, selectedColor, quantity);
   };
 
@@ -800,6 +907,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const currentPrice = selectedColor && (selectedColor.promotionalPrice || selectedColor.promotional_price || selectedColor.price) 
     ? (selectedColor.promotionalPrice || selectedColor.promotional_price || selectedColor.price)
     : (productData.promotionalPrice || productData.price);
+  const stockAlertMainImage = extractImagePath(images[0])
+    || selectedColor?.linkedImagePath
+    || selectedColor?.linked_image_path
+    || selectedColor?.imagePath
+    || selectedColor?.image_path
+    || '';
+  const shouldShowStockAlertButton = !canPurchaseCurrentSelection && (!usesColorInventory || Boolean(selectedColor));
     
   const basePrice = selectedColor && selectedColor.price ? selectedColor.price : productData.price;
   
@@ -826,6 +940,60 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
     return applicableRules.length > 0 ? applicableRules[0] : null;
   }, [cashbackRules, currentPrice]);
+
+  const handleSubmitStockAlert = async (event) => {
+    event.preventDefault();
+
+    const normalizedEmail = String(stockAlertForm.email || '').trim();
+    const phoneDigits = String(stockAlertForm.phone || '').replace(/\D/g, '');
+
+    if (!normalizedEmail) {
+      toast({
+        title: 'Informe seu e-mail',
+        description: 'Preencha o e-mail para receber o aviso de reposição.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    if (phoneDigits.length < 10) {
+      toast({
+        title: 'Informe seu telefone',
+        description: 'Digite um telefone com DDD para concluir o cadastro.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    try {
+      setStockAlertSubmitting(true);
+      const response = await axios.post('/api/stock-alerts/subscribe', {
+        productId: productData.id,
+        colorOptionId: selectedColor?.id || null,
+        colorName: selectedColor?.name || null,
+        colorSku: selectedColor?.sku || selectedColor?.sku_code || null,
+        email: normalizedEmail,
+        phone: `55${phoneDigits}`
+      });
+
+      if (response.data.success) {
+        toast({
+          title: 'Cadastro realizado',
+          description: response.data.message || 'Você será avisado quando o produto voltar ao estoque.',
+          variant: 'default'
+        });
+        setIsStockAlertModalOpen(false);
+      }
+    } catch (error) {
+      toast({
+        title: 'Não foi possível concluir',
+        description: error.response?.data?.message || 'Ocorreu um erro ao salvar o aviso de reposição.',
+        variant: 'destructive'
+      });
+    } finally {
+      setStockAlertSubmitting(false);
+    }
+  };
 
   // Parse specs from productData.specs and add automatic info (weight/dimensions)
   const productSpecs = React.useMemo(() => {
@@ -1071,141 +1239,142 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
                 </div>
 
-                {/* Main Image or Video */}
-                <div className="w-full relative bg-white dark:bg-gray-900 rounded-3xl overflow-hidden aspect-square flex items-center justify-center group">
-                   {selectedImage >= images.length && videos.length > 0 ? (
-                     <div className="w-full h-full p-4">
-                       {getYouTubeId(videos[selectedImage - images.length]) ? (
-                          <iframe 
-                            className="w-full h-full rounded-2xl bg-black dark:bg-gray-900"
-                            src={`https://www.youtube.com/embed/${getYouTubeId(videos[selectedImage - images.length])}?autoplay=0&mute=0`}
-                            title="YouTube video player"
-                            frameBorder="0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          ></iframe>
-                       ) : (
-                          <video
-                            className="w-full h-full rounded-2xl bg-black dark:bg-gray-900 object-contain"
-                            src={resolveImageUrl(videos[selectedImage - images.length])}
-                            controls
-                            autoPlay
-                            muted
-                            playsInline
-                          >
-                            <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
-                              <PlayCircle size={64} />
-                              <p className="font-bold">Vídeo não disponível</p>
-                            </div>
-                          </video>
-                       )}
-                     </div>
-                   ) : (
-                     images.length > 0 && !imageError ? (
-                      <motion.div 
-                        className={`relative w-full h-full flex items-center justify-center ${isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
-                        onMouseMove={handleMouseMove}
-                        onClick={() => setIsZoomed(!isZoomed)}
-                        onMouseLeave={() => setIsZoomed(false)}
-                        drag={isZoomed ? false : "x"}
-                        dragConstraints={{ left: 0, right: 0 }}
-                        onDragEnd={(e, { offset }) => {
-                          if (isZoomed) return;
-                          if (offset.x < -120) {
-                            handleNextImage();
-                          } else if (offset.x > 120) {
-                            handlePrevImage();
-                          }
-                        }}
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+                  {/* Thumbnails */}
+                  <div className="order-2 flex gap-4 overflow-x-auto hide-scrollbar pb-2 lg:order-1 lg:max-h-[720px] lg:w-32 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:pb-0">
+                    {images.map((img, index) => (
+                      <button
+                        key={`img-${index}`}
+                        onClick={() => setSelectedImage(index)}
+                        className={`relative h-28 w-28 flex-shrink-0 overflow-hidden rounded-none border-2 transition-all lg:h-32 lg:w-32 ${
+                          selectedImage === index
+                            ? 'border-theme-primary ring-2 ring-theme-primary/30'
+                            : 'border-transparent hover:border-gray-200'
+                        }`}
                       >
-                        <img 
-                          src={resolveImageUrl(images[selectedImage])} 
-                          alt={imageAlts[selectedImage] || product.name} 
-                           onError={() => setImageError(true)}
-                          loading="eager"
-                           className={`w-full h-full object-contain p-4 transition-transform duration-200 ${isZoomed ? 'scale-150' : 'scale-100'}`}
-                          draggable="false"
-                           style={isZoomed ? {
-                             transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`
-                           } : {}}
-                         />
-                      </motion.div>
-                     ) : (
-                       <div className="flex flex-col items-center justify-center text-gray-400 gap-4">
-                         <Box size={80} />
-                         <p className="text-xl font-bold uppercase">Imagem não disponível</p>
-                       </div>
-                     )
-                   )}
-                  
-                  {/* Tags (only for image) */}
-                  {selectedImage < images.length && (
-                    <div className="absolute top-6 left-6 flex flex-col gap-2">
-                      {product.isNew && (
-                         <span className="bg-sky-400 text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm">
-                          +3 ANOS
-                        </span>
+                        <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      </button>
+                    ))}
+
+                    {videos.map((vid, index) => (
+                      <button
+                        key={`vid-${index}`}
+                        onClick={() => setSelectedImage(images.length + index)}
+                        className={`relative flex h-28 w-28 flex-shrink-0 items-center justify-center overflow-hidden rounded-none border-2 bg-gray-100 transition-all lg:h-32 lg:w-32 ${
+                          selectedImage === (images.length + index)
+                            ? 'border-theme-primary ring-2 ring-theme-primary'
+                            : 'border-transparent hover:border-gray-200'
+                        }`}
+                      >
+                        <PlayCircle className="w-6 h-6 text-icon" />
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="order-1 flex-1 lg:order-2">
+                    {/* Main Image or Video */}
+                    <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl bg-white group dark:bg-gray-900">
+                      {selectedImage >= images.length && videos.length > 0 ? (
+                        <div className="w-full h-full p-4">
+                          {getYouTubeId(videos[selectedImage - images.length]) ? (
+                            <iframe
+                              className="w-full h-full rounded-2xl bg-black dark:bg-gray-900"
+                              src={`https://www.youtube.com/embed/${getYouTubeId(videos[selectedImage - images.length])}?autoplay=0&mute=0`}
+                              title="YouTube video player"
+                              frameBorder="0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            ></iframe>
+                          ) : (
+                            <video
+                              className="w-full h-full rounded-2xl bg-black dark:bg-gray-900 object-contain"
+                              src={resolveImageUrl(videos[selectedImage - images.length])}
+                              controls
+                              autoPlay
+                              muted
+                              playsInline
+                            >
+                              <div className="w-full h-full flex flex-col items-center justify-center text-gray-400 gap-4">
+                                <PlayCircle size={64} />
+                                <p className="font-bold">Vídeo não disponível</p>
+                              </div>
+                            </video>
+                          )}
+                        </div>
+                      ) : (
+                        images.length > 0 && !imageError ? (
+                          <motion.div
+                            className={`relative w-full h-full flex items-center justify-center ${isZoomed ? 'cursor-zoom-out' : 'cursor-zoom-in'}`}
+                            onMouseMove={handleMouseMove}
+                            onClick={() => setIsZoomed(!isZoomed)}
+                            onMouseLeave={() => setIsZoomed(false)}
+                            drag={isZoomed ? false : "x"}
+                            dragConstraints={{ left: 0, right: 0 }}
+                            onDragEnd={(e, { offset }) => {
+                              if (isZoomed) return;
+                              if (offset.x < -120) {
+                                handleNextImage();
+                              } else if (offset.x > 120) {
+                                handlePrevImage();
+                              }
+                            }}
+                          >
+                            <img
+                              src={resolveImageUrl(images[selectedImage])}
+                              alt={imageAlts[selectedImage] || product.name}
+                              onError={() => setImageError(true)}
+                              loading="eager"
+                              className={`w-full h-full object-contain p-4 transition-transform duration-200 ${isZoomed ? 'scale-150' : 'scale-100'}`}
+                              draggable="false"
+                              style={isZoomed ? {
+                                transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`
+                              } : {}}
+                            />
+                          </motion.div>
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-gray-400 gap-4">
+                            <Box size={80} />
+                            <p className="text-xl font-bold uppercase">Imagem não disponível</p>
+                          </div>
+                        )
+                      )}
+
+                      {selectedImage < images.length && (
+                        <div className="absolute top-6 left-6 flex flex-col gap-2">
+                          {product.isNew && (
+                            <span className="bg-sky-400 text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm">
+                              +3 ANOS
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {(images.length + videos.length) > 1 && (
+                        <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none z-20">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={handlePrevImage}
+                            className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                          >
+                            <ChevronLeft className="w-5 h-5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={handleNextImage}
+                            className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                          >
+                            <ChevronRight className="w-5 h-5" />
+                          </Button>
+                        </div>
                       )}
                     </div>
-                  )}
-
-                  {/* Carousel Controls */}
-                  {(images.length + videos.length) > 1 && (
-                    <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none z-20">
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        onClick={handlePrevImage}
-                        className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
-                      >
-                        <ChevronLeft className="w-5 h-5" />
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        onClick={handleNextImage}
-                        className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
-                      >
-                        <ChevronRight className="w-5 h-5" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Thumbnails */}
-                 <div className="flex gap-3 overflow-x-auto hide-scrollbar pb-2">
-                  {images.map((img, index) => (
-                     <button
-                       key={`img-${index}`}
-                       onClick={() => setSelectedImage(index)}
-                      className={`relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${
-                        selectedImage === index 
-                          ? 'border-theme-primary ring-2 ring-theme-primary/30' 
-                          : 'border-transparent hover:border-gray-200'
-                      }`}
-                    >
-                      <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="w-full h-full object-cover" loading="lazy" />
-                    </button>
-                  ))}
-
-                  {/* Video Thumbnail Buttons */}
-                  {videos.map((vid, index) => (
-                    <button
-                      key={`vid-${index}`}
-                      onClick={() => setSelectedImage(images.length + index)}
-                      className={`relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all bg-gray-100 flex items-center justify-center ${
-                        selectedImage === (images.length + index)
-                          ? 'border-theme-primary ring-2 ring-theme-primary' 
-                          : 'border-transparent hover:border-gray-200'
-                      }`}
-                    >
-                      <PlayCircle className="w-6 h-6 text-icon" />
-                    </button>
-                  ))}
+                  </div>
                 </div>
 
                 {(productData.virtualTryOnEnabled !== false && productData.virtual_try_on_enabled !== false) && (
-                  <div className="flex justify-center pt-4">
+                  <div className="flex justify-center pt-2 lg:pl-32">
                     <Button
                       type="button"
                       variant="outline"
@@ -1280,7 +1449,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
                           renderColorSwatch(selectedColor, { sizeClass: 'w-14 h-14', textClass: 'text-[10px]' })
                         )}
-                        <span className="text-sm font-medium text-gray-700">{selectedColor?.name || 'Selecione...'}</span>
+                        <span className="text-sm font-medium text-gray-700">
+                          {selectedColor?.name || 'Selecione...'}
+                        </span>
                       </div>
                       <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isColorDropdownOpen ? '-rotate-90' : 'rotate-90'}`} />
 
@@ -1298,7 +1469,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               const isSelected = selectedColor?.id === color.id;
                               return (
                                 <div
-                                  key={`drop-${color.id || idx}`}
+                                  key={`drop-${color.id ?? 'no-id'}-${idx}`}
                                   onClick={() => {
                                     setSelectedColor(color);
                                     setIsColorDropdownOpen(false);
@@ -1311,6 +1482,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   {renderColorSwatch(color, { sizeClass: 'w-8 h-8', textClass: 'text-[8px]' })}
                                   <span className={`text-sm ${isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>
                                     {color.name}
+                                  </span>
+                                  <span className={`ml-auto text-[11px] font-bold ${getAvailableStock(color) > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                    {getAvailableStock(color) > 0 ? 'Em estoque' : 'Sem estoque'}
                                   </span>
                                 </div>
                               );
@@ -1348,7 +1522,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           const isSelected = selectedColor?.id === color.id;
                           return (
                             <button
-                              key={color.id || idx}
+                              key={`color-${color.id ?? 'no-id'}-${idx}`}
                               onClick={() => {
                                 setSelectedColor(color);
                                 switchToColorLinkedImage(color);
@@ -1424,7 +1598,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-4 pt-4 border-t border-gray-100">
+                  <div className="flex flex-col gap-2 pt-4 border-t border-gray-100">
                      <div className="flex flex-col gap-2">
                         <span className="text-xs font-bold text-gray-500 uppercase tracking-wider w-40 text-center">Quantidade:</span>
                         <div className="flex items-center gap-3">
@@ -1432,13 +1606,18 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             <button 
                               onClick={() => setQuantity(Math.max(1, quantity - 1))}
                               className="w-12 h-full flex items-center justify-center text-gray-400 hover:text-theme-primary transition-colors"
+                              disabled={quantity <= 1}
                             >
                               <Minus className="w-4 h-4" />
                             </button>
                             <div className="flex-1 text-center font-bold text-gray-700">{quantity}</div>
                             <button 
-                              onClick={() => setQuantity(quantity + 1)}
-                              className="w-12 h-full flex items-center justify-center text-gray-400 hover:text-theme-primary transition-colors"
+                              onClick={() => setQuantity(Math.min(selectedAvailableStock || 1, quantity + 1))}
+                              className={`w-12 h-full flex items-center justify-center text-gray-400 transition-colors disabled:opacity-40 ${
+                                isQuantityIncreaseBlockedByStock ? 'hover:text-red-500' : 'hover:text-theme-primary'
+                              }`}
+                              disabled={!canPurchaseCurrentSelection || quantity >= selectedAvailableStock}
+                              style={isQuantityIncreaseBlockedByStock ? { cursor: STOCK_LIMIT_CURSOR } : undefined}
                             >
                               <Plus className="w-4 h-4" />
                             </button>
@@ -1448,12 +1627,22 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             onClick={() => {
                               handleAddToCart();
                             }}
-                            className="h-12 flex-1 btn-primary font-bold text-base rounded-xl shadow-lg shadow-primary/30 transition-all uppercase tracking-wider flex items-center justify-center gap-2"
+                            disabled={!canPurchaseCurrentSelection}
+                            className="h-12 flex-1 btn-primary font-bold text-base rounded-xl shadow-lg shadow-primary/30 transition-all uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-60"
                           >
                             {renderBuyButtonIcon('w-5 h-5 shrink-0')}
-                            Comprar
+                            {canPurchaseCurrentSelection ? 'Comprar' : 'Indisponivel'}
                           </Button>
                         </div>
+                        {shouldShowStockAlertButton && (
+                          <Button
+                            type="button"
+                            onClick={openStockAlertModal}
+                            className="h-12 w-full rounded-xl border border-[#d8a7be] bg-white font-bold text-[#9d174d] shadow-sm transition-all hover:border-[#c7789b] hover:bg-[#fff5fa]"
+                          >
+                            Avise-me quando chegar
+                          </Button>
+                        )}
                      </div>
 
                   </div>
@@ -1618,7 +1807,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                      {relatedProducts.map((relatedProduct, idx) => (
                        <ProductCard 
-                         key={relatedProduct.id} 
+                        key={`related-${relatedProduct.id ?? 'no-id'}-${idx}`} 
                          product={relatedProduct} 
                          index={idx}
                          onAddToCart={onAddToCart}
@@ -1679,8 +1868,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       {/* Reviews List */}
                       <div className="space-y-6">
                         {reviews.length > 0 ? (
-                          reviews.map((review) => (
-                            <div key={review.id} className="p-6 bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                          reviews.map((review, index) => (
+                            <div key={`review-${review.id ?? 'no-id'}-${index}`} className="p-6 bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
                               <div className="flex justify-between items-start mb-4">
                                 <div>
                                   <div className="flex items-center gap-2 mb-1">
@@ -1710,7 +1899,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               {review.media && review.media.length > 0 && (
                                 <div className="flex gap-2 mt-4">
                                   {review.media.map((item, idx) => (
-                                    <div key={idx} className="w-20 h-20 rounded-xl overflow-hidden border border-gray-100">
+                                    <div key={`review-media-${item.url || 'no-url'}-${idx}`} className="w-20 h-20 rounded-xl overflow-hidden border border-gray-100">
                                       <img src={item.url} alt="" className="w-full h-full object-cover" />
                                     </div>
                                   ))}
@@ -1807,8 +1996,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
                         {!isLoadingQuestions && filteredQuestions.length > 0 && (
                           <div className="space-y-6">
-                            {filteredQuestions.slice(0, visibleQuestionsCount).map((q) => (
-                              <div key={q.id} className="bg-white rounded-2xl overflow-hidden border border-gray-100">
+                            {filteredQuestions.slice(0, visibleQuestionsCount).map((q, index) => (
+                              <div key={`question-${q.id ?? 'no-id'}-${index}`} className="bg-white rounded-2xl overflow-hidden border border-gray-100">
                                 {/* Question Part */}
                                 <div className="p-4 flex gap-4 items-start">
                                   <div className="mt-1 bg-gray-100 p-2 rounded-full text-gray-600">
@@ -1887,8 +2076,122 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
           </div>
             
             <AnimatePresence>
+              {isStockAlertModalOpen && (
+                <React.Fragment key="stock-alert-modal">
+                  <motion.div
+                    key="stock-alert-overlay"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[10000] bg-black/50 backdrop-blur-[1px]"
+                    onClick={closeStockAlertModal}
+                  />
+                  <motion.div
+                    key="stock-alert-dialog"
+                    initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 20, scale: 0.96 }}
+                    transition={{ duration: 0.18 }}
+                    className="fixed inset-0 z-[10001] flex items-center justify-center p-4"
+                  >
+                    <div className="w-full max-w-[540px] rounded-[28px] bg-white p-5 shadow-2xl sm:p-6" onClick={(event) => event.stopPropagation()}>
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 text-center">
+                          <h3 className="text-2xl font-medium text-gray-800">Avise-me quando chegar</h3>
+                          <p className="mt-3 text-base leading-7 text-gray-500">
+                            Cadastre o seu e-mail abaixo para receber um contato assim que o produto estiver novamente disponível
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={closeStockAlertModal}
+                          className="rounded-full p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                          aria-label="Fechar aviso de reposição"
+                        >
+                          <X className="h-5 w-5" />
+                        </button>
+                      </div>
+
+                      <div className="mt-6 flex items-stretch gap-4 rounded-2xl border border-gray-100 bg-gray-50/70 p-4">
+                        <div className="flex w-24 shrink-0 flex-col gap-3 self-stretch">
+                          <div className="flex min-h-[96px] flex-1 items-center justify-center overflow-hidden rounded-xl bg-white">
+                            {stockAlertMainImage ? (
+                              <img
+                                src={resolveImageUrl(stockAlertMainImage)}
+                                alt=""
+                                className="h-full w-full object-contain"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <Box className="h-7 w-7 text-gray-300" />
+                            )}
+                          </div>
+                          {selectedColor ? (
+                            <div className="flex items-center justify-center rounded-xl bg-white/80 px-2 py-2">
+                              {renderColorSwatch(selectedColor, { sizeClass: 'w-14 h-14' })}
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xl font-semibold leading-snug text-gray-800 break-words sm:text-2xl">
+                            {productData.name}
+                          </p>
+                          {selectedColor?.name ? (
+                            <p className="mt-1 text-sm font-medium text-gray-500">{selectedColor.name}</p>
+                          ) : null}
+                          <p className="mt-2 text-2xl font-bold leading-tight text-[#d08a15] sm:text-[28px]">
+                            {formatCurrency(currentPrice)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <form onSubmit={handleSubmitStockAlert} className="mt-6 space-y-5">
+                        <Input
+                          type="email"
+                          value={stockAlertForm.email}
+                          onChange={(event) => setStockAlertForm((prev) => ({ ...prev, email: event.target.value }))}
+                          placeholder="Cadastre seu e-mail"
+                          autoComplete="email"
+                          className="h-12 rounded-lg border-gray-200 px-4 text-base"
+                        />
+
+                        <div className="flex h-12 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                          <div className="flex min-w-[94px] items-center gap-2 border-r border-gray-200 bg-gray-50 px-3 text-base text-gray-600">
+                            <span className="text-xs font-bold uppercase tracking-wide text-gray-500">BR</span>
+                            <span>+55</span>
+                          </div>
+                          <input
+                            type="tel"
+                            value={stockAlertForm.phone}
+                            onChange={(event) => setStockAlertForm((prev) => ({ ...prev, phone: formatStockAlertPhoneInput(event.target.value) }))}
+                            placeholder="11 96123-4567"
+                            autoComplete="tel"
+                            className="h-full w-full bg-transparent px-4 text-base text-gray-700 outline-none placeholder:text-gray-400"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={stockAlertSubmitting}
+                          className="flex h-12 w-full items-center justify-center rounded-none bg-[#9d174d] px-4 text-xl font-medium text-white transition hover:bg-[#861244] disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          {stockAlertSubmitting ? 'Cadastrando...' : 'Cadastre-se'}
+                        </button>
+
+                        <p className="text-center text-[15px] leading-7 text-gray-500">
+                          Será enviado um e-mail assim que o produto estiver disponível. O seu endereço de correio eletrônico não será compartilhado com mais ninguém
+                        </p>
+                      </form>
+                    </div>
+                  </motion.div>
+                </React.Fragment>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
               {showBackToTop && (
                 <motion.button
+                  key="product-detail-back-to-top"
                   initial={{ opacity: 0, scale: 0.5 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.5 }}

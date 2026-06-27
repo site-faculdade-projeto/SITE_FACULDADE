@@ -129,6 +129,20 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
     );
   };
 
+  const getItemAvailableStock = (item) => {
+    const colorStock = Number(item?.selectedColor?.stock);
+    if (item?.selectedColor && Number.isFinite(colorStock) && colorStock >= 0) {
+      return colorStock;
+    }
+
+    const productStock = Number(item?.stock);
+    if (Number.isFinite(productStock) && productStock >= 0) {
+      return productStock;
+    }
+
+    return Number.POSITIVE_INFINITY;
+  };
+
   const subtotal = items.reduce((sum, item) => {
     const currentPrice = item.promotionalPrice || item.price;
     return sum + currentPrice * item.quantity;
@@ -209,6 +223,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                 </div> : <div className="space-y-4">
                   {items.map(item => {
               const currentPrice = item.promotionalPrice || item.price;
+              const availableStock = getItemAvailableStock(item);
               return <motion.div key={item.cartItemId || item.id} initial={{
                 opacity: 0.88,
                 y: 20
@@ -225,13 +240,16 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                         <div className="flex-1 flex flex-col min-w-0">
                           <div className="mb-2 pr-10">
                             <div className="min-w-0 pr-2">
-                              <h3 className="font-bold text-gray-800 text-sm leading-tight break-words line-clamp-2">{item.name}</h3>
+                              <h3 className="font-bold text-gray-800 text-sm leading-tight break-words line-clamp-3">{item.name}</h3>
                               {item.selectedColor && (
                                 <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
                                   {renderSelectedColorSwatch(item)}
                                   {item.selectedColor.name}
                                 </p>
                               )}
+                              <p className={`mt-1 text-[11px] font-medium ${availableStock > 0 ? 'text-gray-400' : 'text-red-500'}`}>
+                                {availableStock > 0 && Number.isFinite(availableStock) ? `Estoque: ${availableStock}` : 'Sem estoque'}
+                              </p>
                             </div>
                             <Button 
                               size="icon" 
@@ -254,7 +272,8 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                               <span className="flex-1 text-center font-bold text-sm text-gray-700">{item.quantity}</span>
                               <button 
                                 onClick={() => onUpdateQuantity(item.cartItemId || item.id, item.quantity + 1)}
-                                className="w-10 h-full flex items-center justify-center bg-white hover:bg-gray-50 text-gray-500 transition-colors border-l border-gray-200"
+                                className="w-10 h-full flex items-center justify-center bg-white hover:bg-gray-50 text-gray-500 transition-colors border-l border-gray-200 disabled:opacity-40"
+                                disabled={item.quantity >= availableStock}
                               >
                                 <Plus className="w-3.5 h-3.5" />
                               </button>

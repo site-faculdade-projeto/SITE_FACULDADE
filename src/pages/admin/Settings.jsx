@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -605,6 +605,7 @@ const SettingsManager = () => {
   const [testingOlistConnection, setTestingOlistConnection] = useState(false);
   const [olistConnectionResult, setOlistConnectionResult] = useState(null);
   const [olistActionLoading, setOlistActionLoading] = useState('');
+  const [erpReconcileResult, setErpReconcileResult] = useState(null);
   const [connectingErpProvider, setConnectingErpProvider] = useState(false);
   const [disconnectingErpProvider, setDisconnectingErpProvider] = useState(false);
   const [olistForms, setOlistForms] = useState({
@@ -612,7 +613,8 @@ const SettingsManager = () => {
     productRemoteId: '',
     orderLocalId: '',
     orderRemoteId: '',
-    invoiceRemoteId: ''
+    invoiceRemoteId: '',
+    reconcileLimit: '100'
   });
 
   const getDefaultTopBarBackground = () => ({
@@ -2729,13 +2731,31 @@ const SettingsManager = () => {
   const runOlistAction = async (actionKey, actionLabel, requestFactory) => {
     setOlistActionLoading(actionKey);
     try {
-      await requestFactory();
+      const response = await requestFactory();
       await Promise.all([fetchOlistOverview(), fetchOlistLogs(50)]);
       alert(`${actionLabel} executada com sucesso.`);
+      return response?.data || null;
     } catch (error) {
       handleOlistRequestError(error, `Falha ao executar ${actionLabel.toLowerCase()}.`);
+      return null;
     } finally {
       setOlistActionLoading('');
+    }
+  };
+
+  const runErpColorReconciliation = async (apply = false) => {
+    const limit = Math.max(1, Number(olistForms.reconcileLimit || 100));
+    const actionKey = apply ? 'color_reconcile_apply' : 'color_reconcile_preview';
+    const actionLabel = apply ? 'Aplicar conciliação de cores' : 'Gerar prévia da conciliação de cores';
+    const responseData = await runOlistAction(actionKey, actionLabel, () =>
+      axios.post('/api/erp/reconcile/colors', {
+        limit,
+        apply
+      }, adminAuthConfig())
+    );
+
+    if (responseData?.result) {
+      setErpReconcileResult(responseData.result);
     }
   };
 
@@ -8514,6 +8534,138 @@ const SettingsManager = () => {
               </div>
 
               <div className="grid gap-4 xl:grid-cols-2">
+                <div className="rounded-xl border border-gray-200 p-4 space-y-4 dark:border-gray-800 xl:col-span-2">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                    <div>
+                      <div className="font-semibold text-gray-800 dark:text-gray-100">Conciliar vínculos remotos das cores</div>
+                      <div className="text-sm text-gray-500 dark:text-gray-400">
+                        Localiza cores locais sem ID remoto e tenta vincular automaticamente pelo `SKU`.
+                      </div>
+                    </div>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      Provedor atual: {activeProvider?.label || '-'}
+                    </span>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-[200px_auto_auto]">
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={olistForms.reconcileLimit}
+                      onChange={(e) => setOlistForms((prev) => ({ ...prev, reconcileLimit: e.target.value }))}
+                      className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                      placeholder="100"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={
+                        olistActionLoading === 'color_reconcile_preview' ||
+                        !activeProviderOperational ||
+                        !activeProviderCapabilities.includes('color_reconciliation')
+                      }
+                      onClick={() => runErpColorReconciliation(false)}
+                      className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                    >
+                      <Database className="w-4 h-4 mr-2" />
+                      {olistActionLoading === 'color_reconcile_preview' ? 'Processando...' : 'Gerar Prévia'}
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={
+                        olistActionLoading === 'color_reconcile_apply' ||
+                        !activeProviderOperational ||
+                        !activeProviderCapabilities.includes('color_reconciliation')
+                      }
+                      onClick={() => runErpColorReconciliation(true)}
+                      className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                    >
+                      <CheckCircle2 className="w-4 h-4 mr-2" />
+                      {olistActionLoading === 'color_reconcile_apply' ? 'Aplicando...' : 'Aplicar Conciliação'}
+                    </Button>
+                  </div>
+
+                  <div className="text-xs text-gray-500 dark:text-gray-400">
+                    O limite controla quantas cores locais sem vínculo remoto serão analisadas nesta execução.
+                  </div>
+
+                  {erpReconcileResult ? (
+                    <div className="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-gray-800 dark:bg-gray-950/40">
+                      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Analisadas</div>
+                          <div className="mt-2 text-xl font-black text-gray-800 dark:text-gray-100">{erpReconcileResult.summary?.analyzed ?? 0}</div>
+                        </div>
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Correspondências</div>
+                          <div className="mt-2 text-xl font-black text-emerald-600 dark:text-emerald-300">{erpReconcileResult.summary?.matched ?? 0}</div>
+                        </div>
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Aplicadas</div>
+                          <div className="mt-2 text-xl font-black text-blue-600 dark:text-blue-300">{erpReconcileResult.summary?.applied ?? 0}</div>
+                        </div>
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Ambíguas</div>
+                          <div className="mt-2 text-xl font-black text-amber-600 dark:text-amber-300">{erpReconcileResult.summary?.ambiguous ?? 0}</div>
+                        </div>
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Sem vínculo</div>
+                          <div className="mt-2 text-xl font-black text-rose-600 dark:text-rose-300">{erpReconcileResult.summary?.notFound ?? 0}</div>
+                        </div>
+                        <div className="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+                          <div className="text-xs uppercase tracking-[0.2em] text-gray-400">Remotos lidos</div>
+                          <div className="mt-2 text-xl font-black text-gray-800 dark:text-gray-100">{erpReconcileResult.summary?.scannedProducts ?? 0}</div>
+                        </div>
+                      </div>
+
+                      {Array.isArray(erpReconcileResult.matches) && erpReconcileResult.matches.length > 0 ? (
+                        <div className="space-y-2">
+                          <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">Correspondências encontradas</div>
+                          <div className="space-y-2">
+                            {erpReconcileResult.matches.slice(0, 8).map((item) => (
+                              <div key={`match-${item.colorOptionId}-${item.remoteId}`} className="rounded-lg border border-emerald-100 bg-emerald-50 p-3 text-sm dark:border-emerald-900/30 dark:bg-emerald-900/10">
+                                <div className="font-medium text-emerald-900 dark:text-emerald-200">{item.productName} · {item.colorName}</div>
+                                <div className="text-emerald-800/90 dark:text-emerald-200/90">SKU {item.sku}{' -> '}remoto #{item.remoteId}{item.remoteName ? ` (${item.remoteName})` : ''}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {Array.isArray(erpReconcileResult.ambiguous) && erpReconcileResult.ambiguous.length > 0 ? (
+                        <div className="space-y-2">
+                          <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">Casos ambíguos</div>
+                          <div className="space-y-2">
+                            {erpReconcileResult.ambiguous.slice(0, 6).map((item) => (
+                              <div key={`ambiguous-${item.colorOptionId}`} className="rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm dark:border-amber-900/30 dark:bg-amber-900/10">
+                                <div className="font-medium text-amber-900 dark:text-amber-200">{item.productName} · {item.colorName}</div>
+                                <div className="text-amber-800/90 dark:text-amber-200/90">
+                                  SKU {item.sku} retornou {Array.isArray(item.candidates) ? item.candidates.length : 0} opções remotas.
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {Array.isArray(erpReconcileResult.notFound) && erpReconcileResult.notFound.length > 0 ? (
+                        <div className="space-y-2">
+                          <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">Sem correspondência</div>
+                          <div className="space-y-2">
+                            {erpReconcileResult.notFound.slice(0, 6).map((item) => (
+                              <div key={`missing-${item.colorOptionId}`} className="rounded-lg border border-rose-100 bg-rose-50 p-3 text-sm dark:border-rose-900/30 dark:bg-rose-900/10">
+                                <div className="font-medium text-rose-900 dark:text-rose-200">{item.productName} · {item.colorName}</div>
+                                <div className="text-rose-800/90 dark:text-rose-200/90">SKU {item.sku} não foi encontrado no catálogo remoto analisado.</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+
                 <div className="rounded-xl border border-gray-200 p-4 space-y-3 dark:border-gray-800">
                   <div className="font-semibold text-gray-800 dark:text-gray-100">Puxar produtos em lote</div>
                   <input
