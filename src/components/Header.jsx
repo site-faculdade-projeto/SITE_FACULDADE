@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -34,6 +34,7 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
+import { getDefaultSearchMatchingOptions, matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
 
 const BagPlusIcon = ({ className, style }) => (
   <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -237,7 +238,8 @@ const Header = ({
     buttonBorderAlpha: 0.5,
     buttonHoverScale: 1.05,
     buttonActiveScale: 0.98,
-    buttonShimmer: true
+    buttonShimmer: true,
+    ...getDefaultSearchMatchingOptions()
   };
   const normalizeHexColor = (value) => {
     if (!value || typeof value !== 'string') return null;
@@ -350,6 +352,7 @@ const Header = ({
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
   const shouldAutoGlowLogo = transparentHeaderOverCarouselEnabled && !isHeroHeaderTransparentState && (overlayOnHeroEnabled || activateLogoEffectWhenOpaque);
   const searchBarStyle = normalizeSearchBarStyle(settings?.searchBarStyle);
+  const searchMatchingOptions = normalizeSearchMatchingOptions(searchBarStyle);
   const headerStarsEffect = normalizeHeaderStarsEffect(settings?.headerStarsEffect);
   const logoSparklesDurationMs = Math.round(headerStarsEffect.logoSparklesDuration * 1000);
   const logoEffectTriggerActive = isLogoHovered || shouldAutoGlowLogo;
@@ -668,13 +671,13 @@ const Header = ({
   }, [isHeaderCompact, settings?.headerLogo, searchBarStyle.radius, searchBarStyle.borderWidth, settings?.navBackground, categories]);
 
   const productSuggestions = React.useMemo(() => {
-    const normalizedTerm = searchTerm.trim().toLowerCase();
+    const normalizedTerm = normalizeSearchText(searchTerm, searchMatchingOptions);
     if (!normalizedTerm) return [];
     return (products || [])
       .filter((product) => {
-        const name = String(product.name || '').toLowerCase();
-        const sku = String(product.sku || '').toLowerCase();
-        return name.includes(normalizedTerm) || sku.includes(normalizedTerm);
+        const name = String(product.name || '');
+        const sku = String(product.sku || '');
+        return matchesSearchText(name, normalizedTerm, searchMatchingOptions) || matchesSearchText(sku, normalizedTerm, searchMatchingOptions);
       })
       .slice(0, 6)
       .map((product) => {
@@ -692,24 +695,24 @@ const Header = ({
           image: imageSource
         };
       });
-  }, [products, searchTerm]);
+  }, [products, searchMatchingOptions, searchTerm]);
 
   const textSuggestions = React.useMemo(() => {
-    const normalizedTerm = searchTerm.trim().toLowerCase();
+    const normalizedTerm = normalizeSearchText(searchTerm, searchMatchingOptions);
     if (!normalizedTerm) return [];
     const uniqueNames = [];
     const seen = new Set();
     (products || []).forEach((product) => {
       const name = String(product.name || '').trim();
       if (!name) return;
-      if (!name.toLowerCase().includes(normalizedTerm)) return;
-      const key = name.toLowerCase();
+      if (!matchesSearchText(name, normalizedTerm, searchMatchingOptions)) return;
+      const key = normalizeSearchText(name, searchMatchingOptions);
       if (seen.has(key)) return;
       seen.add(key);
       uniqueNames.push(name);
     });
     return uniqueNames.slice(0, 6);
-  }, [products, searchTerm]);
+  }, [products, searchMatchingOptions, searchTerm]);
 
   const handleProductSelect = (productId) => {
     navigate(`/produto/${productId}`);

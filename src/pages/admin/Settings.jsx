@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -19,6 +19,7 @@ import BannersManager from './Banners';
 import SearchTrendsManager from './SearchTrends';
 
 import { defaultPrivacySections, defaultTermsSections } from '@/lib/legalDefaults';
+import { getDefaultSearchMatchingOptions } from '@/lib/searchText';
 
 const LEGAL_ICON_OPTIONS = [
   { value: 'Shield', label: 'Escudo' },
@@ -794,7 +795,8 @@ const SettingsManager = () => {
     buttonBorderAlpha: 0.5,
     buttonHoverScale: 1.05,
     buttonActiveScale: 0.98,
-    buttonShimmer: true
+    buttonShimmer: true,
+    ...getDefaultSearchMatchingOptions()
   });
   const getDefaultHeaderStarsEffect = () => ({
     enabled: true,
@@ -1395,7 +1397,7 @@ const SettingsManager = () => {
         productCardStyle: normalizeProductCardStyle(settings.productCardStyle),
         homeLooseCardsEnabled: toBooleanSetting(settings.homeLooseCardsEnabled, true),
         productAddButtonMode: settings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
-        searchBarStyle: settings.searchBarStyle || getDefaultSearchBarStyle(),
+        searchBarStyle: { ...getDefaultSearchBarStyle(), ...(settings.searchBarStyle || {}) },
         headerStarsEffect: settings.headerStarsEffect || getDefaultHeaderStarsEffect(),
         virtualTryOnSettings: { ...getDefaultVirtualTryOnSettings(), ...(settings.virtualTryOnSettings || {}) },
         titlesStyle: { ...getDefaultTitlesStyle(), ...(settings.titlesStyle || {}) },
@@ -2425,7 +2427,7 @@ const SettingsManager = () => {
       productCardStyle: normalizeProductCardStyle(nextSettings.productCardStyle),
       homeLooseCardsEnabled: toBooleanSetting(nextSettings.homeLooseCardsEnabled, true),
       productAddButtonMode: nextSettings.productAddButtonMode === 'icon_only' ? 'icon_only' : 'text_icon',
-      searchBarStyle: nextSettings.searchBarStyle || getDefaultSearchBarStyle(),
+      searchBarStyle: { ...getDefaultSearchBarStyle(), ...(nextSettings.searchBarStyle || {}) },
       headerStarsEffect: nextSettings.headerStarsEffect || getDefaultHeaderStarsEffect(),
       virtualTryOnSettings: { ...getDefaultVirtualTryOnSettings(), ...(nextSettings.virtualTryOnSettings || {}) },
       instagramIcon: nextSettings.instagramIcon || '',
@@ -3100,7 +3102,7 @@ const SettingsManager = () => {
   useEffect(() => () => {
     clearBuyEffectPreviewTimers();
   }, []);
-  const searchBarStyle = formData.searchBarStyle || getDefaultSearchBarStyle();
+  const searchBarStyle = { ...getDefaultSearchBarStyle(), ...(formData.searchBarStyle || {}) };
   const headerStarsEffect = formData.headerStarsEffect || getDefaultHeaderStarsEffect();
   const topBarBackgroundPreviewStyle = topBarBackgroundType === 'solid'
     ? { backgroundColor: topBarBackground.solid || '#dc2626' }
@@ -7596,6 +7598,123 @@ const SettingsManager = () => {
                       className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
                     />
                     <span className="text-sm text-gray-600 dark:text-gray-300">Shimmer</span>
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-4 p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 border dark:border-gray-800">
+                <div>
+                  <div className="text-sm font-semibold text-gray-700 dark:text-gray-200">Inteligência da Busca</div>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Controle manualmente busca sem acento, tolerância a separadores e pequenos erros de digitação.
+                  </p>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={searchBarStyle.ignoreAccents !== false}
+                      onChange={(e) => updateSearchBarStyle({ ignoreAccents: e.target.checked })}
+                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                    />
+                    <span>Ignorar acentos</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={searchBarStyle.ignoreSpecialCharacters !== false}
+                      onChange={(e) => updateSearchBarStyle({ ignoreSpecialCharacters: e.target.checked })}
+                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                    />
+                    <span>Ignorar pontuação e símbolos</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={searchBarStyle.ignoreWordSeparators !== false}
+                      onChange={(e) => updateSearchBarStyle({ ignoreWordSeparators: e.target.checked })}
+                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                    />
+                    <span>Ignorar espaços e separadores</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                    <input
+                      type="checkbox"
+                      checked={searchBarStyle.fuzzyEnabled !== false}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyEnabled: e.target.checked })}
+                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer"
+                    />
+                    <span>Permitir erros de digitação</span>
+                  </label>
+                </div>
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-600 dark:text-gray-300">Erro curto</label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="2"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyShortWordDistance ?? 1)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyShortWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-24 accent-theme-primary disabled:opacity-40"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      max="2"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyShortWordDistance ?? 1)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyShortWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-16 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none disabled:opacity-40 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-600 dark:text-gray-300">Erro médio</label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="3"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyMediumWordDistance ?? 2)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyMediumWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-24 accent-theme-primary disabled:opacity-40"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      max="3"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyMediumWordDistance ?? 2)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyMediumWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-16 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none disabled:opacity-40 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-600 dark:text-gray-300">Erro longo</label>
+                    <input
+                      type="range"
+                      min="0"
+                      max="4"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyLongWordDistance ?? 3)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyLongWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-24 accent-theme-primary disabled:opacity-40"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      max="4"
+                      step="1"
+                      value={Number(searchBarStyle.fuzzyLongWordDistance ?? 3)}
+                      onChange={(e) => updateSearchBarStyle({ fuzzyLongWordDistance: Number(e.target.value) })}
+                      disabled={searchBarStyle.fuzzyEnabled === false}
+                      className="w-16 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none disabled:opacity-40 dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    />
                   </div>
                 </div>
               </div>

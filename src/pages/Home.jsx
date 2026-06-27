@@ -15,6 +15,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
+import { matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
 
 const toBooleanSetting = (value, fallback = true) => {
   if (value === undefined || value === null) return fallback;
@@ -37,6 +38,10 @@ function Home() {
   const publicCategoryIds = useMemo(
     () => new Set(publicDbCategories.map((cat) => String(cat.slug ?? cat.id))),
     [publicDbCategories]
+  );
+  const searchMatchingOptions = useMemo(
+    () => normalizeSearchMatchingOptions(settings?.searchBarStyle),
+    [settings?.searchBarStyle]
   );
   const navigate = useNavigate();
   const location = useLocation();
@@ -236,12 +241,12 @@ function Home() {
     let result = products.filter(product => {
       // Search Filter
       if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        const matchesSearch = 
-          product.name.toLowerCase().includes(query) || 
-          (product.description && product.description.toLowerCase().includes(query)) ||
-          (product.brand && product.brand.toLowerCase().includes(query)) ||
-          (product.category && product.category.toLowerCase().includes(query));
+        const query = normalizeSearchText(searchQuery, searchMatchingOptions);
+        const matchesSearch =
+          matchesSearchText(product.name, query, searchMatchingOptions) ||
+          matchesSearchText(product.description, query, searchMatchingOptions) ||
+          matchesSearchText(product.brand, query, searchMatchingOptions) ||
+          matchesSearchText(product.category, query, searchMatchingOptions);
         
         if (!matchesSearch) return false;
       }
@@ -280,7 +285,7 @@ function Home() {
     }
 
     return result;
-  }, [products, selectedCategory, filters, sortBy]);
+  }, [products, selectedCategory, filters, sortBy, searchQuery, searchMatchingOptions]);
 
   const gridTitle = useMemo(() => {
     if (searchQuery) {
