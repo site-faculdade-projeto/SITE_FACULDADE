@@ -1,9 +1,10 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
 const { calculateCashback } = require('../services/cashbackService');
 const { scheduleOrderPush } = require('../services/erpIntegrationService');
+const { processPendingStockAlertsForItems } = require('../services/stockAlertService');
 const { verifyUserJwt } = require('../jwt');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
@@ -197,6 +198,8 @@ const computeCouponDiscount = async (connection, couponId, subtotalAmount, userI
 
 let orderStockSchemaReady = false;
 let paymentStatusSchemaReady = false;
+let orderItemsColorSchemaReady = false;
+let colorInventorySchemaReady = false;
 const ensureOrderStockSchema = async (connection) => {
     if (orderStockSchemaReady) return;
     try {
@@ -219,38 +222,113 @@ const ensurePaymentStatusSchema = async (connection) => {
     paymentStatusSchemaReady = true;
 };
 
+const hasColumn = async (connection, tableName, columnName) => {
+    const [rows] = await connection.query(
+        `SELECT COUNT(*) AS count
+         FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+        [tableName, columnName]
+    );
+    return Number(rows[0]?.count || 0) > 0;
+};
+
+const ensureOrderItemsColorSchema = async (connection) => {
+    if (orderItemsColorSchemaReady) return;
+
+    const requiredColumns = [
+        ['color_option_id', 'INT NULL'],
+        ['color_name', 'VARCHAR(120) NULL'],
+        ['color_hex', 'VARCHAR(20) NULL'],
+        ['color_image', 'VARCHAR(255) NULL']
+    ];
+
+    for (const [columnName, definition] of requiredColumns) {
+        if (!(await hasColumn(connection, 'order_items', columnName))) {
+            await connection.query(`ALTER TABLE order_items ADD COLUMN ${columnName} ${definition}`);
+        }
+    }
+
+    orderItemsColorSchemaReady = true;
+};
+
+const ensureColorInventorySchema = async (connection) => {
+    if (colorInventorySchemaReady) return;
+
+    const requiredColumns = [
+        ['stock', 'INT DEFAULT 0'],
+        ['sku', 'VARCHAR(50) NULL']
+    ];
+
+    for (const [columnName, definition] of requiredColumns) {
+        if (!(await hasColumn(connection, 'product_color_options', columnName))) {
+            await connection.query(`ALTER TABLE product_color_options ADD COLUMN ${columnName} ${definition}`);
+        }
+    }
+
+    colorInventorySchemaReady = true;
+};
+
 const aggregateRequestedQuantities = (items) => {
     const totals = new Map();
     for (const item of items) {
-        const productId = Number(item.id);
+        const productId = Number(item.id || item.product_id);
+        const colorOptionId = Number(item.selected_color_id || item.color_option_id);
         const quantity = Number(item.quantity);
         if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
             continue;
         }
-        totals.set(productId, (totals.get(productId) || 0) + quantity);
+
+        const key = Number.isInteger(colorOptionId) && colorOptionId > 0
+            ? `color:${colorOptionId}`
+            : `product:${productId}`;
+        const previous = totals.get(key);
+
+        totals.set(key, {
+            type: Number.isInteger(colorOptionId) && colorOptionId > 0 ? 'color' : 'product',
+            productId,
+            colorOptionId: Number.isInteger(colorOptionId) && colorOptionId > 0 ? colorOptionId : null,
+            quantity: (previous?.quantity || 0) + quantity
+        });
     }
     return totals;
 };
 
 const reserveOrderStock = async (connection, items) => {
     const totals = aggregateRequestedQuantities(items);
-    for (const [productId, quantity] of totals.entries()) {
-        const [result] = await connection.query(
-            'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
-            [quantity, productId, quantity]
-        );
+    for (const stockRequest of totals.values()) {
+        const [result] = stockRequest.type === 'color'
+            ? await connection.query(
+                'UPDATE product_color_options SET stock = stock - ? WHERE id = ? AND stock >= ?',
+                [stockRequest.quantity, stockRequest.colorOptionId, stockRequest.quantity]
+            )
+            : await connection.query(
+                'UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?',
+                [stockRequest.quantity, stockRequest.productId, stockRequest.quantity]
+            );
         if (!result.affectedRows) {
-            throw new Error(`Estoque insuficiente para o produto ${productId}.`);
+            throw new Error(
+                stockRequest.type === 'color'
+                    ? `Estoque insuficiente para a cor ${stockRequest.colorOptionId}.`
+                    : `Estoque insuficiente para o produto ${stockRequest.productId}.`
+            );
         }
     }
 };
 
 const restoreOrderStock = async (connection, items) => {
     const totals = aggregateRequestedQuantities(items);
-    for (const [productId, quantity] of totals.entries()) {
+    for (const stockRequest of totals.values()) {
+        if (stockRequest.type === 'color') {
+            await connection.query(
+                'UPDATE product_color_options SET stock = stock + ? WHERE id = ?',
+                [stockRequest.quantity, stockRequest.colorOptionId]
+            );
+            continue;
+        }
+
         await connection.query(
             'UPDATE products SET stock = stock + ? WHERE id = ?',
-            [quantity, productId]
+            [stockRequest.quantity, stockRequest.productId]
         );
     }
 };
@@ -319,6 +397,8 @@ const mapPaymentStatusToOrderStatus = (paymentStatus) => {
 const syncOrderPaymentStatus = async (connection, remotePayment, context = {}) => {
     await ensureOrderStockSchema(connection);
     await ensurePaymentStatusSchema(connection);
+    await ensureOrderItemsColorSchema(connection);
+    await ensureColorInventorySchema(connection);
 
     const remotePaymentId = String(remotePayment?.id || '').trim();
     if (!remotePaymentId) {
@@ -348,7 +428,7 @@ const syncOrderPaymentStatus = async (connection, remotePayment, context = {}) =
     const remoteStatus = String(remotePayment.status || 'pending').trim().toLowerCase();
     const targetOrderStatus = mapPaymentStatusToOrderStatus(remoteStatus);
     const [items] = await connection.query(
-        'SELECT product_id AS id, quantity FROM order_items WHERE order_id = ?',
+        'SELECT product_id AS id, quantity, color_option_id AS selected_color_id FROM order_items WHERE order_id = ?',
         [current.order_id]
     );
 
@@ -424,6 +504,15 @@ router.post('/webhook', async (req, res) => {
         await connection.commit();
 
         if (syncResult?.orderId) {
+            if (syncResult.stockAction === 'restored') {
+                const [restoredItems] = await db.query(
+                    'SELECT product_id AS id, quantity, color_option_id AS selected_color_id FROM order_items WHERE order_id = ?',
+                    [syncResult.orderId]
+                );
+                processPendingStockAlertsForItems(restoredItems).catch((stockAlertError) => {
+                    console.error('Erro ao processar avisos de reposição após webhook de pagamento:', stockAlertError);
+                });
+            }
             scheduleOrderPush(syncResult.orderId, 'payment_webhook');
         }
 
@@ -452,10 +541,12 @@ router.post('/webhook', async (req, res) => {
 router.post('/process', authenticateCustomer, async (req, res) => {
     let connection;
     try {
-        connection = await db.getConnection();
+        const connection = await db.getConnection();
         await connection.beginTransaction();
         await ensureOrderStockSchema(connection);
         await ensurePaymentStatusSchema(connection);
+        await ensureOrderItemsColorSchema(connection);
+        await ensureColorInventorySchema(connection);
 
         // Obter token do banco de dados ou fallback para .env
         const accessToken = await getMercadoPagoAccessToken(connection);
@@ -486,30 +577,50 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             [productIds]
         );
         const productMap = new Map(products.map(product => [Number(product.id), product]));
-        const requestedQuantities = aggregateRequestedQuantities(items);
+        const requestedColorIds = [...new Set(
+            items
+                .map(item => Number(item.selected_color_id))
+                .filter(id => Number.isInteger(id) && id > 0)
+        )];
+        const [productColors] = requestedColorIds.length > 0
+            ? await connection.query(
+                `SELECT id, product_id, name, color_hex, price, promotional_price, stock, is_active, image_path, linked_image_path, thumb_path
+                 FROM product_color_options
+                 WHERE id IN (?)`,
+                [requestedColorIds]
+            )
+            : [[]];
+        const colorMap = new Map(productColors.map(color => [Number(color.id), color]));
         const normalizedItems = [];
         let serverSubtotal = 0;
-        for (const [productId, quantity] of requestedQuantities.entries()) {
-            const product = productMap.get(productId);
-            if (!product || !product.is_active) {
-                await connection.rollback();
-                return res.status(400).json({ success: false, message: 'Produto indisponível no carrinho.' });
-            }
-            if (Number(product.stock) < quantity) {
-                await connection.rollback();
-                return res.status(400).json({ success: false, message: `Estoque insuficiente para ${product.name}.` });
-            }
-        }
 
         for (const rawItem of items) {
             const productId = Number(rawItem.id);
             const quantity = Number(rawItem.quantity);
+            const selectedColorId = Number(rawItem.selected_color_id);
             if (!Number.isInteger(productId) || !Number.isInteger(quantity) || quantity <= 0) {
                 await connection.rollback();
                 return res.status(400).json({ success: false, message: 'Item com quantidade inválida.' });
             }
             const product = productMap.get(productId);
-            const unitPrice = Number(product.promotional_price ?? product.price);
+            if (!product || !product.is_active) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Produto indisponível no carrinho.' });
+            }
+
+            const selectedColor = Number.isInteger(selectedColorId) && selectedColorId > 0
+                ? colorMap.get(selectedColorId)
+                : null;
+
+            if (selectedColor && (Number(selectedColor.product_id) !== productId || !selectedColor.is_active)) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'A cor selecionada nao esta disponivel para este produto.' });
+            }
+
+            const resolvedUnitPrice = selectedColor
+                ? (selectedColor.promotional_price ?? selectedColor.price ?? product.promotional_price ?? product.price)
+                : (product.promotional_price ?? product.price);
+            const unitPrice = Number(resolvedUnitPrice);
             if (!Number.isFinite(unitPrice) || unitPrice < 0) {
                 await connection.rollback();
                 return res.status(400).json({ success: false, message: 'Preço inválido no catálogo.' });
@@ -521,9 +632,35 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                 title: product.name,
                 quantity,
                 unit_price: unitPrice,
-                selected_color_id: rawItem.selected_color_id || null,
-                selected_color_name: rawItem.selected_color_name || null
+                selected_color_id: selectedColor ? selectedColorId : null,
+                selected_color_name: selectedColor ? (rawItem.selected_color_name || selectedColor.name || null) : null,
+                selected_color_hex: selectedColor?.color_hex || null,
+                selected_color_image: selectedColor?.image_path || selectedColor?.linked_image_path || selectedColor?.thumb_path || null
             });
+        }
+
+        const requestedQuantities = aggregateRequestedQuantities(normalizedItems);
+        for (const stockRequest of requestedQuantities.values()) {
+            if (stockRequest.type === 'color') {
+                const color = colorMap.get(stockRequest.colorOptionId);
+                if (!color || Number(color.stock) < stockRequest.quantity) {
+                    await connection.rollback();
+                    return res.status(400).json({
+                        success: false,
+                        message: `Estoque insuficiente para a cor ${color?.name || stockRequest.colorOptionId}.`
+                    });
+                }
+                continue;
+            }
+
+            const product = productMap.get(stockRequest.productId);
+            if (!product || Number(product.stock) < stockRequest.quantity) {
+                await connection.rollback();
+                return res.status(400).json({
+                    success: false,
+                    message: `Estoque insuficiente para ${product?.name || `o produto ${stockRequest.productId}`}.`
+                });
+            }
         }
 
         const shippingCost = Math.max(0, Number(shipping?.cost || 0));
@@ -730,11 +867,13 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                     item.quantity, 
                     item.unit_price,
                     item.selected_color_id || null,
-                    item.selected_color_name || null
+                    item.selected_color_name || null,
+                    item.selected_color_hex || null,
+                    item.selected_color_image || null
                 ]);
                 
                 await connection.query(
-                    'INSERT INTO order_items (order_id, product_id, quantity, price_snapshot, selected_color_id, selected_color_name) VALUES ?',
+                    'INSERT INTO order_items (order_id, product_id, quantity, price_snapshot, color_option_id, color_name, color_hex, color_image) VALUES ?',
                     [itemValues]
                 );
 
@@ -888,6 +1027,7 @@ router.post('/process', authenticateCustomer, async (req, res) => {
         const result = await payment.create(paymentData);
 
         // 2. Registrar pagamento e atualizar pedido
+        let restoredItems = [];
         if (orderId && result.id) {
             await connection.query(
                 'INSERT INTO payments (order_id, payment_method, payment_status, transaction_id, created_at) VALUES (?, ?, ?, ?, NOW())',
@@ -901,6 +1041,7 @@ router.post('/process', authenticateCustomer, async (req, res) => {
 
             if (newStatus === 'canceled') {
                 await restoreOrderStock(connection, normalizedItems);
+                restoredItems = normalizedItems;
                 await connection.query(
                     'UPDATE orders SET stock_reserved = 0 WHERE id = ?',
                     [orderId]
@@ -936,6 +1077,12 @@ router.post('/process', authenticateCustomer, async (req, res) => {
         }
 
         await connection.commit();
+
+        if (restoredItems.length > 0) {
+            processPendingStockAlertsForItems(restoredItems).catch((stockAlertError) => {
+                console.error('Erro ao processar avisos de reposição após cancelamento no checkout:', stockAlertError);
+            });
+        }
 
         if (orderId) {
             scheduleOrderPush(orderId, 'checkout');

@@ -13,7 +13,8 @@ const {
   syncProductFromActiveErp,
   pushOrderToActiveErp,
   syncOrderFromActiveErp,
-  syncInvoiceFromActiveErp
+  syncInvoiceFromActiveErp,
+  reconcileColorMappingsFromActiveErp
 } = require('../services/erpIntegrationService');
 const {
   handleOAuthCallback: handleBlingOAuthCallback,
@@ -191,6 +192,20 @@ router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, async (req, res)
   } catch (error) {
     console.error('Erro ao sincronizar nota fiscal do ERP:', error);
     res.status(500).json({ success: false, message: error.message || 'Erro ao sincronizar nota fiscal do ERP.' });
+  }
+});
+
+router.post('/reconcile/colors', authenticateAdmin, async (req, res) => {
+  try {
+    const result = await reconcileColorMappingsFromActiveErp({
+      limit: req.body?.limit,
+      maxPages: req.body?.maxPages,
+      apply: req.body?.apply
+    });
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error('Erro ao conciliar vínculos remotos das cores:', error);
+    res.status(500).json({ success: false, message: error.message || 'Erro ao conciliar vínculos remotos das cores.' });
   }
 });
 

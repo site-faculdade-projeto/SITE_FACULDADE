@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
 import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 import { DEFAULT_COLORS, IMAGE_MODE, MODEL_PATH, TARGET_META, VIDEO_MODE, WASM_PATH } from '@/engine/virtualTryOn/constants';
 import { detectGraphicsCapabilities, getActiveTargets, normalizeHex, smoothLandmarks } from '@/engine/virtualTryOn/detection';
@@ -350,6 +351,7 @@ const VirtualTryOnModal = ({
   catalogProducts = [],
   onBuyProduct
 }) => {
+  const { toast } = useToast();
   const { settings, categories: categoryDefinitions } = useData();
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
   const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
@@ -652,6 +654,44 @@ const VirtualTryOnModal = ({
     return availableShades.find((shade) => String(shade.id) === String(selectedShadeId)) || availableShades[0] || selectedColor || null;
   }, [availableShades, selectedColor, selectedShadeId]);
   const activeShadeStateKey = useMemo(() => getShadeStateKey(activeShade), [activeShade]);
+  const getShadeAvailableStock = useCallback((shade, productContext = null) => {
+    if (shade && (shade.id !== undefined || shade.name || shade.colorHex || shade.color_hex)) {
+      const shadeStock = Number(shade.stock);
+      return Number.isFinite(shadeStock) && shadeStock >= 0 ? shadeStock : 0;
+    }
+
+    const fallbackProduct = productContext || activeProduct;
+    const productStock = Number(fallbackProduct?.stock);
+    return Number.isFinite(productStock) && productStock >= 0 ? productStock : 0;
+  }, [activeProduct]);
+  const isShadeOutOfStock = useCallback((shade, productContext = null) => (
+    getShadeAvailableStock(shade, productContext) <= 0
+  ), [getShadeAvailableStock]);
+  const appliedBuyEntries = useMemo(() => (
+    appliedProducts.map((entry) => ({
+      productId: entry.productId,
+      image: entry.image || entry.product?.image || entry.product?.images?.[0] || '',
+      product: entry.product || catalogProducts.find((item) => String(item.id) === String(entry.productId)) || null,
+      shade: entry.shade || null
+    }))
+  ), [appliedProducts, catalogProducts]);
+  const unavailableBuyEntries = useMemo(() => (
+    appliedBuyEntries
+      .filter(({ product, shade }) => isShadeOutOfStock(shade, product))
+      .map(({ product, shade }) => ({
+        productId: product?.id,
+        product,
+        shade,
+        label: [product?.name, shade?.name].filter(Boolean).join(' - ') || shade?.name || product?.name || 'Item selecionado'
+      }))
+  ), [appliedBuyEntries, isShadeOutOfStock]);
+  const availableBuyEntries = useMemo(() => (
+    appliedBuyEntries.filter(({ product, shade }) => !isShadeOutOfStock(shade, product))
+  ), [appliedBuyEntries, isShadeOutOfStock]);
+  const hasAppliedProducts = appliedBuyEntries.length > 0;
+  const hasBuyableAppliedProducts = availableBuyEntries.length > 0;
+  const isBuyButtonDisabled = !hasAppliedProducts || !hasBuyableAppliedProducts;
+  const unavailableShadesLabel = unavailableBuyEntries.map((entry) => entry.label).join(', ');
 
   if (!rendererRef.current) {
     rendererRef.current = new LayeredMakeupRenderer();
@@ -729,8 +769,11 @@ const VirtualTryOnModal = ({
       skipNextAppliedProductSyncRef.current = false;
       return;
     }
+    const nextEntry = buildAppliedEntry(activeProduct, activeShade);
+    if (activeAppliedEntry && areAppliedEntriesEquivalent(activeAppliedEntry, nextEntry)) {
+      return;
+    }
     setAppliedProducts((prev) => {
-      const nextEntry = buildAppliedEntry(activeProduct, activeShade);
       const existingIndex = prev.findIndex((entry) => String(entry.productId) === String(activeProduct.id));
       const isEquivalent = existingIndex >= 0 && areAppliedEntriesEquivalent(prev[existingIndex], nextEntry);
 
@@ -743,7 +786,7 @@ const VirtualTryOnModal = ({
 
       return [nextEntry, ...prev].slice(0, 8);
     });
-  }, [activeProductStateKey, activeShadeStateKey]);
+  }, [activeAppliedEntry, activeProduct, activeProductStateKey, activeShade, activeShadeStateKey]);
 
   const handleShadeSelection = useCallback((shadeId) => {
     if (activeProduct?.id && shadeId !== undefined && shadeId !== null && shadeId !== '') {
@@ -753,6 +796,7 @@ const VirtualTryOnModal = ({
   }, [activeProduct?.id]);
   const renderShadeSwatch = useCallback((shade, { isSelected = false } = {}) => {
     const safeShade = getSafeShade(shade);
+    const isOutOfStock = getShadeAvailableStock(safeShade) <= 0;
     const shadeHex = normalizeHex(safeShade.colorHex || safeShade.color_hex);
     const shadeTexturePath = getShadeTexturePath(safeShade);
     const shadeDisplayMode = getShadeDisplayMode(safeShade);
@@ -775,8 +819,8 @@ const VirtualTryOnModal = ({
       ? 'rounded-xl'
       : (shadeDisplayMode === 'svg' ? '' : 'rounded-full');
     const buttonClassName = isSvgDisplay
-      ? 'overflow-visible bg-transparent transition-shadow p-0 border-0'
-      : `border-2 overflow-hidden bg-white transition-shadow ${roundedClass}`;
+      ? 'relative overflow-visible bg-transparent transition-shadow p-0 border-0'
+      : `relative border-2 overflow-hidden bg-white transition-shadow ${roundedClass}`;
     const buttonSizeStyle = {
       width: `${shadeIconSizePx}px`,
       height: `${shadeIconSizePx}px`
@@ -799,6 +843,11 @@ const VirtualTryOnModal = ({
             animation: isSelected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
           }}
         >
+          {isOutOfStock ? (
+            <span className="pointer-events-none absolute inset-[3px] z-10 flex items-center justify-center overflow-hidden">
+              <span className="h-[1.5px] w-[88%] -rotate-45 bg-red-600" />
+            </span>
+          ) : null}
           {shadeTexturePath ? (
             <img
               src={resolveImageUrl(shadeTexturePath)}
@@ -825,12 +874,17 @@ const VirtualTryOnModal = ({
           animation: isSelected ? 'virtual-try-on-shade-glow-pulse 2.1s ease-in-out infinite' : 'none'
         }}
       >
+        {isOutOfStock ? (
+          <span className={`pointer-events-none absolute inset-[3px] z-10 flex items-center justify-center overflow-hidden ${roundedClass}`}>
+            <span className="h-[1.5px] w-[88%] -rotate-45 bg-red-600" />
+          </span>
+        ) : null}
         {shadeTexturePath ? (
           <img src={resolveImageUrl(shadeTexturePath)} alt={shade.name || 'Cor'} className={`w-full h-full ${shadeImageFitClass}`} />
         ) : null}
       </button>
     );
-  }, [handleShadeSelection, resolveImageUrl, selectionBorderColor, shadeIconSizePx]);
+  }, [getShadeAvailableStock, handleShadeSelection, resolveImageUrl, selectionBorderColor, shadeIconSizePx]);
 
   const scrollToShadeOption = useCallback((shadeId, behavior = 'smooth') => {
     if (shadeId === undefined || shadeId === null || shadeId === '') return;
@@ -2066,19 +2120,31 @@ const VirtualTryOnModal = ({
   };
 
   const handleBuy = () => {
+    if (!hasAppliedProducts) {
+      return;
+    }
+    if (!hasBuyableAppliedProducts) {
+      toast({
+        title: 'Sem estoque',
+        description: unavailableShadesLabel
+          ? `As seguintes cores estao indisponiveis no momento: ${unavailableShadesLabel}.`
+          : 'A cor selecionada esta indisponivel no momento.',
+        variant: 'destructive'
+      });
+      return;
+    }
     if (typeof onBuyProduct === 'function') {
-      if (appliedProducts.length > 0) {
-        // Se houver múltiplos produtos aplicados, compramos todos os itens
-        appliedProducts.forEach((entry) => {
-          // Extraímos o objeto completo do produto com a cor embutida que já existe no carrinho virtual
-          const catalogItem = catalogProducts.find(p => String(p.id) === String(entry.productId));
-          if (catalogItem) {
-            onBuyProduct(catalogItem, entry.shade, 1);
-          }
+      availableBuyEntries.forEach((entry) => {
+        if (entry.product) {
+          onBuyProduct(entry.product, entry.shade, 1);
+        }
+      });
+      if (unavailableBuyEntries.length > 0) {
+        toast({
+          title: 'Compra parcial realizada',
+          description: `${unavailableShadesLabel} sem estoque. Apenas os itens disponiveis foram adicionados ao carrinho.`,
+          variant: 'default'
         });
-      } else {
-        // Fallback: compra o produto atualmente ativo na tela (se não houver nada aplicado)
-        onBuyProduct(activeProduct, activeShade, 1);
       }
       return;
     }
@@ -2086,15 +2152,22 @@ const VirtualTryOnModal = ({
   };
 
   const handleBuyWithFeedback = useCallback(() => {
+    if (!hasAppliedProducts) {
+      return;
+    }
+    if (!hasBuyableAppliedProducts) {
+      toast({
+        title: 'Sem estoque',
+        description: unavailableShadesLabel
+          ? `As seguintes cores estao indisponiveis no momento: ${unavailableShadesLabel}.`
+          : 'A cor selecionada esta indisponivel no momento.',
+        variant: 'destructive'
+      });
+      return;
+    }
     const targetNode = buyButtonIconRef.current || buyButtonRef.current;
     const targetRect = targetNode?.getBoundingClientRect?.();
-    const buyEntries = appliedProducts.length > 0
-      ? appliedProducts
-      : [{
-          productId: activeProduct?.id,
-          image: activeProduct?.image || activeProduct?.images?.[0] || '',
-          product: activeProduct
-        }];
+    const buyEntries = availableBuyEntries;
 
     setIsBuyButtonFeedbackActive(false);
 
@@ -2151,7 +2224,7 @@ const VirtualTryOnModal = ({
     }, buyEffectActionDelayMs);
   }, [
     activeProduct,
-    appliedProducts,
+    availableBuyEntries,
     buyEffectActionDelayMs,
     buyEffectArcLiftBase,
     buyEffectArcLiftStep,
@@ -2159,7 +2232,11 @@ const VirtualTryOnModal = ({
     buyEffectFeedbackLeadMs,
     buyEffectFlightDurationMs,
     handleBuy,
-    resolveImageUrl
+    hasAppliedProducts,
+    hasBuyableAppliedProducts,
+    resolveImageUrl,
+    toast,
+    unavailableShadesLabel
   ]);
 
   useEffect(() => {
@@ -2840,6 +2917,7 @@ const VirtualTryOnModal = ({
                   <>
                   {availableShades.map((shade, index) => {
                     const selected = String(shade.id) === String(activeShade?.id);
+                    const isOutOfStock = isShadeOutOfStock(shade, activeProduct);
                     return (
                       <div
                         key={`shade-${shade.id ?? 'no-id'}-${shade.name ?? 'no-name'}-${index}`}
@@ -2874,7 +2952,8 @@ const VirtualTryOnModal = ({
                     ref={buyButtonRef}
                     type="button"
                     onClick={handleBuyWithFeedback}
-                    className={`relative h-[40px] min-w-[126px] overflow-visible rounded-full border border-[#f0aacb] bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition-all duration-300 hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98] ${isBuyButtonFeedbackActive ? 'translate-y-[1px] scale-[0.985]' : ''}`}
+                    disabled={isBuyButtonDisabled}
+                    className={`relative h-[40px] min-w-[126px] overflow-visible rounded-full border border-[#f0aacb] px-5 text-[14px] font-semibold transition-all duration-300 ${isBuyButtonDisabled ? 'cursor-not-allowed bg-gray-300 text-gray-600 hover:bg-gray-300' : 'bg-primary text-primary-foreground hover:scale-[1.02] hover:bg-primary/90 active:scale-[0.98]'} ${isBuyButtonFeedbackActive ? 'translate-y-[1px] scale-[0.985]' : ''}`}
                     style={{
                       animation: isBuyButtonFeedbackActive ? `virtual-try-on-buy-button-gold-glow ${Math.max(0.3, buyEffectRingDurationMs / 1000)}s cubic-bezier(0.22,1,0.36,1)` : 'none'
                     }}
@@ -2959,11 +3038,10 @@ const VirtualTryOnModal = ({
                       >
                         {renderBuyButtonIcon('h-4 w-4 shrink-0')}
                       </motion.span>
-                      <span>Comprar</span>
+                      <span>{hasAppliedProducts ? (hasBuyableAppliedProducts ? 'Comprar' : 'Sem estoque') : 'Comprar'}</span>
                     </span>
                   </Button>
                 </div>
-
                 {renderHorizontalRail(
                   'appliedProducts',
                   appliedProductsScrollRef,
@@ -2971,6 +3049,7 @@ const VirtualTryOnModal = ({
                   <>
                   {appliedProducts.map((entry) => {
                     const selected = String(entry.productId) === String(activeProduct?.id);
+                    const isEntryOutOfStock = isShadeOutOfStock(entry.shade, entry.product);
                     return (
                       <div
                         key={`${entry.productId}-${entry.shade?.id || 'default'}`}
@@ -3010,6 +3089,9 @@ const VirtualTryOnModal = ({
                               <span className="w-3 h-3 rounded-full border border-gray-300 inline-block" style={{ backgroundColor: normalizeHex(entry.shade?.colorHex || entry.shade?.color_hex) || '#8b5a3c' }} />
                               <span className="truncate">{entry.shade?.name || 'Padrao'}</span>
                             </div>
+                            {isEntryOutOfStock ? (
+                              <p className="mt-1 text-[11px] font-semibold text-red-600">Sem estoque</p>
+                            ) : null}
                           </div>
                         </button>
                       </div>

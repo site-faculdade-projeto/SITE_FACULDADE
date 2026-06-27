@@ -69,7 +69,7 @@ const AdminLayout = () => {
     if (!mainElement) return;
 
     const handleScroll = () => {
-      if (mainElement.scrollTop > 300) {
+      if (mainElement.scrollTop > 0) {
         setShowScrollTop(true);
       } else {
         setShowScrollTop(false);
@@ -194,7 +194,7 @@ const AdminLayout = () => {
         {/* Scroll to Top Button */}
         <button
           onClick={scrollToTop}
-          className={`fixed bottom-8 right-8 z-50 inline-flex items-center justify-center text-sm font-medium ring-offset-background transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rounded-full h-12 w-12 bg-theme-primary hover:bg-theme-primary/90 shadow-lg text-white ${
+          className={`fixed bottom-24 right-8 z-40 inline-flex items-center justify-center text-sm font-medium ring-offset-background transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rounded-full h-12 w-12 bg-theme-primary hover:bg-theme-primary/90 shadow-lg text-white ${
             showScrollTop ? 'translate-y-0 opacity-100' : 'translate-y-16 opacity-0 pointer-events-none'
           }`}
           title="Voltar ao topo"

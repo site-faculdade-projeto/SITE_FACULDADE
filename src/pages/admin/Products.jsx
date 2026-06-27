@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
   ChevronLeft, ChevronRight, X, PlayCircle,
-  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles, Menu
+  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles, Menu, ArrowUp
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -575,6 +575,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   // Track initial form state for unsaved changes detection
   const [initialFormData, setInitialFormData] = useState({});
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
+  const [showEditorScrollTop, setShowEditorScrollTop] = useState(false);
   const [confirmDeleteImageIndex, setConfirmDeleteImageIndex] = useState(null);
 
   // New features
@@ -599,6 +600,12 @@ const colorWithAlpha = (hexColor, alpha) => {
   useEffect(() => {
     setCardColorSwatchSizeDraft(String(clampCardColorSwatchSize(formData.card_color_swatch_size)));
   }, [formData.card_color_swatch_size]);
+
+  useEffect(() => {
+    if (!isModalOpen) {
+      setShowEditorScrollTop(false);
+    }
+  }, [isModalOpen]);
 
   const commitCardColorSwatchSizeDraft = () => {
     const nextValue = clampCardColorSwatchSize(cardColorSwatchSizeDraft);
@@ -677,6 +684,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   });
   const [isColumnDropdownOpen, setIsColumnDropdownOpen] = useState(false);
   const columnDropdownRef = useRef(null);
+  const editorMainRef = useRef(null);
 
   useEffect(() => {
     // Load preferences
@@ -3845,7 +3853,13 @@ const colorWithAlpha = (hexColor, alpha) => {
                 )}
 
                 {/* Content */}
-                <main className="flex-1 overflow-y-auto bg-white dark:bg-gray-900 relative">
+                <main
+                  ref={editorMainRef}
+                  onScroll={(event) => {
+                    setShowEditorScrollTop(event.currentTarget.scrollTop > 0);
+                  }}
+                  className="flex-1 overflow-y-auto bg-white dark:bg-gray-900 relative"
+                >
                     {isSectionsSidebarCollapsed && (
                       <button
                         type="button"
@@ -3861,6 +3875,26 @@ const colorWithAlpha = (hexColor, alpha) => {
                         <Menu className="h-5 w-5" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        editorMainRef.current?.scrollTo({
+                          top: 0,
+                          behavior: 'smooth'
+                        });
+                      }}
+                      className={`fixed bottom-24 right-8 z-30 inline-flex h-12 w-12 items-center justify-center rounded-full bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 transition-all duration-300 hover:bg-theme-primary/90 ${
+                        showEditorScrollTop ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-16 opacity-0'
+                      }`}
+                      style={{
+                        borderStyle: 'solid',
+                        borderColor: 'var(--color-primary-border, var(--color-primary-bg, #6b21a8))',
+                        borderWidth: 'var(--color-primary-border-width, 0px)'
+                      }}
+                      title="Voltar ao topo"
+                    >
+                      <ArrowUp className="h-5 w-5" />
+                    </button>
                     {activeTab === 'general' && (
                       <div className={`p-8 pb-0 max-w-7xl mx-auto flex items-start justify-between gap-4 ${isSectionsSidebarCollapsed ? 'pt-20' : ''}`}>
                           {/* Active Status Toggle */}
