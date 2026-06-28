@@ -383,6 +383,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       });
       brandResizePauseTimeoutRef.current = window.setTimeout(() => {
         setIsBrandMarqueePaused(false);
+        setIsBrandMarqueeReady(true);
         brandResizePauseTimeoutRef.current = null;
       }, 180);
     };
@@ -1296,8 +1297,13 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       const previousTimestamp = brandMarqueeLastFrameRef.current ?? timestamp;
       const elapsed = Math.max(0, timestamp - previousTimestamp);
       brandMarqueeLastFrameRef.current = timestamp;
+      
+      // Calculate speed and new offset regardless of visibility
       const speedPxPerMs = naturalTrackWidth / (baseScrollDuration * 1000);
-      applyBrandMarqueeOffset(brandMarqueeOffsetRef.current - (elapsed * speedPxPerMs), cycleWidth);
+      const newOffset = brandMarqueeOffsetRef.current - (elapsed * speedPxPerMs);
+      
+      // Always keep the offset updated logically so it doesn't freeze when off-screen
+      applyBrandMarqueeOffset(newOffset, cycleWidth);
       brandMarqueeRafRef.current = requestAnimationFrame(step);
     };
 
@@ -1336,8 +1342,12 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         style={{
           ...brandMarqueeTrackStyle
         }}
-        onMouseEnter={() => setIsBrandMarqueePaused(true)}
-        onMouseLeave={() => setIsBrandMarqueePaused(false)}
+        onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setIsBrandMarqueePaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse') setIsBrandMarqueePaused(false);
+      }}
       >
         {renderBrandTrack('brand-track-a', { measure: true })}
         {renderBrandTrack('brand-track-b', { hidden: true })}
