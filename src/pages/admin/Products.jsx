@@ -62,7 +62,9 @@ const normalizeProductContentSections = (sections, { showDescription = true, sho
   const normalizeSection = (section, fallback, index) => ({
     id: String(section?.id || fallback.id || createProductContentSectionId()),
     type: fallback.type,
-    title: String(section?.title || fallback.title || '').trim() || fallback.title,
+    title: section?.title !== undefined && section?.title !== null
+      ? String(section.title)
+      : String(fallback.title || ''),
     enabled: section?.enabled !== undefined ? !!section.enabled : fallback.enabled,
     locked: section?.locked !== undefined ? !!section.locked : Boolean(fallback.locked),
     sortOrder: parseSortOrder(section?.sortOrder, fallback.sortOrder ?? index + 1),
@@ -175,6 +177,57 @@ const getRenderableProductContentSections = ({
     })
     .filter((section) => section.enabled && String(section.title || '').trim() && section.hasRenderableContent);
 };
+
+const createProductVideoId = () => `video-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+const normalizeProductVideos = (videos) => (
+  Array.isArray(videos)
+    ? videos
+      .map((video) => {
+        if (typeof video === 'string') {
+          return {
+            id: createProductVideoId(),
+            videoUrl: video,
+            floatingPreviewEnabled: false,
+            previewDurationSeconds: 5
+          };
+        }
+
+        if (!video || typeof video !== 'object') {
+          return {
+            id: createProductVideoId(),
+            videoUrl: '',
+            floatingPreviewEnabled: false,
+            previewDurationSeconds: 5
+          };
+        }
+
+        return {
+          id: String(video.id || createProductVideoId()),
+          videoUrl: String(video.videoUrl || video.video_url || video.url || ''),
+          floatingPreviewEnabled: Boolean(
+            video.floatingPreviewEnabled
+            ?? video.floating_preview_enabled
+            ?? video.previewDetached
+            ?? video.preview_detached
+          ),
+          previewDurationSeconds: Math.max(
+            1,
+            Math.min(
+              30,
+              Number(
+                video.previewDurationSeconds
+                ?? video.preview_duration_seconds
+                ?? video.floatingPreviewDurationSeconds
+                ?? video.floating_preview_duration_seconds
+                ?? 5
+              ) || 5
+            )
+          )
+        };
+      })
+    : []
+);
 
 const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor percentual' }) => {
   const sliderRef = useRef(null);
@@ -586,8 +639,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       pushPath(image?.thumb_path);
     });
 
-    (productData?.videos || []).forEach((video) => {
-      pushPath(video);
+    normalizeProductVideos(productData?.videos || []).forEach((video) => {
+      pushPath(video?.videoUrl);
       pushPath(video?.video_url);
     });
 
@@ -1193,7 +1246,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         description: product.description || '',
         description_style: product.descriptionStyle || product.description_style || null,
         images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
-        videos: (product.videos && product.videos.length > 0) ? product.videos : [],
+        videos: normalizeProductVideos((product.videos && product.videos.length > 0) ? product.videos : []),
         colors: normalizeColors(product.colors || [], normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : []))),
         card_color_swatch_size: clampCardColorSwatchSize(product.cardColorSwatchSize || product.card_color_swatch_size || 40),
         specs: parsedInitialSpecs,
@@ -1288,7 +1341,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           description: freshData.description || '',
           description_style: freshData.descriptionStyle || freshData.description_style || product.descriptionStyle || product.description_style || initialData.description_style || null,
           images: normalizedImages,
-          videos: freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : []),
+          videos: normalizeProductVideos(freshData.videos && freshData.videos.length > 0 ? freshData.videos : (product.videos && product.videos.length > 0 ? product.videos : [])),
           colors: normalizeColors(freshData.colors || product.colors || [], normalizedImages, mergedColorDisplayDefaults),
           card_color_swatch_size: clampCardColorSwatchSize(freshData.cardColorSwatchSize || freshData.card_color_swatch_size || product.cardColorSwatchSize || product.card_color_swatch_size || 40),
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
@@ -1352,7 +1405,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         sku: '', // Clear SKU for auto-generation or manual input
         // Ensure arrays are copied by value
         images: [...formData.images],
-        videos: [...formData.videos],
+        videos: normalizeProductVideos(formData.videos).map((video) => ({ ...video })),
         colors: formData.colors.map(color => ({
           ...color,
           sku: '',
@@ -1448,7 +1501,14 @@ const colorWithAlpha = (hexColor, alpha) => {
             alt: img.alt?.trim() || ''
           }))
           .filter(img => img.url || img.thumb), // Allow if url OR thumb exists
-        videos: formData.videos.filter(v => v && v.trim() !== ''),
+        videos: normalizeProductVideos(formData.videos)
+          .filter((video) => String(video.videoUrl || '').trim() !== '')
+          .map((video) => ({
+            id: String(video.id || createProductVideoId()),
+            videoUrl: String(video.videoUrl || '').trim(),
+            floatingPreviewEnabled: !!video.floatingPreviewEnabled,
+            previewDurationSeconds: Math.max(1, Math.min(30, Number(video.previewDurationSeconds) || 5))
+          })),
         colors: formData.colors.map((c, index) => {
           const linkedImage = formData.images.find((img) => img.editorId === c.linkedImageEditorId)
             || formData.images.find((img) => [img.url, img.thumb].filter(Boolean).includes(c.linkedImagePath));
@@ -2370,7 +2430,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   };
 
   const addVideo = () => {
-    setFormData({ ...formData, videos: [...formData.videos, ''] });
+    setFormData({ ...formData, videos: [...normalizeProductVideos(formData.videos), { id: createProductVideoId(), videoUrl: '', floatingPreviewEnabled: false, previewDurationSeconds: 5 }] });
     setExpandedVideoIndex(formData.videos.length);
   };
 
@@ -2421,14 +2481,36 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
   };
 
-  const updateVideo = (index, value) => {
-    const newVideos = [...formData.videos];
-    newVideos[index] = value;
+  const updateVideo = (index, updates) => {
+    const newVideos = normalizeProductVideos(formData.videos).map((video, currentIndex) => {
+      if (currentIndex !== index) return video;
+      return {
+        ...video,
+        ...(typeof updates === 'function' ? updates(video) : updates)
+      };
+    });
     setFormData({ ...formData, videos: newVideos });
   };
 
+  const updateVideoUrl = (index, value) => {
+    updateVideo(index, { videoUrl: value });
+  };
+
+  const updateVideoPreviewDuration = (index, value) => {
+    const numeric = Math.max(1, Math.min(30, Number(value) || 5));
+    updateVideo(index, { previewDurationSeconds: numeric });
+  };
+
+  const toggleVideoFloatingPreview = (index, enabled) => {
+    const normalizedVideos = normalizeProductVideos(formData.videos).map((video, currentIndex) => ({
+      ...video,
+      floatingPreviewEnabled: enabled ? currentIndex === index : false
+    }));
+    setFormData({ ...formData, videos: normalizedVideos });
+  };
+
   const removeVideo = (index) => {
-    const newVideos = formData.videos.filter((_, i) => i !== index);
+    const newVideos = normalizeProductVideos(formData.videos).filter((_, i) => i !== index);
     setFormData({ ...formData, videos: newVideos });
     setConfirmDeleteVideoIndex(null);
     if (expandedVideoIndex === index) {
@@ -2466,7 +2548,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       if (response.data.success) {
-        updateVideo(index, response.data.videoUrl);
+        updateVideoUrl(index, response.data.videoUrl);
         toast({ title: "Sucesso", description: "Vídeo enviado com sucesso." });
       } else {
         toast({ title: "Erro", description: response.data.message || "Erro no upload", variant: "destructive" });
@@ -4282,7 +4364,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         >
                             <FileText className={`w-5 h-5 shrink-0 ${activeTab === 'details' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
                             <span className={`${activeTab === 'details' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
-                              Detalhes & Descrição
+                              Sessões retráteis
                             </span>
                         </button>
                         <button 
@@ -5220,8 +5302,8 @@ const colorWithAlpha = (hexColor, alpha) => {
                                 )}
 
                                 <div className="flex flex-col gap-4">
-                                {formData.videos.map((video, index) => (
-                                    <div key={index} className="flex flex-col rounded-xl border bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800 shadow-sm overflow-hidden transition hover:shadow-lg">
+                                {normalizeProductVideos(formData.videos).map((video, index) => (
+                                    <div key={video.id || index} className="flex flex-col rounded-xl border bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800 shadow-sm overflow-hidden transition hover:shadow-lg">
                                       <div className="flex items-center gap-2 p-4">
                                           <button 
                                               type="button" 
@@ -5250,20 +5332,20 @@ const colorWithAlpha = (hexColor, alpha) => {
                                       
                                       <div className={expandedVideoIndex === index ? 'block' : 'hidden'}>
                                           <div className="aspect-video w-full bg-slate-900 flex items-center justify-center border-y border-gray-200 dark:border-gray-800 relative overflow-hidden">
-                                              {video ? (
+                                              {video.videoUrl ? (
                                               <div 
                                                   className="relative w-full h-full flex items-center justify-center group/video cursor-pointer"
-                                                  onClick={() => setPreviewVideoUrl(video)}
+                                                  onClick={() => setPreviewVideoUrl(video.videoUrl)}
                                               >
                                                   {(() => {
                                                       const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
-                                                      const match = video.match(regExp);
+                                                      const match = String(video.videoUrl || '').match(regExp);
                                                       const ytId = (match && match[2].length === 11) ? match[2] : null;
                                                       
                                                       if (ytId) {
                                                           return <img src={`https://img.youtube.com/vi/${ytId}/hqdefault.jpg`} alt="Video Cover" className="absolute inset-0 w-full h-full object-contain bg-black" />;
                                                       } else {
-                                                          return <video src={video} className="absolute inset-0 w-full h-full object-contain bg-black" preload="metadata" muted playsInline />;
+                                                          return <video src={video.videoUrl} className="absolute inset-0 w-full h-full object-contain bg-black" preload="metadata" muted playsInline />;
                                                       }
                                                   })()}
                                                   
@@ -5271,7 +5353,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                   <PlayCircle className="text-white w-12 h-12 opacity-80 group-hover/video:opacity-100 group-hover/video:scale-110 transition-all z-10 drop-shadow-lg" />
                                                   
                                                   {/* Hint */}
-                                                  {video.includes('youtube.com') || video.includes('youtu.be') ? (
+                                                  {String(video.videoUrl || '').includes('youtube.com') || String(video.videoUrl || '').includes('youtu.be') ? (
                                                   <span className="absolute bottom-2 right-2 text-[10px] text-white bg-red-600 px-1.5 py-0.5 rounded font-bold z-10 shadow">YOUTUBE</span>
                                                   ) : (
                                                   <span className="absolute bottom-2 right-2 text-[10px] text-white bg-blue-600 px-1.5 py-0.5 rounded font-bold z-10 shadow">VIDEO</span>
@@ -5306,8 +5388,8 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                             type="text"
                                                             placeholder="Ou cole o link (Youtube/MP4)..."
                                                             className="w-full border rounded-lg py-2.5 pl-9 pr-3 text-sm bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-theme-primary transition-all shadow-sm"
-                                                            value={video}
-                                                            onChange={(e) => updateVideo(index, e.target.value)}
+                                                            value={video.videoUrl}
+                                                            onChange={(e) => updateVideoUrl(index, e.target.value)}
                                                         />
                                                     </div>
                                                     <input
@@ -5318,6 +5400,33 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                         onChange={(e) => handleProductVideoUpload(e, index)}
                                                     />
                                                 </div>
+                                            </div>
+                                            <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                              <input
+                                                type="checkbox"
+                                                className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                                checked={!!video.floatingPreviewEnabled}
+                                                onChange={(e) => toggleVideoFloatingPreview(index, e.target.checked)}
+                                              />
+                                              Prévia solta
+                                            </label>
+                                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                              Quando habilitado, este vídeo sai da galeria principal e passa a aparecer no quadro flutuante arrastável da página do produto.
+                                            </p>
+                                            <div className="space-y-2">
+                                              <label className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">Tempo inicial da prévia solta (segundos)</label>
+                                              <input
+                                                type="number"
+                                                min="1"
+                                                max="30"
+                                                step="1"
+                                                value={video.previewDurationSeconds ?? 5}
+                                                onChange={(e) => updateVideoPreviewDuration(index, e.target.value)}
+                                                className="w-full rounded-lg border px-3 py-2 text-sm bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-theme-primary"
+                                              />
+                                              <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                Define por quantos segundos o vídeo toca automaticamente no quadro flutuante antes de reiniciar. Em tela cheia ele reproduz completo.
+                                              </p>
                                             </div>
                                           </div>
                                       </div>

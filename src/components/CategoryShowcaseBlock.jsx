@@ -710,8 +710,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     const state = roundPreviewDragRef.current;
     const rawDeltaX = clientX - state.startX;
     const rawDeltaY = clientY - state.startY;
+    const clickSuppressionThreshold = state.pointerType === 'mouse' ? 14 : 6;
     if (state.pointerType !== 'mouse' && !state.lockedAxis) {
-      if (Math.abs(rawDeltaX) < 6 && Math.abs(rawDeltaY) < 6) return;
+      if (Math.abs(rawDeltaX) < clickSuppressionThreshold && Math.abs(rawDeltaY) < clickSuppressionThreshold) return;
       state.lockedAxis = Math.abs(rawDeltaX) > Math.abs(rawDeltaY) ? 'x' : 'y';
     }
     if (state.pointerType !== 'mouse' && state.lockedAxis === 'y') {
@@ -728,7 +729,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       }
     }
     state.deltaX = deltaX;
-    if (Math.abs(deltaX) > 6) {
+    if (Math.abs(deltaX) > clickSuppressionThreshold) {
       state.suppressClick = true;
     }
     setRoundWindowDragOffsetX(deltaX);
@@ -1374,14 +1375,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             if (!event.isPrimary) return;
             if (event.pointerType === 'mouse' && event.button !== 0) return;
             roundPreviewPointerIdRef.current = event.pointerId;
-            if (event.pointerType === 'mouse') {
-              try {
-                event.currentTarget.setPointerCapture(event.pointerId);
-              } catch {
-                // Ignore capture errors and keep drag available.
-              }
-              event.preventDefault();
-            }
             beginRoundPreviewDrag(event.clientX, event.clientY, event.pointerType);
           } : undefined}
           onPointerMove={isRoundCardSwipeEnabled ? (event) => {

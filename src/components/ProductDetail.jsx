@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,7 +6,8 @@ import {
   X, Plus, Minus, ShoppingCart, Heart, Star, Check, 
   Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Box, Ruler, Info, PlayCircle,
   Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, Sparkles, Clock3, CreditCard as CreditCardIcon,
-  Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
+  Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon,
+  Volume2, VolumeX
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -177,6 +178,54 @@ const getRenderableProductDetailContentSections = ({
     .filter((section) => section.enabled && String(section.title || '').trim() && section.hasRenderableContent);
 };
 
+const normalizeProductDetailVideos = (videos) => (
+  Array.isArray(videos)
+    ? videos.map((video, index) => {
+      if (typeof video === 'string') {
+        return {
+          id: `video-${index}-${video}`,
+          videoUrl: String(video || '').trim(),
+          floatingPreviewEnabled: false,
+          previewDurationSeconds: 5
+        };
+      }
+
+      if (!video || typeof video !== 'object') {
+        return {
+          id: `video-${index}`,
+          videoUrl: '',
+          floatingPreviewEnabled: false,
+          previewDurationSeconds: 5
+        };
+      }
+
+      return {
+        id: String(video.id || `video-${index}`),
+        videoUrl: String(video.videoUrl || video.video_url || video.url || '').trim(),
+        floatingPreviewEnabled: Boolean(
+          video.floatingPreviewEnabled
+          ?? video.floating_preview_enabled
+          ?? video.previewDetached
+          ?? video.preview_detached
+        ),
+        previewDurationSeconds: Math.max(
+          1,
+          Math.min(
+            30,
+            Number(
+              video.previewDurationSeconds
+              ?? video.preview_duration_seconds
+              ?? video.floatingPreviewDurationSeconds
+              ?? video.floating_preview_duration_seconds
+              ?? 5
+            ) || 5
+          )
+        )
+      };
+    }).filter((video) => video.videoUrl)
+    : []
+);
+
 const BagPlusIcon = ({ className, style }) => (
   <svg
     viewBox="0 0 24 24"
@@ -255,6 +304,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const [isStockAlertModalOpen, setIsStockAlertModalOpen] = useState(false);
   const [stockAlertSubmitting, setStockAlertSubmitting] = useState(false);
   const [expandedContentSectionId, setExpandedContentSectionId] = useState(null);
+  const [isFloatingVideoDismissed, setIsFloatingVideoDismissed] = useState(false);
+  const [isFloatingVideoExpanded, setIsFloatingVideoExpanded] = useState(false);
+  const [isFloatingVideoExpandedMuted, setIsFloatingVideoExpandedMuted] = useState(true);
+  const [floatingVideoPosition, setFloatingVideoPosition] = useState({ x: 18, y: 180 });
+  const [floatingVideoTransition, setFloatingVideoTransition] = useState(null);
+  const [floatingVideoPreviewCycle, setFloatingVideoPreviewCycle] = useState(0);
   const [stockAlertForm, setStockAlertForm] = useState({
     email: '',
     phone: ''
@@ -269,8 +324,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const mediaRailRef = React.useRef(null);
   const mainMediaContainerRef = React.useRef(null);
   const mainImageElementRef = React.useRef(null);
+  const floatingVideoCardRef = React.useRef(null);
+  const floatingVideoReopenButtonRef = React.useRef(null);
+  const floatingVideoPreviewRef = React.useRef(null);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
+  const floatingVideoSuppressOpenUntilRef = React.useRef(0);
   const [colorsRailUi, setColorsRailUi] = useState({
     canScroll: false,
     canScrollLeft: false,
@@ -540,6 +599,78 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     return (match && match[2].length === 11) ? match[2] : null;
   };
 
+  const renderVideoPreviewSurface = React.useCallback((videoUrl) => {
+    const youtubeId = getYouTubeId(videoUrl);
+    if (youtubeId) {
+      return (
+        <img
+          src={`https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`}
+          alt="Vídeo do produto"
+          className="h-full w-full object-cover"
+          draggable="false"
+          loading="lazy"
+        />
+      );
+    }
+
+    return (
+      <video
+        src={resolveImageUrl(videoUrl)}
+        className="h-full w-full object-cover bg-black"
+        preload="metadata"
+        muted
+        playsInline
+      />
+    );
+  }, []);
+
+  const renderFloatingVideoCardSurface = React.useCallback((videoUrl, previewDurationSeconds = 5, cycle = 0) => {
+    const youtubeId = getYouTubeId(videoUrl);
+    const safePreviewDuration = Math.max(1, Math.min(30, Number(previewDurationSeconds) || 5));
+    if (youtubeId) {
+      return (
+        <iframe
+          key={`floating-youtube-preview-${youtubeId}-${cycle}`}
+          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&mute=1&controls=0&start=0&end=${safePreviewDuration}&modestbranding=1&rel=0&playsinline=1&enablejsapi=0&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0`}
+          title="Prévia do vídeo do produto"
+          className="pointer-events-none h-full w-full border-0"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      );
+    }
+
+    return (
+      <video
+        ref={floatingVideoPreviewRef}
+        src={resolveImageUrl(videoUrl)}
+        className="h-full w-full object-cover bg-black"
+        preload="auto"
+        autoPlay
+        muted
+        playsInline
+      />
+    );
+  }, []);
+
+  const getFloatingVideoButtonRect = React.useCallback(() => {
+    const width = 32;
+    const height = 136;
+    const left = 8;
+    const top = Math.max(88, Math.round((window.innerHeight - height) / 2));
+    return { left, top, width, height };
+  }, []);
+
+  const clampFloatingVideoPosition = React.useCallback((nextPosition) => {
+    if (typeof window === 'undefined') return nextPosition;
+    const estimatedWidth = floatingVideoCardRef.current?.offsetWidth || 104;
+    const estimatedHeight = floatingVideoCardRef.current?.offsetHeight || 185;
+    return {
+      x: Math.min(Math.max(nextPosition.x, 8), Math.max(8, window.innerWidth - estimatedWidth - 8)),
+      y: Math.min(Math.max(nextPosition.y, 88), Math.max(88, window.innerHeight - estimatedHeight - 8))
+    };
+  }, []);
+
   useEffect(() => {
     // Fetch full details to get all images
     const fetchDetails = async () => {
@@ -649,10 +780,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     ? productData.imageAlts
     : (productData.imagesAlt && productData.imagesAlt.length > 0 ? productData.imagesAlt : []);
 
-  // Use videos array from productData, or fallback to single videoUrl if present (migration compatibility)
-  const videos = (productData.videos && productData.videos.length > 0)
-    ? productData.videos
-    : (productData.videoUrl ? [productData.videoUrl] : []);
+  const productVideos = React.useMemo(() => normalizeProductDetailVideos(
+    (productData.videos && productData.videos.length > 0)
+      ? productData.videos
+      : (productData.videoUrl ? [productData.videoUrl] : [])
+  ), [productData.videos, productData.videoUrl]);
+  const floatingPreviewVideo = React.useMemo(
+    () => productVideos.find((video) => video.floatingPreviewEnabled) || null,
+    [productVideos]
+  );
+  const galleryVideos = React.useMemo(
+    () => productVideos.filter((video) => !video.floatingPreviewEnabled),
+    [productVideos]
+  );
   const rawDescription = typeof productData.description === 'string' ? productData.description.trim() : '';
   const cleanedDescription = rawDescription
     ? (rawDescription.toLowerCase().startsWith((productData.name || '').toLowerCase())
@@ -768,7 +908,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       resizeObserver?.disconnect();
       window.removeEventListener('resize', syncRailUi);
     };
-  }, [images.length, videos.length, selectedImage, updateMediaRailUi]);
+  }, [images.length, galleryVideos.length, selectedImage, updateMediaRailUi]);
 
   useEffect(() => {
     const target = mainMediaContainerRef.current;
@@ -789,7 +929,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       resizeObserver?.disconnect();
       window.removeEventListener('resize', syncHeight);
     };
-  }, [detailMediaSettings.heightPercent, detailMediaDesktopSpan, selectedImage, images.length, videos.length]);
+  }, [detailMediaSettings.heightPercent, detailMediaDesktopSpan, selectedImage, images.length, galleryVideos.length]);
 
   useEffect(() => {
     const container = mainMediaContainerRef.current;
@@ -878,6 +1018,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const showDescriptionSection = productData.showDescription !== false && productData.show_description !== false;
   const copyImageUrl = resolveImageUrl(productData.copyImage || productData.copy_image_path || '');
   const showCopyImageSection = Boolean(copyImageUrl) && productData.showCopyImage !== false && productData.show_copy_image !== false;
+  const selectedGalleryVideo = selectedImage >= images.length ? galleryVideos[selectedImage - images.length] : null;
+  const totalGalleryItems = images.length + galleryVideos.length;
   const getSafeColor = (color) => (
     color && typeof color === 'object' ? color : {}
   );
@@ -971,7 +1113,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       e.stopPropagation();
     }
     setIsZoomed(false);
-    const totalItems = images.length + videos.length;
+    const totalItems = images.length + galleryVideos.length;
+    if (totalItems <= 0) return;
     setSelectedImage((prev) => (prev - 1 + totalItems) % totalItems);
   };
 
@@ -980,7 +1123,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       e.stopPropagation();
     }
     setIsZoomed(false); // Reset zoom when changing image
-    const totalItems = images.length + videos.length;
+    const totalItems = images.length + galleryVideos.length;
+    if (totalItems <= 0) return;
     setSelectedImage((prev) => (prev + 1) % totalItems);
   };
 
@@ -1436,6 +1580,130 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     ));
   }, [productContentSections]);
 
+  useEffect(() => {
+    const totalItems = images.length + galleryVideos.length;
+    if (totalItems <= 0) {
+      setSelectedImage(0);
+      return;
+    }
+
+    setSelectedImage((current) => (current >= totalItems ? 0 : current));
+  }, [images.length, galleryVideos.length]);
+
+  useEffect(() => {
+    if (!floatingPreviewVideo || typeof window === 'undefined') {
+      setIsFloatingVideoDismissed(false);
+      setIsFloatingVideoExpanded(false);
+      setFloatingVideoTransition(null);
+      return;
+    }
+
+    setIsFloatingVideoDismissed(false);
+    setIsFloatingVideoExpanded(false);
+    setFloatingVideoTransition(null);
+    setFloatingVideoPreviewCycle(0);
+    setFloatingVideoPosition(clampFloatingVideoPosition({
+      x: 18,
+      y: Math.max(132, Math.round(window.innerHeight * 0.28))
+    }));
+  }, [floatingPreviewVideo?.id, clampFloatingVideoPosition]);
+
+  useEffect(() => {
+    if (!floatingPreviewVideo || !getYouTubeId(floatingPreviewVideo.videoUrl) || isFloatingVideoDismissed || isFloatingVideoExpanded) {
+      return undefined;
+    }
+
+    const previewDurationSeconds = Math.max(1, Math.min(30, Number(floatingPreviewVideo.previewDurationSeconds) || 5));
+    
+    setFloatingVideoPreviewCycle((current) => current + 1);
+
+    const intervalId = window.setInterval(() => {
+      setFloatingVideoPreviewCycle((current) => current + 1);
+    }, previewDurationSeconds * 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    floatingPreviewVideo?.id,
+    floatingPreviewVideo?.videoUrl,
+    floatingPreviewVideo?.previewDurationSeconds,
+    isFloatingVideoDismissed,
+    isFloatingVideoExpanded
+  ]);
+
+  useEffect(() => {
+    const previewElement = floatingVideoPreviewRef.current;
+    if (!previewElement || !floatingPreviewVideo || isFloatingVideoDismissed || isFloatingVideoExpanded) return undefined;
+
+    const restartPreview = async () => {
+      try {
+        previewElement.currentTime = 0;
+        await previewElement.play();
+      } catch {
+        // Autoplay can be blocked in some browsers; ignore silently.
+      }
+    };
+
+    const previewDurationSeconds = Math.max(1, Math.min(30, Number(floatingPreviewVideo.previewDurationSeconds) || 5));
+
+    const handleTimeUpdate = () => {
+      if (previewElement.currentTime >= previewDurationSeconds) {
+        previewElement.currentTime = 0;
+        const playResult = previewElement.play();
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch(() => {});
+        }
+      }
+    };
+
+    previewElement.muted = true;
+    previewElement.loop = false;
+    restartPreview();
+    previewElement.addEventListener('timeupdate', handleTimeUpdate);
+
+    return () => {
+      previewElement.removeEventListener('timeupdate', handleTimeUpdate);
+      previewElement.pause();
+    };
+  }, [floatingPreviewVideo?.id, floatingPreviewVideo?.previewDurationSeconds, isFloatingVideoDismissed, isFloatingVideoExpanded]);
+
+  const handleCloseFloatingVideo = React.useCallback((event) => {
+    event?.stopPropagation?.();
+    if (!floatingPreviewVideo) return;
+
+    const cardRect = floatingVideoCardRef.current?.getBoundingClientRect();
+    if (!cardRect || typeof window === 'undefined') {
+      setIsFloatingVideoDismissed(true);
+      return;
+    }
+
+    setIsFloatingVideoDismissed(true);
+    setIsFloatingVideoExpanded(false);
+    window.requestAnimationFrame(() => {
+      const buttonRect = floatingVideoReopenButtonRef.current?.getBoundingClientRect();
+      setFloatingVideoTransition({
+        from: {
+          left: cardRect.left,
+          top: cardRect.top,
+          width: cardRect.width,
+          height: cardRect.height
+        },
+        to: buttonRect
+          ? {
+              left: buttonRect.left,
+              top: buttonRect.top,
+              width: buttonRect.width,
+              height: buttonRect.height
+            }
+          : getFloatingVideoButtonRect(),
+        videoUrl: floatingPreviewVideo.videoUrl
+      });
+    });
+  }, [floatingPreviewVideo, getFloatingVideoButtonRect]);
+
+  const handleReopenFloatingVideo = React.useCallback(() => {
+    setIsFloatingVideoDismissed(false);
+  }, []);
+
   const getDisplayCode = (sku, id) => {
     if (!sku) {
         // Fallback generator if SKU is missing
@@ -1673,9 +1941,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           </button>
                         ))}
 
-                        {videos.map((vid, index) => (
+                        {galleryVideos.map((video, index) => (
                           <button
-                            key={`vid-${index}`}
+                            key={video.id || `vid-${index}`}
                             onClick={() => setSelectedImage(images.length + index)}
                             className={`relative flex h-28 w-28 flex-shrink-0 items-center justify-center overflow-hidden rounded-none border-2 bg-gray-100 transition-all lg:h-32 lg:w-32 ${
                               selectedImage === (images.length + index)
@@ -1683,7 +1951,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                 : 'border-transparent hover:border-gray-200'
                             }`}
                           >
-                            <PlayCircle className="w-6 h-6 text-icon" />
+                            <div className="absolute inset-0">
+                              {renderVideoPreviewSurface(video.videoUrl)}
+                            </div>
+                            <div className="absolute inset-0 bg-black/25" />
+                            <PlayCircle className="relative z-10 h-6 w-6 text-white drop-shadow" />
                           </button>
                         ))}
                       </div>
@@ -1708,12 +1980,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       className="relative flex min-h-[420px] w-full items-center justify-center overflow-hidden bg-white group sm:min-h-[500px] lg:min-h-0 dark:bg-gray-900"
                       style={detailMediaContainerStyle}
                     >
-                      {selectedImage >= images.length && videos.length > 0 ? (
+                      {selectedImage >= images.length && selectedGalleryVideo ? (
                         <div className="w-full h-full">
-                          {getYouTubeId(videos[selectedImage - images.length]) ? (
+                          {getYouTubeId(selectedGalleryVideo.videoUrl) ? (
                             <iframe
                               className="w-full h-full bg-black dark:bg-gray-900"
-                              src={`https://www.youtube.com/embed/${getYouTubeId(videos[selectedImage - images.length])}?autoplay=0&mute=0`}
+                              src={`https://www.youtube.com/embed/${getYouTubeId(selectedGalleryVideo.videoUrl)}?autoplay=0&mute=0`}
                               title="YouTube video player"
                               frameBorder="0"
                               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -1722,7 +1994,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           ) : (
                             <video
                               className="w-full h-full bg-black dark:bg-gray-900 object-contain"
-                              src={resolveImageUrl(videos[selectedImage - images.length])}
+                              src={resolveImageUrl(selectedGalleryVideo.videoUrl)}
                               controls
                               autoPlay
                               muted
@@ -1784,7 +2056,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         </div>
                       )}
 
-                      {(images.length + videos.length) > 1 && (
+                      {totalGalleryItems > 1 && (
                         <div
                           className="absolute inset-y-0 z-20 flex items-center justify-between pointer-events-none"
                           style={{
@@ -1812,9 +2084,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       )}
                     </div>
 
-                    {(images.length + videos.length) > 1 && (
+                    {totalGalleryItems > 1 && (
                       <div className="mt-2 flex items-center justify-center gap-2">
-                        {Array.from({ length: images.length + videos.length }).map((_, index) => {
+                        {Array.from({ length: totalGalleryItems }).map((_, index) => {
                           const isActive = selectedImage === index;
                           return (
                             <button
@@ -1834,6 +2106,163 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     )}
                   </div>
                 </div>
+
+                <AnimatePresence>
+                  {floatingPreviewVideo && !isFloatingVideoDismissed && (
+                    <motion.div
+                      ref={floatingVideoCardRef}
+                      drag
+                      dragMomentum={false}
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1, x: floatingVideoPosition.x, y: floatingVideoPosition.y }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                      onDragStart={() => {
+                        floatingVideoSuppressOpenUntilRef.current = Date.now() + 800;
+                      }}
+                      onDragEnd={(_, info) => {
+                        floatingVideoSuppressOpenUntilRef.current = Date.now() + 450;
+                        setFloatingVideoPosition((current) => clampFloatingVideoPosition({
+                          x: current.x + info.offset.x,
+                          y: current.y + info.offset.y
+                        }));
+                      }}
+                      className="fixed left-0 top-0 z-[75] w-[96px] cursor-grab touch-none active:cursor-grabbing sm:w-[104px]"
+                      style={{ x: floatingVideoPosition.x, y: floatingVideoPosition.y }}
+                    >
+                      <div className="relative overflow-visible">
+                        <button
+                          type="button"
+                          onClick={handleCloseFloatingVideo}
+                          className="absolute -left-3 -top-3 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-white text-gray-500 shadow-md transition-colors hover:text-theme-primary"
+                          aria-label="Fechar vídeo do produto"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            if (Date.now() < floatingVideoSuppressOpenUntilRef.current) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              return;
+                            }
+                            setIsFloatingVideoExpanded(true);
+                          }}
+                          className="group relative block aspect-[9/16] w-full overflow-hidden rounded-md border-2 border-[#a51b64] bg-white shadow-lg shadow-theme-primary/10"
+                        >
+                          <div className="absolute inset-0">
+                            {renderFloatingVideoCardSurface(
+                              floatingPreviewVideo.videoUrl,
+                              floatingPreviewVideo.previewDurationSeconds,
+                              floatingVideoPreviewCycle
+                            )}
+                          </div>
+                          <div className="absolute inset-0 bg-black/10 transition-colors group-hover:bg-black/0" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {floatingPreviewVideo && isFloatingVideoDismissed && (
+                    <motion.button
+                      ref={floatingVideoReopenButtonRef}
+                      type="button"
+                      initial={{ opacity: 0, x: -12 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -12 }}
+                      onClick={handleReopenFloatingVideo}
+                      className="fixed left-0 top-1/2 z-[74] flex h-[136px] w-[32px] -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-gray-200 bg-white/95 px-0.5 py-2 text-gray-700 shadow-lg backdrop-blur-sm transition-colors hover:border-theme-primary hover:text-theme-primary"
+                    >
+                      <span className="text-sm font-medium" style={{ writingMode: 'vertical-rl', textOrientation: 'mixed' }}>
+                        Vídeo do produto
+                      </span>
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {floatingVideoTransition && (
+                    <motion.div
+                      initial={{ opacity: 0.95, ...floatingVideoTransition.from }}
+                      animate={{ opacity: 0.8, ...floatingVideoTransition.to }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                      onAnimationComplete={() => setFloatingVideoTransition(null)}
+                      className="pointer-events-none fixed z-[76] overflow-hidden rounded-2xl border-2 border-[#a51b64] bg-white shadow-lg"
+                    >
+                      <div className="h-full w-full">
+                        {renderVideoPreviewSurface(floatingVideoTransition.videoUrl)}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <AnimatePresence>
+                  {floatingPreviewVideo && isFloatingVideoExpanded && (
+                    <>
+                      <motion.button
+                        type="button"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setIsFloatingVideoExpanded(false)}
+                        className="fixed inset-0 z-[88] bg-black/72 backdrop-blur-[2px]"
+                        aria-label="Fechar visualização ampliada do vídeo"
+                      />
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.92, y: 24 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96, y: 16 }}
+                        transition={{ duration: 0.24, ease: 'easeOut' }}
+                        className="fixed inset-0 z-[89] flex items-center justify-center p-3 sm:p-6"
+                        onClick={() => setIsFloatingVideoExpanded(false)}
+                      >
+                        <div className="mx-auto flex max-h-[92vh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl bg-[#111] shadow-2xl sm:max-w-[390px]" onClick={(e) => e.stopPropagation()}>
+                          <div className="relative w-full aspect-[5/8] sm:aspect-[9/16] overflow-hidden bg-black">
+                            {getYouTubeId(floatingPreviewVideo.videoUrl) ? (
+                              <iframe
+                                className="pointer-events-none h-full w-full border-0 origin-center scale-x-[1.12] sm:scale-x-[1.04]"
+                                src={`https://www.youtube-nocookie.com/embed/${getYouTubeId(floatingPreviewVideo.videoUrl)}?rel=0&controls=0&modestbranding=1&playsinline=1&enablejsapi=0&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0&autoplay=1&loop=1&playlist=${getYouTubeId(floatingPreviewVideo.videoUrl)}&mute=${isFloatingVideoExpandedMuted ? '1' : '0'}`}
+                                title="Player de vídeo"
+                                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                                referrerPolicy="strict-origin-when-cross-origin"
+                              />
+                            ) : (
+                              <video
+                                className="h-full w-full object-contain"
+                                src={resolveMediaUrl(floatingPreviewVideo.videoUrl)}
+                                autoPlay
+                                controls={false}
+                                muted={isFloatingVideoExpandedMuted}
+                                playsInline
+                                loop
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setIsFloatingVideoExpanded(false)}
+                              className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white/95 text-slate-800 shadow hover:bg-white"
+                              aria-label="Fechar vídeo ampliado"
+                            >
+                              <X className="h-5 w-5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsFloatingVideoExpandedMuted((prev) => !prev)}
+                              className="absolute right-3 bottom-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow hover:bg-white"
+                              aria-label={isFloatingVideoExpandedMuted ? 'Ativar som' : 'Silenciar'}
+                            >
+                              {isFloatingVideoExpandedMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                            </button>
+                          </div>
+                        </div>
+                      </motion.div>
+                    </>
+                  )}
+                </AnimatePresence>
 
                 {(productData.virtualTryOnEnabled !== false && productData.virtual_try_on_enabled !== false) && (
                   <div className="flex justify-center pt-2 lg:pl-32">

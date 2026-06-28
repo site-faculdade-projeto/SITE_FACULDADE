@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS products (
   slug VARCHAR(255) UNIQUE NOT NULL,
   description TEXT,
   description_style TEXT NULL,
+  content_sections TEXT NULL,
   brand VARCHAR(120),
   brand_id INT,
   supplier_id INT,
