@@ -5331,7 +5331,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                       </div>
                                       
                                       <div className={expandedVideoIndex === index ? 'block' : 'hidden'}>
-                                          <div className="aspect-video w-full bg-slate-900 flex items-center justify-center border-y border-gray-200 dark:border-gray-800 relative overflow-hidden">
+                                          <div className="aspect-video w-full max-w-[320px] mx-auto bg-slate-900 flex items-center justify-center border border-gray-200 dark:border-gray-800 relative overflow-hidden rounded-lg my-4 shadow-sm">
                                               {video.videoUrl ? (
                                               <div 
                                                   className="relative w-full h-full flex items-center justify-center group/video cursor-pointer"

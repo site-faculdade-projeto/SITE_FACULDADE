@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS products (
   slug VARCHAR(255) UNIQUE NOT NULL,
   description TEXT,
   description_style TEXT NULL,
+  content_sections TEXT NULL,
   brand VARCHAR(120),
   brand_id INT,
   supplier_id INT,
@@ -116,6 +117,16 @@ CREATE TABLE IF NOT EXISTS product_images (
   thumb_path VARCHAR(255),
   alt_text VARCHAR(255),
   is_main BOOLEAN DEFAULT false,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_videos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  video_url VARCHAR(500) NOT NULL,
+  floating_preview_enabled BOOLEAN DEFAULT false,
+  preview_duration_seconds INT DEFAULT 5,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -310,6 +310,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const [floatingVideoPosition, setFloatingVideoPosition] = useState({ x: 18, y: 180 });
   const [floatingVideoTransition, setFloatingVideoTransition] = useState(null);
   const [floatingVideoPreviewCycle, setFloatingVideoPreviewCycle] = useState(0);
+  const [showFloatingVideoLabel, setShowFloatingVideoLabel] = useState(false);
   const [stockAlertForm, setStockAlertForm] = useState({
     email: '',
     phone: ''
@@ -327,6 +328,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const floatingVideoCardRef = React.useRef(null);
   const floatingVideoReopenButtonRef = React.useRef(null);
   const floatingVideoPreviewRef = React.useRef(null);
+  const floatingVideoLabelTimeoutRef = React.useRef(null);
+  const floatingVideoInitialScrollHintShownRef = React.useRef(false);
+  const floatingVideoLastScrollYRef = React.useRef(0);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
   const floatingVideoSuppressOpenUntilRef = React.useRef(0);
@@ -661,15 +665,22 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     return { left, top, width, height };
   }, []);
 
+  const getFloatingVideoTopBoundary = React.useCallback(() => {
+    const navHeight = Math.max(40, Math.min(180, Number(settings?.navBackground?.heightPx) || 96));
+    const mainMenuHeight = Math.max(72, Math.min(260, Number(settings?.headerBackground?.menuHeightPx) || 132));
+    return Math.max(88, mainMenuHeight + navHeight + 8);
+  }, [settings?.headerBackground?.menuHeightPx, settings?.navBackground?.heightPx]);
+
   const clampFloatingVideoPosition = React.useCallback((nextPosition) => {
     if (typeof window === 'undefined') return nextPosition;
     const estimatedWidth = floatingVideoCardRef.current?.offsetWidth || 104;
     const estimatedHeight = floatingVideoCardRef.current?.offsetHeight || 185;
+    const topBoundary = getFloatingVideoTopBoundary();
     return {
       x: Math.min(Math.max(nextPosition.x, 8), Math.max(8, window.innerWidth - estimatedWidth - 8)),
-      y: Math.min(Math.max(nextPosition.y, 88), Math.max(88, window.innerHeight - estimatedHeight - 8))
+      y: Math.min(Math.max(nextPosition.y, topBoundary), Math.max(topBoundary, window.innerHeight - estimatedHeight - 8))
     };
-  }, []);
+  }, [getFloatingVideoTopBoundary]);
 
   useEffect(() => {
     // Fetch full details to get all images
@@ -1595,6 +1606,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       setIsFloatingVideoDismissed(false);
       setIsFloatingVideoExpanded(false);
       setFloatingVideoTransition(null);
+      setShowFloatingVideoLabel(false);
+      floatingVideoInitialScrollHintShownRef.current = false;
+      floatingVideoLastScrollYRef.current = 0;
+      if (floatingVideoLabelTimeoutRef.current) {
+        window.clearTimeout(floatingVideoLabelTimeoutRef.current);
+        floatingVideoLabelTimeoutRef.current = null;
+      }
       return;
     }
 
@@ -1602,11 +1620,18 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     setIsFloatingVideoExpanded(false);
     setFloatingVideoTransition(null);
     setFloatingVideoPreviewCycle(0);
+    setShowFloatingVideoLabel(false);
+    floatingVideoInitialScrollHintShownRef.current = false;
+    floatingVideoLastScrollYRef.current = window.scrollY || 0;
+    if (floatingVideoLabelTimeoutRef.current) {
+      window.clearTimeout(floatingVideoLabelTimeoutRef.current);
+      floatingVideoLabelTimeoutRef.current = null;
+    }
     setFloatingVideoPosition(clampFloatingVideoPosition({
       x: 18,
-      y: Math.max(132, Math.round(window.innerHeight * 0.28))
+      y: Math.max(getFloatingVideoTopBoundary() + 8, Math.round(window.innerHeight * 0.28))
     }));
-  }, [floatingPreviewVideo?.id, clampFloatingVideoPosition]);
+  }, [floatingPreviewVideo?.id, clampFloatingVideoPosition, getFloatingVideoTopBoundary]);
 
   useEffect(() => {
     if (!floatingPreviewVideo || !getYouTubeId(floatingPreviewVideo.videoUrl) || isFloatingVideoDismissed || isFloatingVideoExpanded) {
@@ -1666,8 +1691,55 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     };
   }, [floatingPreviewVideo?.id, floatingPreviewVideo?.previewDurationSeconds, isFloatingVideoDismissed, isFloatingVideoExpanded]);
 
+  const showFloatingVideoLabelTemporarily = React.useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    if (floatingVideoLabelTimeoutRef.current) {
+      window.clearTimeout(floatingVideoLabelTimeoutRef.current);
+    }
+
+    setShowFloatingVideoLabel(true);
+    floatingVideoLabelTimeoutRef.current = window.setTimeout(() => {
+      setShowFloatingVideoLabel(false);
+      floatingVideoLabelTimeoutRef.current = null;
+    }, 4000);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !floatingPreviewVideo || isFloatingVideoDismissed || isFloatingVideoExpanded || floatingVideoInitialScrollHintShownRef.current) {
+      return undefined;
+    }
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY || 0;
+      const hasScrolledDown = currentScrollY > floatingVideoLastScrollYRef.current && currentScrollY > 24;
+      floatingVideoLastScrollYRef.current = currentScrollY;
+
+      if (!hasScrolledDown || floatingVideoInitialScrollHintShownRef.current) return;
+
+      floatingVideoInitialScrollHintShownRef.current = true;
+      showFloatingVideoLabelTemporarily();
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [floatingPreviewVideo?.id, isFloatingVideoDismissed, isFloatingVideoExpanded, showFloatingVideoLabelTemporarily]);
+
+  useEffect(() => () => {
+    if (floatingVideoLabelTimeoutRef.current && typeof window !== 'undefined') {
+      window.clearTimeout(floatingVideoLabelTimeoutRef.current);
+    }
+  }, []);
+
+  const handleCloseFloatingVideoExpanded = React.useCallback(() => {
+    setIsFloatingVideoExpanded(false);
+    showFloatingVideoLabelTemporarily();
+  }, [showFloatingVideoLabelTemporarily]);
+
   const handleCloseFloatingVideo = React.useCallback((event) => {
-    event?.stopPropagation?.();
     if (!floatingPreviewVideo) return;
 
     const cardRect = floatingVideoCardRef.current?.getBoundingClientRect();
@@ -2108,7 +2180,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </div>
 
                 <AnimatePresence>
-                  {floatingPreviewVideo && !isFloatingVideoDismissed && (
+                  {floatingPreviewVideo && !isFloatingVideoDismissed && !isFloatingVideoExpanded && (
                     <motion.div
                       ref={floatingVideoCardRef}
                       drag
@@ -2160,6 +2232,26 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           </div>
                           <div className="absolute inset-0 bg-black/10 transition-colors group-hover:bg-black/0" />
                         </button>
+                        
+                        <AnimatePresence>
+                          {showFloatingVideoLabel && (
+                            <motion.div
+                              initial={{ opacity: 0, scaleX: 0 }}
+                              animate={{ opacity: 1, scaleX: 1 }}
+                              exit={{ opacity: 0, scaleX: 0 }}
+                              transition={{
+                                scaleX: { duration: 0.55, ease: 'linear' },
+                                opacity: { duration: 0.35, ease: 'linear' }
+                              }}
+                              style={{ willChange: 'transform, opacity', transformOrigin: 'left center' }}
+                              className="absolute left-full top-1/2 -translate-y-1/2 z-10 flex items-center"
+                            >
+                              <div className="bg-[#a51b64] text-white text-xs font-bold px-4 py-2 rounded-r-full shadow-md whitespace-nowrap">
+                                VÍDEO DO PRODUTO
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
                     </motion.div>
                   )}
@@ -2208,8 +2300,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={() => setIsFloatingVideoExpanded(false)}
-                        className="fixed inset-0 z-[88] bg-black/72 backdrop-blur-[2px]"
+                        onClick={handleCloseFloatingVideoExpanded}
+                        className="fixed inset-0 z-[88] bg-black/90 backdrop-blur-sm"
                         aria-label="Fechar visualização ampliada do vídeo"
                       />
                       <motion.div
@@ -2218,7 +2310,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         exit={{ opacity: 0, scale: 0.96, y: 16 }}
                         transition={{ duration: 0.24, ease: 'easeOut' }}
                         className="fixed inset-0 z-[89] flex items-center justify-center p-3 sm:p-6"
-                        onClick={() => setIsFloatingVideoExpanded(false)}
+                        onClick={handleCloseFloatingVideoExpanded}
                       >
                         <div className="mx-auto flex max-h-[92vh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl bg-[#111] shadow-2xl sm:max-w-[390px]" onClick={(e) => e.stopPropagation()}>
                           <div className="relative w-full aspect-[5/8] sm:aspect-[9/16] overflow-hidden bg-black">
@@ -2243,7 +2335,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             )}
                             <button
                               type="button"
-                              onClick={() => setIsFloatingVideoExpanded(false)}
+                              onClick={handleCloseFloatingVideoExpanded}
                               className="absolute right-3 top-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white/95 text-slate-800 shadow hover:bg-white"
                               aria-label="Fechar vídeo ampliado"
                             >

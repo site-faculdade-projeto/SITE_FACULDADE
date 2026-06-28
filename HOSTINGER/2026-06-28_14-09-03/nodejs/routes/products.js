@@ -145,6 +145,68 @@ const serializeDescriptionStyle = (value) => {
   return normalized ? JSON.stringify(normalized) : null;
 };
 
+const normalizeProductVideos = (videos) => (
+  Array.isArray(videos)
+    ? videos.map((video) => {
+      if (typeof video === 'string') {
+        return {
+          video_url: video.trim(),
+          floating_preview_enabled: false,
+          preview_duration_seconds: 5
+        };
+      }
+
+      if (!video || typeof video !== 'object') {
+        return {
+          video_url: '',
+          floating_preview_enabled: false,
+          preview_duration_seconds: 5
+        };
+      }
+
+      return {
+        video_url: String(video.videoUrl || video.video_url || video.url || '').trim(),
+        floating_preview_enabled: Boolean(
+          video.floatingPreviewEnabled
+          ?? video.floating_preview_enabled
+          ?? video.previewDetached
+          ?? video.preview_detached
+        ),
+        preview_duration_seconds: Math.max(
+          1,
+          Math.min(
+            30,
+            Number(
+              video.previewDurationSeconds
+              ?? video.preview_duration_seconds
+              ?? video.floatingPreviewDurationSeconds
+              ?? video.floating_preview_duration_seconds
+              ?? 5
+            ) || 5
+          )
+        )
+      };
+    }).filter((video) => video.video_url)
+    : []
+);
+
+const parseContentSections = (value) => {
+  if (!value) return null;
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const serializeContentSections = (value) => {
+  const normalized = parseContentSections(value);
+  return normalized ? JSON.stringify(normalized) : null;
+};
+
 const normalizeNonNegativeInteger = (value, fallback = 0) => {
   if (value === '' || value === null || value === undefined) return fallback;
   const parsed = Number(value);
@@ -220,6 +282,7 @@ const hasMeaningfulColors = (colors) => (
 const ensureProductDisplaySupport = async () => {
   const displayColumns = [
     ['description_style', 'TEXT NULL'],
+    ['content_sections', 'TEXT NULL'],
     ['copy_image_path', 'VARCHAR(255) NULL'],
     ['show_description', 'BOOLEAN DEFAULT true'],
     ['show_details', 'BOOLEAN DEFAULT true'],
@@ -257,6 +320,30 @@ const ensureProductDisplaySupport = async () => {
     if (!exists) {
       await db.query(`ALTER TABLE product_color_options ADD COLUMN ${columnName} ${definition}`);
     }
+  }
+
+  const productVideosTableExists = await hasTable('product_videos');
+  if (!productVideosTableExists) {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS product_videos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        product_id INT NOT NULL,
+        video_url VARCHAR(500) NOT NULL,
+        floating_preview_enabled BOOLEAN DEFAULT false,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  }
+
+  const floatingPreviewColumnExists = await hasColumn('product_videos', 'floating_preview_enabled');
+  if (!floatingPreviewColumnExists) {
+    await db.query('ALTER TABLE product_videos ADD COLUMN floating_preview_enabled BOOLEAN DEFAULT false');
+  }
+
+  const previewDurationColumnExists = await hasColumn('product_videos', 'preview_duration_seconds');
+  if (!previewDurationColumnExists) {
+    await db.query('ALTER TABLE product_videos ADD COLUMN preview_duration_seconds INT DEFAULT 5');
   }
 };
 
@@ -837,8 +924,7 @@ router.get('/', async (req, res) => {
         (SELECT alt_text FROM product_images WHERE product_id = p.id AND is_main = 1 LIMIT 1) as main_image_alt,
         (SELECT GROUP_CONCAT(image_path ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_images,
         (SELECT GROUP_CONCAT(COALESCE(thumb_path, '') ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_thumbs,
-        (SELECT GROUP_CONCAT(COALESCE(alt_text, '') ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_alts,
-        (SELECT GROUP_CONCAT(video_url SEPARATOR '|||') FROM product_videos WHERE product_id = p.id) as all_videos
+        (SELECT GROUP_CONCAT(COALESCE(alt_text, '') ORDER BY is_main DESC, id ASC SEPARATOR '|||') FROM product_images WHERE product_id = p.id) as all_alts
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN brands b ON p.brand_id = b.id
@@ -911,6 +997,32 @@ router.get('/', async (req, res) => {
       }, {});
     }
 
+    let videosByProductId = {};
+    if (productIds.length > 0) {
+      const placeholders = productIds.map(() => '?').join(',');
+      const [allVideos] = await db.query(
+        `SELECT product_id, video_url, floating_preview_enabled, preview_duration_seconds
+         FROM product_videos
+         WHERE product_id IN (${placeholders})
+         ORDER BY product_id ASC, id ASC`,
+        productIds
+      );
+
+      videosByProductId = allVideos.reduce((acc, video) => {
+        const key = Number(video.product_id);
+        if (!acc[key]) acc[key] = [];
+        acc[key].push({
+          videoUrl: video.video_url || '',
+          video_url: video.video_url || '',
+          floatingPreviewEnabled: !!video.floating_preview_enabled,
+          floating_preview_enabled: !!video.floating_preview_enabled,
+          previewDurationSeconds: Math.max(1, Math.min(30, Number(video.preview_duration_seconds) || 5)),
+          preview_duration_seconds: Math.max(1, Math.min(30, Number(video.preview_duration_seconds) || 5))
+        });
+        return acc;
+      }, {});
+    }
+
     // Format for frontend
     const formattedProducts = products.map(p => ({
       id: p.id,
@@ -938,10 +1050,12 @@ router.get('/', async (req, res) => {
       images: p.all_images ? p.all_images.split('|||') : [],
       imagesThumbs: p.all_thumbs ? p.all_thumbs.split('|||') : [],
       imagesAlt: p.all_alts ? p.all_alts.split('|||') : [],
-      videos: p.all_videos ? p.all_videos.split('|||') : [],
+      videos: videosByProductId[Number(p.id)] || [],
       description: p.description,
       descriptionStyle: parseDescriptionStyle(p.description_style),
       description_style: parseDescriptionStyle(p.description_style),
+      contentSections: parseContentSections(p.content_sections),
+      content_sections: parseContentSections(p.content_sections),
       specs: p.specs || null,
       rating_avg: p.rating_avg || 0,
       rating_count: p.rating_count || 0,
@@ -1669,7 +1783,7 @@ router.get('/:id', async (req, res) => {
     const [colors] = await db.query('SELECT * FROM product_color_options WHERE product_id = ? ORDER BY sort_order ASC, id ASC', [product.id]);
 
     // Get videos
-    const [videos] = await db.query('SELECT video_url FROM product_videos WHERE product_id = ?', [product.id]);
+    const [videos] = await db.query('SELECT video_url, floating_preview_enabled, preview_duration_seconds FROM product_videos WHERE product_id = ? ORDER BY id ASC', [product.id]);
 
     res.json({
       id: product.id,
@@ -1686,6 +1800,8 @@ router.get('/:id', async (req, res) => {
       description: product.description,
       descriptionStyle: parseDescriptionStyle(product.description_style),
       description_style: parseDescriptionStyle(product.description_style),
+      contentSections: parseContentSections(product.content_sections),
+      content_sections: parseContentSections(product.content_sections),
       brand: product.brand_name || product.brand || '',
       brandId: product.brand_id || null,
       supplier: supplierSupport ? (product.supplier_name || '') : '',
@@ -1751,7 +1867,14 @@ router.get('/:id', async (req, res) => {
         isTextOnly: !!c.is_text_only,
         isActive: !!c.is_active
       })),
-      videos: videos.map(v => v.video_url)
+      videos: videos.map((v) => ({
+        videoUrl: v.video_url || '',
+        video_url: v.video_url || '',
+        floatingPreviewEnabled: !!v.floating_preview_enabled,
+        floating_preview_enabled: !!v.floating_preview_enabled,
+        previewDurationSeconds: Math.max(1, Math.min(30, Number(v.preview_duration_seconds) || 5)),
+        preview_duration_seconds: Math.max(1, Math.min(30, Number(v.preview_duration_seconds) || 5))
+      }))
     });
 
   } catch (error) {
@@ -1767,7 +1890,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image, duplicateSourceProductId, duplicateAssetPaths } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image, duplicateSourceProductId, duplicateAssetPaths } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
@@ -1784,19 +1907,21 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     // We will update it to BBM-{ID} after insertion
     let finalSku = sku;
     const serializedDescriptionStyle = serializeDescriptionStyle(description_style);
+    const serializedContentSections = serializeContentSections(content_sections);
+    const normalizedVideos = normalizeProductVideos(videos);
     if (!finalSku) {
       finalSku = 'TEMP-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
     }
 
     const insertColumns = supplierSupport
-      ? 'category_id, brand_id, supplier_id, name, slug, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
-      : 'category_id, brand_id, name, slug, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
+      ? 'category_id, brand_id, supplier_id, name, slug, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
+      : 'category_id, brand_id, name, slug, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
     const insertPlaceholders = supplierSupport
-      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
-      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
+      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
     const insertValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
-      : [category_id, brand_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
+      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
+      : [category_id, brand_id || null, name, slug, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
 
     const [result] = await connection.query(
       `INSERT INTO products (${insertColumns}) VALUES (${insertPlaceholders})`,
@@ -1833,8 +1958,11 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         }))
       : (images || []);
     const preparedVideos = shouldDuplicateAssets
-      ? await Promise.all((videos || []).map((videoUrl) => duplicateLocalProductAsset(videoUrl, productId, cloneMap, eligiblePathsSet)))
-      : (videos || []);
+      ? await Promise.all(normalizedVideos.map(async (video) => ({
+        ...video,
+        video_url: await duplicateLocalProductAsset(video.video_url || '', productId, cloneMap, eligiblePathsSet)
+      })))
+      : normalizedVideos;
     const preparedColors = shouldDuplicateAssets
       ? await Promise.all((colors || []).map(async (color) => ({
           ...color,
@@ -1884,9 +2012,9 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     }
 
     if (preparedVideos && preparedVideos.length > 0) {
-      const videoValues = preparedVideos.map(v => [productId, v]);
+      const videoValues = preparedVideos.map((video) => [productId, video.video_url, !!video.floating_preview_enabled, Math.max(1, Math.min(30, Number(video.preview_duration_seconds) || 5))]);
       await connection.query(
-        'INSERT INTO product_videos (product_id, video_url) VALUES ?',
+        'INSERT INTO product_videos (product_id, video_url, floating_preview_enabled, preview_duration_seconds) VALUES ?',
         [videoValues]
       );
     }
@@ -1949,7 +2077,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -1968,6 +2096,10 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       'SELECT image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
       [productId]
     );
+    const [existingVideos] = await connection.query(
+      'SELECT video_url FROM product_videos WHERE product_id = ?',
+      [productId]
+    );
     const existingPaths = new Set();
     existingImages.forEach((img) => {
       if (img.image_path) existingPaths.add(img.image_path);
@@ -1978,6 +2110,9 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       if (color.linked_image_path) existingPaths.add(color.linked_image_path);
       if (color.thumb_path) existingPaths.add(color.thumb_path);
       if (color.display_svg_path) existingPaths.add(color.display_svg_path);
+    });
+    existingVideos.forEach((video) => {
+      if (video.video_url) existingPaths.add(video.video_url);
     });
     const [[existingProduct]] = await connection.query(
       'SELECT copy_image_path, color_display_svg_path FROM products WHERE id = ? LIMIT 1',
@@ -1993,6 +2128,8 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // If SKU is empty, fallback to BBM-{ID}
     let finalSku = sku;
     const serializedDescriptionStyle = serializeDescriptionStyle(description_style);
+    const serializedContentSections = serializeContentSections(content_sections);
+    const normalizedVideos = normalizeProductVideos(videos);
     if (!finalSku) {
         finalSku = `BBM-${productId.toString().padStart(6, '0')}`;
     }
@@ -2000,14 +2137,14 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // Update Product Info
     const updateSql = supplierSupport
       ? `UPDATE products 
-         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`
       : `UPDATE products 
-         SET category_id = ?, brand_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, name = ?, description = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`;
     const updateValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
-      : [category_id, brand_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
+      ? [category_id, brand_id || null, supplier_id || null, name, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
+      : [category_id, brand_id || null, name, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
 
     await connection.query(updateSql, updateValues);
 
@@ -2043,11 +2180,10 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     if (videos) {
       await connection.query('DELETE FROM product_videos WHERE product_id = ?', [productId]);
       
-      const validVideos = videos.filter(v => v && v.trim() !== '');
-      if (validVideos.length > 0) {
-        const videoValues = validVideos.map(v => [productId, v]);
+      if (normalizedVideos.length > 0) {
+        const videoValues = normalizedVideos.map((video) => [productId, video.video_url, !!video.floating_preview_enabled, Math.max(1, Math.min(30, Number(video.preview_duration_seconds) || 5))]);
         await connection.query(
-          'INSERT INTO product_videos (product_id, video_url) VALUES ?',
+          'INSERT INTO product_videos (product_id, video_url, floating_preview_enabled, preview_duration_seconds) VALUES ?',
           [videoValues]
         );
       }
@@ -2109,6 +2245,11 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
       }
       if (color_display_svg_path) {
         incomingPaths.add(color_display_svg_path);
+      }
+      if (normalizedVideos.length > 0) {
+        normalizedVideos.forEach((video) => {
+          if (video.video_url) incomingPaths.add(video.video_url);
+        });
       }
       if (colors) {
         colors.forEach((color) => {
