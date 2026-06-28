@@ -1,10 +1,10 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, Plus, Minus, ShoppingCart, Heart, Star, Check, 
-  Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, Box, Ruler, Info, PlayCircle,
+  Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Box, Ruler, Info, PlayCircle,
   Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, Sparkles, Clock3, CreditCard as CreditCardIcon,
   Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
 } from 'lucide-react';
@@ -127,6 +127,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const scrollContainerRef = React.useRef(null);
   const colorDropdownWrapperRef = React.useRef(null);
   const colorsRailRef = React.useRef(null);
+  const mediaRailRef = React.useRef(null);
+  const mainMediaContainerRef = React.useRef(null);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
   const [colorsRailUi, setColorsRailUi] = useState({
@@ -134,6 +136,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     canScrollLeft: false,
     canScrollRight: false
   });
+  const [mediaRailUi, setMediaRailUi] = useState({
+    canScroll: false,
+    canScrollUp: false,
+    canScrollDown: false
+  });
+  const [mainMediaHeight, setMainMediaHeight] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const resolveImageUrl = resolveMediaUrl;
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
@@ -289,6 +297,33 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     container.scrollBy({ left: amount, behavior: 'smooth' });
   }, []);
 
+  const updateMediaRailUi = React.useCallback(() => {
+    const container = mediaRailRef.current;
+    if (!container) return;
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    const nextState = {
+      canScroll: maxScrollTop > 2,
+      canScrollUp: container.scrollTop > 2,
+      canScrollDown: container.scrollTop < (maxScrollTop - 2)
+    };
+
+    setMediaRailUi((prev) => (
+      prev.canScroll === nextState.canScroll
+      && prev.canScrollUp === nextState.canScrollUp
+      && prev.canScrollDown === nextState.canScrollDown
+        ? prev
+        : nextState
+    ));
+  }, []);
+
+  const scrollMediaRail = React.useCallback((direction) => {
+    const container = mediaRailRef.current;
+    if (!container) return;
+    const amount = Math.max(140, Math.round(container.clientHeight * 0.72)) * direction;
+    container.scrollBy({ top: amount, behavior: 'smooth' });
+  }, []);
+
   useEffect(() => {
     const container = colorsRailRef.current;
     if (!container) return undefined;
@@ -340,12 +375,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     );
   }
 
-  function switchToColorLinkedImage(colorOption, sourceImages = images) {
+  function switchToColorLinkedImage(colorOption, sourceImages = null) {
+    const safeSourceImages = Array.isArray(sourceImages) ? sourceImages : images;
     const linkedImagePath = getColorLinkedImagePath(colorOption);
-    if (!linkedImagePath || !Array.isArray(sourceImages) || sourceImages.length === 0) return;
+    if (!linkedImagePath || !Array.isArray(safeSourceImages) || safeSourceImages.length === 0) return;
 
     const normalizedTargetPath = normalizeMediaPath(linkedImagePath);
-    const imageIndex = sourceImages.findIndex((imageEntry) => (
+    const imageIndex = safeSourceImages.findIndex((imageEntry) => (
       normalizeMediaPath(extractImagePath(imageEntry)) === normalizedTargetPath
     ));
 
@@ -526,6 +562,18 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       uppercase: Boolean(value.uppercase)
     };
   };
+  const getDefaultDetailMediaSettings = () => ({
+    desktopSpan: 8,
+    heightPercent: 90
+  });
+  const normalizeDetailMediaSettings = (value, fallback) => {
+    const base = fallback || getDefaultDetailMediaSettings();
+    if (!value || typeof value !== 'object') return base;
+    return {
+      desktopSpan: Math.max(4, Math.min(9, Number(value.desktopSpan) || base.desktopSpan)),
+      heightPercent: Math.max(60, Math.min(120, Number(value.heightPercent) || base.heightPercent))
+    };
+  };
   const productBrandName =
     productData.brandName ||
     productData.brand_name ||
@@ -538,6 +586,69 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     ? settings.productCardStyle
     : {};
   const detailBrandTextStyle = normalizeDetailBrandTextStyle(detailBrandSettings.detailBrandText, getDefaultDetailBrandTextStyle());
+  const detailMediaSettings = normalizeDetailMediaSettings(detailBrandSettings.detailMedia, getDefaultDetailMediaSettings());
+  const detailMediaDesktopSpan = detailMediaSettings.desktopSpan;
+  const detailInfoDesktopSpan = Math.max(3, 12 - detailMediaDesktopSpan);
+  const detailMediaContainerStyle = {
+    aspectRatio: `1 / ${detailMediaSettings.heightPercent / 100}`
+  };
+  const detailMediaColSpanClassMap = {
+    4: 'lg:col-span-4',
+    5: 'lg:col-span-5',
+    6: 'lg:col-span-6',
+    7: 'lg:col-span-7',
+    8: 'lg:col-span-8',
+    9: 'lg:col-span-9'
+  };
+  const detailInfoColSpanClassMap = {
+    3: 'lg:col-span-3',
+    4: 'lg:col-span-4',
+    5: 'lg:col-span-5',
+    6: 'lg:col-span-6',
+    7: 'lg:col-span-7',
+    8: 'lg:col-span-8'
+  };
+  useEffect(() => {
+    const container = mediaRailRef.current;
+    if (!container) return undefined;
+
+    const syncRailUi = () => updateMediaRailUi();
+    syncRailUi();
+
+    container.addEventListener('scroll', syncRailUi, { passive: true });
+    const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+      ? new window.ResizeObserver(syncRailUi)
+      : null;
+    resizeObserver?.observe(container);
+    window.addEventListener('resize', syncRailUi);
+
+    return () => {
+      container.removeEventListener('scroll', syncRailUi);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncRailUi);
+    };
+  }, [images.length, videos.length, selectedImage, updateMediaRailUi]);
+
+  useEffect(() => {
+    const target = mainMediaContainerRef.current;
+    if (!target) return undefined;
+
+    const syncHeight = () => {
+      setMainMediaHeight(target.getBoundingClientRect().height || 0);
+    };
+
+    syncHeight();
+    const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+      ? new window.ResizeObserver(syncHeight)
+      : null;
+    resizeObserver?.observe(target);
+    window.addEventListener('resize', syncHeight);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncHeight);
+    };
+  }, [detailMediaSettings.heightPercent, detailMediaDesktopSpan, selectedImage, images.length, videos.length]);
   const productDetailDescriptionStyle =
     productData.descriptionStyle ||
     productData.description_style ||
@@ -1162,7 +1273,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   };
 
   return (
-    <div className="bg-white rounded-3xl max-w-7xl mx-auto w-full my-4 flex flex-col relative">
+    <div className="bg-white rounded-3xl max-w-[1600px] mx-auto w-full my-4 flex flex-col relative">
       <script type="application/ld+json">
         {JSON.stringify(schemaData)}
       </script>
@@ -1195,7 +1306,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 p-6 lg:p-10">
               
               {/* Left Column: Images (Gallery + Main) - Spans 6 cols */}
-              <div className="lg:col-span-8 flex flex-col gap-4 self-start">
+              <div className={`${detailMediaColSpanClassMap[detailMediaDesktopSpan] || 'lg:col-span-8'} flex flex-col gap-4 self-start`}>
                 {/* Actions: Favoritar & Compartilhar */}
                 <div className="flex flex-col gap-3 mb-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4">
@@ -1300,46 +1411,86 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
                 </div>
 
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
                   {/* Thumbnails */}
-                  <div className="order-2 flex gap-4 overflow-x-auto hide-scrollbar pb-2 lg:order-1 lg:max-h-[720px] lg:w-32 lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:pb-0">
-                    {images.map((img, index) => (
-                      <button
-                        key={`img-${index}`}
-                        onClick={() => setSelectedImage(index)}
-                        className={`relative h-28 w-28 flex-shrink-0 overflow-hidden rounded-none border-2 transition-all lg:h-32 lg:w-32 ${
-                          selectedImage === index
-                            ? 'border-theme-primary ring-2 ring-theme-primary/30'
-                            : 'border-transparent hover:border-gray-200'
-                        }`}
-                      >
-                        <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="h-full w-full object-cover" loading="lazy" />
-                      </button>
-                    ))}
+                  <div
+                    className="order-2 lg:order-1 lg:h-[var(--media-rail-height)] lg:w-32 lg:flex-shrink-0"
+                    style={mainMediaHeight > 0 ? { '--media-rail-height': `${mainMediaHeight}px` } : undefined}
+                  >
+                    <div className="relative h-full">
+                      {mediaRailUi.canScrollUp ? (
+                        <button
+                          type="button"
+                          onClick={() => scrollMediaRail(-1)}
+                          className="absolute left-1/2 top-1 z-20 hidden h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/90 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95 lg:flex"
+                          aria-label="Subir miniaturas"
+                        >
+                          <ChevronUp className="h-5 w-5" />
+                        </button>
+                      ) : null}
 
-                    {videos.map((vid, index) => (
-                      <button
-                        key={`vid-${index}`}
-                        onClick={() => setSelectedImage(images.length + index)}
-                        className={`relative flex h-28 w-28 flex-shrink-0 items-center justify-center overflow-hidden rounded-none border-2 bg-gray-100 transition-all lg:h-32 lg:w-32 ${
-                          selectedImage === (images.length + index)
-                            ? 'border-theme-primary ring-2 ring-theme-primary'
-                            : 'border-transparent hover:border-gray-200'
+                      <div
+                        ref={mediaRailRef}
+                        className={`flex gap-4 overflow-x-auto hide-scrollbar pb-2 lg:h-full lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden ${
+                          mediaRailUi.canScrollUp ? 'lg:pt-12' : 'lg:pt-0'
+                        } ${
+                          mediaRailUi.canScrollDown ? 'lg:pb-12' : 'lg:pb-0'
                         }`}
                       >
-                        <PlayCircle className="w-6 h-6 text-icon" />
-                      </button>
-                    ))}
+                        {images.map((img, index) => (
+                          <button
+                            key={`img-${index}`}
+                            onClick={() => setSelectedImage(index)}
+                            className={`relative h-28 w-28 flex-shrink-0 overflow-hidden rounded-none border-2 transition-all lg:h-32 lg:w-32 ${
+                              selectedImage === index
+                                ? 'border-theme-primary ring-2 ring-theme-primary/30'
+                                : 'border-transparent hover:border-gray-200'
+                            }`}
+                          >
+                            <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                          </button>
+                        ))}
+
+                        {videos.map((vid, index) => (
+                          <button
+                            key={`vid-${index}`}
+                            onClick={() => setSelectedImage(images.length + index)}
+                            className={`relative flex h-28 w-28 flex-shrink-0 items-center justify-center overflow-hidden rounded-none border-2 bg-gray-100 transition-all lg:h-32 lg:w-32 ${
+                              selectedImage === (images.length + index)
+                                ? 'border-theme-primary ring-2 ring-theme-primary'
+                                : 'border-transparent hover:border-gray-200'
+                            }`}
+                          >
+                            <PlayCircle className="w-6 h-6 text-icon" />
+                          </button>
+                        ))}
+                      </div>
+
+                      {mediaRailUi.canScrollDown ? (
+                        <button
+                          type="button"
+                          onClick={() => scrollMediaRail(1)}
+                          className="absolute left-1/2 bottom-1 z-20 hidden h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-[#d9a1be] bg-white/90 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95 lg:flex"
+                          aria-label="Descer miniaturas"
+                        >
+                          <ChevronDown className="h-5 w-5" />
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
 
                   <div className="order-1 flex-1 lg:order-2">
                     {/* Main Image or Video */}
-                    <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl bg-white group dark:bg-gray-900">
+                    <div
+                      ref={mainMediaContainerRef}
+                      className="relative flex w-full items-center justify-center overflow-hidden bg-white group dark:bg-gray-900"
+                      style={detailMediaContainerStyle}
+                    >
                       {selectedImage >= images.length && videos.length > 0 ? (
                         <div className="w-full h-full">
                           {getYouTubeId(videos[selectedImage - images.length]) ? (
                             <iframe
-                              className="w-full h-full rounded-2xl bg-black dark:bg-gray-900"
+                              className="w-full h-full bg-black dark:bg-gray-900"
                               src={`https://www.youtube.com/embed/${getYouTubeId(videos[selectedImage - images.length])}?autoplay=0&mute=0`}
                               title="YouTube video player"
                               frameBorder="0"
@@ -1348,7 +1499,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             ></iframe>
                           ) : (
                             <video
-                              className="w-full h-full rounded-2xl bg-black dark:bg-gray-900 object-contain"
+                              className="w-full h-full bg-black dark:bg-gray-900 object-contain"
                               src={resolveImageUrl(videos[selectedImage - images.length])}
                               controls
                               autoPlay
@@ -1471,7 +1622,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
               </div>
 
               {/* Center Column: Product Info - Spans 6 cols */}
-              <div className="lg:col-span-4 flex flex-col gap-4">
+              <div className={`${detailInfoColSpanClassMap[detailInfoDesktopSpan] || 'lg:col-span-4'} flex flex-col gap-4`}>
                 <div>
                   <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 leading-tight mb-2">
                     {product.name}

@@ -550,6 +550,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     .map((color, index) => ({
       id: color?.id || `draft-color-stock-${index}`,
       index,
+      color,
       name: String(color?.name || '').trim(),
       stock: color?.stock === '' || color?.stock === null || color?.stock === undefined ? 0 : color.stock,
       lowStockAlertThreshold: color?.lowStockAlertThreshold === '' || color?.lowStockAlertThreshold === null || color?.lowStockAlertThreshold === undefined
@@ -4237,10 +4238,11 @@ const colorWithAlpha = (hexColor, alpha) => {
 
                                 <div className={isColorStockTableExpanded ? 'block mt-4' : 'hidden'}>
                                     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden dark:border-gray-800 dark:bg-gray-900">
-                                        <div className="grid grid-cols-[minmax(0,1fr)_148px_148px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950">
+                                        <div className="grid grid-cols-[minmax(0,1fr)_148px_148px_112px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950">
                                             <span className="text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Nome da cor</span>
                                             <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Estoque</span>
                                             <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Estoque baixo</span>
+                                            <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Imagem</span>
                                         </div>
 
                                         {colorStockTableRows.length > 0 ? (
@@ -4248,7 +4250,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 {colorStockTableRows.map((row) => (
                                                     <div
                                                         key={row.id}
-                                                        className="grid grid-cols-[minmax(0,1fr)_148px_148px] gap-4 px-4 py-3 items-center"
+                                                        className="grid min-h-[92px] grid-cols-[minmax(0,1fr)_148px_148px_112px] gap-4 px-4 py-4 items-center"
                                                     >
                                                         <span className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">
                                                             {row.name}
@@ -4313,6 +4315,12 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                 {row.lowStockAlertThreshold === '' ? '-' : row.lowStockAlertThreshold}
                                                             </span>
                                                         )}
+                                                        <div className="flex items-center justify-center">
+                                                            {renderColorSwatch(row.color, {
+                                                                sizeClass: 'w-16 h-16',
+                                                                textClass: 'text-[11px]'
+                                                            })}
+                                                        </div>
                                                     </div>
                                                 ))}
                                             </div>

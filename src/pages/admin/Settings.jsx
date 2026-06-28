@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -659,6 +659,10 @@ const SettingsManager = () => {
     titleText: getDefaultProductCardTextStyle({ fontSize: 16, fontWeight: 700, uppercase: false }),
     detailBrandText: getDefaultProductCardTextStyle({ fontSize: 14, uppercase: true, color: '#9ca3af' }),
     detailDescriptionText: getDefaultProductCardTextStyle({ fontSize: 18, fontWeight: 400, uppercase: false, color: '#4b5563' }),
+    detailMedia: {
+      desktopSpan: 8,
+      heightPercent: 90
+    },
     detailBrandLink: {
       url: '',
       openInNewTab: false
@@ -1050,6 +1054,8 @@ const SettingsManager = () => {
   const [productCardTitleFontSizeDraft, setProductCardTitleFontSizeDraft] = useState('16');
   const [productDetailBrandFontSizeDraft, setProductDetailBrandFontSizeDraft] = useState('14');
   const [productDetailDescriptionFontSizeDraft, setProductDetailDescriptionFontSizeDraft] = useState('18');
+  const [productDetailMediaDesktopSpanDraft, setProductDetailMediaDesktopSpanDraft] = useState('8');
+  const [productDetailMediaHeightPercentDraft, setProductDetailMediaHeightPercentDraft] = useState('90');
   const [expandedVisualBlocks, setExpandedVisualBlocks] = useState({});
   const [expandedEmailBlocks, setExpandedEmailBlocks] = useState({});
   const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
@@ -1257,6 +1263,10 @@ const SettingsManager = () => {
       titleText: normalizeProductCardTextStyle(value.titleText, base.titleText),
       detailBrandText: normalizeProductCardTextStyle(value.detailBrandText, base.detailBrandText),
       detailDescriptionText: normalizeProductCardTextStyle(value.detailDescriptionText, base.detailDescriptionText),
+      detailMedia: {
+        desktopSpan: Math.max(4, Math.min(9, Number(value.detailMedia?.desktopSpan) || base.detailMedia.desktopSpan)),
+        heightPercent: Math.max(60, Math.min(120, Number(value.detailMedia?.heightPercent) || base.detailMedia.heightPercent))
+      },
       detailBrandLink: {
         url: String(value.detailBrandLink?.url || '').trim(),
         openInNewTab: Boolean(value.detailBrandLink?.openInNewTab)
@@ -2860,6 +2870,7 @@ const SettingsManager = () => {
   const productCardTitleTextStyle = productCardStyle.titleText;
   const productDetailBrandTextStyle = productCardStyle.detailBrandText;
   const productDetailDescriptionTextStyle = productCardStyle.detailDescriptionText;
+  const productDetailMediaSettings = productCardStyle.detailMedia;
   useEffect(() => {
     setTopBarScaleDraft(String(topBarBackgroundScale));
   }, [topBarBackgroundScale]);
@@ -2889,6 +2900,12 @@ const SettingsManager = () => {
   useEffect(() => {
     setProductDetailDescriptionFontSizeDraft(String(productDetailDescriptionTextStyle.fontSize));
   }, [productDetailDescriptionTextStyle.fontSize]);
+  useEffect(() => {
+    setProductDetailMediaDesktopSpanDraft(String(productDetailMediaSettings.desktopSpan));
+  }, [productDetailMediaSettings.desktopSpan]);
+  useEffect(() => {
+    setProductDetailMediaHeightPercentDraft(String(productDetailMediaSettings.heightPercent));
+  }, [productDetailMediaSettings.heightPercent]);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncViewportWidth = () => setSettingsViewportWidth(window.innerWidth || 1920);
@@ -2963,6 +2980,18 @@ const SettingsManager = () => {
     const nextValue = Number.isFinite(numeric) ? Math.max(10, Math.min(48, numeric)) : productDetailDescriptionTextStyle.fontSize;
     updateProductCardTextStyle('detailDescriptionText', { fontSize: nextValue });
     setProductDetailDescriptionFontSizeDraft(String(nextValue));
+  };
+  const commitProductDetailMediaDesktopSpanDraft = () => {
+    const numeric = Number(productDetailMediaDesktopSpanDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(4, Math.min(9, numeric)) : productDetailMediaSettings.desktopSpan;
+    updateProductCardStyle({ detailMedia: { ...(productDetailMediaSettings || {}), desktopSpan: nextValue } });
+    setProductDetailMediaDesktopSpanDraft(String(nextValue));
+  };
+  const commitProductDetailMediaHeightPercentDraft = () => {
+    const numeric = Number(productDetailMediaHeightPercentDraft);
+    const nextValue = Number.isFinite(numeric) ? Math.max(60, Math.min(120, numeric)) : productDetailMediaSettings.heightPercent;
+    updateProductCardStyle({ detailMedia: { ...(productDetailMediaSettings || {}), heightPercent: nextValue } });
+    setProductDetailMediaHeightPercentDraft(String(nextValue));
   };
   const topBarTextStyle = { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) };
   const topBarTextColor = topBarTextStyle.color || formData.topBarTextColor || getDefaultTopBarTextColor();
@@ -6710,7 +6739,7 @@ const SettingsManager = () => {
                 </div>
               </div>
               <div className="rounded-lg border border-gray-200 p-3 space-y-4 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
-                <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Textos e cores do card do produto</p>
+                <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Card do produto e página do produto</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                   <div className="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
                     <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Marca no card</p>
@@ -7025,6 +7054,53 @@ const SettingsManager = () => {
                         />
                         Maiúsculas
                       </label>
+                    </div>
+                  </div>
+                  <div className="space-y-3 rounded-lg border border-gray-200 p-3 bg-theme-primary/5 dark:bg-theme-primary/10 dark:border-gray-800">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs font-bold text-gray-700 dark:text-gray-200">Imagem principal da página do produto</p>
+                      <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-theme-primary shadow-sm dark:bg-gray-900">
+                        Global
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                      Esses valores valem para todos os produtos no site.
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Largura no desktop</label>
+                        <input
+                          type="number"
+                          min="4"
+                          max="9"
+                          step="1"
+                          value={productDetailMediaDesktopSpanDraft}
+                          onChange={(e) => setProductDetailMediaDesktopSpanDraft(e.target.value)}
+                          onBlur={commitProductDetailMediaDesktopSpanDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                        <p className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">Controla quantas colunas a imagem ocupa no desktop.</p>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-500 mb-1 dark:text-gray-400">Altura do campo (%)</label>
+                        <input
+                          type="number"
+                          min="60"
+                          max="120"
+                          step="1"
+                          value={productDetailMediaHeightPercentDraft}
+                          onChange={(e) => setProductDetailMediaHeightPercentDraft(e.target.value)}
+                          onBlur={commitProductDetailMediaHeightPercentDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                          }}
+                          className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                        <p className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">Valores menores deixam o campo da imagem mais baixo.</p>
+                      </div>
                     </div>
                   </div>
                 </div>
