@@ -3,6 +3,38 @@ const { sendRestockAlertEmail } = require('../emailService');
 
 let stockAlertsReadyPromise = null;
 
+const buildCreateStockAlertsTableSql = ({ includeForeignKeys = true } = {}) => `
+  CREATE TABLE IF NOT EXISTS stock_alert_subscriptions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT NOT NULL,
+    product_color_option_id INT NULL,
+    color_signature VARCHAR(160) NOT NULL DEFAULT '',
+    product_name_snapshot VARCHAR(255) NOT NULL,
+    color_name_snapshot VARCHAR(120) NULL,
+    color_sku_snapshot VARCHAR(80) NULL,
+    product_image_snapshot VARCHAR(255) NULL,
+    product_price_snapshot DECIMAL(10, 2) NULL,
+    email VARCHAR(150) NOT NULL,
+    phone VARCHAR(20) NOT NULL,
+    status ENUM('PENDING', 'NOTIFIED', 'CANCELED') NOT NULL DEFAULT 'PENDING',
+    notification_attempts INT NOT NULL DEFAULT 0,
+    source_ip VARCHAR(45) NULL,
+    user_agent VARCHAR(255) NULL,
+    notified_at TIMESTAMP NULL,
+    last_error TEXT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_stock_alert_pending (email, product_id, color_signature, status),
+    KEY idx_stock_alert_product_status (product_id, status),
+    KEY idx_stock_alert_status_created (status, created_at)
+    ${includeForeignKeys ? `,
+    CONSTRAINT fk_stock_alert_product
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    CONSTRAINT fk_stock_alert_color_option
+      FOREIGN KEY (product_color_option_id) REFERENCES product_color_options(id) ON DELETE SET NULL` : ''}
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+`;
+
 const escapeHtml = (value) => String(value || '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -52,36 +84,15 @@ const ensureStockAlertsTable = async () => {
   if (stockAlertsReadyPromise) return stockAlertsReadyPromise;
 
   stockAlertsReadyPromise = (async () => {
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS stock_alert_subscriptions (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        product_id INT NOT NULL,
-        product_color_option_id INT NULL,
-        color_signature VARCHAR(160) NOT NULL DEFAULT '',
-        product_name_snapshot VARCHAR(255) NOT NULL,
-        color_name_snapshot VARCHAR(120) NULL,
-        color_sku_snapshot VARCHAR(80) NULL,
-        product_image_snapshot VARCHAR(255) NULL,
-        product_price_snapshot DECIMAL(10, 2) NULL,
-        email VARCHAR(150) NOT NULL,
-        phone VARCHAR(20) NOT NULL,
-        status ENUM('PENDING', 'NOTIFIED', 'CANCELED') NOT NULL DEFAULT 'PENDING',
-        notification_attempts INT NOT NULL DEFAULT 0,
-        source_ip VARCHAR(45) NULL,
-        user_agent VARCHAR(255) NULL,
-        notified_at TIMESTAMP NULL,
-        last_error TEXT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uniq_stock_alert_pending (email, product_id, color_signature, status),
-        KEY idx_stock_alert_product_status (product_id, status),
-        KEY idx_stock_alert_status_created (status, created_at),
-        CONSTRAINT fk_stock_alert_product
-          FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-        CONSTRAINT fk_stock_alert_color_option
-          FOREIGN KEY (product_color_option_id) REFERENCES product_color_options(id) ON DELETE SET NULL
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
+    try {
+      await db.query(buildCreateStockAlertsTableSql({ includeForeignKeys: true }));
+    } catch (error) {
+      const message = String(error?.message || '');
+      if (error?.code !== 'ER_TABLEACCESS_DENIED_ERROR' || !message.includes('REFERENCES')) {
+        throw error;
+      }
+      await db.query(buildCreateStockAlertsTableSql({ includeForeignKeys: false }));
+    }
   })().catch((error) => {
     stockAlertsReadyPromise = null;
     throw error;

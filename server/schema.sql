@@ -302,9 +302,7 @@ CREATE TABLE IF NOT EXISTS stock_alert_subscriptions (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_stock_alert_pending (email, product_id, color_signature, status),
   KEY idx_stock_alert_product_status (product_id, status),
-  KEY idx_stock_alert_status_created (status, created_at),
-  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-  FOREIGN KEY (product_color_option_id) REFERENCES product_color_options(id) ON DELETE SET NULL
+  KEY idx_stock_alert_status_created (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_logs (

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -23,10 +23,19 @@ const STOCK_LIMIT_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="#FF1212" stroke-width="3"/><path d="M10.2 10.2L21.8 21.8" stroke="#FF1212" stroke-width="3" stroke-linecap="round"/></svg>'
 )}") 16 16, not-allowed`;
 
+const normalizeStockAlertPhoneDigits = (value) => {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('55') && digits.length > 11) {
+    return digits.slice(2, 13);
+  }
+  return digits.slice(0, 11);
+};
+
 const formatStockAlertPhoneInput = (value) => {
-  const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+  const digits = normalizeStockAlertPhoneDigits(value);
   if (digits.length <= 2) return digits;
-  if (digits.length <= 7) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  if (digits.length <= 6) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  if (digits.length <= 10) return `${digits.slice(0, 2)} ${digits.slice(2, 6)}-${digits.slice(6)}`;
   return `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`;
 };
 
@@ -116,6 +125,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const { user } = useAuth();
   const { cashbackRules, settings, products } = useData();
   const scrollContainerRef = React.useRef(null);
+  const colorDropdownWrapperRef = React.useRef(null);
   const colorsRailRef = React.useRef(null);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
@@ -171,6 +181,31 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => {
+    if (!isColorDropdownOpen) return undefined;
+
+    const handlePointerDownOutside = (event) => {
+      if (colorDropdownWrapperRef.current?.contains(event.target)) return;
+      setIsColorDropdownOpen(false);
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setIsColorDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    document.addEventListener('touchstart', handlePointerDownOutside, { passive: true });
+    window.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside);
+      document.removeEventListener('touchstart', handlePointerDownOutside);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [isColorDropdownOpen]);
 
   useEffect(() => {
     const handleMouseMove = (event) => {
@@ -971,7 +1006,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     event.preventDefault();
 
     const normalizedEmail = String(stockAlertForm.email || '').trim();
-    const phoneDigits = String(stockAlertForm.phone || '').replace(/\D/g, '');
+    const phoneDigits = normalizeStockAlertPhoneDigits(stockAlertForm.phone);
 
     if (!normalizedEmail) {
       toast({
@@ -1160,7 +1195,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 p-6 lg:p-10">
               
               {/* Left Column: Images (Gallery + Main) - Spans 6 cols */}
-              <div className="lg:col-span-6 flex flex-col gap-4 self-start">
+              <div className="lg:col-span-8 flex flex-col gap-4 self-start">
                 {/* Actions: Favoritar & Compartilhar */}
                 <div className="flex flex-col gap-3 mb-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-4">
@@ -1301,7 +1336,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     {/* Main Image or Video */}
                     <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-3xl bg-white group dark:bg-gray-900">
                       {selectedImage >= images.length && videos.length > 0 ? (
-                        <div className="w-full h-full p-4">
+                        <div className="w-full h-full">
                           {getYouTubeId(videos[selectedImage - images.length]) ? (
                             <iframe
                               className="w-full h-full rounded-2xl bg-black dark:bg-gray-900"
@@ -1350,7 +1385,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                               alt={imageAlts[selectedImage] || product.name}
                               onError={() => setImageError(true)}
                               loading="eager"
-                              className={`w-full h-full object-contain p-4 transition-transform duration-200 ${isZoomed ? 'scale-150' : 'scale-100'}`}
+                              className={`h-full w-full object-contain p-0 transition-transform duration-200 ${isZoomed ? 'scale-150' : 'scale-100'}`}
                               draggable="false"
                               style={isZoomed ? {
                                 transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`
@@ -1381,21 +1416,42 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             variant="ghost"
                             size="icon"
                             onClick={handlePrevImage}
-                            className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                            className="pointer-events-auto h-12 w-12 rounded-none border-0 bg-transparent p-0 text-[#a51b64] shadow-none transition-all duration-300 hover:scale-110 hover:bg-transparent hover:text-theme-primary active:scale-95"
                           >
-                            <ChevronLeft className="w-5 h-5" />
+                            <ChevronLeft className="h-10 w-10 stroke-[1.5]" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={handleNextImage}
-                            className="pointer-events-auto rounded-full border border-[#d9a1be] bg-white/95 text-[#a51b64] shadow-sm backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:border-theme-primary/40 hover:bg-white hover:text-theme-primary hover:shadow-lg hover:shadow-theme-primary/25 active:scale-95"
+                            className="pointer-events-auto h-12 w-12 rounded-none border-0 bg-transparent p-0 text-[#a51b64] shadow-none transition-all duration-300 hover:scale-110 hover:bg-transparent hover:text-theme-primary active:scale-95"
                           >
-                            <ChevronRight className="w-5 h-5" />
+                            <ChevronRight className="h-10 w-10 stroke-[1.5]" />
                           </Button>
                         </div>
                       )}
                     </div>
+
+                    {(images.length + videos.length) > 1 && (
+                      <div className="mt-2 flex items-center justify-center gap-2">
+                        {Array.from({ length: images.length + videos.length }).map((_, index) => {
+                          const isActive = selectedImage === index;
+                          return (
+                            <button
+                              key={`gallery-dot-${index}`}
+                              type="button"
+                              onClick={() => setSelectedImage(index)}
+                              aria-label={`Ir para mídia ${index + 1}`}
+                              className={`rounded-full transition-all duration-300 shadow-sm backdrop-blur-sm ${
+                                isActive
+                                  ? 'h-2.5 w-9 bg-theme-primary/75'
+                                  : 'h-2.5 w-2.5 bg-gray-400/45 hover:bg-gray-400/65'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1415,7 +1471,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
               </div>
 
               {/* Center Column: Product Info - Spans 6 cols */}
-              <div className="lg:col-span-6 flex flex-col gap-4">
+              <div className="lg:col-span-4 flex flex-col gap-4">
                 <div>
                   <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 leading-tight mb-2">
                     {product.name}
@@ -1465,21 +1521,24 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 
                 {/* Color Selection */}
                 {productData.colors && productData.colors.filter(c => c.isActive !== false).length > 0 && (
-                  <div className="flex flex-col gap-3 my-2">
-                    {/* Selected Color Dropdown-like display */}
-                    <button 
-                      onClick={() => setIsColorDropdownOpen(!isColorDropdownOpen)}
-                      className="w-full border border-gray-200 rounded-xl p-3 flex justify-between items-center bg-white cursor-pointer hover:border-theme-primary transition-colors focus:outline-none focus:ring-2 focus:ring-theme-primary relative"
-                    >
-                      <div className="flex items-center gap-3">
-                        {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
-                          renderColorSwatch(selectedColor, { sizeClass: 'w-14 h-14', textClass: 'text-[10px]' })
-                        )}
-                        <span className="text-sm font-medium text-gray-700">
-                          {selectedColor?.name || 'Selecione...'}
-                        </span>
-                      </div>
-                      <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isColorDropdownOpen ? '-rotate-90' : 'rotate-90'}`} />
+                  <div ref={colorDropdownWrapperRef} className="flex flex-col gap-3 my-2">
+                    <div className="relative">
+                      {/* Selected Color Dropdown-like display */}
+                      <button 
+                        type="button"
+                        onClick={() => setIsColorDropdownOpen(!isColorDropdownOpen)}
+                        className="w-full border border-gray-200 rounded-xl p-3 flex justify-between items-center bg-white cursor-pointer hover:border-theme-primary transition-colors focus:outline-none focus:ring-2 focus:ring-theme-primary"
+                      >
+                        <div className="flex items-center gap-3">
+                          {!(selectedColor?.isTextOnly || selectedColor?.is_text_only) && (
+                            renderColorSwatch(selectedColor, { sizeClass: 'w-14 h-14', textClass: 'text-[10px]' })
+                          )}
+                          <span className="text-sm font-medium text-gray-700">
+                            {selectedColor?.name || 'Selecione...'}
+                          </span>
+                        </div>
+                        <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isColorDropdownOpen ? '-rotate-90' : 'rotate-90'}`} />
+                      </button>
 
                       {/* Dropdown Options (absolute positioned to overlap) */}
                       <AnimatePresence>
@@ -1489,7 +1548,6 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0, y: -10 }}
                             className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-200 rounded-xl shadow-lg z-50 overflow-hidden flex flex-col max-h-60 overflow-y-auto"
-                            onClick={(e) => e.stopPropagation()} // Prevent clicking inside from closing the button
                           >
                             {productData.colors.filter(c => c.isActive !== false).map((color, idx) => {
                               const isSelected = selectedColor?.id === color.id;
@@ -1509,16 +1567,18 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                                   <span className={`text-sm ${isSelected ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>
                                     {color.name}
                                   </span>
-                                  <span className={`ml-auto text-[11px] font-bold ${getAvailableStock(color) > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                                    {getAvailableStock(color) > 0 ? 'Em estoque' : 'Sem estoque'}
-                                  </span>
+                                  {getAvailableStock(color) <= 0 ? (
+                                    <span className="ml-auto text-[11px] font-bold text-red-500">
+                                      Sem estoque
+                                    </span>
+                                  ) : null}
                                 </div>
                               );
                             })}
                           </motion.div>
                         )}
                       </AnimatePresence>
-                    </button>
+                    </div>
 
                     {/* Fixed Color Options Carousel (Always visible) */}
                     <div className="relative mt-4">
@@ -2198,6 +2258,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             onChange={(event) => setStockAlertForm((prev) => ({ ...prev, phone: formatStockAlertPhoneInput(event.target.value) }))}
                             placeholder="11 96123-4567"
                             autoComplete="tel"
+                            inputMode="numeric"
+                            maxLength={13}
                             className="h-full w-full bg-transparent px-4 text-base text-gray-700 outline-none placeholder:text-gray-400"
                           />
                         </div>
