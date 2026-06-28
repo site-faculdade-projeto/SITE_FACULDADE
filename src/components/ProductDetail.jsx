@@ -1414,7 +1414,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
                   {/* Thumbnails */}
                   <div
-                    className="order-2 lg:order-1 lg:h-[var(--media-rail-height)] lg:w-32 lg:flex-shrink-0"
+                    className="order-2 hidden lg:order-1 lg:block lg:h-[var(--media-rail-height)] lg:w-32 lg:flex-shrink-0"
                     style={mainMediaHeight > 0 ? { '--media-rail-height': `${mainMediaHeight}px` } : undefined}
                   >
                     <div className="relative h-full">
@@ -1479,11 +1479,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                     </div>
                   </div>
 
-                  <div className="order-1 flex-1 lg:order-2">
+                  <div className="order-1 w-full lg:order-2 lg:flex-1">
                     {/* Main Image or Video */}
                     <div
                       ref={mainMediaContainerRef}
-                      className="relative flex w-full items-center justify-center overflow-hidden bg-white group dark:bg-gray-900"
+                      className="relative flex min-h-[420px] w-full items-center justify-center overflow-hidden bg-white group sm:min-h-[500px] lg:min-h-0 dark:bg-gray-900"
                       style={detailMediaContainerStyle}
                     >
                       {selectedImage >= images.length && videos.length > 0 ? (

@@ -107,6 +107,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const dragStartScrollLeftRef = useRef(0);
   const brandResizeRafRef = useRef(null);
   const brandResizePauseTimeoutRef = useRef(null);
+  const brandMarqueeStartTimeoutRef = useRef(null);
   const railMetaRafRef = useRef(null);
   const roundCardObserverRef = useRef(null);
   const roundVideoRefs = useRef({});
@@ -145,6 +146,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const [brandTrackRepeatCount, setBrandTrackRepeatCount] = useState(1);
   const [isBrandMarqueePaused, setIsBrandMarqueePaused] = useState(false);
   const [isBrandMarqueeDragging, setIsBrandMarqueeDragging] = useState(false);
+  const [isBrandMarqueeReady, setIsBrandMarqueeReady] = useState(false);
   const [matchedBannerHeightPx, setMatchedBannerHeightPx] = useState(null);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1440);
   const [activeRoundFullVideoId, setActiveRoundFullVideoId] = useState('');
@@ -332,38 +334,52 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const logoHeight = Math.round(clamp(brandCarousel.logoHeight, BRAND_LOGO_MIN, BRAND_LOGO_MAX, BRAND_LOGO_FALLBACK));
   const logoGap = Math.round(clamp(brandCarousel.logoGap, BRAND_GAP_MIN, BRAND_GAP_MAX, BRAND_GAP_FALLBACK));
   const logoMaxWidth = Math.round(Math.max(90, Math.min(560, logoHeight * 2.2)));
+  const syncBrandTrackRepeatCount = () => {
+    const viewportWidth = brandMarqueeViewportRef.current?.clientWidth || 0;
+    const naturalTrackWidth = brandNaturalTrackRef.current?.scrollWidth || 0;
+
+    let nextRepeatCount = 1;
+    if (viewportWidth > 0 && naturalTrackWidth > 0) {
+      const minTrackWidth = viewportWidth * 1.1;
+      nextRepeatCount = Math.max(1, Math.ceil(minTrackWidth / naturalTrackWidth));
+    }
+    setBrandTrackRepeatCount((prev) => (prev === nextRepeatCount ? prev : nextRepeatCount));
+  };
+  const syncBrandTrackMetrics = () => {
+    const cycleWidth = brandMeasureTrackRef.current?.scrollWidth || 0;
+    const naturalTrackWidth = brandNaturalTrackRef.current?.scrollWidth || 0;
+    brandMarqueeCycleWidthRef.current = cycleWidth;
+    brandNaturalTrackWidthRef.current = naturalTrackWidth;
+    applyBrandMarqueeOffset(brandMarqueeOffsetRef.current, cycleWidth);
+  };
 
   useEffect(() => {
     if (!isBrandMarqueeMode) {
       setBrandTrackRepeatCount(1);
       brandMarqueeCycleWidthRef.current = 0;
+      brandNaturalTrackWidthRef.current = 0;
       applyBrandMarqueeOffset(0, 0);
+      setIsBrandMarqueeReady(false);
       return undefined;
     }
-
-    const updateTrackRepeatCount = () => {
-      const viewportWidth = brandMarqueeViewportRef.current?.clientWidth || 0;
-      const naturalTrackWidth = brandNaturalTrackRef.current?.scrollWidth || 0;
-
-      let nextRepeatCount = 1;
-      if (viewportWidth > 0 && naturalTrackWidth > 0) {
-        const minTrackWidth = viewportWidth * 1.1;
-        nextRepeatCount = Math.max(1, Math.ceil(minTrackWidth / naturalTrackWidth));
-      }
-      setBrandTrackRepeatCount((prev) => (prev === nextRepeatCount ? prev : nextRepeatCount));
-    };
 
     const scheduleDurationUpdate = () => {
       setIsBrandMarqueePaused(true);
       if (brandResizePauseTimeoutRef.current) {
         clearTimeout(brandResizePauseTimeoutRef.current);
       }
+      if (brandMarqueeStartTimeoutRef.current) {
+        clearTimeout(brandMarqueeStartTimeoutRef.current);
+        brandMarqueeStartTimeoutRef.current = null;
+      }
+      setIsBrandMarqueeReady(false);
       if (brandResizeRafRef.current) {
         cancelAnimationFrame(brandResizeRafRef.current);
       }
       brandResizeRafRef.current = requestAnimationFrame(() => {
         brandResizeRafRef.current = null;
-        updateTrackRepeatCount();
+        syncBrandTrackRepeatCount();
+        syncBrandTrackMetrics();
       });
       brandResizePauseTimeoutRef.current = window.setTimeout(() => {
         setIsBrandMarqueePaused(false);
@@ -371,7 +387,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       }, 180);
     };
 
-    updateTrackRepeatCount();
+    syncBrandTrackRepeatCount();
+    syncBrandTrackMetrics();
     window.addEventListener('resize', scheduleDurationUpdate);
 
     return () => {
@@ -384,16 +401,65 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         clearTimeout(brandResizePauseTimeoutRef.current);
         brandResizePauseTimeoutRef.current = null;
       }
+      if (brandMarqueeStartTimeoutRef.current) {
+        clearTimeout(brandMarqueeStartTimeoutRef.current);
+        brandMarqueeStartTimeoutRef.current = null;
+      }
     };
   }, [isBrandMarqueeMode, brandSlides.length, logoHeight, logoMaxWidth]);
 
   useEffect(() => {
-    const cycleWidth = brandMeasureTrackRef.current?.scrollWidth || 0;
-    const naturalTrackWidth = brandNaturalTrackRef.current?.scrollWidth || 0;
-    brandMarqueeCycleWidthRef.current = cycleWidth;
-    brandNaturalTrackWidthRef.current = naturalTrackWidth;
-    applyBrandMarqueeOffset(brandMarqueeOffsetRef.current, cycleWidth);
+    syncBrandTrackMetrics();
   }, [brandTrackRepeatCount, brandSlides.length, logoGap, logoHeight, logoMaxWidth]);
+
+  useEffect(() => {
+    setIsBrandMarqueeReady(false);
+    if (!isBrandMarqueeMode) return undefined;
+
+    let rafId = null;
+    const scheduleRefresh = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncBrandTrackRepeatCount();
+        syncBrandTrackMetrics();
+        const hasStableMetrics = brandMarqueeCycleWidthRef.current > 0 && brandNaturalTrackWidthRef.current > 0;
+        if (!hasStableMetrics) return;
+        if (brandMarqueeStartTimeoutRef.current) {
+          clearTimeout(brandMarqueeStartTimeoutRef.current);
+        }
+        brandMarqueeStartTimeoutRef.current = window.setTimeout(() => {
+          setIsBrandMarqueeReady(true);
+          brandMarqueeStartTimeoutRef.current = null;
+        }, 180);
+      });
+    };
+
+    const imageNodes = [
+      ...Array.from(brandMarqueeTrackRef.current?.querySelectorAll('img') || []),
+      ...Array.from(brandNaturalTrackRef.current?.querySelectorAll('img') || [])
+    ];
+
+    scheduleRefresh();
+
+    imageNodes.forEach((img) => {
+      if (img.complete) return;
+      img.addEventListener('load', scheduleRefresh);
+      img.addEventListener('error', scheduleRefresh);
+    });
+
+    return () => {
+      imageNodes.forEach((img) => {
+        img.removeEventListener('load', scheduleRefresh);
+        img.removeEventListener('error', scheduleRefresh);
+      });
+      if (rafId) cancelAnimationFrame(rafId);
+      if (brandMarqueeStartTimeoutRef.current) {
+        clearTimeout(brandMarqueeStartTimeoutRef.current);
+        brandMarqueeStartTimeoutRef.current = null;
+      }
+    };
+  }, [isBrandMarqueeMode, brandSlides.length, brandTrackRepeatCount, logoGap, logoHeight, logoMaxWidth]);
 
   useEffect(() => {
     updateCarouselMeta();
@@ -1186,7 +1252,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             alt={slide.alt || 'Marca da vitrine'}
             className="object-contain"
             style={{ height: `${logoHeight}px`, width: 'auto', maxWidth: `${logoMaxWidth}px` }}
-            loading="lazy"
+            loading={natural || measure ? 'eager' : 'lazy'}
           />
         </button>
       ))}
@@ -1213,7 +1279,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       brandMarqueeRafRef.current = null;
     }
 
-    if (isBrandMarqueePaused || isBrandMarqueeDragging) {
+    if (!isBrandMarqueeReady || isBrandMarqueePaused || isBrandMarqueeDragging) {
       brandMarqueeLastFrameRef.current = null;
       return undefined;
     }
@@ -1242,7 +1308,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       }
       brandMarqueeLastFrameRef.current = null;
     };
-  }, [baseScrollDuration, isBrandMarqueeDragging, isBrandMarqueeMode, isBrandMarqueePaused]);
+  }, [baseScrollDuration, isBrandMarqueeDragging, isBrandMarqueeMode, isBrandMarqueePaused, isBrandMarqueeReady]);
   const brandMarqueeNode = isBrandMarqueeMode ? (
     <div
       ref={brandMarqueeViewportRef}
