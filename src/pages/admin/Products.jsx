@@ -337,6 +337,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       return {
         ...color,
         stock: sanitizeStockInput(color.stock),
+        lowStockAlertThreshold: sanitizeStockInput(color.lowStockAlertThreshold ?? color.low_stock_alert_threshold),
         sku: color.sku || '',
         skuManuallyEdited: Boolean(String(color.sku || '').trim()),
         blingProductId: color.blingProductId ? String(color.blingProductId) : (color.bling_product_id ? String(color.bling_product_id) : ''),
@@ -501,6 +502,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     return normalizeHexColor(window.localStorage.getItem(PRODUCT_SELECTION_ACCENT_STORAGE_KEY));
   });
   const [editableColorFields, setEditableColorFields] = useState({});
+  const [editableProductFields, setEditableProductFields] = useState({});
   const [formData, setFormData] = useState({
     name: '',
     brand_id: '',
@@ -509,6 +511,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     promotional_price: '',
     category_id: '',
     stock: '',
+    low_stock_alert_threshold: '',
     sku: '',
     description: '',
     description_style: null,
@@ -838,6 +841,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setEditingColorStockRow(null);
     setEditingColorStockValue('');
     setEditableColorFields({});
+    setEditableProductFields({});
   };
 
   const handleCloseModal = async () => {
@@ -856,7 +860,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setBoxQuantity('');
     const emptyData = {
       name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-        stock: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
+        stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
         weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
         supplier_price: '',
         box_value: '',
@@ -884,6 +888,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setEditingColorStockRow(null);
     setEditingColorStockValue('');
     setEditableColorFields({});
+    setEditableProductFields({});
     setActiveTab('general');
     setShouldRefreshTableOnClose(false);
     setIsModalOpen(true);
@@ -952,6 +957,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setEditingColorStockRow(null);
       setEditingColorStockValue('');
       setEditableColorFields({});
+      setEditableProductFields({});
       setBoxValue('');
       setBoxQuantity('');
       let parsedInitialSpecs = [{ label: '', value: '' }];
@@ -972,6 +978,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         promotional_price: product.promotionalPrice || '',
         category_id: product.categoryId ? String(product.categoryId) : '',
         stock: product.stock || 0,
+        low_stock_alert_threshold: sanitizeStockInput(product.lowStockAlertThreshold ?? product.low_stock_alert_threshold),
         sku: product.sku || '',
         description: product.description || '',
         description_style: product.descriptionStyle || product.description_style || null,
@@ -1055,6 +1062,14 @@ const colorWithAlpha = (hexColor, alpha) => {
           brand_id: freshData.brandId ? String(freshData.brandId) : (freshData.brand_id ? String(freshData.brand_id) : initialData.brand_id),
           supplier_id: freshData.supplierId ? String(freshData.supplierId) : (freshData.supplier_id ? String(freshData.supplier_id) : initialData.supplier_id),
           category_id: freshData.categoryId ? String(freshData.categoryId) : (freshData.category_id ? String(freshData.category_id) : initialData.category_id),
+          stock: freshData.stock ?? product.stock ?? initialData.stock,
+          low_stock_alert_threshold: sanitizeStockInput(
+            freshData.lowStockAlertThreshold
+              ?? freshData.low_stock_alert_threshold
+              ?? product.lowStockAlertThreshold
+              ?? product.low_stock_alert_threshold
+              ?? initialData.low_stock_alert_threshold
+          ),
           description: freshData.description || '',
           description_style: freshData.descriptionStyle || freshData.description_style || product.descriptionStyle || product.description_style || initialData.description_style || null,
           images: normalizedImages,
@@ -1197,6 +1212,9 @@ const colorWithAlpha = (hexColor, alpha) => {
         box_value: formData.box_value ? parseFloat(formData.box_value) : null,
         box_quantity: formData.box_quantity ? parseInt(formData.box_quantity) : null,
         stock: isUsingColorInventory ? 0 : parseInt(formData.stock),
+          low_stock_alert_threshold: isUsingColorInventory
+            ? null
+            : (formData.low_stock_alert_threshold === '' ? null : parseInt(formData.low_stock_alert_threshold)),
         category_id: parseInt(formData.category_id),
         images: formData.images
           .map((img) => ({
@@ -1217,6 +1235,7 @@ const colorWithAlpha = (hexColor, alpha) => {
             price: c.price ? parseFloat(c.price) : null,
             promotionalPrice: c.promotionalPrice ? parseFloat(c.promotionalPrice) : null,
             stock: c.stock === '' ? 0 : parseInt(c.stock),
+            lowStockAlertThreshold: c.lowStockAlertThreshold === '' ? null : parseInt(c.lowStockAlertThreshold),
             sku: c.sku?.trim() || '',
             blingProductId: c.blingProductId?.trim() || '',
             olistProductId: c.olistProductId?.trim() || '',
@@ -1273,7 +1292,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         setDuplicateAssetPaths([]);
         const emptyData = {
           name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-          stock: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }],
+          stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }],
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
           color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
@@ -2228,11 +2247,25 @@ const colorWithAlpha = (hexColor, alpha) => {
       ? 'Campo liberado para edicao. Ao sair do campo, ele volta a travar.'
       : 'De 2 cliques para editar. Ao sair do campo, ele volta a travar.'
   );
+  const getProductFieldEditTitle = (isEditable, isDisabled = false) => (
+    isDisabled
+      ? 'Este campo fica indisponivel quando houver cores cadastradas.'
+      : getColorFieldEditTitle(isEditable)
+  );
   const getProtectedColorInputClassName = (isEditable) => (
     `w-full border rounded-lg p-2.5 text-sm outline-none dark:border-gray-800 dark:text-gray-100 ${
       isEditable
         ? 'bg-white focus:ring-2 focus:ring-theme-primary dark:bg-gray-950'
         : 'cursor-pointer bg-gray-100/80 text-gray-600 dark:bg-gray-900/70 dark:text-gray-300'
+    }`
+  );
+  const getProtectedProductInputClassName = (isEditable, isDisabled = false) => (
+    `w-full border rounded-lg p-2.5 text-sm outline-none dark:border-gray-800 dark:text-gray-100 ${
+      isDisabled
+        ? 'cursor-not-allowed bg-gray-100/70 text-gray-400 opacity-60 dark:bg-gray-900/60 dark:text-gray-500'
+        : isEditable
+          ? 'bg-white focus:ring-2 focus:ring-theme-primary dark:bg-gray-950'
+          : 'cursor-pointer bg-gray-100/80 text-gray-600 dark:bg-gray-900/70 dark:text-gray-300'
     }`
   );
   const unlockColorField = (event, image, color, index, field) => {
@@ -2255,6 +2288,28 @@ const colorWithAlpha = (hexColor, alpha) => {
       if (!prev[fieldKey]) return prev;
       const nextState = { ...prev };
       delete nextState[fieldKey];
+      return nextState;
+    });
+  };
+  const unlockProductField = (event, field, disabled = false) => {
+    if (disabled) return;
+    const input = event.currentTarget;
+    setEditableProductFields((prev) => ({
+      ...prev,
+      [field]: true
+    }));
+    window.requestAnimationFrame(() => {
+      input.focus();
+      if (typeof input.select === 'function') {
+        input.select();
+      }
+    });
+  };
+  const lockProductField = (field) => {
+    setEditableProductFields((prev) => {
+      if (!prev[field]) return prev;
+      const nextState = { ...prev };
+      delete nextState[field];
       return nextState;
     });
   };
@@ -2373,6 +2428,7 @@ const colorWithAlpha = (hexColor, alpha) => {
             {linkedColors.map(({ color, index }, linkedColorPosition) => {
               const sectionKey = getColorSectionKey(image, color, index);
               const stockEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'stock')]);
+              const lowStockEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'lowStockAlertThreshold')]);
               const skuEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'sku')]);
               const blingEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'blingProductId')]);
               const olistEditable = Boolean(editableColorFields[getColorFieldEditKey(image, color, index, 'olistProductId')]);
@@ -2565,8 +2621,8 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-                      <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-stretch">
+                      <div className="flex h-full flex-col space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
                         <label className="text-xs font-bold text-gray-500 uppercase">Estoque da cor</label>
                         <input
                           type="number"
@@ -2586,8 +2642,32 @@ const colorWithAlpha = (hexColor, alpha) => {
                           }}
                           onChange={(e) => updateColorField(index, 'stock', sanitizeStockInput(e.target.value))}
                         />
+                        <div className="space-y-2 pt-3">
+                          <label className="text-xs font-bold text-gray-500 uppercase">Aviso de estoque baixo</label>
+                          <input
+                            type="number"
+                            min="0"
+                            readOnly={!lowStockEditable}
+                            title={getColorFieldEditTitle(lowStockEditable)}
+                            className={getProtectedColorInputClassName(lowStockEditable)}
+                            placeholder="Opcional"
+                            value={color.lowStockAlertThreshold ?? ''}
+                            onDoubleClick={(event) => unlockColorField(event, image, color, index, 'lowStockAlertThreshold')}
+                            onBlur={() => lockColorField(image, color, index, 'lowStockAlertThreshold')}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            onChange={(e) => updateColorField(index, 'lowStockAlertThreshold', sanitizeStockInput(e.target.value))}
+                          />
+                          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                            Quando o estoque desta cor chegar nesse número ou abaixo, o site exibe o alerta acima do preço.
+                          </p>
+                        </div>
                       </div>
-                      <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                      <div className="flex h-full flex-col space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
                         <label className="text-xs font-bold text-gray-500 uppercase">SKU da cor</label>
                         <input
                           type="text"
@@ -2604,7 +2684,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                           Usa o `SKU` do produto + um código curto da cor. Se editar manualmente, o valor deixa de ser sincronizado automaticamente.
                         </p>
                       </div>
-                      <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                      <div className="flex h-full flex-col rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold uppercase text-gray-500">Integrações ERP</span>
                           <span className="text-[11px] text-gray-500 dark:text-gray-400">
@@ -4007,24 +4087,52 @@ const colorWithAlpha = (hexColor, alpha) => {
                                       />
                                   </div>
                                   <div className="space-y-2">
-                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">
-                                        {usesColorInventory ? 'Estoque Geral (ignorado quando houver cores)' : 'Estoque '}
-                                        {!usesColorInventory ? <span className="text-red-500">*</span> : null}
-                                      </label>
-                                      <input 
-                                          type="number" 
-                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none disabled:opacity-60 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                          value={formData.stock} 
-                                          onChange={e => setFormData({...formData, stock: sanitizeStockInput(e.target.value)})} 
-                                          onFocus={e => e.target.select()}
-                                          placeholder="0" 
-                                          disabled={usesColorInventory}
-                                      />
-                                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                                        {usesColorInventory
-                                          ? 'As compras vão usar o estoque configurado em cada opção de cor.'
-                                          : 'Use este campo para produtos sem variacao de cor.'}
-                                      </p>
+                                      <div className="grid grid-cols-2 items-end gap-3">
+                                        <div className="space-y-2">
+                                          <label className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                            Estoque
+                                          </label>
+                                          <input 
+                                            type="number"
+                                            readOnly={!editableProductFields.stock || usesColorInventory}
+                                            title={getProductFieldEditTitle(Boolean(editableProductFields.stock), usesColorInventory)}
+                                            className={getProtectedProductInputClassName(Boolean(editableProductFields.stock), usesColorInventory)}
+                                            value={formData.stock}
+                                            onChange={e => setFormData({...formData, stock: sanitizeStockInput(e.target.value)})}
+                                            onDoubleClick={(event) => unlockProductField(event, 'stock', usesColorInventory)}
+                                            onBlur={() => lockProductField('stock')}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                e.currentTarget.blur();
+                                              }
+                                            }}
+                                            placeholder="0"
+                                          />
+                                        </div>
+                                        <div className="space-y-2">
+                                          <label className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                            Estoque baixo
+                                          </label>
+                                          <input
+                                            type="number"
+                                            readOnly={!editableProductFields.low_stock_alert_threshold || usesColorInventory}
+                                            title={getProductFieldEditTitle(Boolean(editableProductFields.low_stock_alert_threshold), usesColorInventory)}
+                                            className={getProtectedProductInputClassName(Boolean(editableProductFields.low_stock_alert_threshold), usesColorInventory)}
+                                            value={formData.low_stock_alert_threshold}
+                                            onChange={e => setFormData({...formData, low_stock_alert_threshold: sanitizeStockInput(e.target.value)})}
+                                            onDoubleClick={(event) => unlockProductField(event, 'low_stock_alert_threshold', usesColorInventory)}
+                                            onBlur={() => lockProductField('low_stock_alert_threshold')}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                e.currentTarget.blur();
+                                              }
+                                            }}
+                                            placeholder="Opcional"
+                                          />
+                                        </div>
+                                      </div>
                                   </div>
                               </div>
 

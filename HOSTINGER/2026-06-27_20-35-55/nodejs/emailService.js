@@ -1,4 +1,4 @@
-﻿const nodemailer = require('nodemailer');
+const nodemailer = require('nodemailer');
 const db = require('./database');
 
 async function getEmailSettings() {
@@ -199,8 +199,77 @@ async function sendCampaignEmail(to, subject, content) {
   return info;
 }
 
+async function sendRestockAlertEmail(to, payload = {}) {
+  const settings = await getEmailSettings();
+
+  if (!settings || !settings.smtp_host) {
+    throw new Error('Configurações de e-mail transacional não encontradas.');
+  }
+
+  const transporter = createTransporter(settings, 'transactional');
+  const productName = String(payload.productName || 'Seu produto').trim();
+  const colorName = String(payload.colorName || '').trim();
+  const productUrl = String(payload.productUrl || '').trim();
+  const imageUrl = String(payload.imageUrl || '').trim();
+  const subject = colorName
+    ? `${productName} - ${colorName} voltou ao estoque`
+    : `${productName} voltou ao estoque`;
+  const formattedPrice = Number.isFinite(Number(payload.price))
+    ? Number(payload.price).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+    : '';
+
+  const htmlContent = `
+    <div style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto;">
+      <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
+        <h1 style="color: #5c3c92; margin: 0; font-size: 32px;">Bela Amori</h1>
+      </div>
+
+      <div style="padding: 32px 24px; background-color: #fff; border: 1px solid #e0e0e0; border-top: none;">
+        <h2 style="margin: 0 0 12px; color: #1f2937; font-size: 24px;">Avise-me quando chegar</h2>
+        <p style="margin: 0 0 24px; color: #4b5563; font-size: 15px; line-height: 1.6;">
+          O produto que você pediu para acompanhar está novamente disponível em estoque.
+        </p>
+
+        <div style="display: flex; gap: 16px; align-items: center; border: 1px solid #e5e7eb; border-radius: 16px; padding: 16px; background: #f9fafb;">
+          ${imageUrl ? `<img src="${imageUrl}" alt="" style="width: 72px; height: 72px; object-fit: contain; border-radius: 12px; background: #fff; border: 1px solid #e5e7eb;" />` : ''}
+          <div style="flex: 1; min-width: 0;">
+            <p style="margin: 0; font-size: 18px; font-weight: 700; color: #111827;">${productName}</p>
+            ${colorName ? `<p style="margin: 8px 0 0; font-size: 14px; color: #6b7280;">Opção: ${colorName}</p>` : ''}
+            ${formattedPrice ? `<p style="margin: 10px 0 0; font-size: 22px; font-weight: 700; color: #9d174d;">${formattedPrice}</p>` : ''}
+          </div>
+        </div>
+
+        ${productUrl ? `
+          <div style="margin-top: 28px; text-align: center;">
+            <a href="${productUrl}" style="display: inline-block; background: #9d174d; color: #fff; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-weight: 700;">
+              Ver produto agora
+            </a>
+          </div>
+        ` : ''}
+      </div>
+
+      <div style="background-color: #FFD700; padding: 20px; text-align: center; border-radius: 0 0 8px 8px;">
+        <h3 style="color: #5c3c92; margin: 0 0 10px 0;">Aqui a brincadeira não acaba!</h3>
+        <p style="font-size: 12px; color: #333; margin: 0;">
+          www.Bela Amori.com.br
+        </p>
+      </div>
+    </div>
+  `;
+
+  const info = await transporter.sendMail({
+    from: settings.email_from || settings.smtp_user,
+    to,
+    subject,
+    html: htmlContent
+  });
+
+  return info;
+}
+
 module.exports = {
   sendVerificationEmail,
   sendUpdateConfirmationEmail,
-  sendCampaignEmail
+  sendCampaignEmail,
+  sendRestockAlertEmail
 };

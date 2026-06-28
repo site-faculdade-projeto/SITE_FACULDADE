@@ -1,11 +1,11 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, Plus, Minus, ShoppingCart, Heart, Star, Check, 
   Truck, Shield, RotateCcw, ChevronLeft, ChevronRight, Box, Ruler, Info, PlayCircle,
-  Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, Sparkles, CreditCard as CreditCardIcon,
+  Home, Search, MessageCircle, MessageSquare, ThumbsUp, ThumbsDown, ArrowUp, Sparkles, Clock3, CreditCard as CreditCardIcon,
   Share2, Facebook, Instagram, Twitter, MessageCircle as WhatsAppIcon, Pin as PinterestIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -689,11 +689,37 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     return Number.isFinite(productStock) && productStock >= 0 ? productStock : 0;
   }, [productData.stock]);
 
+  const getLowStockAlertThreshold = React.useCallback((colorOption = null) => {
+    const normalizeThreshold = (value) => {
+      if (value === '' || value === null || value === undefined) return null;
+      const parsed = Number(value);
+      return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+    };
+
+    const colorThreshold = normalizeThreshold(
+      colorOption?.lowStockAlertThreshold ?? colorOption?.low_stock_alert_threshold
+    );
+    if (colorThreshold !== null) {
+      return colorThreshold;
+    }
+
+    return normalizeThreshold(
+      productData.lowStockAlertThreshold ?? productData.low_stock_alert_threshold
+    );
+  }, [productData.lowStockAlertThreshold, productData.low_stock_alert_threshold]);
+
   const selectedAvailableStock = getAvailableStock(selectedColor);
+  const selectedLowStockAlertThreshold = getLowStockAlertThreshold(selectedColor);
   const usesColorInventory = activeColors.length > 0;
   const canPurchaseCurrentSelection = usesColorInventory
     ? Boolean(selectedColor) && selectedAvailableStock > 0
     : selectedAvailableStock > 0;
+  const shouldShowLowStockAlert = (
+    selectedLowStockAlertThreshold !== null
+    && selectedLowStockAlertThreshold > 0
+    && selectedAvailableStock > 0
+    && selectedAvailableStock <= selectedLowStockAlertThreshold
+  );
   const isQuantityIncreaseBlockedByStock = canPurchaseCurrentSelection && quantity >= selectedAvailableStock;
 
   useEffect(() => {
@@ -1568,6 +1594,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-xl sticky top-24">
                   <div className="flex flex-col mb-6">
                     <div className="flex flex-col">
+                        {shouldShowLowStockAlert && (
+                          <div className="mb-3 inline-flex w-fit max-w-full items-center gap-2 rounded-md bg-[#f8dede] px-4 py-2.5 text-base font-semibold leading-none text-[#ef4444]">
+                            <Clock3 className="h-4 w-4 shrink-0 stroke-[2.2]" />
+                            <span>Corra, últimas unidades disponíveis!</span>
+                          </div>
+                        )}
                         {discount > 0 && (
                           <span className="text-sm text-gray-400 line-through">
                             {formatCurrency(basePrice)}
