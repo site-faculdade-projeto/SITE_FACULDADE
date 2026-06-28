@@ -6,6 +6,7 @@ const { body, validationResult } = require('express-validator');
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const { processPendingStockAlertsForProduct } = require('../services/stockAlertService');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
 const uploadsBase = path.resolve(uploadsRoot, 'products');
@@ -144,6 +145,78 @@ const serializeDescriptionStyle = (value) => {
   return normalized ? JSON.stringify(normalized) : null;
 };
 
+const normalizeNonNegativeInteger = (value, fallback = 0) => {
+  if (value === '' || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) return fallback;
+  return parsed;
+};
+
+const normalizeOptionalNonNegativeInteger = (value) => {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) return null;
+  return parsed;
+};
+
+const normalizeOptionalSku = (value) => {
+  if (value === null || value === undefined) return null;
+  const trimmed = String(value).trim();
+  return trimmed || null;
+};
+
+const normalizeOptionalRemoteProductId = (value) => {
+  if (value === '' || value === null || value === undefined) return null;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+};
+
+const normalizeSkuToken = (value) => {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+};
+
+const buildCompactColorSkuCode = (value) => {
+  const parts = normalizeSkuToken(value)
+    .split('-')
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (parts.length === 0) return '';
+  return parts.map((part) => part.slice(0, 3)).filter(Boolean).join('-');
+};
+
+const buildCompactColorSkuBase = (productSku, colorName) => {
+  const baseSku = normalizeSkuToken(productSku);
+  const colorCode = buildCompactColorSkuCode(colorName);
+  if (!baseSku || !colorCode) return '';
+  return `${baseSku}-${colorCode}`;
+};
+
+const generateUniqueColorSku = (baseSku, usedSkus) => {
+  if (!baseSku) return '';
+
+  let suffix = 2;
+  let candidate = baseSku;
+  while (usedSkus.has(candidate.toLowerCase())) {
+    candidate = `${baseSku}-${suffix}`;
+    suffix += 1;
+  }
+  usedSkus.add(candidate.toLowerCase());
+  return candidate;
+};
+
+const hasMeaningfulColors = (colors) => (
+  Array.isArray(colors) &&
+  colors.some((color) => String(color?.name || '').trim())
+);
+
 const ensureProductDisplaySupport = async () => {
   const displayColumns = [
     ['description_style', 'TEXT NULL'],
@@ -153,9 +226,15 @@ const ensureProductDisplaySupport = async () => {
     ['show_copy_image', 'BOOLEAN DEFAULT true'],
     ['color_display_svg_path', 'VARCHAR(255) NULL'],
     ['color_image_fit', "VARCHAR(20) DEFAULT 'cover'"],
-    ['card_color_swatch_size', 'INT DEFAULT 32']
+    ['card_color_swatch_size', 'INT DEFAULT 32'],
+    ['low_stock_alert_threshold', 'INT NULL DEFAULT NULL']
   ];
   const colorOptionDisplayColumns = [
+    ['stock', 'INT DEFAULT 0'],
+    ['sku', 'VARCHAR(50) NULL'],
+    ['low_stock_alert_threshold', 'INT NULL DEFAULT NULL'],
+    ['bling_product_id', 'BIGINT NULL'],
+    ['olist_product_id', 'BIGINT NULL'],
     ['display_shape', "VARCHAR(20) DEFAULT 'round'"],
     ['display_svg_path', 'VARCHAR(255) NULL'],
     ['image_fit', "VARCHAR(20) DEFAULT 'cover'"],
@@ -553,7 +632,32 @@ const productValidation = [
   body('name').notEmpty().withMessage('Nome é obrigatório'),
   body('price').isFloat({ min: 0 }).withMessage('Preço inválido'),
   body('category_id').isInt().withMessage('Categoria inválida'),
-  body('stock').isInt({ min: 0 }).withMessage('Estoque inválido')
+  body('stock').custom((value, { req }) => {
+    const colors = Array.isArray(req.body?.colors) ? req.body.colors : [];
+    const meaningfulColors = colors.filter((color) => String(color?.name || '').trim());
+
+    if (meaningfulColors.length > 0) {
+      const hasInvalidColorStock = meaningfulColors.some((color) => {
+        const parsed = Number(color?.stock);
+        return !Number.isInteger(parsed) || parsed < 0;
+      });
+
+      if (hasInvalidColorStock) {
+        throw new Error('Cada cor precisa ter um estoque válido.');
+      }
+
+      if (value === '' || value === null || value === undefined) {
+        return true;
+      }
+    }
+
+    const parsedStock = Number(value);
+    if (!Number.isInteger(parsedStock) || parsedStock < 0) {
+      throw new Error('Estoque inválido');
+    }
+
+    return true;
+  })
 ];
 
 // BULK UPDATE Category
@@ -613,6 +717,101 @@ router.put('/bulk/virtual-try-on', authenticateAdmin, async (req, res) => {
   } catch (error) {
     console.error('Erro ao atualizar provador virtual em massa:', error);
     res.status(500).json({ success: false, message: 'Erro ao atualizar produtos.' });
+  }
+});
+
+router.post('/colors/backfill-skus', authenticateAdmin, async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.body?.limit) || 1000, 1), 10000);
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+
+  try {
+    await ensureProductDisplaySupport();
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [existingSkuRows] = await connection.query(
+      `SELECT LOWER(TRIM(sku)) AS sku
+       FROM products
+       WHERE sku IS NOT NULL AND TRIM(sku) <> ''
+       UNION
+       SELECT LOWER(TRIM(sku)) AS sku
+       FROM product_color_options
+       WHERE sku IS NOT NULL AND TRIM(sku) <> ''`
+    );
+    const usedSkus = new Set(
+      existingSkuRows
+        .map((row) => String(row.sku || '').trim())
+        .filter(Boolean)
+    );
+
+    const [rows] = await connection.query(
+      `SELECT
+         pco.id,
+         pco.product_id,
+         pco.name,
+         p.sku AS product_sku,
+         p.name AS product_name
+       FROM product_color_options pco
+       INNER JOIN products p ON p.id = pco.product_id
+       WHERE (pco.sku IS NULL OR TRIM(pco.sku) = '')
+         AND pco.name IS NOT NULL
+         AND TRIM(pco.name) <> ''
+       ORDER BY pco.product_id DESC, pco.sort_order ASC, pco.id ASC
+       LIMIT ?`,
+      [limit]
+    );
+
+    const updated = [];
+    const skipped = [];
+
+    for (const row of rows) {
+      const baseSku = buildCompactColorSkuBase(row.product_sku, row.name);
+      if (!baseSku) {
+        skipped.push({
+          colorOptionId: Number(row.id),
+          productId: Number(row.product_id),
+          productName: row.product_name,
+          colorName: row.name,
+          reason: 'missing_product_sku_or_color_name'
+        });
+        continue;
+      }
+
+      const nextSku = generateUniqueColorSku(baseSku, usedSkus);
+      await connection.query(
+        'UPDATE product_color_options SET sku = ? WHERE id = ?',
+        [nextSku, row.id]
+      );
+
+      updated.push({
+        colorOptionId: Number(row.id),
+        productId: Number(row.product_id),
+        productName: row.product_name,
+        colorName: row.name,
+        sku: nextSku
+      });
+    }
+
+    await connection.commit();
+    return res.json({
+      success: true,
+      summary: {
+        analyzed: rows.length,
+        updated: updated.length,
+        skipped: skipped.length
+      },
+      updated: updated.slice(0, 50),
+      skipped: skipped.slice(0, 50)
+    });
+  } catch (error) {
+    if (transactionStarted) {
+      await connection.rollback();
+    }
+    console.error('Erro ao preencher SKUs de cores em lote:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao preencher SKUs de cores em lote.' });
+  } finally {
+    connection.release();
   }
 });
 
@@ -687,6 +886,11 @@ router.get('/', async (req, res) => {
           colorHex: color.color_hex || '',
           price: color.price ? parseFloat(color.price) : null,
           promotionalPrice: color.promotional_price ? parseFloat(color.promotional_price) : null,
+          stock: normalizeNonNegativeInteger(color.stock, 0),
+          lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(color.low_stock_alert_threshold),
+          sku: color.sku || '',
+          blingProductId: normalizeOptionalRemoteProductId(color.bling_product_id),
+          olistProductId: normalizeOptionalRemoteProductId(color.olist_product_id),
           imagePath: color.image_path || '',
           linkedImagePath: color.linked_image_path || '',
           thumbPath: color.thumb_path || '',
@@ -726,6 +930,7 @@ router.get('/', async (req, res) => {
       discount: (p.promotional_price && p.price > 0) ? Math.round(((p.price - p.promotional_price) / p.price) * 100) : 0,
       promotionalPrice: p.promotional_price ? parseFloat(p.promotional_price) : null,
       stock: p.stock,
+      lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(p.low_stock_alert_threshold),
       sku: p.sku,
       image: p.main_image || '',
       imageThumb: p.main_image_thumb || '',
@@ -1476,6 +1681,7 @@ router.get('/:id', async (req, res) => {
       discount: (product.promotional_price && product.price > 0) ? Math.round(((product.price - product.promotional_price) / product.price) * 100) : 0,
       promotionalPrice: product.promotional_price ? parseFloat(product.promotional_price) : null,
       stock: product.stock,
+      lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(product.low_stock_alert_threshold),
       sku: product.sku,
       description: product.description,
       descriptionStyle: parseDescriptionStyle(product.description_style),
@@ -1524,6 +1730,11 @@ router.get('/:id', async (req, res) => {
         colorHex: c.color_hex || '',
         price: c.price ? parseFloat(c.price) : null,
         promotionalPrice: c.promotional_price ? parseFloat(c.promotional_price) : null,
+        stock: normalizeNonNegativeInteger(c.stock, 0),
+        lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(c.low_stock_alert_threshold),
+        sku: c.sku || '',
+        blingProductId: normalizeOptionalRemoteProductId(c.bling_product_id),
+        olistProductId: normalizeOptionalRemoteProductId(c.olist_product_id),
         imagePath: c.image_path || '',
         linkedImagePath: c.linked_image_path || '',
         thumbPath: c.thumb_path || '',
@@ -1556,7 +1767,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image, duplicateSourceProductId, duplicateAssetPaths } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image, duplicateSourceProductId, duplicateAssetPaths } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
@@ -1565,6 +1776,9 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     await connection.beginTransaction();
     await ensureProductDisplaySupport();
     const supplierSupport = await hasSupplierSupport();
+    const usesColorInventory = hasMeaningfulColors(colors);
+    const normalizedProductStock = normalizeNonNegativeInteger(stock, 0);
+    const normalizedLowStockAlertThreshold = normalizeOptionalNonNegativeInteger(low_stock_alert_threshold);
 
     // Generate temporary SKU if not provided, to satisfy NOT NULL constraint if it exists
     // We will update it to BBM-{ID} after insertion
@@ -1575,14 +1789,14 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
     }
 
     const insertColumns = supplierSupport
-      ? 'category_id, brand_id, supplier_id, name, slug, description, description_style, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
-      : 'category_id, brand_id, name, slug, description, description_style, price, promotional_price, stock, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
+      ? 'category_id, brand_id, supplier_id, name, slug, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image'
+      : 'category_id, brand_id, name, slug, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image';
     const insertPlaceholders = supplierSupport
-      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
-      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
+      ? '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?'
+      : '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?';
     const insertValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
-      : [category_id, brand_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
+      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true]
+      : [category_id, brand_id || null, name, slug, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true];
 
     const [result] = await connection.query(
       `INSERT INTO products (${insertColumns}) VALUES (${insertPlaceholders})`,
@@ -1684,6 +1898,11 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         c.colorHex && c.colorHex.trim() !== '' ? c.colorHex : null,
         c.price !== undefined && c.price !== '' && c.price !== null ? parseFloat(c.price) : null,
         c.promotionalPrice !== undefined && c.promotionalPrice !== '' && c.promotionalPrice !== null ? parseFloat(c.promotionalPrice) : null,
+        normalizeNonNegativeInteger(c.stock, 0),
+        normalizeOptionalNonNegativeInteger(c.lowStockAlertThreshold ?? c.low_stock_alert_threshold),
+        normalizeOptionalSku(c.sku),
+        normalizeOptionalRemoteProductId(c.blingProductId ?? c.bling_product_id),
+        normalizeOptionalRemoteProductId(c.olistProductId ?? c.olist_product_id),
         c.imagePath || c.image_path || null,
         c.linkedImagePath || c.linked_image_path || null,
         c.thumbPath || c.thumb_path || null,
@@ -1701,7 +1920,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
         c.isActive !== undefined ? !!c.isActive : !!c.is_active
       ]);
       await connection.query(
-        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
+        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
         [colorValues]
       );
     }
@@ -1730,7 +1949,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, async (req, res) => {
-  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, description_style, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, copy_image_path, show_description, show_details, show_copy_image } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -1738,6 +1957,9 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     await connection.beginTransaction();
     await ensureProductDisplaySupport();
     const supplierSupport = await hasSupplierSupport();
+    const usesColorInventory = hasMeaningfulColors(colors);
+    const normalizedProductStock = normalizeNonNegativeInteger(stock, 0);
+    const normalizedLowStockAlertThreshold = normalizeOptionalNonNegativeInteger(low_stock_alert_threshold);
     const [existingImages] = await connection.query(
       'SELECT image_path, thumb_path FROM product_images WHERE product_id = ?',
       [productId]
@@ -1778,14 +2000,14 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
     // Update Product Info
     const updateSql = supplierSupport
       ? `UPDATE products 
-         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`
       : `UPDATE products 
-         SET category_id = ?, brand_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
+         SET category_id = ?, brand_id = ?, name = ?, description = ?, description_style = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, origin = ?, product_type = ?, shipping_category = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?
          WHERE id = ?`;
     const updateValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
-      : [category_id, brand_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, stock, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
+      ? [category_id, brand_id || null, supplier_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId]
+      : [category_id, brand_id || null, name, description, serializedDescriptionStyle, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, productId];
 
     await connection.query(updateSql, updateValues);
 
@@ -1841,6 +2063,11 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
           c.colorHex && c.colorHex.trim() !== '' ? c.colorHex : null,
           c.price !== undefined && c.price !== '' && c.price !== null ? parseFloat(c.price) : null,
           c.promotionalPrice !== undefined && c.promotionalPrice !== '' && c.promotionalPrice !== null ? parseFloat(c.promotionalPrice) : null,
+          normalizeNonNegativeInteger(c.stock, 0),
+          normalizeOptionalNonNegativeInteger(c.lowStockAlertThreshold ?? c.low_stock_alert_threshold),
+          normalizeOptionalSku(c.sku),
+          normalizeOptionalRemoteProductId(c.blingProductId ?? c.bling_product_id),
+          normalizeOptionalRemoteProductId(c.olistProductId ?? c.olist_product_id),
           c.imagePath || c.image_path || null,
           c.linkedImagePath || c.linked_image_path || null,
           c.thumbPath || c.thumb_path || null,
@@ -1858,7 +2085,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
           c.isActive !== undefined ? !!c.isActive : !!c.is_active
         ]);
         await connection.query(
-          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
+          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
           [colorValues]
         );
       }
@@ -1906,6 +2133,10 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
         }
       }
     }
+    processPendingStockAlertsForProduct(productId).catch((stockAlertError) => {
+      console.error('Erro ao processar avisos de reposição após atualização do produto:', stockAlertError);
+    });
+
     res.json({ success: true, message: 'Produto atualizado com sucesso!' });
 
   } catch (error) {

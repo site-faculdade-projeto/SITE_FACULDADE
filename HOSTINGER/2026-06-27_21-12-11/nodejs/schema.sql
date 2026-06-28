@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS products (
   price DECIMAL(10, 2) NOT NULL,
   promotional_price DECIMAL(10, 2),
   stock INT DEFAULT 0,
+  low_stock_alert_threshold INT NULL DEFAULT NULL,
   sku VARCHAR(50) UNIQUE,
   is_active BOOLEAN DEFAULT true,
   virtual_try_on_enabled BOOLEAN DEFAULT true,
@@ -126,6 +127,11 @@ CREATE TABLE IF NOT EXISTS product_color_options (
   color_hex VARCHAR(20) NULL,
   price DECIMAL(10, 2) NULL,
   promotional_price DECIMAL(10, 2) NULL,
+  stock INT DEFAULT 0,
+  low_stock_alert_threshold INT NULL DEFAULT NULL,
+  sku VARCHAR(50) NULL,
+  bling_product_id BIGINT NULL,
+  olist_product_id BIGINT NULL,
   image_path VARCHAR(255) NULL,
   linked_image_path VARCHAR(255) NULL,
   thumb_path VARCHAR(255) NULL,
@@ -272,6 +278,33 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS stock_alert_subscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  product_id INT NOT NULL,
+  product_color_option_id INT NULL,
+  color_signature VARCHAR(160) NOT NULL DEFAULT '',
+  product_name_snapshot VARCHAR(255) NOT NULL,
+  color_name_snapshot VARCHAR(120) NULL,
+  color_sku_snapshot VARCHAR(80) NULL,
+  product_image_snapshot VARCHAR(255) NULL,
+  product_price_snapshot DECIMAL(10, 2) NULL,
+  email VARCHAR(150) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  status ENUM('PENDING', 'NOTIFIED', 'CANCELED') NOT NULL DEFAULT 'PENDING',
+  notification_attempts INT NOT NULL DEFAULT 0,
+  source_ip VARCHAR(45) NULL,
+  user_agent VARCHAR(255) NULL,
+  notified_at TIMESTAMP NULL,
+  last_error TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_stock_alert_pending (email, product_id, color_signature, status),
+  KEY idx_stock_alert_product_status (product_id, status),
+  KEY idx_stock_alert_status_created (status, created_at),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY (product_color_option_id) REFERENCES product_color_options(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_logs (

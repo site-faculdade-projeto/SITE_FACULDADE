@@ -497,6 +497,8 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [isSectionsSidebarCollapsed, setIsSectionsSidebarCollapsed] = useState(false);
   const [editingColorStockRow, setEditingColorStockRow] = useState(null);
   const [editingColorStockValue, setEditingColorStockValue] = useState('');
+  const [editingColorLowStockRow, setEditingColorLowStockRow] = useState(null);
+  const [editingColorLowStockValue, setEditingColorLowStockValue] = useState('');
   const [selectionAccentColor, setSelectionAccentColor] = useState(() => {
     if (typeof window === 'undefined') return DEFAULT_SELECTION_ACCENT_COLOR;
     return normalizeHexColor(window.localStorage.getItem(PRODUCT_SELECTION_ACCENT_STORAGE_KEY));
@@ -549,7 +551,10 @@ const colorWithAlpha = (hexColor, alpha) => {
       id: color?.id || `draft-color-stock-${index}`,
       index,
       name: String(color?.name || '').trim(),
-      stock: color?.stock === '' || color?.stock === null || color?.stock === undefined ? 0 : color.stock
+      stock: color?.stock === '' || color?.stock === null || color?.stock === undefined ? 0 : color.stock,
+      lowStockAlertThreshold: color?.lowStockAlertThreshold === '' || color?.lowStockAlertThreshold === null || color?.lowStockAlertThreshold === undefined
+        ? ''
+        : color.lowStockAlertThreshold
     }));
   const currentSelectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(formData.supplier_id));
   const currentSelectedBrand = brands.find((brand) => String(brand.id) === String(formData.brand_id));
@@ -840,6 +845,8 @@ const colorWithAlpha = (hexColor, alpha) => {
     setIsSectionsSidebarCollapsed(false);
     setEditingColorStockRow(null);
     setEditingColorStockValue('');
+    setEditingColorLowStockRow(null);
+    setEditingColorLowStockValue('');
     setEditableColorFields({});
     setEditableProductFields({});
   };
@@ -887,6 +894,8 @@ const colorWithAlpha = (hexColor, alpha) => {
     setIsSectionsSidebarCollapsed(false);
     setEditingColorStockRow(null);
     setEditingColorStockValue('');
+    setEditingColorLowStockRow(null);
+    setEditingColorLowStockValue('');
     setEditableColorFields({});
     setEditableProductFields({});
     setActiveTab('general');
@@ -956,6 +965,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       setIsSectionsSidebarCollapsed(false);
       setEditingColorStockRow(null);
       setEditingColorStockValue('');
+      setEditingColorLowStockRow(null);
+      setEditingColorLowStockValue('');
       setEditableColorFields({});
       setEditableProductFields({});
       setBoxValue('');
@@ -1896,6 +1907,21 @@ const colorWithAlpha = (hexColor, alpha) => {
   const commitColorStockInlineEdit = (row) => {
     updateColorField(row.index, 'stock', sanitizeStockInput(editingColorStockValue));
     cancelColorStockInlineEdit();
+  };
+
+  const openColorLowStockInlineEdit = (row) => {
+    setEditingColorLowStockRow(row.id);
+    setEditingColorLowStockValue(String(row.lowStockAlertThreshold === '' || row.lowStockAlertThreshold === null || row.lowStockAlertThreshold === undefined ? '' : row.lowStockAlertThreshold));
+  };
+
+  const cancelColorLowStockInlineEdit = () => {
+    setEditingColorLowStockRow(null);
+    setEditingColorLowStockValue('');
+  };
+
+  const commitColorLowStockInlineEdit = (row) => {
+    updateColorField(row.index, 'lowStockAlertThreshold', sanitizeStockInput(editingColorLowStockValue));
+    cancelColorLowStockInlineEdit();
   };
 
   const removeColor = (index) => {
@@ -4211,9 +4237,10 @@ const colorWithAlpha = (hexColor, alpha) => {
 
                                 <div className={isColorStockTableExpanded ? 'block mt-4' : 'hidden'}>
                                     <div className="rounded-xl border border-gray-200 bg-white overflow-hidden dark:border-gray-800 dark:bg-gray-900">
-                                        <div className="grid grid-cols-[minmax(0,1fr)_148px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950">
+                                        <div className="grid grid-cols-[minmax(0,1fr)_148px_148px] gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-950">
                                             <span className="text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Nome da cor</span>
                                             <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Estoque</span>
+                                            <span className="text-center text-xs font-bold uppercase text-gray-500 dark:text-gray-400">Estoque baixo</span>
                                         </div>
 
                                         {colorStockTableRows.length > 0 ? (
@@ -4221,7 +4248,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 {colorStockTableRows.map((row) => (
                                                     <div
                                                         key={row.id}
-                                                        className="grid grid-cols-[minmax(0,1fr)_148px] gap-4 px-4 py-3 items-center"
+                                                        className="grid grid-cols-[minmax(0,1fr)_148px_148px] gap-4 px-4 py-3 items-center"
                                                     >
                                                         <span className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">
                                                             {row.name}
@@ -4254,6 +4281,36 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                 onDoubleClick={() => openColorStockInlineEdit(row)}
                                                             >
                                                                 {row.stock}
+                                                            </span>
+                                                        )}
+                                                        {editingColorLowStockRow === row.id ? (
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                value={editingColorLowStockValue}
+                                                                onChange={(e) => setEditingColorLowStockValue(sanitizeStockInput(e.target.value))}
+                                                                onBlur={() => commitColorLowStockInlineEdit(row)}
+                                                                onKeyDown={(e) => {
+                                                                  if (e.key === 'Enter') {
+                                                                    e.preventDefault();
+                                                                    commitColorLowStockInlineEdit(row);
+                                                                  }
+                                                                  if (e.key === 'Escape') {
+                                                                    e.preventDefault();
+                                                                    cancelColorLowStockInlineEdit();
+                                                                  }
+                                                                }}
+                                                                className="h-10 w-full rounded-lg border border-gray-200 px-3 text-center text-base font-bold outline-none focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/30 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                                                                autoFocus
+                                                            />
+                                                        ) : (
+                                                            <span
+                                                                className="block text-center text-xl font-extrabold leading-tight cursor-pointer select-none"
+                                                                style={selectionAccentStyles.accentText}
+                                                                title="Dê 2 cliques para editar o estoque baixo da cor."
+                                                                onDoubleClick={() => openColorLowStockInlineEdit(row)}
+                                                            >
+                                                                {row.lowStockAlertThreshold === '' ? '-' : row.lowStockAlertThreshold}
                                                             </span>
                                                         )}
                                                     </div>
