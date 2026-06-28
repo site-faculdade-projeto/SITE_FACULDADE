@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -37,6 +37,144 @@ const formatStockAlertPhoneInput = (value) => {
   if (digits.length <= 6) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
   if (digits.length <= 10) return `${digits.slice(0, 2)} ${digits.slice(2, 6)}-${digits.slice(6)}`;
   return `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`;
+};
+
+const createProductDetailContentSectionId = () => `section-${Math.random().toString(36).slice(2, 10)}`;
+
+const getDefaultProductDetailContentSections = ({ showDescription = true, showDetails = true, showCopyImage = true } = {}) => ([
+  {
+    id: 'builtin-specs',
+    type: 'specs',
+    title: 'Especificações Técnicas',
+    enabled: showDetails !== false,
+    locked: false,
+    sortOrder: 1,
+    content: ''
+  },
+  {
+    id: 'builtin-description',
+    type: 'description',
+    title: 'Descrição',
+    enabled: showDescription !== false,
+    locked: false,
+    sortOrder: 2,
+    content: ''
+  },
+  {
+    id: 'builtin-copy-image',
+    type: 'copy_image',
+    title: 'Imagem Copy',
+    enabled: showCopyImage !== false,
+    locked: false,
+    sortOrder: 3,
+    content: ''
+  }
+]);
+
+const normalizeProductDetailContentSections = (sections, { showDescription = true, showDetails = true, showCopyImage = true } = {}) => {
+  const defaults = getDefaultProductDetailContentSections({ showDescription, showDetails, showCopyImage });
+  const rawSections = Array.isArray(sections) ? sections.filter((section) => section && typeof section === 'object') : [];
+  const parseSortOrder = (value, fallback) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : fallback;
+  };
+  const normalizeSection = (section, fallback, index) => ({
+    id: String(section?.id || fallback.id || createProductDetailContentSectionId()),
+    type: fallback.type,
+    title: String(section?.title || fallback.title || '').trim() || fallback.title,
+    enabled: section?.enabled !== undefined ? !!section.enabled : fallback.enabled,
+    locked: section?.locked !== undefined ? !!section.locked : Boolean(fallback.locked),
+    sortOrder: parseSortOrder(section?.sortOrder, fallback.sortOrder ?? index + 1),
+    content: fallback.type === 'custom_text' ? String(section?.content || '') : ''
+  });
+
+  const specsSection = normalizeSection(
+    rawSections.find((section) => section.type === 'specs'),
+    defaults[0],
+    0
+  );
+  const descriptionSection = normalizeSection(
+    rawSections.find((section) => section.type === 'description'),
+    defaults[1],
+    1
+  );
+  const copyImageSection = normalizeSection(
+    rawSections.find((section) => section.type === 'copy_image'),
+    defaults[2],
+    2
+  );
+  const customSections = rawSections
+    .filter((section) => section.type === 'custom_text')
+    .map((section, index) => normalizeSection(section, {
+      id: createProductDetailContentSectionId(),
+      type: 'custom_text',
+      title: `Nova sessão ${index + 1}`,
+      enabled: true,
+      sortOrder: index + 4,
+      content: ''
+    }, index + 3));
+
+  return [specsSection, descriptionSection, copyImageSection, ...customSections]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((section, index) => ({
+      ...section,
+      sortOrder: index + 1
+    }));
+};
+
+const getRenderableProductDetailContentSections = ({
+  sections,
+  description,
+  specs,
+  copyImageUrl,
+  showDescription = true,
+  showDetails = true,
+  showCopyImage = true
+}) => {
+  const normalizedSections = normalizeProductDetailContentSections(sections, {
+    showDescription,
+    showDetails,
+    showCopyImage
+  });
+  const safeDescription = String(description || '').trim();
+  const safeCopyImageUrl = String(copyImageUrl || '').trim();
+  const meaningfulSpecs = Array.isArray(specs)
+    ? specs.filter((spec) => String(spec?.label || spec?.name || '').trim() && String(spec?.value || '').trim())
+    : [];
+
+  return normalizedSections
+    .map((section) => {
+      if (section.type === 'specs') {
+        return {
+          ...section,
+          renderType: 'specs',
+          renderContent: meaningfulSpecs,
+          hasRenderableContent: meaningfulSpecs.length > 0
+        };
+      }
+
+      if (section.type === 'copy_image') {
+        return {
+          ...section,
+          enabled: section.enabled && showCopyImage !== false,
+          renderType: 'copy_image',
+          renderContent: safeCopyImageUrl,
+          hasRenderableContent: Boolean(safeCopyImageUrl)
+        };
+      }
+
+      const textContent = section.type === 'description'
+        ? safeDescription
+        : String(section.content || '').trim();
+
+      return {
+        ...section,
+        renderType: 'text',
+        renderContent: textContent,
+        hasRenderableContent: Boolean(textContent)
+      };
+    })
+    .filter((section) => section.enabled && String(section.title || '').trim() && section.hasRenderableContent);
 };
 
 const BagPlusIcon = ({ className, style }) => (
@@ -116,6 +254,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const [isVirtualTryOnOpen, setIsVirtualTryOnOpen] = useState(false);
   const [isStockAlertModalOpen, setIsStockAlertModalOpen] = useState(false);
   const [stockAlertSubmitting, setStockAlertSubmitting] = useState(false);
+  const [expandedContentSectionId, setExpandedContentSectionId] = useState(null);
   const [stockAlertForm, setStockAlertForm] = useState({
     email: '',
     phone: ''
@@ -129,6 +268,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const colorsRailRef = React.useRef(null);
   const mediaRailRef = React.useRef(null);
   const mainMediaContainerRef = React.useRef(null);
+  const mainImageElementRef = React.useRef(null);
   const dragScrollStateRef = React.useRef({ container: null, startX: 0, scrollLeft: 0, moved: false });
   const suppressColorClickAfterDragRef = React.useRef(false);
   const [colorsRailUi, setColorsRailUi] = useState({
@@ -142,6 +282,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     canScrollDown: false
   });
   const [mainMediaHeight, setMainMediaHeight] = useState(0);
+  const [mainMediaNavInset, setMainMediaNavInset] = useState({ left: 0, right: 0 });
   const [showBackToTop, setShowBackToTop] = useState(false);
   const resolveImageUrl = resolveMediaUrl;
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
@@ -649,6 +790,60 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
       window.removeEventListener('resize', syncHeight);
     };
   }, [detailMediaSettings.heightPercent, detailMediaDesktopSpan, selectedImage, images.length, videos.length]);
+
+  useEffect(() => {
+    const container = mainMediaContainerRef.current;
+    const imageNode = mainImageElementRef.current;
+
+    const syncNavInset = () => {
+      const fallbackInset = 2;
+      if (!container || !imageNode || selectedImage >= images.length) {
+        setMainMediaNavInset((prev) => (
+          prev.left === fallbackInset && prev.right === fallbackInset
+            ? prev
+            : { left: fallbackInset, right: fallbackInset }
+        ));
+        return;
+      }
+
+      const containerRect = container.getBoundingClientRect();
+      const naturalWidth = Number(imageNode.naturalWidth) || 0;
+      const naturalHeight = Number(imageNode.naturalHeight) || 0;
+      if (containerRect.width <= 0 || containerRect.height <= 0 || naturalWidth <= 0 || naturalHeight <= 0) {
+        setMainMediaNavInset((prev) => (
+          prev.left === fallbackInset && prev.right === fallbackInset
+            ? prev
+            : { left: fallbackInset, right: fallbackInset }
+        ));
+        return;
+      }
+
+      const scale = Math.min(containerRect.width / naturalWidth, containerRect.height / naturalHeight);
+      const renderedWidth = naturalWidth * scale;
+      const horizontalInset = Math.max(fallbackInset, Math.round((containerRect.width - renderedWidth) / 2));
+      setMainMediaNavInset((prev) => (
+        prev.left === horizontalInset && prev.right === horizontalInset
+          ? prev
+          : { left: horizontalInset, right: horizontalInset }
+      ));
+    };
+
+    syncNavInset();
+    if (!container) return undefined;
+
+    const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+      ? new window.ResizeObserver(syncNavInset)
+      : null;
+    resizeObserver?.observe(container);
+    window.addEventListener('resize', syncNavInset);
+    imageNode?.addEventListener('load', syncNavInset);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncNavInset);
+      imageNode?.removeEventListener('load', syncNavInset);
+    };
+  }, [selectedImage, images]);
   const productDetailDescriptionStyle =
     productData.descriptionStyle ||
     productData.description_style ||
@@ -683,13 +878,6 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const showDescriptionSection = productData.showDescription !== false && productData.show_description !== false;
   const copyImageUrl = resolveImageUrl(productData.copyImage || productData.copy_image_path || '');
   const showCopyImageSection = Boolean(copyImageUrl) && productData.showCopyImage !== false && productData.show_copy_image !== false;
-  const infoSectionId = showDetailsSection
-    ? 'details'
-    : showDescriptionSection
-      ? 'description'
-      : showCopyImageSection
-        ? 'copy-image'
-        : null;
   const getSafeColor = (color) => (
     color && typeof color === 'object' ? color : {}
   );
@@ -1213,6 +1401,40 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
     return specsList;
   }, [productData.specs, productData.weight, productData.height, productData.width, productData.depth]);
+  const productContentSections = React.useMemo(() => getRenderableProductDetailContentSections({
+    sections: productData.contentSections || productData.content_sections,
+    description: productData.description,
+    specs: productSpecs,
+    copyImageUrl,
+    showDescription: showDescriptionSection,
+    showDetails: showDetailsSection,
+    showCopyImage: showCopyImageSection
+  }), [
+    productData.contentSections,
+    productData.content_sections,
+    productData.description,
+    productSpecs,
+    copyImageUrl,
+    showDescriptionSection,
+    showDetailsSection,
+    showCopyImageSection
+  ]);
+  const infoSectionId = productContentSections[0]
+    ? `product-content-section-${productContentSections[0].id}`
+    : null;
+
+  useEffect(() => {
+    if (productContentSections.length === 0) {
+      setExpandedContentSectionId(null);
+      return;
+    }
+
+    setExpandedContentSectionId((current) => (
+      productContentSections.some((section) => section.id === current)
+        ? current
+        : null
+    ));
+  }, [productContentSections]);
 
   const getDisplayCode = (sku, id) => {
     if (!sku) {
@@ -1273,13 +1495,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   };
 
   return (
-    <div className="bg-white rounded-3xl max-w-[1600px] mx-auto w-full my-4 flex flex-col relative">
+    <div className="bg-white rounded-3xl max-w-[1600px] mx-auto w-full mt-4 mb-0 flex flex-col relative">
       <script type="application/ld+json">
         {JSON.stringify(schemaData)}
       </script>
       <div className="flex-1">
         {/* Breadcrumbs */}
-        <nav className="px-6 pt-6 lg:px-10 flex items-center gap-2 text-[10px] lg:text-xs font-bold uppercase tracking-wider text-gray-400">
+        <nav className="flex min-h-[28px] items-center gap-2 px-6 py-1 lg:min-h-[32px] lg:px-10 lg:py-1.5 text-[10px] lg:text-xs font-bold uppercase tracking-wider text-gray-400">
           <button onClick={onClose} className="hover:text-theme-link transition-colors flex items-center gap-1">
             <Home className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">HOME</span>
@@ -1303,7 +1525,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
           <span className="text-gray-900 line-clamp-1">{productData.name}</span>
         </nav>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 p-6 lg:p-10">
+        <div className="grid grid-cols-1 gap-4 px-6 pt-4 pb-6 lg:grid-cols-12 lg:gap-6 lg:px-10 lg:pt-7 lg:pb-10">
               
               {/* Left Column: Images (Gallery + Main) - Spans 6 cols */}
               <div className={`${detailMediaColSpanClassMap[detailMediaDesktopSpan] || 'lg:col-span-8'} flex flex-col gap-4 self-start`}>
@@ -1532,6 +1754,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                             }}
                           >
                             <img
+                              ref={mainImageElementRef}
                               src={resolveImageUrl(images[selectedImage])}
                               alt={imageAlts[selectedImage] || product.name}
                               onError={() => setImageError(true)}
@@ -1562,7 +1785,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       )}
 
                       {(images.length + videos.length) > 1 && (
-                        <div className="absolute inset-x-4 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none z-20">
+                        <div
+                          className="absolute inset-y-0 z-20 flex items-center justify-between pointer-events-none"
+                          style={{
+                            left: `${mainMediaNavInset.left}px`,
+                            right: `${mainMediaNavInset.right}px`
+                          }}
+                        >
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1975,71 +2204,73 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
 
             {/* Bottom Sections (Vertical Layout) */}
             <div className="border-t border-gray-100 bg-gray-50/50">
-               
-               {/* 1. Mais Detalhes (Especificações) */}
-               {showDetailsSection && (
-               <div id="details" className="p-6 lg:p-10 border-b border-gray-200">
-                 <div className="flex items-center gap-3 mb-6">
-                   <Info className="text-icon" size={24} />
-                   <h3 className="font-bold text-xl text-gray-900">Mais Detalhes</h3>
-                 </div>
-                 
-                 <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-                   <table className="w-full text-sm text-left">
-                     <thead className="bg-gray-50 text-gray-500 font-medium">
-                       <tr>
-                         <th className="p-4 w-1/3">Propriedade</th>
-                         <th className="p-4">Especificação</th>
-                       </tr>
-                     </thead>
-                     <tbody className="divide-y divide-gray-100">
-                       {productSpecs.length > 0 ? (
-                         productSpecs.map((spec, i) => (
-                           <tr key={i} className="hover:bg-gray-50/50">
-                             <td className="p-4 font-bold text-gray-900">{spec.label || spec.name}</td>
-                             <td className="p-4 text-gray-700">{spec.value}</td>
-                           </tr>
-                         ))
-                       ) : (
-                         <tr>
-                           <td colSpan="2" className="p-8 text-center text-gray-400 italic">
-                             Especificações técnicas não disponíveis para este produto.
-                           </td>
-                         </tr>
-                       )}
-                     </tbody>
-                   </table>
-                 </div>
-               </div>
-               )}
+               {productContentSections.length > 0 && productContentSections.map((section) => {
+                 const isExpanded = !!section.locked || expandedContentSectionId === section.id;
 
-               {/* 2. Descrição */}
-               {showDescriptionSection && (
-               <div id="description" className="p-6 lg:p-10 border-b border-gray-200">
-                 <div className="flex items-center gap-3 mb-6">
-                   <Ruler className="text-icon" size={24} />
-                   <h3 className="font-bold text-xl text-gray-900">Descrição</h3>
-                 </div>
-                 <div className="max-w-none">
-                   <p className={detailDescriptionTextClass} style={detailDescriptionInlineStyle}>
-                     {productData.description || ''}
-                   </p>
-                 </div>
-               </div>
-               )}
+                 return (
+                   <div
+                     key={section.id}
+                     id={`product-content-section-${section.id}`}
+                     className="border-b border-gray-200 bg-white"
+                   >
+                     <button
+                       type="button"
+                       onClick={() => {
+                         if (section.locked) return;
+                         setExpandedContentSectionId((current) => (current === section.id ? null : section.id));
+                       }}
+                       className={`flex w-full items-center justify-between gap-4 px-6 py-5 text-left lg:px-10 ${section.locked ? 'cursor-default' : ''}`}
+                     >
+                       <div className="min-w-0">
+                         <h3 className="text-lg font-bold text-gray-900 lg:text-xl">{section.title}</h3>
+                       </div>
+                       {!section.locked ? (
+                         <ChevronDown className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                       ) : null}
+                     </button>
 
-               {showCopyImageSection && (
-               <div id="copy-image" className="p-6 lg:p-10 border-b border-gray-200 bg-white">
-                 <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
-                   <img
-                     src={copyImageUrl}
-                     alt={`${productData.name} - imagem copy`}
-                     className="w-full max-h-[960px] object-contain bg-white"
-                     loading="lazy"
-                   />
-                 </div>
-               </div>
-               )}
+                     {isExpanded ? (
+                       <div className="px-6 pb-6 lg:px-10 lg:pb-10">
+                        {section.renderType === 'specs' ? (
+                           <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                             <table className="w-full text-left text-sm">
+                               <thead className="bg-gray-50 text-gray-500 font-medium">
+                                 <tr>
+                                   <th className="p-4 w-1/3">Propriedade</th>
+                                   <th className="p-4">Especificação</th>
+                                 </tr>
+                               </thead>
+                               <tbody className="divide-y divide-gray-100">
+                                 {section.renderContent.map((spec, index) => (
+                                   <tr key={`${section.id}-spec-${index}`} className="hover:bg-gray-50/50">
+                                     <td className="p-4 font-bold text-gray-900">{spec.label || spec.name}</td>
+                                     <td className="p-4 text-gray-700">{spec.value}</td>
+                                   </tr>
+                                 ))}
+                               </tbody>
+                             </table>
+                           </div>
+                          ) : section.renderType === 'copy_image' ? (
+                           <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
+                             <img
+                               src={section.renderContent}
+                               alt={`${productData.name} - imagem copy`}
+                               className="w-full max-h-[960px] object-contain bg-white"
+                               loading="lazy"
+                             />
+                           </div>
+                          ) : (
+                           <div className="max-w-none">
+                             <p className={detailDescriptionTextClass} style={detailDescriptionInlineStyle}>
+                               {section.renderContent}
+                             </p>
+                           </div>
+                         )}
+                       </div>
+                     ) : null}
+                   </div>
+                 );
+               })}
 
                {/* 3. Sugestões para você */}
                {relatedProducts.length > 0 && (

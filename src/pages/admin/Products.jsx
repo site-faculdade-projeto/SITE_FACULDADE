@@ -22,6 +22,159 @@ const clampPercentValue = (value) => {
 
 const clampColorTextureOpacity = (value) => clampPercentValue(value);
 const clampColorTextureIntensity = (value) => clampPercentValue(value);
+const createProductContentSectionId = () => `section-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const getDefaultProductContentSections = ({ showDescription = true, showDetails = true, showCopyImage = true } = {}) => ([
+  {
+    id: 'builtin-specs',
+    type: 'specs',
+    title: 'Especificações Técnicas',
+    enabled: showDetails !== false,
+    locked: false,
+    sortOrder: 1,
+    content: ''
+  },
+  {
+    id: 'builtin-description',
+    type: 'description',
+    title: 'Descrição',
+    enabled: showDescription !== false,
+    locked: false,
+    sortOrder: 2,
+    content: ''
+  },
+  {
+    id: 'builtin-copy-image',
+    type: 'copy_image',
+    title: 'Imagem Copy',
+    enabled: showCopyImage !== false,
+    locked: false,
+    sortOrder: 3,
+    content: ''
+  }
+]);
+const normalizeProductContentSections = (sections, { showDescription = true, showDetails = true, showCopyImage = true } = {}) => {
+  const defaults = getDefaultProductContentSections({ showDescription, showDetails, showCopyImage });
+  const rawSections = Array.isArray(sections) ? sections.filter((section) => section && typeof section === 'object') : [];
+  const parseSortOrder = (value, fallback) => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && numeric > 0 ? Math.round(numeric) : fallback;
+  };
+  const normalizeSection = (section, fallback, index) => ({
+    id: String(section?.id || fallback.id || createProductContentSectionId()),
+    type: fallback.type,
+    title: String(section?.title || fallback.title || '').trim() || fallback.title,
+    enabled: section?.enabled !== undefined ? !!section.enabled : fallback.enabled,
+    locked: section?.locked !== undefined ? !!section.locked : Boolean(fallback.locked),
+    sortOrder: parseSortOrder(section?.sortOrder, fallback.sortOrder ?? index + 1),
+    content: fallback.type === 'custom_text' ? String(section?.content || '') : ''
+  });
+  const specsSection = normalizeSection(
+    rawSections.find((section) => section.type === 'specs'),
+    defaults[0],
+    0
+  );
+  const descriptionSection = normalizeSection(
+    rawSections.find((section) => section.type === 'description'),
+    defaults[1],
+    1
+  );
+  const copyImageSection = normalizeSection(
+    rawSections.find((section) => section.type === 'copy_image'),
+    defaults[2],
+    2
+  );
+  const customSections = rawSections
+    .filter((section) => section.type === 'custom_text')
+    .map((section, index) => normalizeSection(section, {
+      id: createProductContentSectionId(),
+      type: 'custom_text',
+      title: `Nova sessão ${index + 1}`,
+      enabled: true,
+      sortOrder: index + 4,
+      content: ''
+    }, index + 3));
+
+  return [specsSection, descriptionSection, copyImageSection, ...customSections]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((section, index) => ({
+      ...section,
+      sortOrder: index + 1
+    }));
+};
+
+const moveProductContentSectionToOrder = (sections, sectionId, targetOrder) => {
+  const currentSections = Array.isArray(sections) ? [...sections] : [];
+  const currentIndex = currentSections.findIndex((section) => section.id === sectionId);
+  if (currentIndex === -1) return currentSections;
+
+  const boundedTargetIndex = Math.max(0, Math.min(currentSections.length - 1, Number(targetOrder) - 1));
+  const [movedSection] = currentSections.splice(currentIndex, 1);
+  currentSections.splice(boundedTargetIndex, 0, movedSection);
+
+  return currentSections.map((section, index) => ({
+    ...section,
+    sortOrder: index + 1
+  }));
+};
+
+const getMeaningfulProductSpecs = (specs) => (
+  Array.isArray(specs)
+    ? specs.filter((spec) => String(spec?.label || '').trim() && String(spec?.value || '').trim())
+    : []
+);
+
+const getRenderableProductContentSections = ({
+  sections,
+  description,
+  specs,
+  copyImagePath,
+  showDescription = true,
+  showDetails = true,
+  showCopyImage = true
+}) => {
+  const normalizedSections = normalizeProductContentSections(sections, {
+    showDescription,
+    showDetails,
+    showCopyImage
+  });
+  const safeDescription = String(description || '').trim();
+  const meaningfulSpecs = getMeaningfulProductSpecs(specs);
+  const safeCopyImagePath = String(copyImagePath || '').trim();
+
+  return normalizedSections
+    .map((section) => {
+      if (section.type === 'specs') {
+        return {
+          ...section,
+          previewType: 'specs',
+          previewContent: meaningfulSpecs,
+          hasRenderableContent: meaningfulSpecs.length > 0
+        };
+      }
+
+      if (section.type === 'copy_image') {
+        return {
+          ...section,
+          enabled: section.enabled && showCopyImage !== false,
+          previewType: 'copy_image',
+          previewContent: safeCopyImagePath,
+          hasRenderableContent: Boolean(safeCopyImagePath)
+        };
+      }
+
+      const textContent = section.type === 'description'
+        ? safeDescription
+        : String(section.content || '').trim();
+
+      return {
+        ...section,
+        previewType: 'text',
+        previewContent: textContent,
+        hasRenderableContent: Boolean(textContent)
+      };
+    })
+    .filter((section) => section.enabled && String(section.title || '').trim() && section.hasRenderableContent);
+};
 
 const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor percentual' }) => {
   const sliderRef = useRef(null);
@@ -494,6 +647,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [isColorStockTableExpanded, setIsColorStockTableExpanded] = useState(false);
   const [isSupplierSectionExpanded, setIsSupplierSectionExpanded] = useState(false);
   const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
+  const [expandedContentSectionEditors, setExpandedContentSectionEditors] = useState({});
   const [isSectionsSidebarCollapsed, setIsSectionsSidebarCollapsed] = useState(false);
   const [editingColorStockRow, setEditingColorStockRow] = useState(null);
   const [editingColorStockValue, setEditingColorStockValue] = useState('');
@@ -525,6 +679,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     color_display_svg_path: '',
     color_image_fit: 'cover',
     specs: [{ label: '', value: '' }],
+    content_sections: getDefaultProductContentSections(),
     weight: '',
     width: '',
     height: '',
@@ -578,6 +733,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   };
   const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('40');
   const [productDescriptionFontSizeDraft, setProductDescriptionFontSizeDraft] = useState('18');
+  const [contentSectionsPreviewOpenId, setContentSectionsPreviewOpenId] = useState(null);
   const [duplicateSourceProductId, setDuplicateSourceProductId] = useState(null);
   const [duplicateAssetPaths, setDuplicateAssetPaths] = useState([]);
 
@@ -640,10 +796,50 @@ const colorWithAlpha = (hexColor, alpha) => {
     whiteSpace: 'pre-wrap'
   };
   const productDescriptionPreviewClass = productDescriptionTextStyle.uppercase ? 'uppercase' : '';
+  const editableContentSections = React.useMemo(() => normalizeProductContentSections(formData.content_sections, {
+    showDescription: formData.show_description,
+    showDetails: formData.show_details,
+    showCopyImage: formData.show_copy_image
+  }), [
+    formData.content_sections,
+    formData.show_description,
+    formData.show_details,
+    formData.show_copy_image
+  ]);
+  const previewContentSections = React.useMemo(() => getRenderableProductContentSections({
+    sections: formData.content_sections,
+    description: formData.description,
+    specs: formData.specs,
+    copyImagePath: formData.copy_image_path,
+    showDescription: formData.show_description,
+    showDetails: formData.show_details,
+    showCopyImage: formData.show_copy_image
+  }), [
+    formData.content_sections,
+    formData.description,
+    formData.specs,
+    formData.copy_image_path,
+    formData.show_description,
+    formData.show_details,
+    formData.show_copy_image
+  ]);
 
   useEffect(() => {
     setProductDescriptionFontSizeDraft(String(productDescriptionTextStyle.fontSize));
   }, [productDescriptionTextStyle.fontSize]);
+
+  useEffect(() => {
+    if (previewContentSections.length === 0) {
+      setContentSectionsPreviewOpenId(null);
+      return;
+    }
+
+    setContentSectionsPreviewOpenId((current) => (
+      previewContentSections.some((section) => section.id === current)
+        ? current
+        : null
+    ));
+  }, [previewContentSections]);
 
   const updateProductDescriptionStyle = (updates) => {
     setFormData((prev) => {
@@ -840,6 +1036,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setDuplicateAssetPaths([]);
     setExpandedImageIndex(null);
     setExpandedColorSections({});
+    setExpandedContentSectionEditors({});
     setIsColorStockTableExpanded(false);
     setIsSupplierSectionExpanded(false);
     setIsBrandSectionExpanded(false);
@@ -868,7 +1065,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setBoxQuantity('');
     const emptyData = {
       name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-        stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }],
+        stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
         weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
         supplier_price: '',
         box_value: '',
@@ -960,6 +1157,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setDuplicateAssetPaths([]);
       setExpandedImageIndex(null);
       setExpandedColorSections({});
+      setExpandedContentSectionEditors({});
       setIsColorStockTableExpanded(false);
       setIsSupplierSectionExpanded(false);
       setIsBrandSectionExpanded(false);
@@ -999,6 +1197,11 @@ const colorWithAlpha = (hexColor, alpha) => {
         colors: normalizeColors(product.colors || [], normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : []))),
         card_color_swatch_size: clampCardColorSwatchSize(product.cardColorSwatchSize || product.card_color_swatch_size || 40),
         specs: parsedInitialSpecs,
+        content_sections: normalizeProductContentSections(product.contentSections || product.content_sections, {
+          showDescription: product.showDescription !== undefined ? !!product.showDescription : true,
+          showDetails: product.showDetails !== undefined ? !!product.showDetails : true,
+          showCopyImage: product.showCopyImage !== undefined ? !!product.showCopyImage : true
+        }),
       weight: product.weight || '',
       width: product.width || '',
       height: product.height || '',
@@ -1096,6 +1299,11 @@ const colorWithAlpha = (hexColor, alpha) => {
           show_details: freshData.showDetails !== undefined ? !!freshData.showDetails : (product.showDetails !== undefined ? !!product.showDetails : true),
           show_copy_image: freshData.showCopyImage !== undefined ? !!freshData.showCopyImage : (product.showCopyImage !== undefined ? !!product.showCopyImage : true),
           specs: parsedSpecs,
+          content_sections: normalizeProductContentSections(freshData.contentSections || freshData.content_sections || product.contentSections || product.content_sections, {
+            showDescription: freshData.showDescription !== undefined ? !!freshData.showDescription : (product.showDescription !== undefined ? !!product.showDescription : true),
+            showDetails: freshData.showDetails !== undefined ? !!freshData.showDetails : (product.showDetails !== undefined ? !!product.showDetails : true),
+            showCopyImage: freshData.showCopyImage !== undefined ? !!freshData.showCopyImage : (product.showCopyImage !== undefined ? !!product.showCopyImage : true)
+          }),
           weight: freshData.weight || product.weight || '',
         width: freshData.width || product.width || '',
         height: freshData.height || product.height || '',
@@ -1153,6 +1361,11 @@ const colorWithAlpha = (hexColor, alpha) => {
           olistProductId: ''
         })),
         specs: formData.specs.map(spec => ({ ...spec })),
+        content_sections: normalizeProductContentSections(formData.content_sections, {
+          showDescription: formData.show_description,
+          showDetails: formData.show_details,
+          showCopyImage: formData.show_copy_image
+        }).map((section) => ({ ...section })),
     };
     
     // Reset editing state so it's treated as a NEW product
@@ -1265,7 +1478,20 @@ const colorWithAlpha = (hexColor, alpha) => {
             textureIntensity: clampColorTextureIntensity(c.textureIntensity ?? c.texture_intensity ?? 100),
           };
         }),
-        specs: formData.specs.filter(s => s.label && s.value), // Clean empty specs
+        specs: getMeaningfulProductSpecs(formData.specs),
+        content_sections: normalizeProductContentSections(formData.content_sections, {
+          showDescription: formData.show_description,
+          showDetails: formData.show_details,
+          showCopyImage: formData.show_copy_image
+        }).map((section, index) => ({
+          id: String(section.id || createProductContentSectionId()),
+          type: section.type,
+          title: String(section.title || '').trim() || (section.type === 'specs' ? 'Especificações Técnicas' : section.type === 'description' ? 'Descrição' : section.type === 'copy_image' ? 'Imagem Copy' : `Nova sessão ${index + 1}`),
+          enabled: !!section.enabled,
+          locked: !!section.locked,
+          sortOrder: index + 1,
+          content: section.type === 'custom_text' ? String(section.content || '') : ''
+        })),
         weight: formData.weight ? parseFloat(formData.weight) : null,
         width: formData.width ? parseFloat(formData.width) : null,
         height: formData.height ? parseFloat(formData.height) : null,
@@ -1304,7 +1530,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         setDuplicateAssetPaths([]);
         const emptyData = {
           name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-          stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }],
+          stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
           color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
@@ -2973,6 +3199,131 @@ const colorWithAlpha = (hexColor, alpha) => {
     setFormData({ ...formData, specs: newSpecs });
   };
 
+  const syncProductContentSectionsState = (sections, nextVisibility = {}) => {
+    const showDescription = nextVisibility.show_description ?? formData.show_description;
+    const showDetails = nextVisibility.show_details ?? formData.show_details;
+    const showCopyImage = nextVisibility.show_copy_image ?? formData.show_copy_image;
+    return normalizeProductContentSections(sections, {
+      showDescription,
+      showDetails,
+      showCopyImage
+    });
+  };
+
+  const setProductContentSections = (updater, nextVisibility = {}) => {
+    setFormData((prev) => {
+      const previousSections = syncProductContentSectionsState(prev.content_sections, {
+        show_description: prev.show_description,
+        show_details: prev.show_details,
+        show_copy_image: prev.show_copy_image
+      });
+      const nextSections = typeof updater === 'function' ? updater(previousSections) : updater;
+      const showDescription = nextVisibility.show_description ?? prev.show_description;
+      const showDetails = nextVisibility.show_details ?? prev.show_details;
+      const showCopyImage = nextVisibility.show_copy_image ?? prev.show_copy_image;
+
+      return {
+        ...prev,
+        show_description: showDescription,
+        show_details: showDetails,
+        show_copy_image: showCopyImage,
+        content_sections: normalizeProductContentSections(nextSections, {
+          showDescription,
+          showDetails,
+          showCopyImage
+        })
+      };
+    });
+  };
+
+  const toggleContentSectionEditor = (sectionId) => {
+    setExpandedContentSectionEditors((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId]
+    }));
+  };
+
+  const handleContentSectionTitleChange = (sectionId, value) => {
+    setProductContentSections((sections) => (
+      sections.map((section) => (
+        section.id === sectionId
+          ? { ...section, title: value }
+          : section
+      ))
+    ));
+  };
+
+  const handleContentSectionContentChange = (sectionId, value) => {
+    setProductContentSections((sections) => (
+      sections.map((section) => (
+        section.id === sectionId && section.type === 'custom_text'
+          ? { ...section, content: value }
+          : section
+      ))
+    ));
+  };
+
+  const handleContentSectionEnabledChange = (sectionId, enabled) => {
+    const normalizedSections = syncProductContentSectionsState(formData.content_sections);
+    const targetSection = normalizedSections.find((section) => section.id === sectionId);
+    if (!targetSection) return;
+
+    const nextVisibility = {};
+    if (targetSection.type === 'description') nextVisibility.show_description = enabled;
+    if (targetSection.type === 'specs') nextVisibility.show_details = enabled;
+    if (targetSection.type === 'copy_image') nextVisibility.show_copy_image = enabled;
+
+    setProductContentSections((sections) => (
+      sections.map((section) => (
+        section.id === sectionId
+          ? { ...section, enabled }
+          : section
+      ))
+    ), nextVisibility);
+  };
+
+  const handleContentSectionLockedChange = (sectionId, locked) => {
+    setProductContentSections((sections) => (
+      sections.map((section) => (
+        section.id === sectionId
+          ? { ...section, locked }
+          : section
+      ))
+    ));
+  };
+
+  const handleContentSectionOrderChange = (sectionId, targetOrder) => {
+    setProductContentSections((sections) => moveProductContentSectionToOrder(sections, sectionId, targetOrder));
+  };
+
+  const handleAddCustomContentSection = () => {
+    const newSectionId = createProductContentSectionId();
+    setProductContentSections((sections) => ([
+      ...sections,
+      {
+        id: newSectionId,
+        type: 'custom_text',
+        title: `Nova sessão ${sections.filter((section) => section.type === 'custom_text').length + 1}`,
+        enabled: true,
+        locked: false,
+        sortOrder: sections.length + 1,
+        content: ''
+      }
+    ]));
+    setExpandedContentSectionEditors((prev) => ({ ...prev, [newSectionId]: true }));
+    setContentSectionsPreviewOpenId(newSectionId);
+  };
+
+  const handleRemoveCustomContentSection = (sectionId) => {
+    setProductContentSections((sections) => sections.filter((section) => section.id !== sectionId));
+    setExpandedContentSectionEditors((prev) => {
+      const nextState = { ...prev };
+      delete nextState[sectionId];
+      return nextState;
+    });
+    setContentSectionsPreviewOpenId((current) => (current === sectionId ? null : current));
+  };
+
   const handleConfirmDeleteProduct = async () => {
     if (!editingProduct) return;
     try {
@@ -3932,16 +4283,6 @@ const colorWithAlpha = (hexColor, alpha) => {
                             <FileText className={`w-5 h-5 shrink-0 ${activeTab === 'details' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
                             <span className={`${activeTab === 'details' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
                               Detalhes & Descrição
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('copy-image')}
-                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'copy-image' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
-                        >
-                            <FileImage className={`w-5 h-5 shrink-0 ${activeTab === 'copy-image' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
-                            <span className={`${activeTab === 'copy-image' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
-                              Imagem Copy
                             </span>
                         </button>
                         <button 
@@ -5285,88 +5626,279 @@ const colorWithAlpha = (hexColor, alpha) => {
                             {/* Tab: Details */}
                         <div className={activeTab === 'details' ? 'block space-y-8' : 'hidden'}>
                              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
-                                <div className="mb-4">
-                                  <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Exibição no site</h3>
-                                  <p className="text-sm text-gray-600 dark:text-gray-400">Escolha quais blocos deste produto aparecem na página pública.</p>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                  <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950">
-                                    <input
-                                      type="checkbox"
-                                      className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
-                                      checked={!!formData.show_details}
-                                      onChange={(e) => setFormData({ ...formData, show_details: e.target.checked })}
-                                    />
-                                    <span>
-                                      <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Mais detalhes</span>
-                                      <span className="block text-xs text-gray-500 dark:text-gray-400">Exibe a tabela de especificações na página do produto.</span>
-                                    </span>
-                                  </label>
-                                  <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950">
-                                    <input
-                                      type="checkbox"
-                                      className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
-                                      checked={!!formData.show_description}
-                                      onChange={(e) => setFormData({ ...formData, show_description: e.target.checked })}
-                                    />
-                                    <span>
-                                      <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Descrição</span>
-                                      <span className="block text-xs text-gray-500 dark:text-gray-400">Exibe o bloco de descrição detalhada do produto.</span>
-                                    </span>
-                                  </label>
-                                  <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950">
-                                    <input
-                                      type="checkbox"
-                                      className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
-                                      checked={!!formData.show_copy_image}
-                                      onChange={(e) => setFormData({ ...formData, show_copy_image: e.target.checked })}
-                                    />
-                                    <span>
-                                      <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Imagem Copy</span>
-                                      <span className="block text-xs text-gray-500 dark:text-gray-400">Exibe a imagem copy logo abaixo da descrição.</span>
-                                    </span>
-                                  </label>
-                                </div>
-                             </div>
-                             {/* Specs */}
-                             <div className="space-y-4">
-                                <div className="flex justify-between items-center">
-                                  <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Especificações Técnicas</label>
-                                  <Button type="button" size="sm" variant="outline" onClick={addSpec}>
-                                    <Plus className="w-4 h-4 mr-2" /> Adicionar
-                                  </Button>
-                                </div>
-                                <div className="space-y-2 bg-gray-50 p-4 rounded-xl border dark:bg-gray-950 dark:border-gray-800">
-                                    {formData.specs && formData.specs.map((spec, index) => (
-                                        <div key={index} className="flex gap-2">
-                                            <input type="text" placeholder="Nome (ex: Peso)" className="flex-1 border rounded-lg p-2 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                                value={spec.label} onChange={(e) => updateSpec(index, 'label', e.target.value)} />
-                                            <input type="text" placeholder="Valor (ex: 0,5 kg)" className="flex-1 border rounded-lg p-2 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                                value={spec.value} onChange={(e) => updateSpec(index, 'value', e.target.value)} />
-                                            <button type="button" onClick={() => removeSpec(index)} className="p-2 bg-red-100 text-red-600 rounded hover:bg-red-200 transition-colors dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50">
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    ))}
-                                    {(!formData.specs || formData.specs.length === 0) && <p className="text-sm text-gray-400 dark:text-gray-500 italic text-center">Nenhuma especificação.</p>}
+                                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                                  <div className="max-w-2xl">
+                                    <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Sessões retráteis do produto</h3>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3">
+                                    <Button type="button" onClick={handleAddCustomContentSection}>
+                                      <Plus className="w-4 h-4 mr-2" /> Adicionar Sessão
+                                    </Button>
+                                  </div>
                                 </div>
                              </div>
 
-                             {/* Description */}
-                             <div className="space-y-2">
-                               <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Descrição Detalhada</label>
-                               <div className="w-full border rounded-lg p-3 h-48 focus-within:ring-2 focus-within:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 flex flex-col overflow-hidden relative" onClick={() => document.getElementById('product-desc-input').focus()}>
-                                   <strong className="text-gray-900 dark:text-gray-100 select-none block mb-1">
-                                        {formData.name || 'Nome do Produto'}
-                                    </strong>
-                                    <textarea
-                                        id="product-desc-input"
-                                        className="w-full flex-1 outline-none resize-none text-gray-600 dark:text-gray-300 bg-transparent p-0 whitespace-pre-wrap"
-                                        value={formData.description || ''}
-                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                                        placeholder="Descreva o produto com detalhes..."
-                                    />
-                                 </div>
+                             <div className="space-y-4">
+                               {editableContentSections.map((section) => {
+                                 const isEditorExpanded = expandedContentSectionEditors[section.id] === true;
+                                const sectionTypeLabel = section.type === 'specs'
+                                  ? 'Sessão padrão: Especificações'
+                                  : section.type === 'description'
+                                    ? 'Sessão padrão: Descrição'
+                                    : section.type === 'copy_image'
+                                      ? 'Sessão padrão: Imagem Copy'
+                                      : 'Sessão personalizada';
+
+                                 return (
+                                   <div key={section.id} className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                                     <div className="flex flex-col gap-4 border-b border-gray-200 bg-gray-50/80 p-4 dark:border-gray-800 dark:bg-gray-900/70 lg:flex-row lg:items-center lg:justify-between">
+                                       <button
+                                         type="button"
+                                         onClick={() => toggleContentSectionEditor(section.id)}
+                                         className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                                       >
+                                         <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-200 bg-white text-indigo-600 dark:border-indigo-900/60 dark:bg-gray-950 dark:text-indigo-300">
+                                           {section.type === 'specs' ? <Layers className="h-4 w-4" /> : section.type === 'copy_image' ? <FileImage className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                                         </div>
+                                         <div className="min-w-0 flex-1">
+                                           <p className="truncate text-sm font-bold text-gray-900 dark:text-gray-100">{section.title || 'Sem título'}</p>
+                                           <p className="text-xs text-gray-500 dark:text-gray-400">{sectionTypeLabel}</p>
+                                         </div>
+                                         <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-gray-400 transition-transform ${isEditorExpanded ? 'rotate-180' : ''}`} />
+                                       </button>
+
+                                       <div className="flex flex-wrap items-center gap-3">
+                                         <label className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
+                                           <input
+                                             type="checkbox"
+                                             checked={!!section.enabled}
+                                             onChange={(e) => handleContentSectionEnabledChange(section.id, e.target.checked)}
+                                             className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                           />
+                                           Exibir no site
+                                         </label>
+                                         <label className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
+                                           <input
+                                             type="checkbox"
+                                             checked={!!section.locked}
+                                             onChange={(e) => handleContentSectionLockedChange(section.id, e.target.checked)}
+                                             className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                           />
+                                           Travado
+                                         </label>
+                                         <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-950">
+                                           <label className="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Sequência</label>
+                                           <select
+                                             value={section.sortOrder}
+                                             onChange={(e) => handleContentSectionOrderChange(section.id, Number(e.target.value))}
+                                             className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-bold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                           >
+                                             {editableContentSections.map((_, position) => (
+                                               <option key={`${section.id}-order-${position + 1}`} value={position + 1}>
+                                                 {position + 1}
+                                               </option>
+                                             ))}
+                                           </select>
+                                         </div>
+                                         {section.type === 'custom_text' ? (
+                                           <button
+                                             type="button"
+                                             onClick={() => handleRemoveCustomContentSection(section.id)}
+                                             className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 transition-colors hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/50"
+                                             title="Remover sessão"
+                                           >
+                                             <Trash2 className="h-4 w-4" />
+                                           </button>
+                                         ) : null}
+                                       </div>
+                                     </div>
+
+                                     {isEditorExpanded ? (
+                                       <div className="space-y-5 p-5">
+                                         <div className="space-y-2">
+                                           <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Título da sessão</label>
+                                           <input
+                                             type="text"
+                                             value={section.title || ''}
+                                             onChange={(e) => handleContentSectionTitleChange(section.id, e.target.value)}
+                                             placeholder="Título visível na aba retrátil"
+                                             className="w-full rounded-lg border p-2.5 text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100"
+                                           />
+                                         </div>
+
+                                         {section.type === 'specs' ? (
+                                           <div className="space-y-4">
+                                             <div className="flex justify-between items-center">
+                                               <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Especificações Técnicas</label>
+                                               <Button type="button" size="sm" variant="outline" onClick={addSpec}>
+                                                 <Plus className="w-4 h-4 mr-2" /> Adicionar
+                                               </Button>
+                                             </div>
+                                             <div className="space-y-2 rounded-xl border bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-950">
+                                               {formData.specs && formData.specs.map((spec, index) => (
+                                                 <div key={`${section.id}-spec-${index}`} className="flex gap-2">
+                                                   <input
+                                                     type="text"
+                                                     placeholder="Nome (ex: Peso)"
+                                                     className="flex-1 rounded-lg border p-2 text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100"
+                                                     value={spec.label}
+                                                     onChange={(e) => updateSpec(index, 'label', e.target.value)}
+                                                   />
+                                                   <input
+                                                     type="text"
+                                                     placeholder="Valor (ex: 0,5 kg)"
+                                                     className="flex-1 rounded-lg border p-2 text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100"
+                                                     value={spec.value}
+                                                     onChange={(e) => updateSpec(index, 'value', e.target.value)}
+                                                   />
+                                                   <button
+                                                     type="button"
+                                                     onClick={() => removeSpec(index)}
+                                                     className="rounded bg-red-100 p-2 text-red-600 transition-colors hover:bg-red-200 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50"
+                                                   >
+                                                     <Trash2 className="w-4 h-4" />
+                                                   </button>
+                                                 </div>
+                                               ))}
+                                               {(!formData.specs || formData.specs.length === 0) ? (
+                                                 <p className="text-center text-sm italic text-gray-400 dark:text-gray-500">Nenhuma especificação.</p>
+                                               ) : null}
+                                             </div>
+                                           </div>
+                                         ) : null}
+
+                                         {section.type === 'description' ? (
+                                           <div className="space-y-2">
+                                             <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Descrição Detalhada</label>
+                                             <div
+                                               className="relative flex h-48 w-full flex-col overflow-hidden rounded-lg border bg-white p-3 focus-within:ring-2 focus-within:ring-theme-primary dark:border-gray-800 dark:bg-gray-950"
+                                               onClick={() => document.getElementById('product-desc-input')?.focus()}
+                                             >
+                                               <strong className="mb-1 block select-none text-gray-900 dark:text-gray-100">
+                                                 {formData.name || 'Nome do Produto'}
+                                               </strong>
+                                               <textarea
+                                                 id="product-desc-input"
+                                                 className="w-full flex-1 resize-none bg-transparent p-0 text-gray-600 outline-none whitespace-pre-wrap dark:text-gray-300"
+                                                 value={formData.description || ''}
+                                                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                                 placeholder="Descreva o produto com detalhes..."
+                                               />
+                                             </div>
+                                           </div>
+                                         ) : null}
+
+                                         {section.type === 'copy_image' ? (
+                                           <div className="space-y-4">
+                                             <input
+                                               id="upload-copy-image"
+                                               type="file"
+                                               accept="image/*"
+                                               className="hidden"
+                                               onChange={handleCopyImageUpload}
+                                               disabled={uploadingImage}
+                                             />
+                                             <div className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50/40 p-5 dark:border-fuchsia-900/60 dark:bg-fuchsia-950/20">
+                                               <div className="flex items-start gap-3 mb-4">
+                                                 <div className="w-11 h-11 rounded-xl bg-white border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center dark:bg-gray-950 dark:border-fuchsia-900/60">
+                                                   <FileImage className="w-5 h-5" />
+                                                 </div>
+                                                 <div>
+                                                   <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Imagem Copy</h3>
+                                                   <p className="text-sm text-gray-600 dark:text-gray-400">Essa imagem agora faz parte das sessões retráteis do produto e respeita a sequência definida acima.</p>
+                                                 </div>
+                                               </div>
+                                               <div className="space-y-4">
+                                                 <div className="rounded-2xl border border-dashed border-fuchsia-300 bg-white/70 p-4 dark:border-fuchsia-900/60 dark:bg-gray-950/50">
+                                                   {formData.copy_image_path ? (
+                                                     <div className="space-y-4">
+                                                       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+                                                         <img
+                                                           src={resolveImageUrl(formData.copy_image_path)}
+                                                           alt="Imagem Copy"
+                                                           className="w-full max-h-[520px] object-contain bg-white dark:bg-gray-950"
+                                                         />
+                                                       </div>
+                                                       <div className="flex flex-wrap gap-2">
+                                                         <Button
+                                                           type="button"
+                                                           variant="outline"
+                                                           onClick={() => {
+                                                             if (uploadingImage) return;
+                                                             const input = document.getElementById('upload-copy-image');
+                                                             if (input) input.click();
+                                                           }}
+                                                           disabled={uploadingImage}
+                                                         >
+                                                           <FileImage className="w-4 h-4 mr-2" />
+                                                           Trocar Imagem
+                                                         </Button>
+                                                         <Button
+                                                           type="button"
+                                                           variant="outline"
+                                                           onClick={() => setFormData({ ...formData, copy_image_path: '' })}
+                                                           disabled={!formData.copy_image_path}
+                                                           className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                                         >
+                                                           <Trash2 className="w-4 h-4 mr-2" />
+                                                           Excluir Imagem
+                                                         </Button>
+                                                       </div>
+                                                     </div>
+                                                   ) : (
+                                                     <div className="flex flex-col items-center justify-center py-16 text-center">
+                                                       <FileImage className="w-12 h-12 text-fuchsia-300 mb-3" />
+                                                       <p className="text-sm font-bold text-gray-700 dark:text-gray-200">Nenhuma imagem copy cadastrada.</p>
+                                                       <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Envie uma imagem para usar como conteúdo desta sessão retrátil.</p>
+                                                       <Button
+                                                         type="button"
+                                                         className="mt-4 bg-theme-primary hover:bg-theme-primary/90 text-white"
+                                                         onClick={() => {
+                                                           if (uploadingImage) return;
+                                                           const input = document.getElementById('upload-copy-image');
+                                                           if (input) input.click();
+                                                         }}
+                                                         disabled={uploadingImage}
+                                                       >
+                                                         <Plus className="w-4 h-4 mr-2" />
+                                                         Adicionar Imagem
+                                                       </Button>
+                                                     </div>
+                                                   )}
+                                                 </div>
+
+                                                 <div className="space-y-2">
+                                                   <label className="text-sm font-bold text-gray-700 dark:text-gray-300">URL da imagem copy</label>
+                                                   <input
+                                                     type="text"
+                                                     className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                     placeholder="Cole a URL da imagem copy..."
+                                                     value={formData.copy_image_path}
+                                                     onChange={(e) => setFormData({ ...formData, copy_image_path: e.target.value })}
+                                                   />
+                                                 </div>
+                                               </div>
+                                             </div>
+                                           </div>
+                                         ) : null}
+
+                                         {section.type === 'custom_text' ? (
+                                           <div className="space-y-2">
+                                             <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Conteúdo da sessão</label>
+                                             <textarea
+                                               rows={8}
+                                               value={section.content || ''}
+                                               onChange={(e) => handleContentSectionContentChange(section.id, e.target.value)}
+                                               placeholder="Digite aqui o conteúdo desta sessão retrátil. Exemplo: Modo de Usar."
+                                               className="w-full rounded-xl border p-3 text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100"
+                                             />
+                                           </div>
+                                         ) : null}
+                                       </div>
+                                     ) : null}
+                                   </div>
+                                 );
+                               })}
                              </div>
 
                             <div className="rounded-2xl border border-gray-100 bg-gradient-to-r from-purple-50 to-white p-5 dark:border-gray-800 dark:from-purple-950/20 dark:to-gray-900">
@@ -5477,121 +6009,80 @@ const colorWithAlpha = (hexColor, alpha) => {
                                   </div>
 
                                   <div className="rounded-2xl border border-white/70 bg-white/80 p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950/70">
-                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prévia no site</p>
-                                    <div className="mt-3 rounded-xl border border-gray-200 bg-[#f3f4f6] p-6 lg:p-10 min-h-[220px] dark:border-gray-800 dark:bg-[#f3f4f6]">
-                                      <p className={`break-words ${productDescriptionPreviewClass}`} style={productDescriptionPreviewStyle}>
-                                        {formData.description || 'A descricao detalhada aparecera aqui com o estilo escolhido para este produto.'}
-                                      </p>
+                                    <p className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">Prévia final do site</p>
+                                    <div className="mt-3 overflow-hidden rounded-2xl border border-gray-200 bg-[#f3f4f6] dark:border-gray-800 dark:bg-[#f3f4f6]">
+                                      {previewContentSections.length > 0 ? (
+                                        <div className="border-t border-gray-100 bg-gray-50/50">
+                                          {previewContentSections.map((section) => {
+                                            const isPreviewExpanded = !!section.locked || contentSectionsPreviewOpenId === section.id;
+
+                                            return (
+                                              <div key={`preview-${section.id}`} className="border-b border-gray-200 bg-white">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    if (section.locked) return;
+                                                    setContentSectionsPreviewOpenId((current) => (current === section.id ? null : section.id));
+                                                  }}
+                                                  className={`flex w-full items-center justify-between gap-4 px-6 py-5 text-left lg:px-10 ${section.locked ? 'cursor-default' : ''}`}
+                                                >
+                                                  <div className="min-w-0">
+                                                    <p className="text-lg font-bold text-gray-900">{section.title}</p>
+                                                  </div>
+                                                  {!section.locked ? (
+                                                    <ChevronDown className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${isPreviewExpanded ? 'rotate-180' : ''}`} />
+                                                  ) : null}
+                                                </button>
+
+                                                {isPreviewExpanded ? (
+                                                  <div className="px-6 pb-6 lg:px-10 lg:pb-10">
+                                                    {section.previewType === 'specs' ? (
+                                                      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                                                        <table className="w-full text-left text-sm">
+                                                          <thead className="bg-gray-50 text-gray-500">
+                                                            <tr>
+                                                              <th className="p-4 w-1/3">Propriedade</th>
+                                                              <th className="p-4">Especificação</th>
+                                                            </tr>
+                                                          </thead>
+                                                          <tbody className="divide-y divide-gray-100">
+                                                            {section.previewContent.map((spec, index) => (
+                                                              <tr key={`${section.id}-preview-spec-${index}`}>
+                                                                <td className="p-4 font-bold text-gray-900">{spec.label}</td>
+                                                                <td className="p-4 text-gray-700">{spec.value}</td>
+                                                              </tr>
+                                                            ))}
+                                                          </tbody>
+                                                        </table>
+                                                      </div>
+                                                    ) : section.previewType === 'copy_image' ? (
+                                                      <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
+                                                        <img
+                                                          src={resolveImageUrl(section.previewContent)}
+                                                          alt="Prévia da imagem copy"
+                                                          className="max-h-[520px] w-full object-contain bg-white"
+                                                        />
+                                                      </div>
+                                                    ) : (
+                                                      <p className={`break-words ${productDescriptionPreviewClass}`} style={productDescriptionPreviewStyle}>
+                                                        {section.previewContent}
+                                                      </p>
+                                                    )}
+                                                  </div>
+                                                ) : null}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <div className="p-8 text-center text-sm text-gray-500">
+                                          Adicione conteúdo nas sessões acima para visualizar aqui exatamente como ficará na página do produto.
+                                        </div>
+                                      )}
                                     </div>
                                   </div>
                                 </div>
                              </div>
-                        </div>
-
-                        <div className={activeTab === 'copy-image' ? 'block space-y-8' : 'hidden'}>
-                            <div className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50/40 p-5 dark:border-fuchsia-900/60 dark:bg-fuchsia-950/20">
-                                <div className="flex items-start gap-3 mb-4">
-                                  <div className="w-11 h-11 rounded-xl bg-white border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center dark:bg-gray-950 dark:border-fuchsia-900/60">
-                                    <FileImage className="w-5 h-5" />
-                                  </div>
-                                  <div>
-                                    <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">Imagem Copy</h3>
-                                    <p className="text-sm text-gray-600 dark:text-gray-400">Essa imagem aparece grande no site, logo abaixo da descrição do produto.</p>
-                                  </div>
-                                </div>
-
-                                <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950 mb-5">
-                                  <input
-                                    type="checkbox"
-                                    className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
-                                    checked={!!formData.show_copy_image}
-                                    onChange={(e) => setFormData({ ...formData, show_copy_image: e.target.checked })}
-                                  />
-                                  <span>
-                                    <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Exibir imagem copy no site</span>
-                                    <span className="block text-xs text-gray-500 dark:text-gray-400">Desative para manter a imagem salva sem mostrá-la na página do produto.</span>
-                                  </span>
-                                </label>
-
-                                <div className="space-y-4">
-                                  <input
-                                    id="upload-copy-image"
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={handleCopyImageUpload}
-                                    disabled={uploadingImage}
-                                  />
-                                  <div className="rounded-2xl border border-dashed border-fuchsia-300 bg-white/70 p-4 dark:border-fuchsia-900/60 dark:bg-gray-950/50">
-                                    {formData.copy_image_path ? (
-                                      <div className="space-y-4">
-                                        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-                                          <img
-                                            src={resolveImageUrl(formData.copy_image_path)}
-                                            alt="Imagem Copy"
-                                            className="w-full max-h-[520px] object-contain bg-white dark:bg-gray-950"
-                                          />
-                                        </div>
-                                        <div className="flex flex-wrap gap-2">
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => {
-                                              if (uploadingImage) return;
-                                              const input = document.getElementById('upload-copy-image');
-                                              if (input) input.click();
-                                            }}
-                                            disabled={uploadingImage}
-                                          >
-                                            <FileImage className="w-4 h-4 mr-2" />
-                                            Trocar Imagem
-                                          </Button>
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => setFormData({ ...formData, copy_image_path: '' })}
-                                            disabled={!formData.copy_image_path}
-                                            className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                          >
-                                            <Trash2 className="w-4 h-4 mr-2" />
-                                            Excluir Imagem
-                                          </Button>
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      <div className="flex flex-col items-center justify-center py-16 text-center">
-                                        <FileImage className="w-12 h-12 text-fuchsia-300 mb-3" />
-                                        <p className="text-sm font-bold text-gray-700 dark:text-gray-200">Nenhuma imagem copy cadastrada.</p>
-                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Envie uma imagem para usar como material de copy do produto.</p>
-                                        <Button
-                                          type="button"
-                                          className="mt-4 bg-theme-primary hover:bg-theme-primary/90 text-white"
-                                          onClick={() => {
-                                            if (uploadingImage) return;
-                                            const input = document.getElementById('upload-copy-image');
-                                            if (input) input.click();
-                                          }}
-                                          disabled={uploadingImage}
-                                        >
-                                          <Plus className="w-4 h-4 mr-2" />
-                                          Adicionar Imagem
-                                        </Button>
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">URL da imagem copy</label>
-                                    <input
-                                      type="text"
-                                      className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                      placeholder="Cole a URL da imagem copy..."
-                                      value={formData.copy_image_path}
-                                      onChange={(e) => setFormData({ ...formData, copy_image_path: e.target.value })}
-                                    />
-                                  </div>
-                                </div>
-                            </div>
                         </div>
 
                         </div>

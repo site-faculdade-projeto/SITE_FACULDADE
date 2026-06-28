@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -14,6 +14,7 @@ import {
   Percent,
   Sparkles,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Headphones,
   Blocks,
@@ -94,7 +95,22 @@ const Header = ({
   const mobileSearchRef = useRef(null);
   const pinnedHeaderRef = useRef(null);
   const pinnedNavRef = useRef(null);
+  const mobileNavRailRef = useRef(null);
+  const mobileNavDragRef = useRef({
+    isDragging: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    startScrollLeft: 0,
+    moved: false,
+    suppressClick: false,
+    lockedAxis: null
+  });
   const lastOpaqueActivationAtRef = useRef(0);
+  const [mobileNavUi, setMobileNavUi] = useState({
+    canScrollLeft: false,
+    canScrollRight: false
+  });
   const logoSparklesBase = [
     { id: 'spark-1', top: '9%', left: '10%', size: 16, duration: 1.95, delay: 0.03, driftX: -3, driftY: 2, rotate: 7 },
     { id: 'spark-2', top: '18%', left: '80%', size: 18, duration: 2.2, delay: 0.28, driftX: 2, driftY: -3, rotate: -6 },
@@ -550,6 +566,111 @@ const Header = ({
     return <CartIconComponent className={`${className} ${shouldFill ? 'fill-white text-white' : 'text-white'} drop-shadow-sm`} style={iconStyle} />;
   };
 
+  const updateMobileNavUi = () => {
+    const rail = mobileNavRailRef.current;
+    if (!rail || typeof window === 'undefined' || window.innerWidth >= 768) {
+      setMobileNavUi((prev) => (
+        prev.canScrollLeft || prev.canScrollRight
+          ? { canScrollLeft: false, canScrollRight: false }
+          : prev
+      ));
+      return;
+    }
+
+    const maxScrollLeft = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    const nextState = {
+      canScrollLeft: rail.scrollLeft > 4,
+      canScrollRight: rail.scrollLeft < (maxScrollLeft - 4)
+    };
+    setMobileNavUi((prev) => (
+      prev.canScrollLeft === nextState.canScrollLeft && prev.canScrollRight === nextState.canScrollRight
+        ? prev
+        : nextState
+    ));
+  };
+
+  const scrollMobileNav = (direction) => {
+    const rail = mobileNavRailRef.current;
+    if (!rail) return;
+    rail.scrollBy({
+      left: direction === 'left' ? -Math.max(120, rail.clientWidth * 0.72) : Math.max(120, rail.clientWidth * 0.72),
+      behavior: 'smooth'
+    });
+  };
+
+  const handleMobileNavPointerDown = (event) => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) return;
+    if (!event.isPrimary) return;
+    const rail = mobileNavRailRef.current;
+    if (!rail) return;
+
+    mobileNavDragRef.current = {
+      isDragging: true,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startScrollLeft: rail.scrollLeft,
+      moved: false,
+      suppressClick: false,
+      lockedAxis: null
+    };
+
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      mobileNavDragRef.current.isDragging = false;
+      mobileNavDragRef.current.pointerId = null;
+      return;
+    }
+
+    rail.setPointerCapture?.(event.pointerId);
+  };
+
+  const handleMobileNavPointerMove = (event) => {
+    const rail = mobileNavRailRef.current;
+    const dragState = mobileNavDragRef.current;
+    if (!rail || !dragState.isDragging || dragState.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - dragState.startX;
+    const deltaY = event.clientY - dragState.startY;
+
+    if (!dragState.lockedAxis) {
+      if (Math.abs(deltaX) < 4 && Math.abs(deltaY) < 4) return;
+      dragState.lockedAxis = Math.abs(deltaX) >= Math.abs(deltaY) ? 'x' : 'y';
+    }
+
+    if (dragState.lockedAxis !== 'x') return;
+
+    if (Math.abs(deltaX) > 6) {
+      dragState.moved = true;
+      dragState.suppressClick = true;
+    }
+
+    rail.scrollLeft = dragState.startScrollLeft - deltaX;
+    event.preventDefault();
+  };
+
+  const endMobileNavPointerDrag = (pointerId) => {
+    const rail = mobileNavRailRef.current;
+    const dragState = mobileNavDragRef.current;
+    if (!dragState.isDragging || dragState.pointerId !== pointerId) return;
+
+    rail?.releasePointerCapture?.(pointerId);
+    mobileNavDragRef.current = {
+      ...dragState,
+      isDragging: false,
+      pointerId: null,
+      lockedAxis: null
+    };
+
+    if (dragState.suppressClick) {
+      window.setTimeout(() => {
+        mobileNavDragRef.current.suppressClick = false;
+        mobileNavDragRef.current.moved = false;
+      }, 120);
+    } else {
+      mobileNavDragRef.current.moved = false;
+    }
+  };
+
   React.useEffect(() => {
     if (suppressQuerySyncRef.current) {
       suppressQuerySyncRef.current = false;
@@ -854,6 +975,28 @@ const Header = ({
 
   // 3. Merge: Configured items first, then discovered public categories.
   let navigationItems = dedupeNavigationItems([...configuredItems, ...missingCategories]);
+
+  React.useEffect(() => {
+    updateMobileNavUi();
+    const rail = mobileNavRailRef.current;
+    if (!rail) return undefined;
+
+    const handleScroll = () => updateMobileNavUi();
+    const handleResize = () => updateMobileNavUi();
+    rail.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize);
+
+    const resizeObserver = typeof window.ResizeObserver !== 'undefined'
+      ? new window.ResizeObserver(handleResize)
+      : null;
+    resizeObserver?.observe(rail);
+
+    return () => {
+      rail.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+      resizeObserver?.disconnect();
+    };
+  }, [navigationItems.length, showNavIcons, showNavText, isCompactHeaderLayout]);
 
   const handleNavClick = (id, scrollToProducts = true) => {
     activateOpaqueHeader();
@@ -1904,9 +2047,37 @@ const Header = ({
                 ) : null}
               </div>
 
-              <nav className="flex items-center flex-1 justify-start md:justify-center px-4 h-full overflow-x-auto">
-                <ul className="flex items-center gap-4 w-full md:justify-between h-full min-w-max md:min-w-0 pr-4">
-                  <li className="flex-1 h-full flex items-center md:hidden">
+              <div className="relative flex min-w-0 flex-1 items-center overflow-hidden md:justify-center">
+                {mobileNavUi.canScrollLeft ? (
+                  <button
+                    type="button"
+                    onClick={() => scrollMobileNav('left')}
+                    className="absolute left-1 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white/85 backdrop-blur-sm transition-all duration-200 hover:bg-black/30 hover:text-white md:hidden"
+                    aria-label="Rolar menu para a esquerda"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                ) : null}
+
+              <nav
+                ref={mobileNavRailRef}
+                className="flex min-w-0 max-w-full items-center flex-1 justify-start md:justify-center px-9 md:px-4 h-full overflow-x-auto md:overflow-visible scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                style={{ touchAction: 'pan-x pan-y' }}
+                onPointerDown={handleMobileNavPointerDown}
+                onPointerMove={handleMobileNavPointerMove}
+                onPointerUp={(event) => endMobileNavPointerDrag(event.pointerId)}
+                onPointerCancel={(event) => endMobileNavPointerDrag(event.pointerId)}
+                onLostPointerCapture={(event) => endMobileNavPointerDrag(event.pointerId)}
+                onClickCapture={(event) => {
+                  if (!mobileNavDragRef.current.suppressClick) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  mobileNavDragRef.current.suppressClick = false;
+                  mobileNavDragRef.current.moved = false;
+                }}
+              >
+                <ul className="flex h-full min-w-max w-max items-center gap-4 pr-2 md:w-full md:min-w-0 md:justify-between md:pr-4">
+                  <li className="h-full flex shrink-0 items-center min-w-[96px] md:min-w-0 md:flex-1 md:hidden">
                     <button
                       type="button"
                       onClick={() => {
@@ -1930,7 +2101,7 @@ const Header = ({
                     </button>
                   </li>
                   {navigationItems.map((item, index) => (
-                    <li key={getNavigationItemRenderKey(item, index)} className="flex-1 h-full flex items-center">
+                    <li key={getNavigationItemRenderKey(item, index)} className="h-full flex shrink-0 items-center min-w-[96px] md:min-w-0 md:flex-1">
                       <button
                         onClick={() => handleNavClick(item.id)}
                         className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
@@ -1961,6 +2132,18 @@ const Header = ({
                   ))}
                 </ul>
               </nav>
+
+                {mobileNavUi.canScrollRight ? (
+                  <button
+                    type="button"
+                    onClick={() => scrollMobileNav('right')}
+                    className="absolute right-1 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-black/20 text-white/85 backdrop-blur-sm transition-all duration-200 hover:bg-black/30 hover:text-white md:hidden"
+                    aria-label="Rolar menu para a direita"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
 
             </div>
           </div>

@@ -90,7 +90,7 @@ const ProductPage = () => {
         activateLogoEffectWhenOpaque
       />
       
-      <main className="pt-4 pb-20">
+      <main className="overflow-x-hidden pt-0 pb-0">
         <ProductDetail 
           product={product} 
           onClose={() => navigate('/')}
