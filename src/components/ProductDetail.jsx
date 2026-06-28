@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -328,6 +328,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
   const floatingVideoCardRef = React.useRef(null);
   const floatingVideoReopenButtonRef = React.useRef(null);
   const floatingVideoPreviewRef = React.useRef(null);
+  const floatingVideoDragStartPositionRef = React.useRef({ x: 18, y: 180 });
   const floatingVideoLabelTimeoutRef = React.useRef(null);
   const floatingVideoInitialScrollHintShownRef = React.useRef(false);
   const floatingVideoLastScrollYRef = React.useRef(0);
@@ -2057,7 +2058,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                           {getYouTubeId(selectedGalleryVideo.videoUrl) ? (
                             <iframe
                               className="w-full h-full bg-black dark:bg-gray-900"
-                              src={`https://www.youtube.com/embed/${getYouTubeId(selectedGalleryVideo.videoUrl)}?autoplay=0&mute=0`}
+                              src={`https://www.youtube.com/embed/${getYouTubeId(selectedGalleryVideo.videoUrl)}?autoplay=1&mute=0`}
                               title="YouTube video player"
                               frameBorder="0"
                               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -2190,10 +2191,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       exit={{ opacity: 0, scale: 0.9 }}
                       transition={{ type: 'spring', stiffness: 320, damping: 28 }}
                       onDragStart={() => {
-                        floatingVideoSuppressOpenUntilRef.current = Date.now() + 800;
+                        floatingVideoSuppressOpenUntilRef.current = Date.now() + 1000;
+                        floatingVideoDragStartPositionRef.current = {
+                          x: floatingVideoPosition.x,
+                          y: floatingVideoPosition.y
+                        };
                       }}
                       onDragEnd={(_, info) => {
-                        floatingVideoSuppressOpenUntilRef.current = Date.now() + 450;
+                        const distance = Math.hypot(info.offset.x, info.offset.y);
+                        // If it was a real drag (moved more than 5px), suppress click for longer
+                        if (distance > 5) {
+                          floatingVideoSuppressOpenUntilRef.current = Date.now() + 800;
+                        }
+                        
                         setFloatingVideoPosition((current) => clampFloatingVideoPosition({
                           x: current.x + info.offset.x,
                           y: current.y + info.offset.y
@@ -2213,15 +2223,22 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                         </button>
                         <button
                           type="button"
+                          onPointerDown={(e) => {
+                            floatingVideoDragStartPositionRef.current = { x: e.clientX, y: e.clientY };
+                          }}
                           onClick={(event) => {
-                            if (Date.now() < floatingVideoSuppressOpenUntilRef.current) {
+                            const startPos = floatingVideoDragStartPositionRef.current || { x: 0, y: 0 };
+                            const distance = Math.hypot(event.clientX - startPos.x, event.clientY - startPos.y);
+                            
+                            // Suppress click if we actually dragged or if the time-based lock is active
+                            if (distance > 5 || Date.now() < floatingVideoSuppressOpenUntilRef.current) {
                               event.preventDefault();
                               event.stopPropagation();
                               return;
                             }
                             setIsFloatingVideoExpanded(true);
                           }}
-                          className="group relative block aspect-[9/16] w-full overflow-hidden rounded-md border-2 border-[#a51b64] bg-white shadow-lg shadow-theme-primary/10"
+                          className="group relative block aspect-[9/16] w-full overflow-hidden rounded-[8px] border-2 border-[#a51b64] bg-white shadow-lg shadow-theme-primary/10"
                         >
                           <div className="absolute inset-0">
                             {renderFloatingVideoCardSurface(
@@ -2283,7 +2300,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                       onAnimationComplete={() => setFloatingVideoTransition(null)}
-                      className="pointer-events-none fixed z-[76] overflow-hidden rounded-2xl border-2 border-[#a51b64] bg-white shadow-lg"
+                      className="pointer-events-none fixed z-[76] overflow-hidden rounded-[8px] border-2 border-[#a51b64] bg-white shadow-lg"
                     >
                       <div className="h-full w-full">
                         {renderVideoPreviewSurface(floatingVideoTransition.videoUrl)}
