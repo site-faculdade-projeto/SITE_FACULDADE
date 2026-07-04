@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useData } from '@/context/DataContext';
-import { Plus, Trash2, Edit2, Check, X, Move, Save, AlertTriangle, Upload, Loader2, Video, Image as ImageIcon } from 'lucide-react';
+import { Plus, Trash2, Edit2, Move, Save, AlertTriangle, Upload, Loader2, Video, Image as ImageIcon, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
+import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import axios from 'axios';
 
 const BannersManager = () => {
-  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories, settings, updateSettings } = useData();
+  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories, products, settings, updateSettings } = useData();
   const { toast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [currentBanner, setCurrentBanner] = useState(null);
@@ -15,6 +16,10 @@ const BannersManager = () => {
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadingPoster, setUploadingPoster] = useState(false);
   const [savingCarouselControlsPosition, setSavingCarouselControlsPosition] = useState(false);
+  const [bannerProductSearch, setBannerProductSearch] = useState('');
+  const [bannerProductCategoryFilter, setBannerProductCategoryFilter] = useState('');
+  const [bannerProductBrandFilter, setBannerProductBrandFilter] = useState('');
+  const [isBannerProductPanelOpen, setIsBannerProductPanelOpen] = useState(false);
   const [carouselControlsOffsetYDraft, setCarouselControlsOffsetYDraft] = useState(() => {
     const numeric = Number(settings?.homeButtonsEffects?.heroCarouselControlsOffsetY ?? settings?.heroCarouselControlsOffsetY);
     return Number.isFinite(numeric) ? Math.max(5, Math.min(95, numeric)) : 50;
@@ -91,6 +96,58 @@ const BannersManager = () => {
     if (!Number.isFinite(parsed)) return String(fallback);
     return String(Math.max(min, Math.round(parsed)));
   };
+  const productOptions = useMemo(
+    () => (products || []).map((product) => ({
+      id: String(product.id),
+      name: String(product.name || ''),
+      sku: String(product.sku || ''),
+      category: String(product.categoryName || product.category || ''),
+      brand: String(product.brandName || product.brand || ''),
+      imageThumb: String(product.imageThumb || product.image || ''),
+      isActive: product.isActive !== false
+    })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    [products]
+  );
+  const bannerProductCategoryOptions = useMemo(
+    () => Array.from(new Set(productOptions.map((product) => product.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+  const bannerProductBrandOptions = useMemo(
+    () => Array.from(new Set(productOptions.map((product) => product.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+  const showcaseOptions = useMemo(
+    () => (Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [])
+      .map((showcase) => ({
+        id: String(showcase?.id || ''),
+        name: String(showcase?.name || 'Vitrine sem nome')
+      }))
+      .filter((showcase) => showcase.id)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    [settings?.categoryShowcases]
+  );
+  const selectedBannerProduct = useMemo(
+    () => productOptions.find((product) => product.id === String(currentBanner?.linkValue || '')) || null,
+    [productOptions, currentBanner?.linkValue]
+  );
+  const selectedBannerShowcase = useMemo(
+    () => showcaseOptions.find((showcase) => showcase.id === String(currentBanner?.linkValue || '')) || null,
+    [showcaseOptions, currentBanner?.linkValue]
+  );
+  const filteredBannerProducts = useMemo(() => {
+    const term = String(bannerProductSearch || '').toLowerCase().trim();
+    const category = String(bannerProductCategoryFilter || '');
+    const brand = String(bannerProductBrandFilter || '');
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
+    });
+  }, [bannerProductBrandFilter, bannerProductCategoryFilter, bannerProductSearch, productOptions]);
 
   const emptyBanner = {
     title: '',
@@ -107,6 +164,12 @@ const BannersManager = () => {
     linkValue: ''
   };
 
+  const resetBannerProductFilters = () => {
+    setBannerProductSearch('');
+    setBannerProductCategoryFilter('');
+    setBannerProductBrandFilter('');
+  };
+
   const handleEdit = (banner) => {
     const { subtitle, buttonText, linkType, linkValue, type, duration, ...rest } = banner;
     setCurrentBanner({
@@ -116,11 +179,15 @@ const BannersManager = () => {
       linkType: linkType || 'none',
       linkValue: linkValue || ''
     });
+    resetBannerProductFilters();
+    setIsBannerProductPanelOpen(false);
     setIsEditing(true);
   };
 
   const handleCreate = () => {
     setCurrentBanner(emptyBanner);
+    resetBannerProductFilters();
+    setIsBannerProductPanelOpen(false);
     setIsEditing(true);
   };
 
@@ -255,7 +322,7 @@ const BannersManager = () => {
 
   if (isEditing) {
     return (
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-5xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100">
             {currentBanner.id ? 'Editar Banner' : 'Novo Banner'}
@@ -263,6 +330,49 @@ const BannersManager = () => {
         </div>
 
         <form onSubmit={handleSave} className="bg-white p-6 rounded-2xl shadow-sm border space-y-4 dark:bg-gray-900 dark:border-gray-800">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3 self-start rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950">
+              <div className="relative inline-flex items-center cursor-pointer">
+                <input
+                  id="banner-active-toggle"
+                  type="checkbox"
+                  checked={currentBanner.active}
+                  onChange={e => setCurrentBanner({...currentBanner, active: e.target.checked})}
+                  className="sr-only peer"
+                />
+                <label
+                  htmlFor="banner-active-toggle"
+                  className="h-6 w-11 cursor-pointer rounded-full bg-gray-200 peer peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/50 peer-checked:bg-green-500 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white dark:bg-gray-800 dark:after:border-gray-700 dark:after:bg-gray-100"
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-sm font-bold text-gray-900 dark:text-gray-100">Ativo</span>
+                <span className="text-[10px] leading-tight text-gray-500 dark:text-gray-400">Visível na loja.</span>
+              </div>
+            </div>
+
+            <div className="flex gap-3 w-full sm:w-auto sm:min-w-[420px]">
+              {currentBanner.id && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setBannerToDelete(currentBanner)}
+                  className="flex-1 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:text-red-300 dark:border-red-800 dark:hover:bg-red-900/20"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Excluir
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => setIsEditing(false)} className="flex-1">
+                Cancelar
+              </Button>
+              <Button type="submit" className="flex-1 bg-theme-primary hover:bg-theme-primary/90 text-white">
+                <Save className="w-4 h-4 mr-2" />
+                Salvar
+              </Button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Título</label>
             <input
@@ -312,7 +422,7 @@ const BannersManager = () => {
                     variant="outline"
                     onClick={() => document.getElementById('banner-upload').click()}
                     disabled={uploading}
-                    className="w-full border-dashed border-2 h-12 dark:border-gray-700 dark:text-gray-200"
+                    className="w-full h-9 rounded-md px-3 text-indigo-600 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-800 dark:hover:bg-indigo-900/20"
                   >
                     {uploading ? (
                       <>
@@ -345,6 +455,15 @@ const BannersManager = () => {
                 />
                 {currentBanner.image && (
                   <div className="relative rounded-lg overflow-hidden border bg-gray-50 dark:bg-gray-950 dark:border-gray-800">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentBanner({ ...currentBanner, image: '' })}
+                      className="group absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white transition-colors hover:bg-black/70"
+                      aria-label="Remover imagem do banner"
+                      title="Remover imagem"
+                    >
+                      <Trash2 className="h-4 w-4 transition-colors group-hover:text-red-500" />
+                    </button>
                     <img 
                       src={resolveImageUrl(currentBanner.image)} 
                       alt="Preview" 
@@ -362,7 +481,7 @@ const BannersManager = () => {
                     variant="outline"
                     onClick={() => document.getElementById('banner-mobile-upload').click()}
                     disabled={uploading}
-                    className="w-full border-dashed border-2 h-12 dark:border-gray-700 dark:text-gray-200"
+                    className="w-full h-9 rounded-md px-3 text-indigo-600 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-800 dark:hover:bg-indigo-900/20"
                   >
                     {uploading ? (
                       <>
@@ -393,6 +512,15 @@ const BannersManager = () => {
                 />
                 {currentBanner.mobileImage ? (
                   <div className="relative rounded-lg overflow-hidden border bg-gray-50 dark:bg-gray-950 dark:border-gray-800">
+                    <button
+                      type="button"
+                      onClick={() => setCurrentBanner({ ...currentBanner, mobileImage: '' })}
+                      className="group absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white transition-colors hover:bg-black/70"
+                      aria-label="Remover imagem mobile do banner"
+                      title="Remover imagem mobile"
+                    >
+                      <Trash2 className="h-4 w-4 transition-colors group-hover:text-red-500" />
+                    </button>
                     <img
                       src={resolveImageUrl(currentBanner.mobileImage)}
                       alt="Preview mobile"
@@ -546,16 +674,23 @@ const BannersManager = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Destino do Banner</label>
               <select
                 value={currentBanner.linkType || 'none'}
-                onChange={(e) => setCurrentBanner((prev) => ({
-                  ...prev,
-                  linkType: e.target.value,
-                  linkValue: e.target.value === prev.linkType ? prev.linkValue : ''
-                }))}
+                onChange={(e) => {
+                  const nextLinkType = e.target.value;
+                  resetBannerProductFilters();
+                  setIsBannerProductPanelOpen(false);
+                  setCurrentBanner((prev) => ({
+                    ...prev,
+                    linkType: nextLinkType,
+                    linkValue: nextLinkType === prev.linkType ? prev.linkValue : ''
+                  }));
+                }}
                 className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
               >
                 <option value="none">Sem redirecionamento</option>
                 <option value="category">Categoria</option>
                 <option value="page">Página do site</option>
+                <option value="showcase">Vitrine existente</option>
+                <option value="product">Produto específico</option>
               </select>
             </div>
 
@@ -589,40 +724,196 @@ const BannersManager = () => {
                 />
               </div>
             )}
-          </div>
 
-          <div className="flex items-center pt-6">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={currentBanner.active}
-                  onChange={e => setCurrentBanner({...currentBanner, active: e.target.checked})}
-                  className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900"
-                />
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Ativo no site</span>
-              </label>
-          </div>
+            {currentBanner.linkType === 'showcase' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Vitrine existente</label>
+                  <select
+                    value={currentBanner.linkValue || ''}
+                    onChange={(e) => setCurrentBanner({ ...currentBanner, linkValue: e.target.value })}
+                    className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    <option value="">Selecione uma vitrine</option>
+                    {showcaseOptions.map((showcase) => (
+                      <option key={showcase.id} value={showcase.id}>
+                        {showcase.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-          <div className="pt-4 flex gap-3">
-            {currentBanner.id && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setBannerToDelete(currentBanner)}
-                className="flex-1 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:text-red-300 dark:border-red-800 dark:hover:bg-red-900/20"
-              >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Excluir
-              </Button>
+                {selectedBannerShowcase ? (
+                  <div className="rounded-xl border border-theme-primary/20 bg-theme-primary/5 p-3 dark:border-theme-primary/30 dark:bg-theme-primary/10">
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{selectedBannerShowcase.name}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      O banner abrirá a página `/vitrine/{selectedBannerShowcase.id}`.
+                    </p>
+                  </div>
+                ) : null}
+              </div>
             )}
-            <Button type="button" variant="outline" onClick={() => setIsEditing(false)} className="flex-1">
-              Cancelar
-            </Button>
-            <Button type="submit" className="flex-1 bg-theme-primary hover:bg-theme-primary/90 text-white">
-              <Save className="w-4 h-4 mr-2" />
-              Salvar Alterações
-            </Button>
+
+            {currentBanner.linkType === 'product' && (
+              <div className="space-y-3">
+                <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Produto específico</label>
+
+                {selectedBannerProduct ? (
+                  <div className="rounded-xl border border-theme-primary/20 bg-theme-primary/5 p-3 dark:border-theme-primary/30 dark:bg-theme-primary/10">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-lg overflow-hidden bg-white border border-gray-200 flex items-center justify-center shrink-0 dark:bg-gray-950 dark:border-gray-800">
+                        {selectedBannerProduct.imageThumb ? (
+                          <img
+                            src={resolveImageUrl(selectedBannerProduct.imageThumb)}
+                            alt={selectedBannerProduct.name}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <ImageIcon className="w-5 h-5 text-gray-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">{selectedBannerProduct.name}</p>
+                        <p className="text-xs text-gray-500 truncate dark:text-gray-400">
+                          {selectedBannerProduct.sku ? `SKU: ${selectedBannerProduct.sku}` : 'Sem SKU'}
+                          {selectedBannerProduct.brand ? ` | ${selectedBannerProduct.brand}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentBanner((prev) => ({ ...prev, linkValue: '' }))}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remover
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="rounded-lg border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
+                  <button
+                    type="button"
+                    onClick={() => setIsBannerProductPanelOpen((prev) => !prev)}
+                    className="w-full flex items-center justify-between rounded-lg border px-3 py-2 text-left transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                  >
+                    <span className="text-sm font-bold text-gray-800 dark:text-gray-100">
+                      Produto do banner ({selectedBannerProduct ? '1 selecionado' : '0 selecionados'})
+                    </span>
+                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      {isBannerProductPanelOpen ? 'Ocultar' : 'Mostrar'}
+                    </span>
+                  </button>
+
+                  {isBannerProductPanelOpen ? (
+                    <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                        <input
+                          type="text"
+                          value={bannerProductSearch}
+                          onChange={(e) => setBannerProductSearch(e.target.value)}
+                          placeholder="Buscar por nome, SKU ou marca..."
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        />
+                        <select
+                          value={bannerProductCategoryFilter}
+                          onChange={(e) => setBannerProductCategoryFilter(e.target.value)}
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="">Todas as categorias</option>
+                          {bannerProductCategoryOptions.map((category) => (
+                            <option key={category} value={category}>{category}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={bannerProductBrandFilter}
+                          onChange={(e) => setBannerProductBrandFilter(e.target.value)}
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value="">Todas as marcas</option>
+                          {bannerProductBrandOptions.map((brand) => (
+                            <option key={brand} value={brand}>{brand}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <HorizontalDragScrollArea className="bg-white rounded-xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 custom-scrollbar w-full max-w-full max-h-80 overflow-y-auto">
+                        <table className="w-full min-w-[720px]">
+                          <thead className="bg-gray-50 text-left dark:bg-gray-950">
+                            <tr>
+                              <th className="p-4 w-10 text-sm font-semibold text-gray-600 dark:text-gray-300"> </th>
+                              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
+                              <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                            {filteredBannerProducts.length > 0 ? filteredBannerProducts.map((product) => {
+                              const selected = String(currentBanner.linkValue || '') === String(product.id);
+                              return (
+                                <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                  <td className="p-4 w-10">
+                                    <input
+                                      type="checkbox"
+                                      checked={selected}
+                                      onChange={(e) => setCurrentBanner((prev) => ({
+                                        ...prev,
+                                        linkValue: e.target.checked ? String(product.id) : ''
+                                      }))}
+                                      className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                    />
+                                  </td>
+                                  <td className="p-4">
+                                    <div className="flex items-center gap-3">
+                                      <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                        {product.imageThumb ? (
+                                          <img
+                                            src={resolveImageUrl(product.imageThumb)}
+                                            alt={product.name}
+                                            className="w-full h-full object-cover"
+                                            loading="lazy"
+                                          />
+                                        ) : (
+                                          <ImageIcon className="w-5 h-5 text-gray-400" />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">{product.name}</div>
+                                        <div className="text-xs text-gray-500 truncate dark:text-gray-400">
+                                          {product.sku ? `SKU: ${product.sku}` : 'Sem SKU'}
+                                          {product.brand ? ` | ${product.brand}` : ''}
+                                          {!product.isActive ? ' | Inativo' : ''}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="p-4 text-sm text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                </tr>
+                              );
+                            }) : (
+                              <tr>
+                                <td colSpan={3} className="p-4 text-sm text-center text-gray-500 dark:text-gray-400">
+                                  Nenhum produto encontrado com os filtros informados.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </HorizontalDragScrollArea>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            )}
           </div>
+
+          <div className="mt-6 bg-orange-50 dark:bg-orange-900/20 border border-orange-100 dark:border-orange-900/30 p-4 rounded-xl flex gap-3">
+            <Info className="w-5 h-5 text-orange-500 flex-shrink-0" />
+            <p className="text-xs text-orange-700 dark:text-orange-200">
+              <strong>Conversão Automática:</strong> Todas as imagens enviadas são convertidas automaticamente para o formato <strong>WebP</strong> (qualidade 82). As imagens são redimensionadas para um máximo de 2000x2000px somente se forem maiores que esse tamanho, preservando a proporção. Os metadados originais (EXIF) são removidos e a imagem original não é salva no servidor.
+            </p>
+          </div>
+
         </form>
         {bannerToDelete && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">

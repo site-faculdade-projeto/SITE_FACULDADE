@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -15,6 +15,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
+  const [isAutoAdvancePaused, setIsAutoAdvancePaused] = useState(false);
   const isMobileViewport = useResponsiveViewport(767);
   const isNarrowHeaderViewport = useResponsiveViewport(1023);
   const dragLockRef = useRef(false);
@@ -68,7 +69,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
     : 0;
 
   useEffect(() => {
-    if (paused || activeSlides.length === 0) return;
+    if (paused || isAutoAdvancePaused || activeSlides.length === 0) return;
     
     const currentSlideData = activeSlides[current];
     const duration = currentSlideData?.duration 
@@ -80,7 +81,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
     }, duration);
     
     return () => clearInterval(timer);
-  }, [current, paused, activeSlides.length, activeSlides]);
+  }, [current, paused, isAutoAdvancePaused, activeSlides.length, activeSlides]);
 
   // Handle video playback
   useEffect(() => {
@@ -157,6 +158,16 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
       return;
     }
 
+    if (linkType === 'product' && linkValue) {
+      navigate(`/produto/${linkValue}`);
+      return;
+    }
+
+    if (linkType === 'showcase' && linkValue) {
+      navigate(`/vitrine/${encodeURIComponent(linkValue)}`);
+      return;
+    }
+
     const legacyLink = banner.link;
     if (!legacyLink) return;
     if (legacyLink.startsWith('#')) {
@@ -230,7 +241,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
               if (dragLockRef.current) return;
               handleBannerClick(currentSlide);
             }}
-            className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing bg-gray-100 dark:bg-gray-900 select-none"
+            className="absolute inset-0 w-full h-full cursor-pointer active:cursor-grabbing bg-gray-100 dark:bg-gray-900 select-none"
           >
             {/* Main Content - Centered */}
             <div className="relative w-full h-full flex items-center justify-center z-10">
@@ -302,6 +313,23 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
             />
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsAutoAdvancePaused((prev) => !prev);
+          }}
+          aria-label={isAutoAdvancePaused ? 'Retomar troca automática do banner' : 'Pausar troca automática do banner'}
+          title={isAutoAdvancePaused ? 'Retomar rotação' : 'Pausar rotação'}
+          className="absolute bottom-4 right-4 z-20 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/25 text-white/80 backdrop-blur-sm transition-all duration-200 hover:bg-black/40 hover:text-white"
+        >
+          {isAutoAdvancePaused ? (
+            <Play className="h-3.5 w-3.5 fill-current" />
+          ) : (
+            <Pause className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
     </section>
   );
