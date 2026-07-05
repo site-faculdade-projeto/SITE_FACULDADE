@@ -290,7 +290,7 @@ const AdminUserManagement = () => {
                   <td className="p-4">
                     {(admin.is_active === 1 || admin.is_active === true) ? (
                       <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
-                        <Check className="w-3 h-3 mr-1" /> Ativo
+                        <Check className="mr-1.5 h-4 w-4 text-green-700 dark:text-green-300" /> Ativo
                       </span>
                     ) : (
                       <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">

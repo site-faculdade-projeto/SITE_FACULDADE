@@ -59,6 +59,7 @@ const countPathReferences = async (storedPath) => {
   if (!urlPath) return 0;
   const [[result]] = await db.query(
     `SELECT (
+      (SELECT COUNT(*) FROM brands WHERE image_path = ?) +
       (SELECT COUNT(*) FROM products WHERE copy_image_path = ?) +
       (SELECT COUNT(*) FROM products WHERE color_display_svg_path = ?) +
       (SELECT COUNT(*) FROM product_images WHERE image_path = ?) +
@@ -69,7 +70,7 @@ const countPathReferences = async (storedPath) => {
       (SELECT COUNT(*) FROM product_color_options WHERE thumb_path = ?) +
       (SELECT COUNT(*) FROM product_color_options WHERE display_svg_path = ?)
     ) AS total`,
-    [urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath]
+    [urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath]
   );
   return Number(result?.total || 0);
 };
@@ -362,6 +363,19 @@ const ensureCategoryDisplaySupport = async () => {
     const exists = await hasColumn('categories', columnName);
     if (!exists) {
       await db.query(`ALTER TABLE categories ADD COLUMN ${columnName} ${definition}`);
+    }
+  }
+};
+
+const ensureBrandImageSupport = async () => {
+  const brandColumns = [
+    ['image_path', 'VARCHAR(500) NULL']
+  ];
+
+  for (const [columnName, definition] of brandColumns) {
+    const exists = await hasColumn('brands', columnName);
+    if (!exists) {
+      await db.query(`ALTER TABLE brands ADD COLUMN ${columnName} ${definition}`);
     }
   }
 };
@@ -714,6 +728,36 @@ const hasValidAdminSession = async (req) => {
   }
 };
 
+const sanitizePublicProductColor = (color, isAdminSession) => {
+  if (isAdminSession) return color;
+  const {
+    blingProductId,
+    olistProductId,
+    ...safeColor
+  } = color;
+  return safeColor;
+};
+
+const sanitizeProductPayloadForAccess = (payload, { isAdminSession = false } = {}) => {
+  if (isAdminSession) return payload;
+
+  const {
+    supplier,
+    supplierId,
+    fiscalClass,
+    supplierPrice,
+    boxValue,
+    boxQuantity,
+    ...safePayload
+  } = payload;
+
+  if (Array.isArray(safePayload.colors)) {
+    safePayload.colors = safePayload.colors.map((color) => sanitizePublicProductColor(color, isAdminSession));
+  }
+
+  return safePayload;
+};
+
 // Validation Middleware
 const productValidation = [
   body('name').notEmpty().withMessage('Nome é obrigatório'),
@@ -909,6 +953,7 @@ router.get('/', async (req, res) => {
     await ensureProductDisplaySupport();
     const supplierSupport = await hasSupplierSupport();
     const { category, search, featured, show_all } = req.query;
+    const isAdminSession = await hasValidAdminSession(req);
     
     // Increase group_concat_max_len for this session to avoid truncated images
     await db.query('SET SESSION group_concat_max_len = 100000');
@@ -935,7 +980,7 @@ router.get('/', async (req, res) => {
       ORDER BY p.created_at DESC
     `;
     
-    const showAll = show_all === 'true';
+    const showAll = show_all === 'true' && isAdminSession;
     const categoryFilter = category && category !== 'all' ? category : null;
     const searchTerm = search ? `%${search}%` : null;
 
@@ -1024,7 +1069,7 @@ router.get('/', async (req, res) => {
     }
 
     // Format for frontend
-    const formattedProducts = products.map(p => ({
+    const formattedProducts = products.map(p => sanitizeProductPayloadForAccess({
       id: p.id,
       name: p.name,
       brand: p.brand_name || p.brand || '',
@@ -1078,7 +1123,7 @@ router.get('/', async (req, res) => {
       virtualTryOnEnabled: p.virtual_try_on_enabled !== undefined ? !!p.virtual_try_on_enabled : true,
       virtualTryOnTarget: p.virtual_try_on_target || 'auto',
       isActive: !!p.is_active
-    }));
+    }, { isAdminSession }));
 
     res.json(formattedProducts);
   } catch (error) {
@@ -1129,7 +1174,8 @@ router.put('/categories/:id/status', authenticateAdmin, async (req, res) => {
 // GET Brands (Helper for dropdown)
 router.get('/brands/all', async (req, res) => {
   try {
-    const [brands] = await db.query('SELECT id, name FROM brands ORDER BY name');
+    await ensureBrandImageSupport();
+    const [brands] = await db.query('SELECT id, name, image_path FROM brands ORDER BY name');
     res.json(brands);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar marcas.' });
@@ -1281,12 +1327,13 @@ router.delete('/categories/:id', authenticateAdmin, async (req, res) => {
 
 // ADD Brand
 router.post('/brands', authenticateAdmin, async (req, res) => {
-  const { name } = req.body;
+  const { name, image_path } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
   }
   try {
-    await db.query('INSERT INTO brands (name) VALUES (?)', [name.trim()]);
+    await ensureBrandImageSupport();
+    await db.query('INSERT INTO brands (name, image_path) VALUES (?, ?)', [name.trim(), image_path || null]);
     res.json({ success: true, message: 'Marca criada com sucesso.' });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
@@ -1300,16 +1347,26 @@ router.post('/brands', authenticateAdmin, async (req, res) => {
 // UPDATE Brand
 router.put('/brands/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
-  const { name } = req.body;
+  const { name, image_path } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
   }
   try {
-    const [brands] = await db.query('SELECT id FROM brands WHERE id = ?', [id]);
+    await ensureBrandImageSupport();
+    const [brands] = await db.query('SELECT id, image_path FROM brands WHERE id = ?', [id]);
     if (brands.length === 0) {
       return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
     }
-    await db.query('UPDATE brands SET name = ? WHERE id = ?', [name.trim(), id]);
+    const previousImagePath = brands[0].image_path || null;
+    const nextImagePath = image_path || null;
+    await db.query('UPDATE brands SET name = ?, image_path = ? WHERE id = ?', [name.trim(), nextImagePath, id]);
+    if (previousImagePath && previousImagePath !== nextImagePath && (await countPathReferences(previousImagePath)) === 0) {
+      const resolved = toFilePath(previousImagePath);
+      if (resolved) {
+        await safeDeleteFile(resolved);
+        await cleanupEmptyDirs(path.dirname(resolved));
+      }
+    }
     res.json({ success: true, message: 'Marca atualizada com sucesso.' });
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
@@ -1324,7 +1381,8 @@ router.put('/brands/:id', authenticateAdmin, async (req, res) => {
 router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
   const { id } = req.params;
   try {
-    const [brands] = await db.query('SELECT id FROM brands WHERE id = ?', [id]);
+    await ensureBrandImageSupport();
+    const [brands] = await db.query('SELECT id, image_path FROM brands WHERE id = ?', [id]);
     if (brands.length === 0) {
       return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
     }
@@ -1340,6 +1398,14 @@ router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
     }
 
     await db.query('DELETE FROM brands WHERE id = ?', [id]);
+    const removedImagePath = brands[0].image_path || null;
+    if (removedImagePath && (await countPathReferences(removedImagePath)) === 0) {
+      const resolved = toFilePath(removedImagePath);
+      if (resolved) {
+        await safeDeleteFile(resolved);
+        await cleanupEmptyDirs(path.dirname(resolved));
+      }
+    }
     res.json({ success: true, message: 'Marca excluída com sucesso.' });
   } catch (error) {
     console.error('Erro ao excluir marca:', error);
@@ -1754,7 +1820,8 @@ router.get('/:id', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     await ensureProductDisplaySupport();
-    const showAll = req.query.show_all === 'true';
+    const isAdminSession = await hasValidAdminSession(req);
+    const showAll = req.query.show_all === 'true' && isAdminSession;
     const supplierSupport = await hasSupplierSupport();
     const [products] = await db.query(`
       SELECT 
@@ -1785,7 +1852,7 @@ router.get('/:id', async (req, res) => {
     // Get videos
     const [videos] = await db.query('SELECT video_url, floating_preview_enabled, preview_duration_seconds FROM product_videos WHERE product_id = ? ORDER BY id ASC', [product.id]);
 
-    res.json({
+    res.json(sanitizeProductPayloadForAccess({
       id: product.id,
       name: product.name,
       category: product.category_slug,
@@ -1875,7 +1942,7 @@ router.get('/:id', async (req, res) => {
         previewDurationSeconds: Math.max(1, Math.min(30, Number(v.preview_duration_seconds) || 5)),
         preview_duration_seconds: Math.max(1, Math.min(30, Number(v.preview_duration_seconds) || 5))
       }))
-    });
+    }, { isAdminSession }));
 
   } catch (error) {
     console.error(error);

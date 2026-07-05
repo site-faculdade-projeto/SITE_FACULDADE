@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity, Tag, BellRing } from 'lucide-react';
+import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity, Tag, BellRing, BadgePercent } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 // Configuration for Admin Layout Customization
@@ -17,6 +17,8 @@ const LAYOUT_CONFIG = {
 const MENU_ITEMS = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log' },
   { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products' },
+  { icon: Truck, label: 'Fornecedores', path: '/entrar-99x-log/suppliers' },
+  { icon: BadgePercent, label: 'Marcas', path: '/entrar-99x-log/brands' },
   { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories' },
   { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator' },
   { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders' },
@@ -169,9 +171,9 @@ const AdminLayout = () => {
       </aside>
 
       {/* Main Content */}
-      <main 
+      <main
         ref={mainRef}
-        className="flex-1 overflow-y-auto relative bg-gray-100 dark:bg-gray-950"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-gray-100 dark:bg-gray-950"
       >
         {!isSidebarOpen && (
           <button
@@ -187,7 +189,7 @@ const AdminLayout = () => {
             <Menu size={24} />
           </button>
         )}
-        <div className={`p-8 ${!isSidebarOpen ? 'pt-20' : ''} transition-all duration-300`}>
+        <div className={`flex min-h-full flex-col p-8 ${!isSidebarOpen ? 'pt-20' : ''} transition-all duration-300`}>
           <Outlet />
         </div>
 

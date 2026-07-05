@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -4696,13 +4696,26 @@ const SettingsManager = () => {
                       {isTopBarTargetProductPanelOpen ? (
                         <div className="border-t border-gray-200 p-3 dark:border-gray-800">
                           <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mb-3">
-                            <input
-                              type="text"
-                              value={topBarTargetProductSearch}
-                              onChange={(e) => setTopBarTargetProductSearch(e.target.value)}
-                              placeholder="Buscar por nome, SKU ou marca"
-                              className="w-full rounded-lg border p-2 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            />
+                            <div className="relative">
+                              <input
+                                type="text"
+                                value={topBarTargetProductSearch}
+                                onChange={(e) => setTopBarTargetProductSearch(e.target.value)}
+                                placeholder="Buscar por nome, SKU ou marca"
+                                className="w-full rounded-lg border p-2 pr-9 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                              />
+                              {topBarTargetProductSearch ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setTopBarTargetProductSearch('')}
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                                  aria-label="Limpar busca de produto da barra"
+                                  title="Limpar"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              ) : null}
+                            </div>
                             <select
                               value={topBarTargetProductCategoryFilter}
                               onChange={(e) => setTopBarTargetProductCategoryFilter(e.target.value)}
@@ -5397,13 +5410,26 @@ const SettingsManager = () => {
                                                   {isProductPanelOpen ? (
                                                       <div className="border-t border-gray-200 p-3 dark:border-gray-800">
                                                           <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mb-3">
-                                                              <input
-                                                                  type="text"
-                                                                  value={topBarProductSearch[index] || ''}
-                                                                  onChange={(e) => setTopBarProductSearch((prev) => ({ ...prev, [index]: e.target.value }))}
-                                                                  placeholder="Buscar por nome, SKU ou marca"
-                                                                  className="w-full rounded-lg border p-2 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                                              />
+                                                              <div className="relative">
+                                                                  <input
+                                                                      type="text"
+                                                                      value={topBarProductSearch[index] || ''}
+                                                                      onChange={(e) => setTopBarProductSearch((prev) => ({ ...prev, [index]: e.target.value }))}
+                                                                      placeholder="Buscar por nome, SKU ou marca"
+                                                                      className="w-full rounded-lg border p-2 pr-9 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                  />
+                                                                  {topBarProductSearch[index] ? (
+                                                                      <button
+                                                                          type="button"
+                                                                          onClick={() => setTopBarProductSearch((prev) => ({ ...prev, [index]: '' }))}
+                                                                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                                                                          aria-label="Limpar busca de produto"
+                                                                          title="Limpar"
+                                                                      >
+                                                                          <X className="h-3.5 w-3.5" />
+                                                                      </button>
+                                                                  ) : null}
+                                                              </div>
                                                               <select
                                                                   value={topBarProductCategoryFilter[index] || ''}
                                                                   onChange={(e) => setTopBarProductCategoryFilter((prev) => ({ ...prev, [index]: e.target.value }))}

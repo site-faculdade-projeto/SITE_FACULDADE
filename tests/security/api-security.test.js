@@ -24,6 +24,8 @@ const dbMock = {
   async query(sql, params = []) {
     const normalized = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
 
+    if (normalized.includes('information_schema.columns')) return [[{ count: 1 }]];
+    if (normalized.includes('information_schema.tables')) return [[{ count: 1 }]];
     if (normalized.includes('select id from user_sessions where user_id = ? and session_token = ?')) {
       const [userId, sessionToken] = params;
       const found = state.userSessions.get(String(userId)) === sessionToken;
@@ -56,6 +58,25 @@ const dbMock = {
       state.nextOrderId += 1;
       return [{ insertId: state.nextOrderId }];
     }
+    if (normalized.includes('update products set stock = stock - ? where id = ? and stock >= ?')) {
+      const [quantity, productId] = params;
+      const product = state.products.get(Number(productId));
+      if (!product || Number(product.stock) < Number(quantity)) {
+        return [{ affectedRows: 0 }];
+      }
+      product.stock -= Number(quantity);
+      state.products.set(Number(productId), product);
+      return [{ affectedRows: 1 }];
+    }
+    if (normalized.includes('update products set stock = stock + ? where id = ?')) {
+      const [quantity, productId] = params;
+      const product = state.products.get(Number(productId));
+      if (product) {
+        product.stock += Number(quantity);
+        state.products.set(Number(productId), product);
+      }
+      return [{ affectedRows: 1 }];
+    }
     if (normalized.includes('insert into order_items')) return [{ affectedRows: 1 }];
     if (normalized.includes('insert into payments')) return [{ affectedRows: 1 }];
     if (normalized.includes('update orders set status = ? where id = ?')) return [{ affectedRows: 1 }];
@@ -81,14 +102,38 @@ const dbMock = {
     if (normalized.includes('select * from wallet_transactions')) return [[]];
     if (normalized.includes('select * from admin_users where email = ?')) return [[]];
     if (normalized.includes('select id from admin_sessions')) return [[]];
-    if (normalized.includes('select id, name, slug, is_active from categories where is_active = 1 order by name')) {
-      return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos', is_active: 1 }]];
+    if (normalized.includes('select id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height from categories where is_active = 1 order by name')) {
+      return [[{
+        id: 1,
+        name: 'Brinquedos',
+        slug: 'brinquedos',
+        is_active: 1,
+        image_path: null,
+        display_shape: 'round',
+        display_svg_path: '',
+        image_fit_mode: 'cover',
+        display_size: 32,
+        display_width: null,
+        display_height: null
+      }]];
     }
-    if (normalized.includes('select id, name, slug from categories order by name')) {
-      return [[{ id: 1, name: 'Brinquedos', slug: 'brinquedos' }]];
+    if (normalized.includes('select id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height from categories order by name')) {
+      return [[{
+        id: 1,
+        name: 'Brinquedos',
+        slug: 'brinquedos',
+        is_active: 1,
+        image_path: null,
+        display_shape: 'round',
+        display_svg_path: '',
+        image_fit_mode: 'cover',
+        display_size: 32,
+        display_width: null,
+        display_height: null
+      }]];
     }
-    if (normalized.includes('select id, name from brands order by name')) {
-      return [[{ id: 1, name: 'Bela Amori' }]];
+    if (normalized.includes('select id, name, image_path from brands order by name')) {
+      return [[{ id: 1, name: 'Bela Amori', image_path: '/uploads/products/brands/bela-amori/bela-amori.webp' }]];
     }
     if (normalized.includes('select id, name, type, value, min_order_value, start_at, end_at, status from cashback_rules order by created_at desc')) {
       return [[{

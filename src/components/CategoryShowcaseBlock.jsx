@@ -133,6 +133,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     suppressClick: false,
     lockedAxis: null
   });
+  const lastBrandSlideActivationRef = useRef({ slideId: '', ts: 0 });
   const brandMarqueeDragRef = useRef({
     isDragging: false,
     startX: 0,
@@ -627,6 +628,24 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
 
   const openBrandSlide = (slideId) => {
     if (!slideId) return;
+    const selectedSlide = brandSlides.find((slide) => String(slide?.id) === String(slideId)) || null;
+    const explicitSlideProducts = Array.isArray(selectedSlide?.productIds)
+      ? selectedSlide.productIds
+        .map((productId) => allProductsById.get(String(productId)))
+        .filter(Boolean)
+      : [];
+    const linkedRoundItemId = String(selectedSlide?.linkedRoundItemId || '').trim();
+    const linkedRoundItem = linkedRoundItemId
+      ? roundItems.find((entry) => String(entry?.id) === linkedRoundItemId) || null
+      : null;
+    const linkedRoundProducts = Array.isArray(linkedRoundItem?.productIds)
+      ? linkedRoundItem.productIds
+        .map((productId) => allProductsById.get(String(productId)))
+        .filter(Boolean)
+      : [];
+    if (explicitSlideProducts.length === 0 && linkedRoundProducts.length === 0) {
+      return;
+    }
     if (typeof onOpenShowcase === 'function') {
       onOpenShowcase(showcase.id, { brandSlideId: String(slideId) });
       return;
@@ -1137,6 +1156,9 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const handleBrandMarqueePointerDown = (event) => {
     if (!isBrandMarqueeMode || !event.isPrimary) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest('button, img, a, [role="button"]')) {
+      return;
+    }
     brandMarqueePointerIdRef.current = event.pointerId;
     brandMarqueeDragRef.current.isDragging = true;
     brandMarqueeDragRef.current.startX = event.clientX;
@@ -1154,7 +1176,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
       } catch {
         // Ignore capture errors and keep drag available.
       }
-      event.preventDefault();
     }
   };
   const handleBrandMarqueePointerMove = (event) => {
@@ -1190,7 +1211,15 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     }
   };
   const handleBrandSlideClick = (slideId) => {
-    if (brandMarqueeDragRef.current.suppressClick) return;
+    if (!slideId || brandMarqueeDragRef.current.suppressClick) return;
+    const now = Date.now();
+    if (
+      lastBrandSlideActivationRef.current.slideId === String(slideId)
+      && now - lastBrandSlideActivationRef.current.ts < 300
+    ) {
+      return;
+    }
+    lastBrandSlideActivationRef.current = { slideId: String(slideId), ts: now };
     openBrandSlide(slideId);
   };
   const brandMarqueeContainerClass = isSideBannerLayout
@@ -1245,8 +1274,12 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         <button
           key={`${trackKey}-${slide.id}-${repeatIndex}-${slideIndex}`}
           type="button"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+          }}
           onClick={() => handleBrandSlideClick(slide.id)}
-          className="py-1 hover:bg-white/70 transition-colors"
+          onPointerUp={() => handleBrandSlideClick(slide.id)}
+          className="py-1 hover:bg-white/70 transition-colors cursor-pointer"
           title={slide.alt || 'Abrir vitrine filtrada pela marca'}
         >
           <img
@@ -1255,6 +1288,18 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             className="object-contain"
             style={{ height: `${logoHeight}px`, width: 'auto', maxWidth: `${logoMaxWidth}px` }}
             loading={natural || measure ? 'eager' : 'lazy'}
+            draggable={false}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              handleBrandSlideClick(slide.id);
+            }}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+              handleBrandSlideClick(slide.id);
+            }}
           />
         </button>
       ))}

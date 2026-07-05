@@ -23,6 +23,83 @@ const clampPercentValue = (value) => {
 const clampColorTextureOpacity = (value) => clampPercentValue(value);
 const clampColorTextureIntensity = (value) => clampPercentValue(value);
 const createProductContentSectionId = () => `section-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const escapePrintHtml = (value) => String(value || '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+const getPrintPreviewInteractionScript = () => `
+  <script>
+    (function() {
+      let scale = 1;
+      const minScale = 0.6;
+      const maxScale = 2.5;
+      const step = 0.1;
+      let panX = 0;
+      let panY = 0;
+      let isPanning = false;
+      let startX = 0;
+      let startY = 0;
+      let startPanX = 0;
+      let startPanY = 0;
+
+      const applyTransform = () => {
+        const body = document.body;
+        body.style.transform = 'translate(' + panX + 'px, ' + panY + 'px) scale(' + scale + ')';
+        body.style.cursor = scale > 1 ? 'grab' : 'default';
+      };
+
+      document.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey) return;
+        e.preventDefault();
+        const rect = document.body.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const oldScale = scale;
+        if (e.deltaY > 0) {
+          scale = Math.max(minScale, +(scale - step).toFixed(2));
+        } else {
+          scale = Math.min(maxScale, +(scale + step).toFixed(2));
+        }
+        if (scale !== oldScale) {
+          const scaleRatio = scale / oldScale;
+          panX = panX + (1 - scaleRatio) * (x - panX);
+          panY = panY + (1 - scaleRatio) * (y - panY);
+        }
+        applyTransform();
+      }, { passive: false });
+
+      document.addEventListener('mousedown', (e) => {
+        if (scale <= 1) return;
+        isPanning = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startPanX = panX;
+        startPanY = panY;
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isPanning) return;
+        panX = startPanX + (e.clientX - startX);
+        panY = startPanY + (e.clientY - startY);
+        applyTransform();
+      });
+
+      const stopPan = () => {
+        if (!isPanning) return;
+        isPanning = false;
+        document.body.style.userSelect = '';
+        document.body.style.cursor = scale > 1 ? 'grab' : 'default';
+      };
+
+      document.addEventListener('mouseup', stopPan);
+      document.addEventListener('mouseleave', stopPan);
+    })();
+  </script>
+`;
 const getDefaultProductContentSections = ({ showDescription = true, showDetails = true, showCopyImage = true } = {}) => ([
   {
     id: 'builtin-specs',
@@ -329,6 +406,7 @@ const AdminProducts = () => {
   const [isAddingBrand, setIsAddingBrand] = useState(false);
   const [isEditingBrand, setIsEditingBrand] = useState(false);
   const [brandNameDraft, setBrandNameDraft] = useState('');
+  const [brandImageDraft, setBrandImageDraft] = useState('');
   const [brandSearchTerm, setBrandSearchTerm] = useState('');
   const [suppliers, setSuppliers] = useState([]);
   const [isAddingSupplier, setIsAddingSupplier] = useState(false);
@@ -343,6 +421,7 @@ const AdminProducts = () => {
   const [confirmDeleteMeta, setConfirmDeleteMeta] = useState(null);
   const [confirmSkuGen, setConfirmSkuGen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingBrandImage, setUploadingBrandImage] = useState(false);
   const [creatingCopyFolders, setCreatingCopyFolders] = useState(false);
   const [backfillingColorSkus, setBackfillingColorSkus] = useState(false);
   const [colorSkuBackfillLimit, setColorSkuBackfillLimit] = useState('1000');
@@ -767,6 +846,8 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   const currentSelectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(formData.supplier_id));
   const currentSelectedBrand = brands.find((brand) => String(brand.id) === String(formData.brand_id));
+  const filteredSuppliers = suppliers.filter((supplier) => supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase()));
+  const filteredBrands = brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase()));
   const selectionAccentStyles = {
     selectedSurface: {
       borderColor: colorWithAlpha(selectionAccentColor, 0.52),
@@ -784,6 +865,337 @@ const colorWithAlpha = (hexColor, alpha) => {
       color: selectionAccentColor
     }
   };
+  const buildSelectionPrintHtml = (fieldLabel, items, options = {}) => {
+    const includeImage = options.includeImage !== false;
+    const layoutMode = options.layoutMode === 'grid' ? 'grid' : 'list';
+    const printableItems = Array.isArray(items)
+      ? items
+        .map((item) => {
+          if (typeof item === 'string') {
+            const name = String(item || '').trim();
+            return name ? { name, imageUrl: '' } : null;
+          }
+          if (item && typeof item === 'object') {
+            const name = String(item.name || item.label || '').trim();
+            if (!name) return null;
+            return {
+              name,
+              imageUrl: String(item.imageUrl || item.image_path || item.imagePath || '').trim()
+            };
+          }
+          return null;
+        })
+        .filter(Boolean)
+      : [];
+
+    if (printableItems.length === 0) {
+      toast({
+        title: `Nenhum ${fieldLabel.toLowerCase()} para imprimir`,
+        description: `A lista visível de ${fieldLabel.toLowerCase()} está vazia.`,
+        variant: 'destructive'
+      });
+      return '';
+    }
+
+    const displayFieldLabel = fieldLabel === 'Marca'
+      ? 'MASCAS'
+      : fieldLabel === 'Fornecedor'
+        ? 'FORNECEDORES'
+        : fieldLabel;
+    const safeFieldLabel = escapePrintHtml(displayFieldLabel);
+    const safePrintableRows = printableItems
+      .map((item, index) => {
+        const resolvedImageUrl = item.imageUrl ? escapePrintHtml(resolveImageUrl(item.imageUrl)) : '';
+        const shouldRenderImage = includeImage && Boolean(resolvedImageUrl);
+        const imageMarkup = shouldRenderImage
+          ? `<div class="thumb"><img src="${resolvedImageUrl}" alt="${escapePrintHtml(item.name)}" /></div>`
+          : '';
+        if (layoutMode === 'grid') {
+          return `
+            <li class="grid-card ${shouldRenderImage ? 'has-image' : ''}">
+              <span class="index">${index + 1}.</span>
+              ${imageMarkup}
+              <span class="text">${escapePrintHtml(item.name)}</span>
+            </li>
+          `;
+        }
+        return `<li class="${shouldRenderImage ? 'has-image' : ''}"><span class="index">${index + 1}.</span>${imageMarkup}<span class="text">${escapePrintHtml(item.name)}</span></li>`;
+      })
+      .join('');
+    const printedAt = new Date().toLocaleString('pt-BR');
+    return `
+      <!doctype html>
+      <html lang="pt-BR">
+        <head>
+          <meta charset="utf-8" />
+          <title>Impressão - ${safeFieldLabel}</title>
+          <style>
+            @page {
+              size: A4 portrait;
+              margin: 18mm;
+            }
+            * {
+              box-sizing: border-box;
+            }
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: #ffffff;
+              color: #111827;
+              font-family: Arial, Helvetica, sans-serif;
+            }
+            .sheet {
+              min-height: 100vh;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              padding: 24px;
+            }
+            .card {
+              width: 100%;
+              max-width: 900px;
+              border: 3px solid #111827;
+              border-radius: 24px;
+              padding: 36px 42px;
+            }
+            .label {
+              font-size: 26px;
+              font-weight: 800;
+              text-transform: uppercase;
+              letter-spacing: 0.08em;
+              margin-bottom: 18px;
+            }
+            .counter {
+              margin-bottom: 24px;
+              font-size: 20px;
+              font-weight: 700;
+              color: #374151;
+            }
+            .list {
+              margin: 0;
+              padding: 0;
+              list-style: none;
+              display: flex;
+              flex-direction: column;
+              gap: 14px;
+            }
+            .list.grid-layout {
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+              gap: 16px;
+            }
+            .list li {
+              display: grid;
+              grid-template-columns: auto 1fr;
+              gap: 14px;
+              align-items: center;
+              padding: 14px 16px;
+              border: 2px solid #d1d5db;
+              border-radius: 16px;
+              page-break-inside: avoid;
+            }
+            .list li.has-image {
+              grid-template-columns: auto 96px 1fr;
+            }
+            .list.grid-layout li,
+            .list li.grid-card {
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              text-align: center;
+              gap: 12px;
+              min-height: 220px;
+              padding: 22px 18px;
+            }
+            .index {
+              font-size: 24px;
+              font-weight: 800;
+              color: #4b5563;
+              line-height: 1.2;
+            }
+            .list.grid-layout .index {
+              font-size: 20px;
+            }
+            .thumb {
+              width: 96px;
+              height: 96px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              overflow: hidden;
+              border: 2px solid #d1d5db;
+              border-radius: 16px;
+              background: #ffffff;
+              padding: 8px;
+            }
+            .list.grid-layout .thumb {
+              width: 132px;
+              height: 132px;
+            }
+            .thumb img {
+              max-width: 100%;
+              max-height: 100%;
+              object-fit: contain;
+              display: block;
+            }
+            .text {
+              font-size: 34px;
+              line-height: 1.2;
+              font-weight: 900;
+              word-break: break-word;
+            }
+            .list.grid-layout .text {
+              font-size: 28px;
+              line-height: 1.15;
+            }
+            .meta {
+              margin-top: 26px;
+              font-size: 18px;
+              color: #4b5563;
+            }
+            @media print {
+              .sheet {
+                padding: 0;
+              }
+              .card {
+                box-shadow: none;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="sheet">
+            <div class="card">
+              <div class="label">${safeFieldLabel}</div>
+              <div class="counter">${printableItems.length} item(ns)</div>
+              <ol class="list ${layoutMode === 'grid' ? 'grid-layout' : ''}">${safePrintableRows}</ol>
+              <div class="meta">${escapePrintHtml(printedAt)}</div>
+            </div>
+          </div>
+          ${getPrintPreviewInteractionScript()}
+        </body>
+      </html>
+    `;
+  };
+
+  const printHtmlThroughHiddenFrame = (html) => {
+    if (!html) return;
+
+    const existingPrintFrame = document.getElementById('selection-print-frame');
+    if (existingPrintFrame) {
+      existingPrintFrame.remove();
+    }
+
+    const printFrame = document.createElement('iframe');
+    printFrame.id = 'selection-print-frame';
+    printFrame.setAttribute('aria-hidden', 'true');
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = '0';
+    printFrame.style.opacity = '0';
+    printFrame.style.pointerEvents = 'none';
+    document.body.appendChild(printFrame);
+
+    const cleanupPrintFrame = () => {
+      window.setTimeout(() => {
+        printFrame.remove();
+      }, 800);
+    };
+
+    const frameWindow = printFrame.contentWindow;
+    const frameDocument = printFrame.contentDocument || frameWindow?.document;
+
+    if (!frameWindow || !frameDocument) {
+      cleanupPrintFrame();
+      toast({
+        title: 'Não foi possível preparar a impressão',
+        description: 'O navegador não conseguiu montar a pré-visualização de impressão.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    frameDocument.open();
+    frameDocument.write(html);
+    frameDocument.close();
+
+    let hasTriggeredPrint = false;
+    let hasStartedPreparingPrint = false;
+    const triggerPrint = () => {
+      if (hasTriggeredPrint) return;
+      hasTriggeredPrint = true;
+      try {
+        frameWindow.focus();
+        frameWindow.print();
+      } finally {
+        cleanupPrintFrame();
+      }
+    };
+    const waitForFrameImages = async () => {
+      const frameImages = Array.from(frameDocument.images || []);
+      if (frameImages.length === 0) return;
+
+      await Promise.all(frameImages.map((image) => new Promise((resolve) => {
+        if (image.complete) {
+          resolve();
+          return;
+        }
+        const finalize = () => {
+          image.removeEventListener('load', finalize);
+          image.removeEventListener('error', finalize);
+          resolve();
+        };
+        image.addEventListener('load', finalize, { once: true });
+        image.addEventListener('error', finalize, { once: true });
+      })));
+    };
+    const prepareAndPrint = async () => {
+      if (hasStartedPreparingPrint) return;
+      hasStartedPreparingPrint = true;
+      try {
+        await Promise.race([
+          waitForFrameImages(),
+          new Promise((resolve) => window.setTimeout(resolve, 2000))
+        ]);
+      } finally {
+        triggerPrint();
+      }
+    };
+
+    frameWindow.onafterprint = cleanupPrintFrame;
+    printFrame.onload = () => {
+      window.setTimeout(() => {
+        prepareAndPrint();
+      }, 150);
+    };
+    window.setTimeout(() => {
+      prepareAndPrint();
+    }, 450);
+  };
+  const openSelectionPrintPreview = (fieldLabel, items) => {
+    const printMarkup = buildSelectionPrintHtml(fieldLabel, items, {
+      includeImage: printImageMode === 'with',
+      layoutMode: printLayoutMode
+    });
+    if (!printMarkup) return;
+    setPrintPreviewTitle(`Prévia de impressão de ${fieldLabel.toLowerCase()}`);
+    setPrintPreviewDescription('Confira os itens na tela abaixo. Use Ctrl + scroll para zoom e arraste para mover quando estiver ampliado.');
+    setPrintPreviewHtml(printMarkup);
+    setIsPrintPreviewOpen(true);
+  };
+  const handlePrintSelectedSupplier = () => {
+    openSelectionPrintPreview('Fornecedor', filteredSuppliers);
+  };
+  const handlePrintSelectedBrand = () => {
+    openSelectionPrintPreview('Marca', filteredBrands.map((brand) => ({
+      name: brand.name,
+      imageUrl: brand.image_path || brand.imagePath || ''
+    })));
+  };
   const [cardColorSwatchSizeDraft, setCardColorSwatchSizeDraft] = useState('40');
   const [productDescriptionFontSizeDraft, setProductDescriptionFontSizeDraft] = useState('18');
   const [contentSectionsPreviewOpenId, setContentSectionsPreviewOpenId] = useState(null);
@@ -800,6 +1212,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedProducts, setSelectedProducts] = useState([]);
+  const [selectedBrandPreview, setSelectedBrandPreview] = useState(null);
   const [isBulkCategoryModalOpen, setIsBulkCategoryModalOpen] = useState(false);
   const [bulkCategoryId, setBulkCategoryId] = useState('');
   const [isBulkVirtualTryOnModalOpen, setIsBulkVirtualTryOnModalOpen] = useState(false);
@@ -809,6 +1222,8 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [printGridColumns, setPrintGridColumns] = useState(4);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
+  const [printPreviewTitle, setPrintPreviewTitle] = useState('Prévia de impressão');
+  const [printPreviewDescription, setPrintPreviewDescription] = useState('Use Ctrl + scroll para zoom e arraste para mover quando estiver ampliado.');
   const clampCardColorSwatchSize = (value) => {
     const numeric = Number(value);
     if (!Number.isFinite(numeric)) return 40;
@@ -1023,6 +1438,13 @@ const colorWithAlpha = (hexColor, alpha) => {
     } else {
       setSelectedProducts([...selectedProducts, id]);
     }
+  };
+  const handleOpenSelectedBrandProductsPreview = (brand) => {
+    setSelectedBrandPreview(null);
+    toast({
+      title: 'Clique detectado',
+      description: `Você clicou em "${brand.name}"`,
+    });
   };
 
   const handleBulkCategoryUpdate = async () => {
@@ -1694,6 +2116,14 @@ const colorWithAlpha = (hexColor, alpha) => {
 
     return result;
   }, [products, searchTerm, selectedCategory, sortConfig, categoryFilterOptions]);
+  const selectedBrandPreviewProducts = React.useMemo(() => {
+    if (!selectedBrandPreview) return [];
+    const selectedProductIds = new Set(selectedProducts.map((id) => String(id)));
+    return filteredProducts.filter((product) => {
+      const productBrandId = product.brandId ?? product.brand_id ?? '';
+      return selectedProductIds.has(String(product.id)) && String(productBrandId) === String(selectedBrandPreview.id);
+    });
+  }, [filteredProducts, selectedProducts, selectedBrandPreview]);
 
   const totalBoxValue = filteredProducts.reduce((sum, p) => sum + (p.boxValue || p.box_value || 0), 0);
   const totalSupplierPrice = filteredProducts.reduce((sum, p) => sum + (p.supplierPrice || p.supplier_price || 0), 0);
@@ -1876,75 +2306,7 @@ const colorWithAlpha = (hexColor, alpha) => {
               window.onload = () => { window.print(); window.close(); }
             </script>
           ` : ''}
-          <script>
-            (function() {
-              let scale = 1;
-              const minScale = 0.6;
-              const maxScale = 2.5;
-              const step = 0.1;
-              let panX = 0;
-              let panY = 0;
-              let isPanning = false;
-              let startX = 0;
-              let startY = 0;
-              let startPanX = 0;
-              let startPanY = 0;
-
-              const applyTransform = () => {
-                const body = document.body;
-                body.style.transform = 'translate(' + panX + 'px, ' + panY + 'px) scale(' + scale + ')';
-                body.style.cursor = scale > 1 ? 'grab' : 'default';
-              };
-
-              document.addEventListener('wheel', (e) => {
-                if (!e.ctrlKey) return;
-                e.preventDefault();
-                const rect = document.body.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                const oldScale = scale;
-                if (e.deltaY > 0) {
-                  scale = Math.max(minScale, +(scale - step).toFixed(2));
-                } else {
-                  scale = Math.min(maxScale, +(scale + step).toFixed(2));
-                }
-                if (scale !== oldScale) {
-                  const scaleRatio = scale / oldScale;
-                  panX = panX + (1 - scaleRatio) * (x - panX);
-                  panY = panY + (1 - scaleRatio) * (y - panY);
-                }
-                applyTransform();
-              }, { passive: false });
-
-              document.addEventListener('mousedown', (e) => {
-                if (scale <= 1) return;
-                isPanning = true;
-                startX = e.clientX;
-                startY = e.clientY;
-                startPanX = panX;
-                startPanY = panY;
-                document.body.style.cursor = 'grabbing';
-                document.body.style.userSelect = 'none';
-              });
-
-              document.addEventListener('mousemove', (e) => {
-                if (!isPanning) return;
-                panX = startPanX + (e.clientX - startX);
-                panY = startPanY + (e.clientY - startY);
-                applyTransform();
-              });
-
-              const stopPan = () => {
-                if (!isPanning) return;
-                isPanning = false;
-                document.body.style.userSelect = '';
-                document.body.style.cursor = scale > 1 ? 'grab' : 'default';
-              };
-
-              document.addEventListener('mouseup', stopPan);
-              document.addEventListener('mouseleave', stopPan);
-            })();
-          </script>
+          ${getPrintPreviewInteractionScript()}
         </body>
       </html>
     `;
@@ -1952,6 +2314,8 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const handleOpenProductsPrintPreview = () => {
     const includeImage = printImageMode === 'with';
+    setPrintPreviewTitle('Prévia de impressão de produtos');
+    setPrintPreviewDescription('Use Ctrl + scroll para zoom e arraste para mover quando estiver ampliado.');
     setPrintPreviewHtml(buildProductsPrintHtml(includeImage, false, printLayoutMode, printGridColumns));
     setIsPrintPreviewOpen(true);
   };
@@ -2052,12 +2416,12 @@ const colorWithAlpha = (hexColor, alpha) => {
   };
 
   const handleConfirmProductsPrint = () => {
-    const includeImage = printImageMode === 'with';
-    const html = buildProductsPrintHtml(includeImage, true, printLayoutMode, printGridColumns);
-    const printWindow = window.open('', '', 'width=1200,height=900');
-    if (!printWindow) return;
-    printWindow.document.write(html);
-    printWindow.document.close();
+    if (!printPreviewHtml) return;
+    const htmlToPrint = printPreviewHtml;
+    setIsPrintPreviewOpen(false);
+    window.setTimeout(() => {
+      printHtmlThroughHiddenFrame(htmlToPrint);
+    }, 60);
   };
 
   // Reset selection when filter changes
@@ -3471,6 +3835,7 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const handleStartAddBrand = () => {
     setBrandNameDraft('');
+    setBrandImageDraft('');
     setIsAddingBrand(true);
     setIsEditingBrand(false);
   };
@@ -3482,14 +3847,47 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
     const currentBrand = brands.find(b => String(b.id) === String(formData.brand_id));
     setBrandNameDraft(currentBrand?.name || '');
+    setBrandImageDraft(currentBrand?.image_path || '');
     setIsEditingBrand(true);
     setIsAddingBrand(false);
   };
 
   const cancelBrandForm = () => {
     setBrandNameDraft('');
+    setBrandImageDraft('');
     setIsAddingBrand(false);
     setIsEditingBrand(false);
+  };
+
+  const handleBrandImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const brandSlug = slugify(brandNameDraft || currentSelectedBrand?.name || 'marca');
+    const formUpload = new FormData();
+    formUpload.append('image', file);
+    formUpload.append('category_slug', 'brands');
+    formUpload.append('product_slug', brandSlug);
+    formUpload.append('product_name', brandNameDraft || currentSelectedBrand?.name || 'marca');
+    formUpload.append('variant', 'brand');
+
+    setUploadingBrandImage(true);
+    try {
+      const response = await axios.post('/api/upload/products', formUpload, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+      if (response.data.success) {
+        setBrandImageDraft(response.data.imageUrl || '');
+        toast({ title: "Sucesso", description: "Imagem da marca enviada e convertida para WebP!" });
+      }
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao enviar a imagem da marca.", variant: "destructive" });
+    } finally {
+      setUploadingBrandImage(false);
+      e.target.value = '';
+    }
   };
 
   const confirmAddBrand = async () => {
@@ -3498,7 +3896,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       return;
     }
     try {
-      await axios.post('/api/products/brands', { name: brandNameDraft.trim() });
+      await axios.post('/api/products/brands', { name: brandNameDraft.trim(), image_path: brandImageDraft || null });
       const updatedBrands = await fetchBrands();
       const created = updatedBrands.find(b => b.name.toLowerCase() === brandNameDraft.trim().toLowerCase());
       if (created) {
@@ -3521,7 +3919,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       return;
     }
     try {
-      await axios.put(`/api/products/brands/${formData.brand_id}`, { name: brandNameDraft.trim() });
+      await axios.put(`/api/products/brands/${formData.brand_id}`, { name: brandNameDraft.trim(), image_path: brandImageDraft || null });
       await fetchBrands();
       toast({ title: "Sucesso", description: "Marca atualizada!" });
       cancelBrandForm();
@@ -4774,8 +5172,37 @@ const colorWithAlpha = (hexColor, alpha) => {
                                 </button>
 
                                 <div className={isSupplierSectionExpanded ? 'block mt-4' : 'hidden'}>
-                                    <div className="flex justify-end items-center mb-4 shrink-0">
+                                    <div className="mb-4 flex flex-col gap-2 shrink-0 sm:flex-row sm:items-center sm:justify-between">
                                         <div className="flex gap-2">
+                                            <select
+                                                className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+                                                value={printLayoutMode}
+                                                onChange={(e) => setPrintLayoutMode(e.target.value)}
+                                            >
+                                                <option value="list">Em lista</option>
+                                                <option value="grid">Em blocos</option>
+                                            </select>
+                                            <select
+                                                className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+                                                value={printImageMode}
+                                                onChange={(e) => setPrintImageMode(e.target.value)}
+                                            >
+                                                <option value="with">Com foto</option>
+                                                <option value="without">Sem foto</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex gap-2 justify-end">
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handlePrintSelectedSupplier}
+                                                title="Imprimir"
+                                                disabled={isAddingSupplier || isEditingSupplier || filteredSuppliers.length === 0}
+                                                className="h-8 w-8 rounded-full border-violet-200 text-violet-600 hover:bg-violet-50 hover:text-violet-700 hover:border-violet-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Printer className="w-4 h-4" />
+                                            </Button>
                                             <Button
                                                 type="button"
                                                 size="icon"
@@ -4858,11 +5285,22 @@ const colorWithAlpha = (hexColor, alpha) => {
                                         <input
                                             type="text"
                                             placeholder="Buscar fornecedor..."
-                                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
+                                            className="w-full pl-8 pr-9 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
                                             value={supplierSearchTerm}
                                             onChange={(e) => setSupplierSearchTerm(e.target.value)}
                                             style={selectionAccentStyles.softInput}
                                         />
+                                        {supplierSearchTerm ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSupplierSearchTerm('')}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-white/70 hover:text-gray-600 dark:hover:bg-gray-800/70 dark:hover:text-gray-200"
+                                                aria-label="Limpar busca de fornecedor"
+                                                title="Limpar"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        ) : null}
                                     </div>
 
                                     <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
@@ -4912,8 +5350,37 @@ const colorWithAlpha = (hexColor, alpha) => {
                                 </button>
 
                                 <div className={isBrandSectionExpanded ? 'block mt-4' : 'hidden'}>
-                                    <div className="flex justify-end items-center mb-4 shrink-0">
+                                    <div className="mb-4 flex flex-col gap-2 shrink-0 sm:flex-row sm:items-center sm:justify-between">
                                         <div className="flex gap-2">
+                                            <select
+                                                className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+                                                value={printLayoutMode}
+                                                onChange={(e) => setPrintLayoutMode(e.target.value)}
+                                            >
+                                                <option value="list">Em lista</option>
+                                                <option value="grid">Em blocos</option>
+                                            </select>
+                                            <select
+                                                className="py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 flex-1 sm:flex-none"
+                                                value={printImageMode}
+                                                onChange={(e) => setPrintImageMode(e.target.value)}
+                                            >
+                                                <option value="with">Com foto</option>
+                                                <option value="without">Sem foto</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex gap-2 justify-end">
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="outline"
+                                                onClick={handlePrintSelectedBrand}
+                                                title="Imprimir"
+                                                disabled={isAddingBrand || isEditingBrand || filteredBrands.length === 0}
+                                                className="h-8 w-8 rounded-full border-violet-200 text-violet-600 hover:bg-violet-50 hover:text-violet-700 hover:border-violet-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                            >
+                                                <Printer className="w-4 h-4" />
+                                            </Button>
                                             <Button
                                                 type="button"
                                                 size="icon"
@@ -4951,43 +5418,89 @@ const colorWithAlpha = (hexColor, alpha) => {
                                     </div>
                                     
                                     {isAddingBrand || isEditingBrand ? (
-                                        <div className="flex gap-2 mb-4">
-                                            <input
-                                                type="text"
-                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
-                                                value={brandNameDraft}
-                                                onChange={e => setBrandNameDraft(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    if (isEditingBrand) {
-                                                        confirmUpdateBrand();
-                                                    } else {
-                                                        confirmAddBrand();
-                                                    }
-                                                    }
-                                                }}
-                                                placeholder="Ex: Mattel"
-                                            />
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
-                                                title="Salvar"
-                                                className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <Check className="w-4 h-4" />
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="icon"
-                                                variant="outline"
-                                                onClick={cancelBrandForm}
-                                                title="Cancelar"
-                                                className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </Button>
+                                        <div className="mb-4 space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                                            <div className="flex gap-2">
+                                                <input
+                                                    type="text"
+                                                    className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                                    value={brandNameDraft}
+                                                    onChange={e => setBrandNameDraft(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                      if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        if (isEditingBrand) {
+                                                          confirmUpdateBrand();
+                                                        } else {
+                                                          confirmAddBrand();
+                                                        }
+                                                      }
+                                                    }}
+                                                    placeholder="Ex: Mattel"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    onClick={isEditingBrand ? confirmUpdateBrand : confirmAddBrand}
+                                                    title="Salvar"
+                                                    className="h-8 w-8 rounded-full bg-theme-primary text-white hover:bg-theme-primary/90 shadow-sm hover:shadow-md transition-all duration-300"
+                                                >
+                                                    <Check className="w-4 h-4" />
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    variant="outline"
+                                                    onClick={cancelBrandForm}
+                                                    title="Cancelar"
+                                                    className="h-8 w-8 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm hover:shadow-md transition-all duration-300"
+                                                >
+                                                    <X className="w-4 h-4" />
+                                                </Button>
+                                            </div>
+
+                                            <div className="space-y-3">
+                                                <div className="flex items-center gap-3">
+                                                    <label className="inline-flex cursor-pointer items-center justify-center rounded-md border border-indigo-200 bg-background px-3 py-2 text-sm font-medium text-indigo-600 transition-colors hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-900/20">
+                                                        <input
+                                                            type="file"
+                                                            accept="image/*"
+                                                            className="hidden"
+                                                            onChange={handleBrandImageUpload}
+                                                        />
+                                                        {uploadingBrandImage ? 'Enviando imagem...' : 'Escolher Imagem da Marca'}
+                                                    </label>
+                                                    {brandImageDraft ? (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={() => setBrandImageDraft('')}
+                                                            className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300"
+                                                        >
+                                                            Remover imagem
+                                                        </Button>
+                                                    ) : null}
+                                                </div>
+
+                                                <input
+                                                    type="text"
+                                                    className="w-full border rounded-lg p-2.5 text-sm text-gray-500 bg-gray-50 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-200"
+                                                    value={brandImageDraft}
+                                                    onChange={(e) => setBrandImageDraft(e.target.value)}
+                                                    placeholder="URL da imagem da marca"
+                                                />
+
+                                                {brandImageDraft ? (
+                                                    <div className="relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
+                                                        <img
+                                                            src={resolveImageUrl(brandImageDraft)}
+                                                            alt={brandNameDraft || 'Imagem da marca'}
+                                                            className="h-24 w-full object-contain"
+                                                            loading="lazy"
+                                                        />
+                                                    </div>
+                                                ) : null}
+                                            </div>
                                         </div>
                                     ) : null}
 
@@ -4996,11 +5509,22 @@ const colorWithAlpha = (hexColor, alpha) => {
                                         <input
                                             type="text"
                                             placeholder="Buscar marca..."
-                                            className="w-full pl-8 pr-3 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
+                                            className="w-full pl-8 pr-9 py-1.5 text-sm border border-indigo-300 bg-indigo-50/70 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary focus:border-theme-primary dark:bg-indigo-950/30 dark:border-indigo-800 dark:text-gray-100"
                                             value={brandSearchTerm}
                                             onChange={(e) => setBrandSearchTerm(e.target.value)}
                                             style={selectionAccentStyles.softInput}
                                         />
+                                        {brandSearchTerm ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setBrandSearchTerm('')}
+                                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-white/70 hover:text-gray-600 dark:hover:bg-gray-800/70 dark:hover:text-gray-200"
+                                                aria-label="Limpar busca de marca"
+                                                title="Limpar"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        ) : null}
                                     </div>
 
                                     <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
@@ -5015,16 +5539,41 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             {!formData.brand_id && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
                                         </div>
                                         
-                                        {brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase())).map(brand => (
+                                        {filteredBrands.map(brand => (
                                             <div 
                                                 key={brand.id}
                                                 className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
-                                                onClick={() => setFormData({...formData, brand_id: String(brand.id)})}
+                                                onClick={() => {
+                                                    setFormData({...formData, brand_id: String(brand.id)});
+                                                    handleOpenSelectedBrandProductsPreview(brand);
+                                                }}
                                                 style={formData.brand_id === String(brand.id) ? selectionAccentStyles.selectedSurface : undefined}
                                             >
-                                                <span className={`text-sm font-medium truncate pr-2 ${formData.brand_id === String(brand.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
-                                                    {brand.name}
-                                                </span>
+                                                <div className="grid min-w-0 flex-1 grid-cols-[52px_minmax(0,1fr)] items-center gap-3">
+                                                    <button
+                                                        type="button"
+                                                        className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white transition hover:border-theme-primary hover:ring-2 hover:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-950"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            handleOpenSelectedBrandProductsPreview(brand);
+                                                        }}
+                                                        title={`Você clicou em "${brand.name}"`}
+                                                    >
+                                                        {brand.image_path ? (
+                                                            <img
+                                                                src={resolveImageUrl(brand.image_path)}
+                                                                alt={brand.name}
+                                                                className="h-full w-full object-contain"
+                                                                loading="lazy"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Sem img</span>
+                                                        )}
+                                                    </button>
+                                                    <span className={`text-sm font-medium truncate pr-2 ${formData.brand_id === String(brand.id) ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                                        {brand.name}
+                                                    </span>
+                                                </div>
                                                 {formData.brand_id === String(brand.id) && <Check className="w-4 h-4 shrink-0" style={selectionAccentStyles.accentText} />}
                                             </div>
                                         ))}
@@ -6307,9 +6856,9 @@ const colorWithAlpha = (hexColor, alpha) => {
           <div className="bg-white dark:bg-gray-900 w-full h-full rounded-none shadow-2xl p-6 flex flex-col animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xl font-black text-gray-900 dark:text-gray-100">Prévia de impressão</h3>
+                <h3 className="text-xl font-black text-gray-900 dark:text-gray-100">{printPreviewTitle}</h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Use Ctrl + scroll para zoom e arraste para mover quando estiver ampliado.
+                  {printPreviewDescription}
                 </p>
               </div>
               <button
@@ -6322,7 +6871,7 @@ const colorWithAlpha = (hexColor, alpha) => {
             </div>
 
             <div className="border border-gray-100 dark:border-gray-800 rounded-2xl overflow-hidden bg-white dark:bg-gray-900 flex-1 min-h-0 mt-4">
-              <iframe title="Prévia de impressão de produtos" srcDoc={printPreviewHtml} className="w-full h-full bg-white dark:bg-gray-900" />
+              <iframe title={printPreviewTitle} srcDoc={printPreviewHtml} className="w-full h-full bg-white dark:bg-gray-900" />
             </div>
 
             <div className="flex gap-3 justify-end mt-4">
@@ -6611,6 +7160,95 @@ const colorWithAlpha = (hexColor, alpha) => {
                     Continuar Editando
                 </Button>
              </div>
+          </div>
+        </div>
+      )}
+      {selectedBrandPreview && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[85vh] overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between gap-4 border-b border-gray-200 px-6 py-5 dark:border-gray-800">
+              <div className="flex min-w-0 items-center gap-4">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+                  {selectedBrandPreview.imagePath ? (
+                    <img
+                      src={resolveImageUrl(selectedBrandPreview.imagePath)}
+                      alt={selectedBrandPreview.name}
+                      className="h-full w-full object-contain"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Sem img</span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="truncate text-xl font-black text-gray-900 dark:text-gray-100">
+                    {selectedBrandPreview.name}
+                  </h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    {selectedBrandPreviewProducts.length} produto(s) marcado(s) no `td` para esta marca
+                  </p>
+                </div>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedBrandPreview(null)}>
+                <X size={20} />
+              </Button>
+            </div>
+
+            <div className="max-h-[calc(85vh-150px)] overflow-y-auto p-6">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {selectedBrandPreviewProducts.map((product) => (
+                  <button
+                    key={product.id}
+                    type="button"
+                    className="group rounded-2xl border border-gray-200 bg-white p-4 text-left transition hover:border-theme-primary hover:shadow-md dark:border-gray-800 dark:bg-gray-950"
+                    onClick={() => {
+                      setSelectedBrandPreview(null);
+                      handleEdit(product);
+                    }}
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
+                        {product.imageThumb || product.image ? (
+                          <img
+                            src={resolveImageUrl(product.imageThumb || product.image)}
+                            alt={product.name}
+                            className="h-full w-full object-contain"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <Package className="text-gray-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate font-bold text-gray-900 transition-colors group-hover:text-theme-primary dark:text-gray-100">
+                            {product.name}
+                          </p>
+                          <span className="rounded-full bg-theme-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase text-theme-primary dark:bg-theme-primary/20 dark:text-theme-primary-foreground">
+                            Selecionado
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          SKU: {product.sku || '-'}
+                        </p>
+                        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                          Preço base: <span className="font-bold text-gray-900 dark:text-gray-100">R$ {Number(product.price || 0).toFixed(2)}</span>
+                        </p>
+                        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                          Estoque: <span className="font-bold text-gray-900 dark:text-gray-100">{product.stock ?? 0} un</span>
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-gray-200 px-6 py-4 dark:border-gray-800">
+              <Button variant="outline" onClick={() => setSelectedBrandPreview(null)}>
+                Fechar
+              </Button>
+            </div>
           </div>
         </div>
       )}

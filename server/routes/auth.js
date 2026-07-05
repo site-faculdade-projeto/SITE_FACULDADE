@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -8,6 +8,8 @@ const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const db = require('../database');
 const { registerAdminLoginEvent } = require('../services/adminSecurityService');
+const isProductionEnvironment = process.env.NODE_ENV === 'production';
+const fallbackAdminTwoFactorHashSecret = crypto.randomBytes(32).toString('hex');
 
 // Configure Nodemailer Helper
 async function getTransporter() {
@@ -39,16 +41,31 @@ async function getTransporter() {
     };
   }
 
-  // Fallback to environment variables
+  const envHost = String(process.env.SMTP_HOST || '').trim();
+  const envPort = Number(process.env.SMTP_PORT || 587);
+  const envUser = String(process.env.SMTP_USER || '').trim();
+  const envPass = String(process.env.SMTP_PASS || '').trim();
+
+  if (envHost && envUser && envPass) {
+    return {
+      transporter: nodemailer.createTransport({
+        host: envHost,
+        port: envPort,
+        auth: {
+          user: envUser,
+          pass: envPass
+        }
+      }),
+      from: '"Bela Amori" <noreply@belaamori.com.br>'
+    };
+  }
+
+  if (isProductionEnvironment) {
+    throw new Error('SMTP não configurado para produção.');
+  }
+
   return {
-    transporter: nodemailer.createTransport({
-      host: process.env.SMTP_HOST || 'smtp.ethereal.email',
-      port: process.env.SMTP_PORT || 587,
-      auth: {
-        user: process.env.SMTP_USER || 'ethereal_user',
-        pass: process.env.SMTP_PASS || 'ethereal_pass'
-      }
-    }),
+    transporter: nodemailer.createTransport({ jsonTransport: true }),
     from: '"Bela Amori" <noreply@belaamori.com.br>'
   };
 }
@@ -122,8 +139,15 @@ const maxDelayMs = 5000;
 const admin2faCodeTtlMs = 10 * 60 * 1000;
 const admin2faMaxAttempts = 5;
 const admin2faRecipient = 'rg142silva@gmail.com';
-const admin2faHashSecret = process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || 'Bela Amori-admin-2fa';
 let admin2faTablesReady = false;
+const getAdminTwoFactorHashSecret = () => {
+  const configuredSecret = String(process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || '').trim();
+  if (configuredSecret) return configuredSecret;
+  if (isProductionEnvironment) {
+    throw new Error('ADMIN_2FA_HASH_SECRET ou JWT_SECRET deve ser configurado em produção.');
+  }
+  return fallbackAdminTwoFactorHashSecret;
+};
 
 const getAttemptEntry = ip => {
   const existing = loginAttempts.get(ip);
@@ -177,7 +201,7 @@ const normalizeIp = rawIp => {
 };
 
 const hashAdminTwoFactorCode = code =>
-  crypto.createHash('sha256').update(`${String(code)}:${admin2faHashSecret}`).digest('hex');
+  crypto.createHash('sha256').update(`${String(code)}:${getAdminTwoFactorHashSecret()}`).digest('hex');
 
 const ensureAdminTwoFactorTables = async () => {
   if (admin2faTablesReady) return;
@@ -1411,5 +1435,10 @@ router.post('/reset-password', [
     res.status(500).json({ success: false, message: 'Erro ao redefinir senha.' });
   }
 });
+
+router.__private__ = {
+  getTransporter,
+  getAdminTwoFactorHashSecret
+};
 
 module.exports = router;

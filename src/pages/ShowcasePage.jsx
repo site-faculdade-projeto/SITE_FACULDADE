@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -42,6 +42,10 @@ const ShowcasePage = () => {
       .map((productId) => productsMap.get(String(productId)))
       .filter(Boolean);
   }, [showcase, products]);
+  const productsMap = useMemo(
+    () => new Map((products || []).map((product) => [String(product.id), product])),
+    [products]
+  );
 
   const selectedRoundItem = useMemo(() => {
     const roundItemId = String(searchParams.get('roundItem') || '').trim();
@@ -61,10 +65,12 @@ const ShowcasePage = () => {
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
     return roundItems.find((entry) => String(entry?.id) === linkedRoundItemId) || null;
   }, [selectedBrandSlide, showcase]);
+  const shouldDisableBrandEffectFallback = Boolean(selectedBrandSlide) && !linkedBrandRoundItem;
   const preferredHeaderRoundItem = selectedRoundItem || linkedBrandRoundItem || null;
 
   const headerSourceRoundItem = useMemo(() => {
     if (preferredHeaderRoundItem) return preferredHeaderRoundItem;
+    if (shouldDisableBrandEffectFallback) return null;
     const roundItems = Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
     return roundItems.find((entry) => (
       entry?.floatingEffect?.enabled
@@ -72,11 +78,12 @@ const ShowcasePage = () => {
       || entry?.headerImage
       || entry?.image
     )) || null;
-  }, [preferredHeaderRoundItem, showcase]);
+  }, [preferredHeaderRoundItem, shouldDisableBrandEffectFallback, showcase]);
   const headerEffectSourceItems = useMemo(() => {
     if (preferredHeaderRoundItem) return [preferredHeaderRoundItem];
+    if (shouldDisableBrandEffectFallback) return [];
     return Array.isArray(showcase?.roundImageLinks?.items) ? showcase.roundImageLinks.items : [];
-  }, [preferredHeaderRoundItem, showcase]);
+  }, [preferredHeaderRoundItem, shouldDisableBrandEffectFallback, showcase]);
   const headerEffectEntries = useMemo(() => {
     return headerEffectSourceItems
       .flatMap((entry, index) => {
@@ -131,17 +138,31 @@ const ShowcasePage = () => {
 
   const filteredShowcaseProducts = useMemo(() => {
     if (selectedRoundItem && Array.isArray(selectedRoundItem.productIds)) {
-        const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
-        return selectedRoundItem.productIds
-          .map((id) => productsMap.get(String(id)))
-          .filter(Boolean);
+      return selectedRoundItem.productIds
+        .map((id) => productsMap.get(String(id)))
+        .filter(Boolean);
     }
-    if (!selectedBrandSlide || !Array.isArray(selectedBrandSlide.productIds)) return showcaseProducts;
-    const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
-    return selectedBrandSlide.productIds
-      .map((id) => productsMap.get(String(id)))
-      .filter(Boolean);
-  }, [showcaseProducts, products, selectedRoundItem, selectedBrandSlide]);
+    if (!selectedBrandSlide) return showcaseProducts;
+
+    const explicitBrandProducts = Array.isArray(selectedBrandSlide.productIds)
+      ? selectedBrandSlide.productIds
+        .map((id) => productsMap.get(String(id)))
+        .filter(Boolean)
+      : [];
+    if (explicitBrandProducts.length > 0) return explicitBrandProducts;
+
+    const linkedRoundProducts = Array.isArray(linkedBrandRoundItem?.productIds)
+      ? linkedBrandRoundItem.productIds
+        .map((id) => productsMap.get(String(id)))
+        .filter(Boolean)
+      : [];
+    if (linkedRoundProducts.length > 0) return linkedRoundProducts;
+
+    // When a brand slide is selected, respect only the products explicitly
+    // configured on the slide or on its linked round item. Never fallback to
+    // brand-name matches or to the showcase product pool.
+    return [];
+  }, [showcaseProducts, productsMap, selectedRoundItem, selectedBrandSlide, linkedBrandRoundItem]);
 
   const sortedShowcaseProducts = useMemo(() => {
     const list = [...filteredShowcaseProducts];

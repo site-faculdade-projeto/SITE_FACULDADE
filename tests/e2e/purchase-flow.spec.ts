@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿import { expect, test } from '@playwright/test';
+﻿﻿﻿﻿﻿import { expect, test } from '@playwright/test';
 import { mockCommonApi } from './helpers/apiMocks';
 
 test.describe('Fluxo de compra', () => {
@@ -13,6 +13,9 @@ test.describe('Fluxo de compra', () => {
       brand: 'Bela Amori',
       price: 99.9,
       promotionalPrice: 79.9,
+      stock: 10,
+      isActive: true,
+      sku: 'BRINQ-E2E-1',
       discount: 20,
       image: 'https://via.placeholder.com/300',
       imageThumb: 'https://via.placeholder.com/300',

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -417,7 +417,7 @@ router.get('/public', async (req, res) => {
         maintenance_schedule_enabled AS maintenanceScheduleEnabled,
         maintenance_window_start AS maintenanceWindowStart,
         maintenance_window_end AS maintenanceWindowEnd,
-        maintenance_ip_whitelist AS maintenanceIpWhitelist,
+        maintenance_ip_whitelist AS __maintenanceIpWhitelist,
         main_background AS mainBackground,
         titles_style AS titlesStyle,
         theme_colors AS themeColors,
@@ -435,7 +435,7 @@ router.get('/public', async (req, res) => {
 if (rows.length > 0) {
   const settings = rows[0];
   const requestIp = normalizeIpAddress(getRequestIpAddress(req));
-  const whitelistEntries = parseIpWhitelist(settings.maintenanceIpWhitelist);
+  const whitelistEntries = parseIpWhitelist(settings.__maintenanceIpWhitelist);
   const maintenanceBypass = whitelistEntries.some((entry) => ipMatchesWhitelistEntry(requestIp, entry));
   settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
   settings.maintenanceEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
@@ -463,6 +463,7 @@ if (rows.length > 0) {
       settings.mainBackground = parseJsonField(settings.mainBackground, null);
       settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
       settings.themeColors = parseJsonField(settings.themeColors, null);
+      delete settings.__maintenanceIpWhitelist;
       res.json(settings);
 } else {
       res.json({});

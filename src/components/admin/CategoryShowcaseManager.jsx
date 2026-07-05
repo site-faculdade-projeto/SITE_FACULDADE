@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { AlertTriangle, ChevronDown, Image as ImageIcon, Monitor, Package, Pause, Play, Plus, Save, Smartphone, Trash2, Upload, Video, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Image as ImageIcon, Monitor, Package, Pause, Play, Plus, Save, Search, Smartphone, Trash2, Upload, Video, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
@@ -109,6 +109,7 @@ const ROUND_EFFECT_OFFSET_FALLBACK = 0;
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
+  sourceBrandId: '',
   image: '',
   alt: '',
   label: '',
@@ -196,6 +197,7 @@ const normalizeBrandSlide = (value) => {
   const source = value || {};
   return {
     id: String(source.id || `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
+    sourceBrandId: String(source.sourceBrandId || ''),
     image: String(source.image || ''),
     alt: String(source.alt || '').slice(0, 120),
     label: String(source.label || '').slice(0, 60),
@@ -534,6 +536,10 @@ const CategoryShowcaseManager = () => {
   const [expandedRoundOptionCards, setExpandedRoundOptionCards] = useState({});
   const [expandedRoundEffects, setExpandedRoundEffects] = useState({});
   const [expandedShowcases, setExpandedShowcases] = useState({});
+  const [registeredBrands, setRegisteredBrands] = useState([]);
+  const [searchRegisteredBrandsByShowcase, setSearchRegisteredBrandsByShowcase] = useState({});
+  const [expandedRegisteredBrandsByShowcase, setExpandedRegisteredBrandsByShowcase] = useState({});
+  const [expandedBrandSlides, setExpandedBrandSlides] = useState({});
   const [numericInputDrafts, setNumericInputDrafts] = useState({});
   const [depthPreviewPlayback, setDepthPreviewPlayback] = useState({});
   const [floatingPreviewPlayback, setFloatingPreviewPlayback] = useState({});
@@ -605,6 +611,21 @@ const CategoryShowcaseManager = () => {
     () => Array.from(new Set(productOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [productOptions]
   );
+  const registeredBrandOptions = useMemo(
+    () => [...registeredBrands]
+      .map((brand) => ({
+        id: String(brand?.id || ''),
+        name: String(brand?.name || '').trim(),
+        image_path: String(brand?.image_path || '')
+      }))
+      .filter((brand) => brand.id && brand.name)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    [registeredBrands]
+  );
+  const registeredBrandsById = useMemo(
+    () => new Map(registeredBrandOptions.map((brand) => [String(brand.id), brand])),
+    [registeredBrandOptions]
+  );
 
   const resolveImageUrl = (url) => {
     if (!url) return '';
@@ -614,6 +635,60 @@ const CategoryShowcaseManager = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
+
+  useEffect(() => {
+    const fetchRegisteredBrands = async () => {
+      try {
+        const response = await axios.get('/api/products/brands/all');
+        setRegisteredBrands(Array.isArray(response.data) ? response.data : []);
+      } catch (error) {
+        toast({
+          title: 'Erro ao carregar marcas',
+          description: 'Nao foi possivel carregar as marcas cadastradas.',
+          variant: 'destructive'
+        });
+      }
+    };
+
+    fetchRegisteredBrands();
+  }, [toast]);
+
+  useEffect(() => {
+    if (registeredBrandsById.size === 0) return;
+    setItems((prev) => {
+      let hasChanges = false;
+      const next = prev.map((item) => {
+        const currentCarousel = normalizeBrandCarousel(item.brandCarousel);
+        let carouselChanged = false;
+        const syncedSlides = currentCarousel.slides.map((slide) => {
+          const linkedBrand = registeredBrandsById.get(String(slide.sourceBrandId || ''));
+          if (!linkedBrand) return slide;
+          const nextName = String(linkedBrand.name || '').trim();
+          const nextImage = String(linkedBrand.image_path || '');
+          if (slide.alt === nextName && slide.label === nextName && slide.image === nextImage) {
+            return slide;
+          }
+          carouselChanged = true;
+          hasChanges = true;
+          return {
+            ...slide,
+            alt: nextName,
+            label: nextName,
+            image: nextImage
+          };
+        });
+        if (!carouselChanged) return item;
+        return {
+          ...item,
+          brandCarousel: {
+            ...currentCarousel,
+            slides: syncedSlides
+          }
+        };
+      });
+      return hasChanges ? next : prev;
+    });
+  }, [registeredBrandsById]);
 
   const updateItem = (id, patch) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -733,6 +808,61 @@ const CategoryShowcaseManager = () => {
 
   const toggleShowcasePanel = (showcaseId) => {
     setExpandedShowcases((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
+  };
+
+  const toggleRegisteredBrandsPanel = (showcaseId) => {
+    setExpandedRegisteredBrandsByShowcase((prev) => ({ ...prev, [showcaseId]: !prev[showcaseId] }));
+  };
+
+  const getFilteredRegisteredBrands = (showcaseId) => {
+    const term = String(searchRegisteredBrandsByShowcase[showcaseId] || '').toLowerCase().trim();
+    return registeredBrandOptions.filter((brand) => !term || brand.name.toLowerCase().includes(term));
+  };
+
+  const isBrandAlreadyInCarousel = (showcaseId, brandId) => {
+    const showcase = items.find((item) => item.id === showcaseId);
+    if (!showcase || !brandId) return false;
+    const current = normalizeBrandCarousel(showcase.brandCarousel);
+    return current.slides.some((slide) => String(slide.sourceBrandId || '') === String(brandId));
+  };
+
+  const addBrandSlideFromCatalog = (showcaseId, brand) => {
+    const normalizedBrandId = String(brand?.id || '');
+    const normalizedBrandName = String(brand?.name || '').trim();
+    if (!normalizedBrandId || !normalizedBrandName) return;
+
+    if (isBrandAlreadyInCarousel(showcaseId, normalizedBrandId)) {
+      toast({
+        title: 'Marca ja adicionada',
+        description: `${normalizedBrandName} ja esta no carrossel desta vitrine.`
+      });
+      return;
+    }
+
+    const nextSlide = {
+      ...createDefaultBrandSlide(),
+      sourceBrandId: normalizedBrandId,
+      image: String(brand?.image_path || ''),
+      alt: normalizedBrandName,
+      label: normalizedBrandName
+    };
+
+    setItems((prev) => prev.map((item) => {
+      if (item.id !== showcaseId) return item;
+      const current = normalizeBrandCarousel(item.brandCarousel);
+      return {
+        ...item,
+        brandCarousel: {
+          ...current,
+          slides: [nextSlide, ...current.slides]
+        }
+      };
+    }));
+
+    toast({
+      title: 'Marca adicionada',
+      description: `${normalizedBrandName} foi adicionada ao carrossel.`
+    });
   };
 
   const toggleDepthPreviewPlayback = (optionId) => {
@@ -3981,20 +4111,33 @@ const CategoryShowcaseManager = () => {
                             <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
                               Produtos desta opção ({(entry.productIds || []).length} selecionados)
                             </span>
-                            <span className="text-xs font-semibold text-theme-primary">
+                            <span className="text-sm font-semibold text-green-700 dark:text-green-300">
                               {expandedRoundProducts[entry.id] ? 'Ocultar' : 'Mostrar'}
                             </span>
                           </button>
                           {expandedRoundProducts[entry.id] ? (
                             <div className="p-3 border-t border-gray-200 dark:border-gray-800">
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                                <input
-                                  type="text"
-                                  value={searchByRoundOption[entry.id] || ''}
-                                  onChange={(e) => setSearchByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                                  placeholder="Buscar por nome, SKU ou marca..."
-                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                                />
+                                <div className="relative">
+                                  <input
+                                    type="text"
+                                    value={searchByRoundOption[entry.id] || ''}
+                                    onChange={(e) => setSearchByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
+                                    placeholder="Buscar por nome, SKU ou marca..."
+                                    className="w-full p-2 pr-9 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                  />
+                                  {searchByRoundOption[entry.id] ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSearchByRoundOption((prev) => ({ ...prev, [entry.id]: '' }))}
+                                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                                      aria-label="Limpar busca de produtos da opcao"
+                                      title="Limpar"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  ) : null}
+                                </div>
                                 <select
                                   value={categoryFilterByRoundOption[entry.id] || ''}
                                   onChange={(e) => setCategoryFilterByRoundOption((prev) => ({ ...prev, [entry.id]: e.target.value }))}
@@ -4122,6 +4265,87 @@ const CategoryShowcaseManager = () => {
                       Adicionar Imagem
                     </Button>
                   </div>
+                  <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-gray-800 dark:bg-gray-950/40">
+                    <button
+                      type="button"
+                      onClick={() => toggleRegisteredBrandsPanel(item.id)}
+                      className="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">Marcas cadastradas</span>
+                        <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                          Selecione uma marca para adicionar no carrossel com a imagem ja cadastrada
+                        </span>
+                      </span>
+                      <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${expandedRegisteredBrandsByShowcase[item.id] ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    <div className={expandedRegisteredBrandsByShowcase[item.id] ? 'block mt-4' : 'hidden'}>
+                      <div className="mb-3 relative shrink-0">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
+                        <input
+                          type="text"
+                          placeholder="Buscar marca cadastrada..."
+                          className="w-full pl-8 pr-9 py-2 text-sm border border-indigo-200 bg-white rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary dark:bg-gray-950 dark:border-indigo-900 dark:text-gray-100"
+                          value={searchRegisteredBrandsByShowcase[item.id] || ''}
+                          onChange={(e) => setSearchRegisteredBrandsByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        />
+                        {searchRegisteredBrandsByShowcase[item.id] ? (
+                          <button
+                            type="button"
+                            onClick={() => setSearchRegisteredBrandsByShowcase((prev) => ({ ...prev, [item.id]: '' }))}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                            aria-label="Limpar busca de marca cadastrada"
+                            title="Limpar"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="space-y-2 overflow-y-auto max-h-[300px] pr-2 custom-scrollbar">
+                        {getFilteredRegisteredBrands(item.id).map((brand) => {
+                          const alreadyAdded = isBrandAlreadyInCarousel(item.id, brand.id);
+                          return (
+                            <div
+                              key={`${item.id}-registered-brand-${brand.id}`}
+                              className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${alreadyAdded ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                              onClick={() => addBrandSlideFromCatalog(item.id, brand)}
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+                                  {brand.image_path ? (
+                                    <img
+                                      src={resolveImageUrl(brand.image_path)}
+                                      alt={brand.name}
+                                      className="h-full w-full object-contain"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Sem img</span>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <span className={`block truncate text-sm font-semibold ${alreadyAdded ? 'text-gray-800 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}`}>
+                                    {brand.name}
+                                  </span>
+                                  <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                    {alreadyAdded ? 'Ja esta no carrossel' : 'Clique para adicionar'}
+                                  </span>
+                                </div>
+                              </div>
+                              {alreadyAdded ? <Check className="h-5 w-5 shrink-0 text-green-700 dark:text-green-300" /> : null}
+                            </div>
+                          );
+                        })}
+                        {getFilteredRegisteredBrands(item.id).length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-gray-200 bg-white/70 p-3 text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400">
+                            Nenhuma marca cadastrada encontrada com esse filtro.
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
@@ -4217,6 +4441,17 @@ const CategoryShowcaseManager = () => {
                   </div>
                   <div className="space-y-3">
                     {brandCarousel.slides.map((slide, slideIndex) => {
+                      const linkedRegisteredBrand = registeredBrandsById.get(String(slide.sourceBrandId || '')) || null;
+                      const isSlideLinkedToRegisteredBrand = Boolean(linkedRegisteredBrand);
+                      const effectiveSlideName = isSlideLinkedToRegisteredBrand
+                        ? String(linkedRegisteredBrand?.name || '').trim()
+                        : String(slide.label || slide.alt || '').trim();
+                      const effectiveSlideAlt = isSlideLinkedToRegisteredBrand
+                        ? String(linkedRegisteredBrand?.name || '').trim()
+                        : String(slide.alt || '').trim();
+                      const effectiveSlideImage = isSlideLinkedToRegisteredBrand
+                        ? String(linkedRegisteredBrand?.image_path || '')
+                        : String(slide.image || '');
                       const linkedBrandEffectEntry = brandEffectEntries.find((entry) => String(entry?.id) === String(slide.linkedRoundItemId || '')) || null;
                       const linkedBrandFloatingEffect = linkedBrandEffectEntry?.floatingEffect || null;
                       const linkedBrandDepthEffect = linkedBrandEffectEntry?.depthEffect || null;
@@ -4253,65 +4488,112 @@ const CategoryShowcaseManager = () => {
                       );
                       const shouldShowLinkedBrandFloatingPreview = linkedBrandFloatingEffect?.enabled === true && hasLinkedBrandFloatingPreviewMedia;
                       const shouldShowLinkedBrandDepthPreview = !shouldShowLinkedBrandFloatingPreview && linkedBrandDepthEffect?.enabled === true && hasLinkedBrandDepthPreviewMedia;
+                      const isSlideExpanded = expandedBrandSlides[slide.id];
+                      const toggleSlide = () => setExpandedBrandSlides(prev => ({ ...prev, [slide.id]: !prev[slide.id] }));
+                      
                       return (
-                      <div key={slide.id} className="rounded-lg border border-gray-200 bg-white p-3 dark:bg-gray-950 dark:border-gray-800">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Texto alternativo da imagem</label>
-                            <input
-                              type="text"
-                              value={slide.alt || ''}
-                              onChange={(e) => updateBrandSlide(item.id, slide.id, { alt: e.target.value })}
-                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                              placeholder={`Marca ${slideIndex + 1}`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Título exibido abaixo da imagem</label>
-                            <input
-                              type="text"
-                              value={slide.label || ''}
-                              onChange={(e) => updateBrandSlide(item.id, slide.id, { label: e.target.value })}
-                              className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                              placeholder={`Ex.: Categoria ${slideIndex + 1}`}
-                            />
-                          </div>
-                          <div className="flex items-end justify-between gap-2">
-                            <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === `${item.id}:${slide.id}` ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                              <Upload className="w-3.5 h-3.5" />
-                              {uploadingId === `${item.id}:${slide.id}` ? 'Enviando...' : 'Selecionar imagem'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  uploadBrandSlideImage(item.id, slide.id, file);
-                                  e.target.value = '';
-                                }}
+                      <div key={slide.id} className="rounded-lg border border-gray-200 bg-white dark:bg-gray-950 dark:border-gray-800 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={toggleSlide}
+                          className="w-full flex items-center justify-between p-3 text-left bg-gray-50 hover:bg-gray-100 dark:bg-gray-900/50 dark:hover:bg-gray-900 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {effectiveSlideImage ? (
+                              <img
+                                src={resolveImageUrl(effectiveSlideImage)}
+                                alt=""
+                                className="w-8 h-8 object-contain rounded bg-white dark:bg-gray-800"
                               />
-                            </label>
+                            ) : (
+                              <div className="w-8 h-8 rounded bg-gray-200 dark:bg-gray-800 flex items-center justify-center flex-shrink-0">
+                                <ImageIcon className="w-4 h-4 text-gray-400" />
+                              </div>
+                            )}
+                            <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                              {effectiveSlideName || `Marca ${slideIndex + 1}`}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              onClick={() => removeBrandSlide(item.id, slide.id)}
-                              className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeBrandSlide(item.id, slide.id);
+                              }}
+                              className="text-red-500 hover:bg-red-50 hover:text-red-600 h-8 w-8"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
+                            <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isSlideExpanded ? 'rotate-180' : ''}`} />
                           </div>
-                        </div>
-                        {slide.image ? (
-                          <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
-                            <img
-                              src={resolveImageUrl(slide.image)}
-                              alt={slide.alt || `Marca ${slideIndex + 1}`}
-                              className="w-full object-contain"
-                              style={{ height: `${brandCarousel.logoHeight}px` }}
-                            />
-                          </div>
-                        ) : null}
+                        </button>
+                        
+                        {isSlideExpanded && (
+                          <div className="p-3 border-t border-gray-200 dark:border-gray-800">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Texto alternativo da imagem</label>
+                                <input
+                                  type="text"
+                                  value={effectiveSlideAlt}
+                                  onChange={(e) => updateBrandSlide(item.id, slide.id, { alt: e.target.value })}
+                                  readOnly={isSlideLinkedToRegisteredBrand}
+                                  className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                  placeholder={`Marca ${slideIndex + 1}`}
+                                />
+                                {isSlideLinkedToRegisteredBrand ? (
+                                  <p className="mt-1 text-[10px] text-green-700 dark:text-green-300">
+                                    Sincronizado automaticamente com a marca cadastrada.
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Título exibido abaixo da imagem</label>
+                                <input
+                                  type="text"
+                                  value={effectiveSlideName}
+                                  onChange={(e) => updateBrandSlide(item.id, slide.id, { label: e.target.value })}
+                                  readOnly={isSlideLinkedToRegisteredBrand}
+                                  className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                  placeholder={`Ex.: Categoria ${slideIndex + 1}`}
+                                />
+                                {isSlideLinkedToRegisteredBrand ? (
+                                  <p className="mt-1 text-[10px] text-green-700 dark:text-green-300">
+                                    O nome acompanha o cadastro da marca em tempo de edicao.
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="flex items-end justify-start gap-2">
+                                <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${(uploadingId === `${item.id}:${slide.id}` || isSlideLinkedToRegisteredBrand) ? 'opacity-60 pointer-events-none cursor-not-allowed' : 'cursor-pointer hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                                  <Upload className="w-3.5 h-3.5" />
+                                  {isSlideLinkedToRegisteredBrand ? 'Imagem vinculada ao cadastro' : (uploadingId === `${item.id}:${slide.id}` ? 'Enviando...' : 'Selecionar imagem')}
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    disabled={isSlideLinkedToRegisteredBrand}
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      uploadBrandSlideImage(item.id, slide.id, file);
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </label>
+                              </div>
+                            </div>
+                            {effectiveSlideImage ? (
+                              <div className="mt-2 p-2 rounded-lg border bg-gray-50 dark:bg-gray-900 dark:border-gray-800">
+                                <img
+                                  src={resolveImageUrl(effectiveSlideImage)}
+                                  alt={effectiveSlideAlt || `Marca ${slideIndex + 1}`}
+                                  className="w-full object-contain"
+                                  style={{ height: `${brandCarousel.logoHeight}px` }}
+                                />
+                              </div>
+                            ) : null}
                         <div className="mt-3 rounded-lg border border-theme-primary/15 bg-theme-primary/[0.03] p-3 dark:border-theme-primary/20 dark:bg-theme-primary/[0.08]">
                           <label className="block text-[11px] font-semibold text-gray-600 mb-1 dark:text-gray-300">
                             Efeito do topo ao abrir esta marca
@@ -4438,20 +4720,33 @@ const CategoryShowcaseManager = () => {
                             <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
                               Produtos da imagem ({(slide.productIds || []).length} selecionados)
                             </span>
-                            <span className="text-xs font-semibold text-theme-primary">
+                            <span className="text-sm font-semibold text-green-700 dark:text-green-300">
                               {expandedBrandProducts[slide.id] ? 'Ocultar' : 'Mostrar'}
                             </span>
                           </button>
                           {expandedBrandProducts[slide.id] ? (
                             <div className="p-3 border-t border-gray-200 dark:border-gray-800">
                               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                                <input
-                                  type="text"
-                                  value={searchByBrandSlide[slide.id] || ''}
-                                  onChange={(e) => setSearchByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
-                                  placeholder="Buscar por nome, SKU ou marca..."
-                                  className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                                />
+                                <div className="relative">
+                                  <input
+                                    type="text"
+                                    value={searchByBrandSlide[slide.id] || ''}
+                                    onChange={(e) => setSearchByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
+                                    placeholder="Buscar por nome, SKU ou marca..."
+                                    className="w-full p-2 pr-9 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                  />
+                                  {searchByBrandSlide[slide.id] ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSearchByBrandSlide((prev) => ({ ...prev, [slide.id]: '' }))}
+                                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                                      aria-label="Limpar busca de produtos da marca"
+                                      title="Limpar"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  ) : null}
+                                </div>
                                 <select
                                   value={categoryFilterByBrandSlide[slide.id] || ''}
                                   onChange={(e) => setCategoryFilterByBrandSlide((prev) => ({ ...prev, [slide.id]: e.target.value }))}
@@ -4554,6 +4849,8 @@ const CategoryShowcaseManager = () => {
                             </div>
                           ) : null}
                         </div>
+                          </div>
+                        )}
                       </div>
                     );})}
                     {brandCarousel.slides.length === 0 ? (
@@ -4573,20 +4870,33 @@ const CategoryShowcaseManager = () => {
                       <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
                         Produtos da Vitrine ({(item.productIds || []).length} selecionados)
                       </span>
-                      <span className="text-xs font-semibold text-theme-primary">
+                      <span className="text-sm font-semibold text-green-700 dark:text-green-300">
                         {expandedProductsByShowcase[item.id] ? 'Ocultar' : 'Mostrar'}
                       </span>
                     </button>
                     {expandedProductsByShowcase[item.id] ? (
                     <div className="p-3 border-t border-gray-200 dark:border-gray-800">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                        <input
-                          type="text"
-                          value={searchByShowcase[item.id] || ''}
-                          onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                          placeholder="Buscar por nome, SKU ou marca..."
-                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={searchByShowcase[item.id] || ''}
+                            onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                            placeholder="Buscar por nome, SKU ou marca..."
+                            className="w-full p-2 pr-9 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          />
+                          {searchByShowcase[item.id] ? (
+                            <button
+                              type="button"
+                              onClick={() => setSearchByShowcase((prev) => ({ ...prev, [item.id]: '' }))}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                              aria-label="Limpar busca de produtos da vitrine"
+                              title="Limpar"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
                         <select
                           value={categoryFilterByShowcase[item.id] || ''}
                           onChange={(e) => setCategoryFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}

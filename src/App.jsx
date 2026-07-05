@@ -15,6 +15,7 @@ import ShippingRules from '@/pages/admin/ShippingRules';
 import CashbackRules from '@/pages/admin/CashbackRules';
 import CouponsManager from '@/pages/admin/Coupons';
 import ProductsManager from '@/pages/admin/Products';
+import EntityCatalogManager from '@/pages/admin/EntityCatalogManager';
 import NewsletterManager from '@/pages/admin/NewsletterManager';
 import StockAlerts from '@/pages/admin/StockAlerts';
 import PaymentSettings from '@/pages/admin/PaymentSettings';
@@ -130,6 +131,8 @@ const App = () => {
                 <Route path="coupons" element={<CouponsManager />} />
                 <Route path="shipping-rules" element={<ShippingRules />} />
                 <Route path="products" element={<ProductsManager />} />
+                <Route path="suppliers" element={<EntityCatalogManager entity="supplier" />} />
+                <Route path="brands" element={<EntityCatalogManager entity="brand" />} />
                 <Route path="categories" element={<AdminCategories />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="reviews" element={<ReviewsManager />} />
