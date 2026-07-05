@@ -96,6 +96,7 @@ const ProductPage = () => {
           onClose={() => navigate('/')}
           onAddToCart={addToCart}
           onSelectCategory={(category) => navigate('/', { state: { selectCategory: category } })}
+          isCartOpen={isCartOpen}
         />
       </main>
 

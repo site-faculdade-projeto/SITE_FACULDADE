@@ -11,7 +11,11 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const { banners, settings } = useData();
   const navigate = useNavigate();
   const location = useLocation();
-  const activeSlides = banners.filter(b => b.active).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const activeSlides = banners.filter(b => b.active).sort((a, b) => {
+    const orderA = a.order || 999;
+    const orderB = b.order || 999;
+    return orderA - orderB;
+  });
   
   const [current, setCurrent] = useState(0);
   const [direction, setDirection] = useState(0);
@@ -63,9 +67,10 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
     )
   );
   const desktopBelowTopBarEnabled = Boolean(settings?.homeButtonsEffects?.heroCarouselDesktopBelowTopBar);
+  const mobileBelowTopBarEnabled = Boolean(settings?.homeButtonsEffects?.heroCarouselMobileBelowTopBar);
   const transparentHeaderOverCarouselEnabled = Boolean(settings?.homeButtonsEffects?.transparentHeaderOverCarousel);
-  const desktopTopBarOffsetPx = !isNarrowHeaderViewport && transparentHeaderOverCarouselEnabled && desktopBelowTopBarEnabled && topBarHasRenderableContent
-    ? Math.max(24, Number(resolvedTopBar?.heightPx) || 40)
+  const heroTopBarOffsetPx = transparentHeaderOverCarouselEnabled && topBarHasRenderableContent && !isNarrowHeaderViewport
+    ? (desktopBelowTopBarEnabled ? Math.max(24, Number(resolvedTopBar?.heightPx) || 40) : 0)
     : 0;
 
   useEffect(() => {
@@ -102,7 +107,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
     } else {
       video.pause();
     }
-  }, [current, paused, activeSlides]);
+  }, [current, paused, activeSlides, isMobileViewport]);
 
   const nextSlide = () => {
     if (activeSlides.length === 0) return;
@@ -128,13 +133,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
         return;
       }
       if (onSelectCategory) {
-        onSelectCategory(linkValue);
-        setTimeout(() => {
-          const productsSection = document.getElementById('products');
-          if (productsSection) {
-            productsSection.scrollIntoView({ behavior: 'smooth' });
-          }
-        }, 50);
+        onSelectCategory(linkValue, false);
         return;
       }
       navigate('/', { state: { selectCategory: linkValue } });
@@ -183,6 +182,20 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   if (activeSlides.length === 0) return null;
 
   const currentSlide = activeSlides[current];
+  const mobileMediaType = currentSlide?.mobileType || (currentSlide?.mobileVideoUrl ? 'video' : 'image');
+  const useMobileVideo = Boolean(isMobileViewport && mobileMediaType === 'video' && currentSlide?.mobileVideoUrl);
+  const useDesktopVideo = Boolean(!useMobileVideo && currentSlide?.type === 'video');
+  const shouldRenderVideo = useMobileVideo || useDesktopVideo;
+  const activeVideoUrl = useMobileVideo ? currentSlide?.mobileVideoUrl : currentSlide?.videoUrl;
+  const activePosterUrl = useMobileVideo
+    ? (currentSlide?.mobilePosterUrl || currentSlide?.posterUrl || currentSlide?.mobileImage || currentSlide?.image)
+    : (currentSlide?.posterUrl || currentSlide?.image);
+  const activeImageUrl = isMobileViewport
+    ? (
+      currentSlide?.mobileImage
+      || (currentSlide?.type === 'video' ? (currentSlide?.posterUrl || currentSlide?.image) : currentSlide?.image)
+    )
+    : (currentSlide?.type === 'video' ? (currentSlide?.posterUrl || currentSlide?.image) : currentSlide?.image);
 
   const slideVariants = {
     enter: (direction) => ({
@@ -204,11 +217,20 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
   const swipeDistanceThreshold = 120;
 
   return (
-    <section id="home" className="relative overflow-hidden w-full" style={desktopTopBarOffsetPx > 0 ? { marginTop: `${desktopTopBarOffsetPx}px` } : undefined}>
+    <section id="home" className="relative overflow-hidden w-full" style={heroTopBarOffsetPx > 0 ? { marginTop: `${heroTopBarOffsetPx}px` } : undefined}>
       <div
         className="relative w-full overflow-hidden shadow-2xl"
-        style={{ height: `${isMobileViewport ? mobileHeightPx : desktopHeightPx}px` }}
+        style={{ height: 'auto' }}
       >
+        {shouldRenderVideo && activePosterUrl ? (
+          <img src={resolveMediaUrl(activePosterUrl)} className="w-full h-auto opacity-0 pointer-events-none block select-none" aria-hidden="true" />
+        ) : (
+          !shouldRenderVideo && activeImageUrl ? (
+            <img src={resolveMediaUrl(activeImageUrl)} className="w-full h-auto opacity-0 pointer-events-none block select-none" aria-hidden="true" />
+          ) : (
+            <div className="w-full" style={{ paddingTop: '56.25%' }} />
+          )
+        )}
         <AnimatePresence initial={false} custom={direction}>
           <motion.div
             key={current}
@@ -245,11 +267,11 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
           >
             {/* Main Content - Centered */}
             <div className="relative w-full h-full flex items-center justify-center z-10">
-              {currentSlide.type === 'video' ? (
+              {shouldRenderVideo ? (
                 <video
                   ref={(el) => (videoRefs.current[current] = el)}
-                  src={resolveMediaUrl(currentSlide.videoUrl)}
-                  poster={resolveMediaUrl(currentSlide.posterUrl)}
+                  src={resolveMediaUrl(activeVideoUrl)}
+                  poster={resolveMediaUrl(activePosterUrl)}
                   className="w-full h-full object-cover select-none"
                   autoPlay
                   muted
@@ -260,7 +282,7 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
                 />
               ) : (
                 <img 
-                  src={resolveMediaUrl(isMobileViewport && currentSlide.mobileImage ? currentSlide.mobileImage : currentSlide.image)}
+                  src={resolveMediaUrl(activeImageUrl)}
                   alt={currentSlide.title}
                   className="w-full h-full object-cover select-none"
                   draggable={false}

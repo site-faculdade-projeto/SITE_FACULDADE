@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -232,13 +232,13 @@ export const DataProvider = ({ children }) => {
 
   const addBanner = async (banner) => {
     try {
-      const response = await axios.post(BANNERS_API_URL, { ...banner, id: String(Date.now()) });
-      setBanners([...banners, response.data]);
+      await axios.post(BANNERS_API_URL, { ...banner, id: String(Date.now()) });
+      await fetchBanners();
     } catch (error) {
       if (ENABLE_LOCAL_BANNERS_FALLBACK) {
         try {
-          const response = await axios.post(BANNERS_LOCAL_URL, { ...banner, id: String(Date.now()) });
-          setBanners([...banners, response.data]);
+          await axios.post(BANNERS_LOCAL_URL, { ...banner, id: String(Date.now()) });
+          await fetchBanners();
           return;
         } catch (localError) {
           console.error('Erro ao adicionar banner na API principal e fallback local:', localError);
@@ -253,12 +253,12 @@ export const DataProvider = ({ children }) => {
   const updateBanner = async (id, updatedBanner) => {
     try {
       await axios.put(`${BANNERS_API_URL}/${id}`, updatedBanner);
-      setBanners(banners.map(b => b.id === id ? updatedBanner : b));
+      await fetchBanners();
     } catch (error) {
       if (ENABLE_LOCAL_BANNERS_FALLBACK) {
         try {
           await axios.put(`${BANNERS_LOCAL_URL}/${id}`, updatedBanner);
-          setBanners(banners.map(b => b.id === id ? updatedBanner : b));
+          await fetchBanners();
           return;
         } catch (localError) {
           console.error('Erro ao atualizar banner na API principal e fallback local:', localError);
@@ -273,12 +273,12 @@ export const DataProvider = ({ children }) => {
   const deleteBanner = async (id) => {
     try {
       await axios.delete(`${BANNERS_API_URL}/${id}`);
-      setBanners(banners.filter(b => b.id !== id));
+      await fetchBanners();
     } catch (error) {
       if (ENABLE_LOCAL_BANNERS_FALLBACK) {
         try {
           await axios.delete(`${BANNERS_LOCAL_URL}/${id}`);
-          setBanners(banners.filter(b => b.id !== id));
+          await fetchBanners();
           return;
         } catch (localError) {
           console.error('Erro ao deletar banner na API principal e fallback local:', localError);

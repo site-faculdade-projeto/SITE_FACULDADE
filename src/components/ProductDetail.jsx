@@ -242,7 +242,7 @@ const BagPlusIcon = ({ className, style }) => (
   </svg>
 );
 
-const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
+const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCartOpen = false }) => {
   const navigate = useNavigate();
   const [productData, setProductData] = useState(product);
   const [quantity, setQuantity] = useState(1);
@@ -1735,6 +1735,13 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    setIsFloatingVideoExpanded(false);
+    setFloatingVideoTransition(null);
+    setShowFloatingVideoLabel(false);
+  }, [isCartOpen]);
+
   const handleCloseFloatingVideoExpanded = React.useCallback(() => {
     setIsFloatingVideoExpanded(false);
     showFloatingVideoLabelTemporarily();
@@ -2181,7 +2188,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </div>
 
                 <AnimatePresence>
-                  {floatingPreviewVideo && !isFloatingVideoDismissed && !isFloatingVideoExpanded && (
+                  {floatingPreviewVideo && !isCartOpen && !isFloatingVideoDismissed && !isFloatingVideoExpanded && (
                     <motion.div
                       ref={floatingVideoCardRef}
                       drag
@@ -2275,7 +2282,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </AnimatePresence>
 
                 <AnimatePresence>
-                  {floatingPreviewVideo && isFloatingVideoDismissed && (
+                  {floatingPreviewVideo && !isCartOpen && isFloatingVideoDismissed && (
                     <motion.button
                       ref={floatingVideoReopenButtonRef}
                       type="button"
@@ -2293,7 +2300,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </AnimatePresence>
 
                 <AnimatePresence>
-                  {floatingVideoTransition && (
+                  {!isCartOpen && floatingVideoTransition && (
                     <motion.div
                       initial={{ opacity: 0.95, ...floatingVideoTransition.from }}
                       animate={{ opacity: 0.8, ...floatingVideoTransition.to }}
@@ -2310,7 +2317,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory }) => {
                 </AnimatePresence>
 
                 <AnimatePresence>
-                  {floatingPreviewVideo && isFloatingVideoExpanded && (
+                  {floatingPreviewVideo && !isCartOpen && isFloatingVideoExpanded && (
                     <>
                       <motion.button
                         type="button"

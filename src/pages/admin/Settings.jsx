@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -540,7 +540,7 @@ const normalizeCalibrationSectionOrder = (order) => {
 };
 
 const SettingsManager = () => {
-  const { settings, updateSettings, categories } = useData();
+  const { settings, updateSettings, categories, products } = useData();
   const [activeSection, setActiveSection] = useState('category_showcases');
   const [activeLegalEditor, setActiveLegalEditor] = useState('privacy');
   const [isSaving, setIsSaving] = useState(false);
@@ -975,6 +975,8 @@ const SettingsManager = () => {
     topBarHeight: getDefaultTopBarHeight(),
     topBarItemSize: getDefaultTopBarItemSize(),
     topBarTextStyle: getDefaultTopBarTextStyle(),
+    topBarLinkType: 'none',
+    topBarLinkValue: '',
     navItems: [],
     navHiddenIds: [],
     instagramUrl: '',
@@ -1041,6 +1043,14 @@ const SettingsManager = () => {
   const [navIconUploading, setNavIconUploading] = useState({});
   const [topBarIconUploading, setTopBarIconUploading] = useState({});
   const [topBarSlideUploading, setTopBarSlideUploading] = useState({});
+  const [isTopBarTargetProductPanelOpen, setIsTopBarTargetProductPanelOpen] = useState(false);
+  const [topBarTargetProductSearch, setTopBarTargetProductSearch] = useState('');
+  const [topBarTargetProductCategoryFilter, setTopBarTargetProductCategoryFilter] = useState('');
+  const [topBarTargetProductBrandFilter, setTopBarTargetProductBrandFilter] = useState('');
+  const [topBarProductPanelOpen, setTopBarProductPanelOpen] = useState({});
+  const [topBarProductSearch, setTopBarProductSearch] = useState({});
+  const [topBarProductCategoryFilter, setTopBarProductCategoryFilter] = useState({});
+  const [topBarProductBrandFilter, setTopBarProductBrandFilter] = useState({});
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [blockedDeletion, setBlockedDeletion] = useState(null); // { count, name }
   const [topBarScaleDraft, setTopBarScaleDraft] = useState('100');
@@ -1057,6 +1067,51 @@ const SettingsManager = () => {
   const [productDetailMediaDesktopSpanDraft, setProductDetailMediaDesktopSpanDraft] = useState('8');
   const [productDetailMediaHeightPercentDraft, setProductDetailMediaHeightPercentDraft] = useState('90');
   const [expandedVisualBlocks, setExpandedVisualBlocks] = useState({});
+  const productOptions = React.useMemo(
+    () => (products || []).map((product) => ({
+      id: String(product.id),
+      name: String(product.name || ''),
+      sku: String(product.sku || ''),
+      category: String(product.categoryName || product.category || ''),
+      brand: String(product.brandName || product.brand || ''),
+      imageThumb: String(product.imageThumb || product.image || ''),
+      isActive: product.isActive !== false
+    })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    [products]
+  );
+  const topBarProductCategoryOptions = React.useMemo(
+    () => Array.from(new Set(productOptions.map((product) => product.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+  const topBarProductBrandOptions = React.useMemo(
+    () => Array.from(new Set(productOptions.map((product) => product.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [productOptions]
+  );
+  const showcaseOptions = React.useMemo(
+    () => (Array.isArray(settings?.categoryShowcases) ? settings.categoryShowcases : [])
+      .map((showcase) => ({
+        id: String(showcase?.id || ''),
+        name: String(showcase?.name || 'Vitrine sem nome')
+      }))
+      .filter((showcase) => showcase.id)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    [settings?.categoryShowcases]
+  );
+  const filteredTopBarTargetProducts = React.useMemo(() => {
+    const term = String(topBarTargetProductSearch || '').toLowerCase().trim();
+    const category = String(topBarTargetProductCategoryFilter || '');
+    const brand = String(topBarTargetProductBrandFilter || '');
+
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
+    });
+  }, [productOptions, topBarTargetProductBrandFilter, topBarTargetProductCategoryFilter, topBarTargetProductSearch]);
   const [expandedEmailBlocks, setExpandedEmailBlocks] = useState({});
   const [settingsViewportWidth, setSettingsViewportWidth] = useState(() => (
     typeof window !== 'undefined' ? window.innerWidth : 1920
@@ -1138,17 +1193,66 @@ const SettingsManager = () => {
   const updateTopBarSlideUploading = (index, value) => {
     setTopBarSlideUploading((prev) => ({ ...prev, [index]: value }));
   };
+  const resetTopBarItemSelectionState = (index) => {
+    setTopBarProductPanelOpen((prev) => ({ ...prev, [index]: false }));
+    setTopBarProductSearch((prev) => ({ ...prev, [index]: '' }));
+    setTopBarProductCategoryFilter((prev) => ({ ...prev, [index]: '' }));
+    setTopBarProductBrandFilter((prev) => ({ ...prev, [index]: '' }));
+  };
+  const clearTopBarItemSelectionState = () => {
+    setTopBarProductPanelOpen({});
+    setTopBarProductSearch({});
+    setTopBarProductCategoryFilter({});
+    setTopBarProductBrandFilter({});
+  };
+  const resetTopBarTargetSelectionState = () => {
+    setIsTopBarTargetProductPanelOpen(false);
+    setTopBarTargetProductSearch('');
+    setTopBarTargetProductCategoryFilter('');
+    setTopBarTargetProductBrandFilter('');
+  };
+  const getFilteredTopBarProducts = (index) => {
+    const term = String(topBarProductSearch[index] || '').toLowerCase().trim();
+    const category = String(topBarProductCategoryFilter[index] || '');
+    const brand = String(topBarProductBrandFilter[index] || '');
+
+    return productOptions.filter((product) => {
+      const matchesCategory = !category || product.category === category;
+      const matchesBrand = !brand || product.brand === brand;
+      const matchesTerm = !term
+        || product.name.toLowerCase().includes(term)
+        || product.sku.toLowerCase().includes(term)
+        || product.brand.toLowerCase().includes(term);
+      return matchesCategory && matchesBrand && matchesTerm;
+    });
+  };
+  const normalizeTopBarItem = (item) => {
+    const iconType = item?.iconType || (isIconUrl(item?.icon) || isIconUrl(item?.iconUrl) ? 'custom' : 'lucide');
+    const iconUrl = item?.iconUrl || (isIconUrl(item?.icon) ? item.icon : '');
+    const icon = isIconUrl(item?.icon) ? 'Star' : (item?.icon || 'Star');
+    return {
+      ...item,
+      iconType,
+      iconUrl,
+      icon,
+      iconColor: item?.iconColor || '#facc15',
+      linkType: item?.linkType || 'none',
+      linkValue: String(item?.linkValue || '')
+    };
+  };
   const normalizeTopBarConfig = (value) => {
     if (Array.isArray(value)) {
       return {
         enabled: true,
-        items: value,
+        items: value.map(normalizeTopBarItem),
         background: getDefaultTopBarBackground(),
         textColor: getDefaultTopBarTextColor(),
         textStyle: getDefaultTopBarTextStyle(),
         speed: getDefaultTopBarSpeed(),
         heightPx: getDefaultTopBarHeight(),
-        itemSizePx: getDefaultTopBarItemSize()
+        itemSizePx: getDefaultTopBarItemSize(),
+        linkType: 'none',
+        linkValue: ''
       };
     }
     if (value && typeof value === 'object') {
@@ -1156,18 +1260,7 @@ const SettingsManager = () => {
         ? value.background
         : {};
       const items = Array.isArray(value.items)
-        ? value.items.map((item) => {
-            const iconType = item?.iconType || (isIconUrl(item?.icon) || isIconUrl(item?.iconUrl) ? 'custom' : 'lucide');
-            const iconUrl = item?.iconUrl || (isIconUrl(item?.icon) ? item.icon : '');
-            const icon = isIconUrl(item?.icon) ? 'Star' : (item?.icon || 'Star');
-            return {
-              ...item,
-              iconType,
-              iconUrl,
-              icon,
-              iconColor: item?.iconColor || '#facc15'
-            };
-          })
+        ? value.items.map(normalizeTopBarItem)
         : [];
       return {
         enabled: value.enabled !== false,
@@ -1207,7 +1300,9 @@ const SettingsManager = () => {
         },
         speed: Number.isFinite(Number(value.speed)) ? Number(value.speed) : getDefaultTopBarSpeed(),
         heightPx: Number.isFinite(Number(value.heightPx)) ? Number(value.heightPx) : getDefaultTopBarHeight(),
-        itemSizePx: Number.isFinite(Number(value.itemSizePx)) ? Number(value.itemSizePx) : getDefaultTopBarItemSize()
+        itemSizePx: Number.isFinite(Number(value.itemSizePx)) ? Number(value.itemSizePx) : getDefaultTopBarItemSize(),
+        linkType: value.linkType || 'none',
+        linkValue: String(value.linkValue || '')
       };
     }
     return {
@@ -1218,7 +1313,9 @@ const SettingsManager = () => {
       textStyle: getDefaultTopBarTextStyle(),
       speed: getDefaultTopBarSpeed(),
       heightPx: getDefaultTopBarHeight(),
-      itemSizePx: getDefaultTopBarItemSize()
+      itemSizePx: getDefaultTopBarItemSize(),
+      linkType: 'none',
+      linkValue: ''
     };
   };
   const normalizeNavBackground = (value) => {
@@ -1277,6 +1374,44 @@ const SettingsManager = () => {
 
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
 
+  const normalizeNavItemsOrder = (items) => {
+    const safeItems = Array.isArray(items) ? items : [];
+    return safeItems
+      .map((item, index) => ({
+        ...item,
+        _originalIndex: index,
+        _resolvedOrder: Number.isFinite(Number(item?.order))
+          ? Math.max(1, Math.round(Number(item.order)))
+          : (index + 1)
+      }))
+      .sort((a, b) => a._resolvedOrder - b._resolvedOrder || a._originalIndex - b._originalIndex)
+      .map(({ _originalIndex, _resolvedOrder, ...item }, index) => ({
+        ...item,
+        order: index + 1
+      }));
+  };
+
+  const moveNavItemToOrder = (items, sourceIndex, requestedOrder) => {
+    const normalizedItems = normalizeNavItemsOrder(items);
+    if (sourceIndex < 0 || sourceIndex >= normalizedItems.length) return normalizedItems;
+
+    const nextItems = [...normalizedItems];
+    const [movedItem] = nextItems.splice(sourceIndex, 1);
+    const targetOrder = Math.max(
+      1,
+      Math.min(
+        nextItems.length + 1,
+        Number.isFinite(Number(requestedOrder)) ? Math.round(Number(requestedOrder)) : (nextItems.length + 1)
+      )
+    );
+    nextItems.splice(targetOrder - 1, 0, movedItem);
+
+    return nextItems.map((item, index) => ({
+      ...item,
+      order: index + 1
+    }));
+  };
+
   const mergeNavItemsWithCategories = (navItems, categoryList, hiddenList) => {
     const safeCategories = categoryList || [];
     const hiddenIds = new Set((hiddenList || []).map(normalizeId));
@@ -1311,7 +1446,7 @@ const SettingsManager = () => {
         id: cat.slug
       }));
 
-    return [...normalizedItems, ...missingItems];
+    return normalizeNavItemsOrder([...normalizedItems, ...missingItems]);
   };
 
   useEffect(() => {
@@ -1403,6 +1538,8 @@ const SettingsManager = () => {
         topBarHeight: Number.isFinite(Number(topBarConfig.heightPx)) ? Number(topBarConfig.heightPx) : getDefaultTopBarHeight(),
         topBarItemSize: Number.isFinite(Number(topBarConfig.itemSizePx)) ? Number(topBarConfig.itemSizePx) : getDefaultTopBarItemSize(),
         topBarTextStyle: { ...getDefaultTopBarTextStyle(), ...(topBarConfig.textStyle || {}) },
+        topBarLinkType: topBarConfig.linkType || 'none',
+        topBarLinkValue: String(topBarConfig.linkValue || ''),
         navItems: mergeNavItemsWithCategories(settings.navItems || [], categories, settings.navHiddenIds || []),
         navHiddenIds: settings.navHiddenIds || [],
         homeButtonsEffects: settings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
@@ -1422,7 +1559,10 @@ const SettingsManager = () => {
   const handleNavAddItem = () => {
     setFormData({
       ...formData,
-      navItems: [...formData.navItems, { icon: '', label: '', id: `nav-${Date.now()}` }]
+      navItems: normalizeNavItemsOrder([
+        ...formData.navItems,
+        { icon: '', label: '', id: `nav-${Date.now()}`, order: formData.navItems.length + 1 }
+      ])
     });
   };
 
@@ -1460,7 +1600,7 @@ const SettingsManager = () => {
     }
 
     const previousPath = getVisualPath(target?.icon);
-    const newItems = formData.navItems.filter((_, i) => i !== index);
+    const newItems = normalizeNavItemsOrder(formData.navItems.filter((_, i) => i !== index));
     const hiddenIds = new Set((formData.navHiddenIds || []).map(normalizeId));
     if (matchedCategory?.slug) {
       hiddenIds.add(normalizeId(matchedCategory.slug));
@@ -1476,6 +1616,11 @@ const SettingsManager = () => {
   };
 
   const handleNavItemChange = (index, field, value) => {
+    if (field === 'order') {
+      setFormData({ ...formData, navItems: moveNavItemToOrder(formData.navItems, index, value) });
+      return;
+    }
+
     const newItems = [...formData.navItems];
     newItems[index] = { ...newItems[index], [field]: value };
     if (field === 'id') {
@@ -1488,9 +1633,10 @@ const SettingsManager = () => {
   };
 
   const saveNavSettings = async () => {
+    const normalizedNavItems = normalizeNavItemsOrder(formData.navItems);
     const nextSettings = {
       ...settings,
-      navItems: formData.navItems,
+      navItems: normalizedNavItems,
       navHiddenIds: formData.navHiddenIds || [],
       navBackground: formData.navBackground || getDefaultNavBackground(),
       headerFrieze: formData.headerFrieze || getDefaultHeaderFrieze(),
@@ -1501,6 +1647,7 @@ const SettingsManager = () => {
       )
     };
     await updateSettings(nextSettings);
+    setFormData((prev) => ({ ...prev, navItems: normalizedNavItems }));
     const previousPath = getVisualPath(getNavBackgroundImage(settings?.navBackground));
     const nextPath = getVisualPath(getNavBackgroundImage(nextSettings.navBackground));
     if (previousPath && previousPath !== nextPath) {
@@ -1786,7 +1933,7 @@ const SettingsManager = () => {
   const handleAddItem = () => {
     setFormData({
       ...formData,
-      topBarItems: [...formData.topBarItems, { icon: 'Star', text: '', iconType: 'lucide', iconColor: '#facc15', iconUrl: '' }]
+      topBarItems: [...formData.topBarItems, { icon: 'Star', text: '', iconType: 'lucide', iconColor: '#facc15', iconUrl: '', linkType: 'none', linkValue: '' }]
     });
   };
 
@@ -1794,6 +1941,7 @@ const SettingsManager = () => {
     const previousPath = getVisualPath(formData.topBarItems[index]?.iconUrl);
     const newItems = formData.topBarItems.filter((_, i) => i !== index);
     setFormData({ ...formData, topBarItems: newItems });
+    clearTopBarItemSelectionState();
     if (previousPath) {
       try {
         await axios.delete('/api/upload/visual', { data: { path: previousPath } });
@@ -1806,6 +1954,16 @@ const SettingsManager = () => {
   const handleItemChange = (index, field, value) => {
     const newItems = [...formData.topBarItems];
     newItems[index] = { ...newItems[index], [field]: value };
+    setFormData({ ...formData, topBarItems: newItems });
+  };
+  const handleTopBarItemLinkTypeChange = (index, nextLinkType) => {
+    resetTopBarItemSelectionState(index);
+    const newItems = [...formData.topBarItems];
+    newItems[index] = {
+      ...newItems[index],
+      linkType: nextLinkType,
+      linkValue: nextLinkType === newItems[index]?.linkType ? String(newItems[index]?.linkValue || '') : ''
+    };
     setFormData({ ...formData, topBarItems: newItems });
   };
   const handleTopBarIconUpload = async (index, event) => {
@@ -2254,13 +2412,19 @@ const SettingsManager = () => {
       ...settings, 
       topBarItems: { 
         enabled: formData.topBarEnabled !== false, 
-        items: formData.topBarItems,
+        items: formData.topBarItems.map((item) => ({
+          ...item,
+          linkType: item?.linkType || 'none',
+          linkValue: String(item?.linkValue || '')
+        })),
         background: formData.topBarBackground || getDefaultTopBarBackground(),
         textColor: formData.topBarTextColor || formData.topBarTextStyle?.color || getDefaultTopBarTextColor(),
         textStyle: { ...getDefaultTopBarTextStyle(), ...(formData.topBarTextStyle || {}) },
         speed: Number.isFinite(Number(formData.topBarSpeed)) ? Number(formData.topBarSpeed) : getDefaultTopBarSpeed(),
         heightPx: Number.isFinite(Number(formData.topBarHeight)) ? Number(formData.topBarHeight) : getDefaultTopBarHeight(),
-        itemSizePx: Number.isFinite(Number(formData.topBarItemSize)) ? Number(formData.topBarItemSize) : getDefaultTopBarItemSize()
+        itemSizePx: Number.isFinite(Number(formData.topBarItemSize)) ? Number(formData.topBarItemSize) : getDefaultTopBarItemSize(),
+        linkType: formData.topBarLinkType || 'none',
+        linkValue: String(formData.topBarLinkValue || '')
       } 
     });
   };
@@ -3004,6 +3168,8 @@ const SettingsManager = () => {
   const topBarItemSize = Number.isFinite(Number(formData.topBarItemSize))
     ? Number(formData.topBarItemSize)
     : getDefaultTopBarItemSize();
+  const selectedTopBarTargetProduct = productOptions.find((product) => product.id === String(formData.topBarLinkValue || '')) || null;
+  const selectedTopBarTargetShowcase = showcaseOptions.find((showcase) => showcase.id === String(formData.topBarLinkValue || '')) || null;
   const topBarSlides = Array.isArray(topBarBackground.slides) ? topBarBackground.slides : [];
   const topBarPreviewImage = topBarSlides.find((slide) => slide?.image)?.image || topBarBackground.image;
   const homeButtonsEffects = formData.homeButtonsEffects || getDefaultHomeButtonsEffects();
@@ -4280,6 +4446,18 @@ const SettingsManager = () => {
                                   ))}
                               </select>
                           </div>
+                          <div className="w-20">
+                              <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Posição</label>
+                              <select
+                                  value={item.order || (index + 1)}
+                                  onChange={(e) => handleNavItemChange(index, 'order', parseInt(e.target.value))}
+                                  className="w-full p-2 border rounded-lg text-sm font-bold text-gray-700 focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-200"
+                              >
+                                  {Array.from({ length: Math.max(1, formData.navItems.length) }, (_, i) => i + 1).map(num => (
+                                      <option key={num} value={num}>{num}</option>
+                                  ))}
+                              </select>
+                          </div>
                           <div className="pt-6">
                               <Button 
                                   type="button" 
@@ -4391,6 +4569,228 @@ const SettingsManager = () => {
                     />
                   </div>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-gray-200 p-4 space-y-3 bg-gray-50 dark:bg-gray-950/40 dark:border-gray-800">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1 dark:text-gray-200">Destino ao clicar na barra</label>
+                  <select
+                    value={formData.topBarLinkType || 'none'}
+                    onChange={(e) => {
+                      const nextLinkType = e.target.value;
+                      resetTopBarTargetSelectionState();
+                      setFormData((prev) => ({
+                        ...prev,
+                        topBarLinkType: nextLinkType,
+                        topBarLinkValue: nextLinkType === prev.topBarLinkType ? prev.topBarLinkValue : ''
+                      }));
+                    }}
+                    className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    <option value="none">Sem redirecionamento</option>
+                    <option value="category">Categoria</option>
+                    <option value="page">Página do site</option>
+                    <option value="showcase">Vitrine existente</option>
+                    <option value="product">Produto específico</option>
+                  </select>
+                </div>
+
+                {formData.topBarLinkType === 'category' && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Categoria</label>
+                    <select
+                      value={formData.topBarLinkValue || ''}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, topBarLinkValue: e.target.value }))}
+                      className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    >
+                      <option value="">Selecione uma categoria</option>
+                      {(categories || []).map((category) => (
+                        <option key={category.id} value={String(category.slug ?? category.id)}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {formData.topBarLinkType === 'page' && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Página do site</label>
+                    <input
+                      type="text"
+                      value={formData.topBarLinkValue || ''}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, topBarLinkValue: e.target.value }))}
+                      className="w-full p-2 border rounded-lg dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                      placeholder="/fale-conosco"
+                    />
+                  </div>
+                )}
+
+                {formData.topBarLinkType === 'showcase' && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Vitrine existente</label>
+                      <select
+                        value={formData.topBarLinkValue || ''}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, topBarLinkValue: e.target.value }))}
+                        className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value="">Selecione uma vitrine</option>
+                        {showcaseOptions.map((showcase) => (
+                          <option key={showcase.id} value={showcase.id}>
+                            {showcase.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {selectedTopBarTargetShowcase ? (
+                      <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                        Vitrine selecionada: <strong>{selectedTopBarTargetShowcase.name}</strong>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                        Selecione uma vitrine cadastrada para usar como destino da barra.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {formData.topBarLinkType === 'product' && (
+                  <div className="space-y-3">
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Produto específico</label>
+
+                    {selectedTopBarTargetProduct ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-indigo-700 dark:text-indigo-200">{selectedTopBarTargetProduct.name}</div>
+                          <div className="text-xs text-indigo-600/80 dark:text-indigo-300/80">
+                            {selectedTopBarTargetProduct.sku ? `SKU: ${selectedTopBarTargetProduct.sku}` : 'Sem SKU'}
+                            {selectedTopBarTargetProduct.brand ? ` | ${selectedTopBarTargetProduct.brand}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFormData((prev) => ({ ...prev, topBarLinkValue: '' }))}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Limpar
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <div className="rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950/60">
+                      <button
+                        type="button"
+                        onClick={() => setIsTopBarTargetProductPanelOpen((prev) => !prev)}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                      >
+                        <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                          Produto da barra ({selectedTopBarTargetProduct ? '1 selecionado' : '0 selecionados'})
+                        </span>
+                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                          {isTopBarTargetProductPanelOpen ? 'Ocultar' : 'Mostrar'}
+                        </span>
+                      </button>
+
+                      {isTopBarTargetProductPanelOpen ? (
+                        <div className="border-t border-gray-200 p-3 dark:border-gray-800">
+                          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mb-3">
+                            <input
+                              type="text"
+                              value={topBarTargetProductSearch}
+                              onChange={(e) => setTopBarTargetProductSearch(e.target.value)}
+                              placeholder="Buscar por nome, SKU ou marca"
+                              className="w-full rounded-lg border p-2 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            />
+                            <select
+                              value={topBarTargetProductCategoryFilter}
+                              onChange={(e) => setTopBarTargetProductCategoryFilter(e.target.value)}
+                              className="w-full rounded-lg border p-2 text-sm bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              <option value="">Todas as categorias</option>
+                              {topBarProductCategoryOptions.map((category) => (
+                                <option key={category} value={category}>{category}</option>
+                              ))}
+                            </select>
+                            <select
+                              value={topBarTargetProductBrandFilter}
+                              onChange={(e) => setTopBarTargetProductBrandFilter(e.target.value)}
+                              className="w-full rounded-lg border p-2 text-sm bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            >
+                              <option value="">Todas as marcas</option>
+                              {topBarProductBrandOptions.map((brand) => (
+                                <option key={brand} value={brand}>{brand}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <HorizontalDragScrollArea className="custom-scrollbar">
+                            <div className="min-w-[720px] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+                              <table className="min-w-full text-sm">
+                                <thead className="bg-gray-100 dark:bg-gray-900/80">
+                                  <tr className="text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                    <th className="p-4 w-10">Sel.</th>
+                                    <th className="p-4">Produto</th>
+                                    <th className="p-4">Categoria</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                                  {filteredTopBarTargetProducts.length > 0 ? filteredTopBarTargetProducts.map((product) => {
+                                    const selected = String(formData.topBarLinkValue || '') === String(product.id);
+                                    return (
+                                      <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                        <td className="p-4 w-10">
+                                          <input
+                                            type="checkbox"
+                                            checked={selected}
+                                            onChange={(e) => setFormData((prev) => ({ ...prev, topBarLinkValue: e.target.checked ? String(product.id) : '' }))}
+                                            className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                          />
+                                        </td>
+                                        <td className="p-4">
+                                          <div className="flex items-center gap-3">
+                                            <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                              {product.imageThumb ? (
+                                                <img
+                                                  src={resolveImageUrl(product.imageThumb)}
+                                                  alt={product.name}
+                                                  className="w-full h-full object-cover"
+                                                  loading="lazy"
+                                                />
+                                              ) : (
+                                                <Package className="w-4 h-4 text-gray-400" />
+                                              )}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">{product.name}</div>
+                                              <div className="text-xs text-gray-500 truncate dark:text-gray-400">
+                                                {product.sku ? `SKU: ${product.sku}` : 'Sem SKU'}
+                                                {product.brand ? ` | ${product.brand}` : ''}
+                                                {!product.isActive ? ' | Inativo' : ''}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </td>
+                                        <td className="p-4 text-sm text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                      </tr>
+                                    );
+                                  }) : (
+                                    <tr>
+                                      <td colSpan="3" className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                                        Nenhum produto encontrado com os filtros informados.
+                                      </td>
+                                    </tr>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+                          </HorizontalDragScrollArea>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-gray-100 p-4 space-y-4 dark:border-gray-800">
@@ -4575,8 +4975,8 @@ const SettingsManager = () => {
                     <div className="rounded-lg border border-gray-200 p-3 space-y-3 dark:border-gray-800">
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-bold text-gray-600 dark:text-gray-300">Carrossel de imagens da barra</p>
-                        <Button type="button" onClick={handleAddTopBarSlide} variant="outline" size="sm" className="text-theme-primary border-theme-primary/20 hover:bg-theme-primary/5">
-                          <Plus className="w-3.5 h-3.5 mr-1" />
+                        <Button type="button" onClick={handleAddTopBarSlide} size="sm" className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20">
+                          <Plus className="w-4 h-4 mr-2" />
                           Adicionar imagem
                         </Button>
                       </div>
@@ -4782,6 +5182,11 @@ const SettingsManager = () => {
                   {formData.topBarItems.map((item, index) => {
                       const iconType = item.iconType || (isIconUrl(item.iconUrl) || isIconUrl(item.icon) ? 'custom' : 'lucide');
                       const iconColor = item.iconColor || '#facc15';
+                      const linkType = item.linkType || 'none';
+                      const selectedTopBarProduct = productOptions.find((product) => product.id === String(item.linkValue || '')) || null;
+                      const selectedTopBarShowcase = showcaseOptions.find((showcase) => showcase.id === String(item.linkValue || '')) || null;
+                      const filteredTopBarProducts = getFilteredTopBarProducts(index);
+                      const isProductPanelOpen = Boolean(topBarProductPanelOpen[index]);
                       return (
                           <div key={index} className="flex gap-4 items-start bg-gray-50 p-4 rounded-xl dark:bg-gray-950">
                               <div className="flex-1 space-y-3">
@@ -4874,6 +5279,219 @@ const SettingsManager = () => {
                                           className="w-full p-2 border rounded-lg text-sm focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                                           placeholder="Ex: Frete Grátis..."
                                       />
+                                  </div>
+                                  <div className="rounded-xl border border-gray-200 p-4 space-y-3 bg-white dark:bg-gray-900 dark:border-gray-800">
+                                      <div>
+                                          <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Destino do aviso</label>
+                                          <select
+                                              value={linkType}
+                                              onChange={(e) => handleTopBarItemLinkTypeChange(index, e.target.value)}
+                                              className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          >
+                                              <option value="none">Sem redirecionamento</option>
+                                              <option value="category">Categoria</option>
+                                              <option value="page">Página do site</option>
+                                              <option value="showcase">Vitrine existente</option>
+                                              <option value="product">Produto específico</option>
+                                          </select>
+                                      </div>
+
+                                      {linkType === 'category' && (
+                                          <div>
+                                              <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Categoria</label>
+                                              <select
+                                                  value={item.linkValue || ''}
+                                                  onChange={(e) => handleItemChange(index, 'linkValue', e.target.value)}
+                                                  className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                              >
+                                                  <option value="">Selecione uma categoria</option>
+                                                  {(categories || []).map((category) => (
+                                                      <option key={category.id} value={String(category.slug ?? category.id)}>
+                                                          {category.name}
+                                                      </option>
+                                                  ))}
+                                              </select>
+                                          </div>
+                                      )}
+
+                                      {linkType === 'page' && (
+                                          <div>
+                                              <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Página do site</label>
+                                              <input
+                                                  type="text"
+                                                  value={item.linkValue || ''}
+                                                  onChange={(e) => handleItemChange(index, 'linkValue', e.target.value)}
+                                                  className="w-full p-2 border rounded-lg dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                  placeholder="/fale-conosco"
+                                              />
+                                          </div>
+                                      )}
+
+                                      {linkType === 'showcase' && (
+                                          <div className="space-y-3">
+                                              <div>
+                                                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Vitrine existente</label>
+                                                  <select
+                                                      value={item.linkValue || ''}
+                                                      onChange={(e) => handleItemChange(index, 'linkValue', e.target.value)}
+                                                      className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                  >
+                                                      <option value="">Selecione uma vitrine</option>
+                                                      {showcaseOptions.map((showcase) => (
+                                                          <option key={showcase.id} value={showcase.id}>
+                                                              {showcase.name}
+                                                          </option>
+                                                      ))}
+                                                  </select>
+                                              </div>
+                                              {selectedTopBarShowcase ? (
+                                                  <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                                                      Vitrine selecionada: <strong>{selectedTopBarShowcase.name}</strong>
+                                                  </div>
+                                              ) : (
+                                                  <div className="rounded-lg border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                                                      Selecione uma vitrine cadastrada para usar como destino do aviso.
+                                                  </div>
+                                              )}
+                                          </div>
+                                      )}
+
+                                      {linkType === 'product' && (
+                                          <div className="space-y-3">
+                                              <label className="block text-xs font-bold text-gray-500 dark:text-gray-400">Produto específico</label>
+
+                                              {selectedTopBarProduct ? (
+                                                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                                                      <div className="min-w-0">
+                                                          <div className="text-sm font-semibold text-indigo-700 dark:text-indigo-200">{selectedTopBarProduct.name}</div>
+                                                          <div className="text-xs text-indigo-600/80 dark:text-indigo-300/80">
+                                                              {selectedTopBarProduct.sku ? `SKU: ${selectedTopBarProduct.sku}` : 'Sem SKU'}
+                                                              {selectedTopBarProduct.brand ? ` | ${selectedTopBarProduct.brand}` : ''}
+                                                          </div>
+                                                      </div>
+                                                      <button
+                                                          type="button"
+                                                          onClick={() => handleItemChange(index, 'linkValue', '')}
+                                                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20"
+                                                      >
+                                                          <Trash2 className="w-3.5 h-3.5" />
+                                                          Limpar
+                                                      </button>
+                                                  </div>
+                                              ) : null}
+
+                                              <div className="rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-950/60">
+                                                  <button
+                                                      type="button"
+                                                      onClick={() => setTopBarProductPanelOpen((prev) => ({ ...prev, [index]: !prev[index] }))}
+                                                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+                                                  >
+                                                      <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                                                          Produto do aviso ({selectedTopBarProduct ? '1 selecionado' : '0 selecionados'})
+                                                      </span>
+                                                      <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                                          {isProductPanelOpen ? 'Ocultar' : 'Mostrar'}
+                                                      </span>
+                                                  </button>
+
+                                                  {isProductPanelOpen ? (
+                                                      <div className="border-t border-gray-200 p-3 dark:border-gray-800">
+                                                          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mb-3">
+                                                              <input
+                                                                  type="text"
+                                                                  value={topBarProductSearch[index] || ''}
+                                                                  onChange={(e) => setTopBarProductSearch((prev) => ({ ...prev, [index]: e.target.value }))}
+                                                                  placeholder="Buscar por nome, SKU ou marca"
+                                                                  className="w-full rounded-lg border p-2 text-sm dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                              />
+                                                              <select
+                                                                  value={topBarProductCategoryFilter[index] || ''}
+                                                                  onChange={(e) => setTopBarProductCategoryFilter((prev) => ({ ...prev, [index]: e.target.value }))}
+                                                                  className="w-full rounded-lg border p-2 text-sm bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                              >
+                                                                  <option value="">Todas as categorias</option>
+                                                                  {topBarProductCategoryOptions.map((category) => (
+                                                                      <option key={category} value={category}>{category}</option>
+                                                                  ))}
+                                                              </select>
+                                                              <select
+                                                                  value={topBarProductBrandFilter[index] || ''}
+                                                                  onChange={(e) => setTopBarProductBrandFilter((prev) => ({ ...prev, [index]: e.target.value }))}
+                                                                  className="w-full rounded-lg border p-2 text-sm bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                              >
+                                                                  <option value="">Todas as marcas</option>
+                                                                  {topBarProductBrandOptions.map((brand) => (
+                                                                      <option key={brand} value={brand}>{brand}</option>
+                                                                  ))}
+                                                              </select>
+                                                          </div>
+
+                                                          <HorizontalDragScrollArea className="custom-scrollbar">
+                                                              <div className="min-w-[720px] overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
+                                                                  <table className="min-w-full text-sm">
+                                                                      <thead className="bg-gray-100 dark:bg-gray-900/80">
+                                                                          <tr className="text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                                                              <th className="p-4 w-10">Sel.</th>
+                                                                              <th className="p-4">Produto</th>
+                                                                              <th className="p-4">Categoria</th>
+                                                                          </tr>
+                                                                      </thead>
+                                                                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                                                                          {filteredTopBarProducts.length > 0 ? filteredTopBarProducts.map((product) => {
+                                                                              const selected = String(item.linkValue || '') === String(product.id);
+                                                                              return (
+                                                                                  <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
+                                                                                      <td className="p-4 w-10">
+                                                                                          <input
+                                                                                              type="checkbox"
+                                                                                              checked={selected}
+                                                                                              onChange={(e) => handleItemChange(index, 'linkValue', e.target.checked ? String(product.id) : '')}
+                                                                                              className="rounded border-gray-300 text-theme-primary focus:ring-theme-primary w-4 h-4 cursor-pointer dark:border-gray-700 dark:bg-gray-900"
+                                                                                          />
+                                                                                      </td>
+                                                                                      <td className="p-4">
+                                                                                          <div className="flex items-center gap-3">
+                                                                                              <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center dark:bg-gray-800">
+                                                                                                  {product.imageThumb ? (
+                                                                                                      <img
+                                                                                                          src={resolveImageUrl(product.imageThumb)}
+                                                                                                          alt={product.name}
+                                                                                                          className="w-full h-full object-cover"
+                                                                                                          loading="lazy"
+                                                                                                      />
+                                                                                                  ) : (
+                                                                                                      <Package className="w-4 h-4 text-gray-400" />
+                                                                                                  )}
+                                                                                              </div>
+                                                                                              <div className="min-w-0">
+                                                                                                  <div className="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">{product.name}</div>
+                                                                                                  <div className="text-xs text-gray-500 truncate dark:text-gray-400">
+                                                                                                      {product.sku ? `SKU: ${product.sku}` : 'Sem SKU'}
+                                                                                                      {product.brand ? ` | ${product.brand}` : ''}
+                                                                                                      {!product.isActive ? ' | Inativo' : ''}
+                                                                                                  </div>
+                                                                                              </div>
+                                                                                          </div>
+                                                                                      </td>
+                                                                                      <td className="p-4 text-sm text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
+                                                                                  </tr>
+                                                                              );
+                                                                          }) : (
+                                                                              <tr>
+                                                                                  <td colSpan="3" className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                                                                                      Nenhum produto encontrado com os filtros informados.
+                                                                                  </td>
+                                                                              </tr>
+                                                                          )}
+                                                                      </tbody>
+                                                                  </table>
+                                                              </div>
+                                                          </HorizontalDragScrollArea>
+                                                      </div>
+                                                  ) : null}
+                                              </div>
+                                          </div>
+                                      )}
                                   </div>
                               </div>
                               <div className="pt-6">

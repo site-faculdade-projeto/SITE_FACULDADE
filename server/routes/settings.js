@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -92,6 +92,23 @@ const filterRestrictedNavItems = (navItems, categories) => {
     const itemLabelKey = normalizeCategoryKey(item?.label);
     return !restrictedKeys.has(itemIdKey) && !restrictedKeys.has(itemLabelKey);
   });
+};
+
+const normalizeNavItemsOrder = (navItems) => {
+  const sourceNavItems = Array.isArray(navItems) ? navItems : [];
+  return sourceNavItems
+    .map((item, index) => ({
+      ...item,
+      _originalIndex: index,
+      _resolvedOrder: Number.isFinite(Number(item?.order))
+        ? Math.max(1, Math.round(Number(item.order)))
+        : (index + 1)
+    }))
+    .sort((a, b) => a._resolvedOrder - b._resolvedOrder || a._originalIndex - b._originalIndex)
+    .map(({ _originalIndex, _resolvedOrder, ...item }, index) => ({
+      ...item,
+      order: index + 1
+    }));
 };
 
 const ensureSettingsColumns = async () => {
@@ -432,7 +449,7 @@ if (rows.length > 0) {
   settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
   settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
   const [categories] = await db.query('SELECT id, name, slug, is_active FROM categories');
-  settings.navItems = filterRestrictedNavItems(settings.navItems, categories);
+  settings.navItems = normalizeNavItemsOrder(filterRestrictedNavItems(settings.navItems, categories));
   settings.navBackground = parseMixedField(settings.navBackground);
   settings.headerBackground = parseMixedField(settings.headerBackground);
   settings.footerBackground = parseMixedField(settings.footerBackground);
@@ -593,7 +610,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
       settings.maintenanceScheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
       settings.maintenanceActive = computeMaintenanceActive(settings);
       settings.topBarItems = parseJsonField(settings.topBarItems, []);
-      settings.navItems = parseJsonField(settings.navItems, []);
+      settings.navItems = normalizeNavItemsOrder(parseJsonField(settings.navItems, []));
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
       settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
       settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
@@ -671,7 +688,10 @@ router.put('/', authenticateAdmin, async (req, res) => {
     if (rows.length > 0) {
       const current = rows[0];
       const topBarItemsJson = serializeJsonField(pickPayload('topBarItems', current.top_bar_items), []);
-      const navItemsJson = serializeJsonField(pickPayload('navItems', current.nav_items), []);
+      const navItemsJson = serializeJsonField(
+        normalizeNavItemsOrder(parseJsonField(pickPayload('navItems', current.nav_items), [])),
+        []
+      );
       const navHiddenIdsJson = serializeJsonField(pickPayload('navHiddenIds', current.nav_hidden_ids), []);
       const categoryShowcasesJson = serializeJsonField(pickPayload('categoryShowcases', current.category_showcases), []);
       const navBackgroundJson = serializeJsonField(pickPayload('navBackground', current.nav_background), '');
@@ -840,7 +860,7 @@ router.put('/', authenticateAdmin, async (req, res) => {
       );
     } else {
       const topBarItemsJson = serializeJsonField(topBarItems, []);
-      const navItemsJson = serializeJsonField(navItems, []);
+      const navItemsJson = serializeJsonField(normalizeNavItemsOrder(navItems), []);
       const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
       const categoryShowcasesJson = serializeJsonField(categoryShowcases, []);
       const navBackgroundJson = serializeJsonField(navBackground, '');

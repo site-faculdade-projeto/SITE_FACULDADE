@@ -3,6 +3,7 @@ import { Truck, CreditCard, Tag, Percent, Star, Heart, Bell, Gift } from 'lucide
 import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import useResponsiveViewport from '@/hooks/useResponsiveViewport';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 const ICON_MAP = {
   Truck,
@@ -17,6 +18,8 @@ const ICON_MAP = {
 
 const TopBar = () => {
   const { settings } = useData();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const isIconUrl = (value) => {
     if (!value) return false;
@@ -60,7 +63,9 @@ const TopBar = () => {
         textStyle: defaultTextStyle,
         speed: defaultSpeed,
         heightPx: defaultHeightPx,
-        itemSizePx: defaultItemSizePx
+        itemSizePx: defaultItemSizePx,
+        linkType: 'none',
+        linkValue: ''
       }
     : (config && typeof config === 'object')
       ? { 
@@ -94,7 +99,9 @@ const TopBar = () => {
           },
           speed: Number.isFinite(Number(config.speed)) ? Number(config.speed) : defaultSpeed,
           heightPx: Number.isFinite(Number(config.heightPx)) ? Number(config.heightPx) : defaultHeightPx,
-          itemSizePx: Number.isFinite(Number(config.itemSizePx)) ? Number(config.itemSizePx) : defaultItemSizePx
+          itemSizePx: Number.isFinite(Number(config.itemSizePx)) ? Number(config.itemSizePx) : defaultItemSizePx,
+          linkType: config.linkType || 'none',
+          linkValue: String(config.linkValue || '')
         }
       : null;
   const items = resolved?.items || [];
@@ -145,6 +152,68 @@ const TopBar = () => {
     return [];
   }, [background, selectedBackgroundImage]);
   const activeSlide = slides.length > 0 ? slides[activeSlideIndex % slides.length] : null;
+  const topBarLinkType = resolved?.linkType || 'none';
+  const topBarLinkValue = String(resolved?.linkValue || '').trim();
+  const handleTopBarNavigation = (linkType, linkValue) => {
+    const normalizedValue = String(linkValue || '').trim();
+    if (!normalizedValue || linkType === 'none') return;
+
+    if (linkType === 'category') {
+      const targetSearch = normalizedValue !== 'all'
+        ? `?categoria=${encodeURIComponent(normalizedValue)}`
+        : '';
+
+      navigate(
+        {
+          pathname: '/',
+          search: targetSearch
+        },
+        normalizedValue !== 'all'
+          ? { state: { selectCategory: normalizedValue } }
+          : undefined
+      );
+      return;
+    }
+
+    if (linkType === 'page') {
+      if (normalizedValue.startsWith('#')) {
+        const element = document.querySelector(normalizedValue);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth' });
+        }
+        return;
+      }
+
+      const target = normalizedValue.startsWith('/') ? normalizedValue : `/${normalizedValue}`;
+      if (location.pathname === target) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        navigate(target);
+      }
+      return;
+    }
+
+    if (linkType === 'product') {
+      navigate(`/produto/${normalizedValue}`);
+      return;
+    }
+
+    if (linkType === 'showcase') {
+      navigate(`/vitrine/${encodeURIComponent(normalizedValue)}`);
+    }
+  };
+  const handleBackgroundLinkClick = () => {
+    if (topBarLinkType !== 'none' && topBarLinkValue) {
+      handleTopBarNavigation(topBarLinkType, topBarLinkValue);
+      return;
+    }
+    if (!safeLink) return;
+    if (/^https?:\/\//.test(safeLink)) {
+      window.location.href = safeLink;
+      return;
+    }
+    navigate(safeLink);
+  };
 
   useEffect(() => {
     setActiveSlideIndex(0);
@@ -188,10 +257,9 @@ const TopBar = () => {
 
   const currentLink = (activeSlide?.link || '').trim();
   const safeLink = /^(https?:\/\/|\/)/.test(currentLink) ? currentLink : '';
+  const rootIsClickable = Boolean((topBarLinkType !== 'none' && topBarLinkValue) || safeLink);
   const resolvedHeight = Math.max(24, Number(heightPx) || defaultHeightPx);
   const rootStyle = { ...backgroundStyle, height: `${resolvedHeight}px` };
-  const RootTag = safeLink ? 'a' : 'div';
-  const rootProps = safeLink ? { href: safeLink } : {};
   const hasItems = items.length > 0;
   const textInlineStyle = {
     color: textStyle.color || textColor,
@@ -204,10 +272,18 @@ const TopBar = () => {
   const dotSize = Math.max(4, Math.min(10, Math.round(itemSizePx * 0.38)));
 
   return (
-    <RootTag
-      className={`${backgroundClassName} text-white text-xs overflow-hidden relative z-50 block`}
+    <div
+      className={`${backgroundClassName} text-white text-xs overflow-hidden relative z-50 block ${rootIsClickable ? 'cursor-pointer' : ''}`}
       style={rootStyle}
-      {...rootProps}
+      onClick={rootIsClickable ? handleBackgroundLinkClick : undefined}
+      onKeyDown={rootIsClickable ? (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          handleBackgroundLinkClick();
+        }
+      } : undefined}
+      role={rootIsClickable ? 'link' : undefined}
+      tabIndex={rootIsClickable ? 0 : undefined}
     >
       {imageLayerStyle ? (
         <div className="absolute top-0 bottom-0 pointer-events-none" style={imageLayerStyle} />
@@ -227,8 +303,18 @@ const TopBar = () => {
                   const iconColor = item.iconColor || defaultIconColor;
                   const IconComponent = ICON_MAP[iconName] || Tag;
                   const useCustomIcon = iconType === 'custom' && iconUrl;
+                  const isClickable = Boolean(item?.linkType && item.linkType !== 'none' && String(item?.linkValue || '').trim());
                   return (
-                    <div key={index} className="flex items-center px-6">
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={(event) => {
+                        if (!isClickable) return;
+                        event.stopPropagation();
+                        handleTopBarNavigation(item?.linkType || 'none', item?.linkValue || '');
+                      }}
+                      className={`flex items-center px-6 border-0 bg-transparent p-0 text-left text-inherit ${isClickable ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
                       {useCustomIcon ? (
                         <img
                           src={resolveMediaUrl(iconUrl)}
@@ -241,7 +327,7 @@ const TopBar = () => {
                       )}
                       <span className="tracking-wide" style={textInlineStyle}>{item.text}</span>
                       <span className="bg-white/30 rounded-full ml-6" style={{ width: `${dotSize}px`, height: `${dotSize}px` }} />
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -249,7 +335,7 @@ const TopBar = () => {
           </div>
         </div>
       ) : null}
-    </RootTag>
+    </div>
   );
 };
 

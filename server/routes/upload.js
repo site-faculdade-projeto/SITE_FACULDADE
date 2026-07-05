@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
+const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
@@ -140,14 +141,36 @@ router.post('/', authenticateAdmin, uploadBanner.single('image'), async (req, re
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
     const uploadDir = path.join(uploadsRoot, 'banners');
     ensureDir(uploadDir);
-    const fileName = `banner-${uniqueSuffix}.webp`;
+    const isGifUpload = String(req.file.mimetype || '').toLowerCase() === 'image/gif' || getSafeImageExtension(req.file) === '.gif';
+    const fileName = isGifUpload ? `banner-${uniqueSuffix}.gif` : `banner-${uniqueSuffix}.webp`;
     const filePath = path.join(uploadDir, fileName);
 
-    await sharp(req.file.buffer)
-      .rotate()
-      .resize(2000, 2000, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toFile(filePath);
+    if (isGifUpload) {
+      await fs.promises.writeFile(filePath, req.file.buffer);
+    } else {
+      let quality = 82;
+      try {
+        const settingsRow = await new Promise((resolve) => {
+          db.get('SELECT homeButtonsEffects FROM settings WHERE id = 1', (err, row) => {
+            resolve(err ? null : row);
+          });
+        });
+        if (settingsRow && settingsRow.homeButtonsEffects) {
+          const effects = JSON.parse(settingsRow.homeButtonsEffects);
+          if (effects.bannerImageCompressionQuality && !isNaN(effects.bannerImageCompressionQuality)) {
+            quality = Math.max(1, Math.min(100, Number(effects.bannerImageCompressionQuality)));
+          }
+        }
+      } catch (e) {
+        console.error('Erro ao ler qualidade de compressão:', e);
+      }
+
+      await sharp(req.file.buffer)
+        .rotate()
+        .resize(2000, 2000, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality })
+        .toFile(filePath);
+    }
 
     const imageUrl = `/uploads/banners/${fileName}`;
     
@@ -214,6 +237,18 @@ const toSafeVisualPath = (urlPath) => {
   const resolved = path.resolve(uploadsRoot, relative);
   const visualBase = path.resolve(uploadsRoot, 'visual');
   if (!resolved.startsWith(visualBase)) return '';
+  return resolved;
+};
+const toSafeBannerPath = (urlPath) => {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  const normalized = urlPath.startsWith('/uploads/banners/')
+    ? urlPath
+    : (urlPath.includes('/uploads/banners/') ? urlPath.substring(urlPath.indexOf('/uploads/banners/')) : '');
+  if (!normalized.startsWith('/uploads/banners/')) return '';
+  const relative = normalized.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relative);
+  const bannersBase = path.resolve(uploadsRoot, 'banners');
+  if (!resolved.startsWith(bannersBase)) return '';
   return resolved;
 };
 const safeDeleteFile = async (filePath) => {
@@ -439,6 +474,21 @@ router.delete('/visual', authenticateAdmin, async (req, res) => {
   } catch (error) {
     console.error('Delete error:', error);
     res.status(500).json({ success: false, message: 'Erro ao remover imagem' });
+  }
+});
+
+router.delete('/banner-media', authenticateAdmin, async (req, res) => {
+  try {
+    const urlPath = req.body?.path || req.query?.path;
+    const filePath = toSafeBannerPath(urlPath);
+    if (!filePath) {
+      return res.status(400).json({ success: false, message: 'Caminho inválido' });
+    }
+    await safeDeleteFile(filePath);
+    res.json({ success: true, message: 'Mídia do banner removida com sucesso' });
+  } catch (error) {
+    console.error('Delete banner media error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao remover mídia do banner' });
   }
 });
 

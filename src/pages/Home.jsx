@@ -84,7 +84,7 @@ function Home() {
   // Handle navigation from other pages with category selection or cart open
   useEffect(() => {
     if (location.state?.selectCategory) {
-      handleCategorySelect(location.state.selectCategory, true, true);
+      handleCategorySelect(location.state.selectCategory, false, true);
       // Clear state to prevent re-triggering on reload
       navigate(
         { pathname: location.pathname, search: location.search },

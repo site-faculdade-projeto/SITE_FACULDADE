@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -36,6 +36,7 @@ import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
 import { getDefaultSearchMatchingOptions, matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
+import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 
 const BagPlusIcon = ({ className, style }) => (
   <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -91,6 +92,7 @@ const Header = ({
   const [isNarrowViewport, setIsNarrowViewport] = useState(() => (
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   ));
+  const isNarrowHeaderViewport = useResponsiveViewport(1023);
   const searchContainerRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const pinnedHeaderRef = useRef(null);
@@ -361,8 +363,12 @@ const Header = ({
 
   const homeButtonsEffects = normalizeHomeButtonsEffects(settings?.homeButtonsEffects);
   const transparentHeaderOverCarouselEnabled = Boolean(homeButtonsEffects.transparentHeaderOverCarousel);
+  const mobileBelowTopBarEnabled = Boolean(homeButtonsEffects.heroCarouselMobileBelowTopBar);
   // On mobile the hero should start below the header/top bar instead of sliding underneath it.
-  const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled && overlayOnHeroEnabled && !isNarrowViewport;
+  const shouldUseTransparentHeroHeader = transparentHeaderOverCarouselEnabled
+    && overlayOnHeroEnabled
+    && !isNarrowViewport
+    && !(isNarrowHeaderViewport && mobileBelowTopBarEnabled);
   const shouldUseTransparentHeaderOnScroll = transparentHeaderOverCarouselEnabled && isHeaderPinned;
   const isHeroHeaderTransparentState = (shouldUseTransparentHeroHeader || shouldUseTransparentHeaderOnScroll) && !isHeaderOverlayHovered && !isMobileTransparencyDismissed;
   const shouldOverlayHeaderPosition = shouldUseTransparentHeroHeader;
@@ -791,6 +797,11 @@ const Header = ({
     }
   }, [isHeaderCompact, settings?.headerLogo, searchBarStyle.radius, searchBarStyle.borderWidth, settings?.navBackground, categories]);
 
+  const sortedNavItems = React.useMemo(() => {
+    const items = Array.isArray(settings?.navItems) ? settings.navItems : [];
+    return [...items].sort((a, b) => (a.order || 0) - (b.order || 0));
+  }, [settings?.navItems]);
+
   const productSuggestions = React.useMemo(() => {
     const normalizedTerm = normalizeSearchText(searchTerm, searchMatchingOptions);
     if (!normalizedTerm) return [];
@@ -889,7 +900,7 @@ const Header = ({
   }, new Map());
 
   // 1. Process configured items from settings
-  const configuredItems = navItems.map(item => {
+  const configuredItems = sortedNavItems.map(item => {
     const iconValue = item.icon ? item.icon.trim() : '';
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
@@ -998,7 +1009,7 @@ const Header = ({
     };
   }, [navigationItems.length, showNavIcons, showNavText, isCompactHeaderLayout]);
 
-  const handleNavClick = (id, scrollToProducts = true) => {
+  const handleNavClick = (id, scrollToProducts = false) => {
     activateOpaqueHeader();
     if (location.pathname !== '/') {
       const normalizedId = String(id || '').trim();
