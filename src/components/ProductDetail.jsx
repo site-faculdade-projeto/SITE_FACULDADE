@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -1140,6 +1140,17 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     setSelectedImage((prev) => (prev + 1) % totalItems);
   };
 
+  const getGallerySwipeThreshold = () => {
+    if (typeof window === 'undefined') return 120;
+    return window.innerWidth < 768 ? 48 : 120;
+  };
+
+  const isGallerySwipeGesture = (offsetX, velocityX = 0) => {
+    const distanceThreshold = getGallerySwipeThreshold();
+    const velocityThreshold = 550;
+    return Math.abs(offsetX) >= distanceThreshold || Math.abs(velocityX) >= velocityThreshold;
+  };
+
   const handleMouseMove = (e) => {
     // Zoom position should track mouse even if not zoomed yet, 
     // so it's ready when clicked, or track only when zoomed. 
@@ -2096,11 +2107,12 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
                             onMouseLeave={() => setIsZoomed(false)}
                             drag={isZoomed ? false : "x"}
                             dragConstraints={{ left: 0, right: 0 }}
-                            onDragEnd={(e, { offset }) => {
+                            onDragEnd={(e, { offset, velocity }) => {
                               if (isZoomed) return;
-                              if (offset.x < -120) {
+                              if (!isGallerySwipeGesture(offset.x, velocity.x)) return;
+                              if (offset.x < 0 || velocity.x < 0) {
                                 handleNextImage();
-                              } else if (offset.x > 120) {
+                              } else if (offset.x > 0 || velocity.x > 0) {
                                 handlePrevImage();
                               }
                             }}

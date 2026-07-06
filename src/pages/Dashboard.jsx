@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -38,6 +38,8 @@ const Dashboard = () => {
   } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
+  const contentSectionRefs = useRef({});
+  const pendingMobileScrollTabRef = useRef(null);
   const [activeTab, setActiveTab] = useState('orders');
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -370,6 +372,9 @@ const Dashboard = () => {
   ];
 
   const handleTabChange = (tabId) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      pendingMobileScrollTabRef.current = tabId;
+    }
     setActiveTab(tabId);
     // Reset internal state of child components if needed by forcing re-render or using ref/context
     // For AddressManager specifically, we can handle this by passing a key prop or 
@@ -385,6 +390,22 @@ const Dashboard = () => {
        setTimeout(() => setActiveTab(tabId), 0);
     }
   };
+
+  useEffect(() => {
+    if (pendingMobileScrollTabRef.current !== activeTab) return;
+    const sectionElement = contentSectionRefs.current[activeTab];
+    if (!sectionElement || typeof window === 'undefined' || window.innerWidth >= 768) return;
+
+    const timer = window.setTimeout(() => {
+      sectionElement.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+      pendingMobileScrollTabRef.current = null;
+    }, 80);
+
+    return () => window.clearTimeout(timer);
+  }, [activeTab]);
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -456,7 +477,12 @@ const Dashboard = () => {
           {/* Content */}
           <div className="flex-grow">
             {activeTab === 'personal' && (
-              <div className="bg-white rounded-lg shadow-sm p-8">
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.personal = element;
+                }}
+                className="bg-white rounded-lg shadow-sm p-8"
+              >
                 {/* ... existing personal data form ... */}
                 <h2 className="text-2xl font-semibold text-gray-800 mb-8 pb-4 border-b border-gray-100">
                   Dados pessoais
@@ -678,17 +704,55 @@ const Dashboard = () => {
               </div>
             )}
             
-            {activeTab === 'addresses' && <AddressManager />}
+            {activeTab === 'addresses' && (
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.addresses = element;
+                }}
+              >
+                <AddressManager />
+              </div>
+            )}
             
             {activeTab === 'auth' && (
-              <AuthenticationManager onBack={() => setActiveTab('personal')} />
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.auth = element;
+                }}
+              >
+                <AuthenticationManager onBack={() => setActiveTab('personal')} />
+              </div>
             )}
 
-            {activeTab === 'wishlist' && <WishlistManager />}
+            {activeTab === 'wishlist' && (
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.wishlist = element;
+                }}
+              >
+                <WishlistManager />
+              </div>
+            )}
 
-            {activeTab === 'orders' && <OrdersManager />}
+            {activeTab === 'orders' && (
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.orders = element;
+                }}
+              >
+                <OrdersManager />
+              </div>
+            )}
 
-            {activeTab === 'wallet' && <WalletManager />}
+            {activeTab === 'wallet' && (
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.wallet = element;
+                }}
+              >
+                <WalletManager />
+              </div>
+            )}
 
             {activeTab !== 'personal' && activeTab !== 'addresses' && activeTab !== 'auth' && activeTab !== 'wishlist' && activeTab !== 'orders' && activeTab !== 'wallet' && (
               <div className="bg-white rounded-lg shadow-sm p-12 text-center">

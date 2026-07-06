@@ -14,7 +14,7 @@ import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
-import { isCategoryPublic } from '@/lib/categoryVisibility';
+import { isActiveFlag, isCategoryPublic } from '@/lib/categoryVisibility';
 import { matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
 
 const toBooleanSetting = (value, fallback = true) => {
@@ -34,6 +34,10 @@ function Home() {
   const publicDbCategories = useMemo(
     () => (dbCategories || []).filter(isCategoryPublic),
     [dbCategories]
+  );
+  const activeProducts = useMemo(
+    () => (products || []).filter((product) => isActiveFlag(product?.is_active ?? product?.isActive)),
+    [products]
   );
   const publicCategoryIds = useMemo(
     () => new Set(publicDbCategories.map((cat) => String(cat.slug ?? cat.id))),
@@ -111,27 +115,60 @@ function Home() {
 
   // Derived filter data
   const filterOptions = useMemo(() => {
-    if (!products) return { categories: [], brands: [], priceRange: [0, 1000] };
-    
+    if (!activeProducts) return { categories: [], brands: [], priceRange: [0, 1000] };
+
     let categories = [];
     if (publicDbCategories && publicDbCategories.length > 0) {
       categories = publicDbCategories.map(cat => ({ id: String(cat.slug ?? cat.id), label: cat.name }));
     } else {
-      categories = Array.from(new Set(products.map(p => p.category)))
+      categories = Array.from(new Set(activeProducts.map(p => p.category)))
         .filter(Boolean)
         .map(cat => ({ id: String(cat), label: String(cat).charAt(0).toUpperCase() + String(cat).slice(1) }));
     }
-    
-    const brands = Array.from(new Set(products.map(p => p.brand)))
-      .filter(Boolean)
-      .map(brand => ({ id: brand, label: brand }));
 
-    const prices = products.map(p => p.promotionalPrice || p.price);
+    const priceRanges = [
+      { id: '0-25', min: 0, max: 25 },
+      { id: '25-50', min: 25, max: 50 },
+      { id: '50-100', min: 50, max: 100 },
+      { id: '100-250', min: 100, max: 250 },
+      { id: '250-500', min: 250, max: 500 },
+      { id: '500-1000', min: 500, max: 1000 },
+      { id: '1000-2500', min: 1000, max: 2500 },
+      { id: '2500-5000', min: 2500, max: 5000 },
+      { id: '5000+', min: 5000, max: null }
+    ];
+    const selectedRange = priceRanges.find(range => range.id === filters.priceRange);
+    const activeCategoryIds = filters.categories.length > 0
+      ? filters.categories
+      : (selectedCategory === 'all' ? [] : [selectedCategory]);
+    const brandSourceProducts = activeProducts.filter(product => {
+      if (searchQuery) {
+        const query = normalizeSearchText(searchQuery, searchMatchingOptions);
+        const matchesSearch =
+          matchesSearchText(product.name, query, searchMatchingOptions) ||
+          matchesSearchText(product.description, query, searchMatchingOptions) ||
+          matchesSearchText(product.brand, query, searchMatchingOptions) ||
+          matchesSearchText(product.category, query, searchMatchingOptions);
+
+        if (!matchesSearch) return false;
+      }
+
+      const productCategory = String(product.category ?? '');
+      const categoryMatch = activeCategoryIds.length === 0 || activeCategoryIds.includes(productCategory);
+      const currentPrice = product.promotionalPrice || product.price;
+      const priceMatch = !selectedRange
+        ? true
+        : currentPrice >= selectedRange.min && (selectedRange.max === null || currentPrice <= selectedRange.max);
+
+      return categoryMatch && priceMatch;
+    });
+
+    const prices = activeProducts.map(p => p.promotionalPrice || p.price);
     const minPrice = Math.floor(Math.min(...prices, 0));
     const maxPrice = Math.ceil(Math.max(...prices, 1000));
 
-    return { categories, brands, priceRange: [minPrice, maxPrice] };
-  }, [products, publicDbCategories]);
+    return { categories, brands: [], priceRange: [minPrice, maxPrice] };
+  }, [activeProducts, publicDbCategories, filters.categories, filters.priceRange, searchQuery, searchMatchingOptions, selectedCategory]);
 
   // Reset filters when search query changes
   useEffect(() => {
@@ -224,7 +261,7 @@ function Home() {
   }, [selectedCategory]);
 
   const sortedAndFilteredProducts = useMemo(() => {
-    if (!products) return [];
+    if (!activeProducts) return [];
     const priceRanges = [
       { id: '0-25', min: 0, max: 25 },
       { id: '25-50', min: 25, max: 50 },
@@ -238,7 +275,9 @@ function Home() {
     ];
     const selectedRange = priceRanges.find(range => range.id === filters.priceRange);
     
-    let result = products.filter(product => {
+    const hasAnySidebarFilter = filters.categories.length > 0 || filters.brands.length > 0 || !!filters.priceRange;
+
+    let result = activeProducts.filter(product => {
       // Search Filter
       if (searchQuery) {
         const query = normalizeSearchText(searchQuery, searchMatchingOptions);
@@ -252,9 +291,8 @@ function Home() {
       }
 
       const productCategory = String(product.category ?? '');
-      const hasAnyNonCategoryFilter = filters.brands.length > 0 || !!filters.priceRange;
-      const categoryMatch = filters.categories.length === 0 
-        ? (hasAnyNonCategoryFilter ? true : (selectedCategory === 'all' || productCategory === selectedCategory))
+      const categoryMatch = !hasAnySidebarFilter || filters.categories.length === 0
+        ? true
         : filters.categories.includes(productCategory);
       const brandMatch = filters.brands.length === 0 || filters.brands.includes(product.brand);
       
@@ -285,9 +323,26 @@ function Home() {
     }
 
     return result;
-  }, [products, selectedCategory, filters, sortBy, searchQuery, searchMatchingOptions]);
+  }, [activeProducts, filters, sortBy, searchQuery, searchMatchingOptions]);
+
+  const dynamicBrandOptions = useMemo(
+    () => Array.from(new Set(sortedAndFilteredProducts.map((product) => product.brand).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      .map((brand) => ({ id: brand, label: brand })),
+    [sortedAndFilteredProducts]
+  );
+
+  useEffect(() => {
+    const availableBrandIds = new Set(dynamicBrandOptions.map((brand) => brand.id));
+    setFilters((prev) => {
+      if (prev.brands.length === 0) return prev;
+      const nextBrands = prev.brands.filter((brandId) => availableBrandIds.has(brandId));
+      return nextBrands.length === prev.brands.length ? prev : { ...prev, brands: nextBrands };
+    });
+  }, [dynamicBrandOptions]);
 
   const gridTitle = useMemo(() => {
+    const hasAnySidebarFilter = filters.categories.length > 0 || filters.brands.length > 0 || !!filters.priceRange;
     if (searchQuery) {
       return `Resultados da busca por: "${searchQuery}"`;
     }
@@ -295,12 +350,12 @@ function Home() {
       const cat = filterOptions.categories.find(c => c.id === filters.categories[0]);
       return cat ? cat.label : "Ofertas";
     }
-    if (selectedCategory !== 'all') {
+    if (hasAnySidebarFilter && selectedCategory !== 'all') {
       const cat = filterOptions.categories.find(c => c.id === selectedCategory);
       return cat ? cat.label : "Ofertas";
     }
     return settings?.titlesStyle?.text || "Produtos";
-  }, [selectedCategory, filters.categories, filterOptions.categories, searchQuery, settings]);
+  }, [selectedCategory, filters.categories, filters.brands, filters.priceRange, filterOptions.categories, searchQuery, settings]);
 
   const inlineCategoryShowcases = useMemo(() => {
     const canRenderShowcases = selectedCategory === 'all'
@@ -523,7 +578,7 @@ function Home() {
                           <div className="flex-1 overflow-y-auto lg:overflow-visible p-4 lg:p-0">
                             <ProductFilters 
                               categories={filterOptions.categories}
-                              brands={filterOptions.brands}
+                              brands={dynamicBrandOptions}
                               currentFilters={filters}
                               onFilterChange={handleFilterChange}
                               className="!border-0 !shadow-none !p-0 !rounded-none lg:!border lg:!border-gray-100 lg:!shadow-sm lg:!p-6 lg:!rounded-2xl lg:sticky lg:top-24"
