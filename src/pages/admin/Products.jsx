@@ -1439,14 +1439,6 @@ const colorWithAlpha = (hexColor, alpha) => {
       setSelectedProducts([...selectedProducts, id]);
     }
   };
-  const handleOpenSelectedBrandProductsPreview = (brand) => {
-    setSelectedBrandPreview(null);
-    toast({
-      title: 'Clique detectado',
-      description: `Você clicou em "${brand.name}"`,
-    });
-  };
-
   const handleBulkCategoryUpdate = async () => {
     if (!bulkCategoryId) {
       toast({ title: "Erro", description: "Selecione uma categoria.", variant: "destructive" });
@@ -5545,7 +5537,6 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.brand_id === String(brand.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
                                                 onClick={() => {
                                                     setFormData({...formData, brand_id: String(brand.id)});
-                                                    handleOpenSelectedBrandProductsPreview(brand);
                                                 }}
                                                 style={formData.brand_id === String(brand.id) ? selectionAccentStyles.selectedSurface : undefined}
                                             >
@@ -5555,9 +5546,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                         className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border border-gray-200 bg-white transition hover:border-theme-primary hover:ring-2 hover:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-950"
                                                         onClick={(event) => {
                                                             event.stopPropagation();
-                                                            handleOpenSelectedBrandProductsPreview(brand);
                                                         }}
-                                                        title={`Você clicou em "${brand.name}"`}
                                                     >
                                                         {brand.image_path ? (
                                                             <img

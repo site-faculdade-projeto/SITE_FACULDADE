@@ -141,7 +141,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     startOffset: 0,
     pointerType: 'mouse',
     lockedAxis: null,
-    suppressClick: false
+    suppressClick: false,
+    hasPointerCapture: false
   });
   const [carouselMeta, setCarouselMeta] = useState({ currentPage: 0, totalPages: 1 });
   const [brandTrackRepeatCount, setBrandTrackRepeatCount] = useState(1);
@@ -1156,9 +1157,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const handleBrandMarqueePointerDown = (event) => {
     if (!isBrandMarqueeMode || !event.isPrimary) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    if (event.target instanceof Element && event.target.closest('button, img, a, [role="button"]')) {
-      return;
-    }
     brandMarqueePointerIdRef.current = event.pointerId;
     brandMarqueeDragRef.current.isDragging = true;
     brandMarqueeDragRef.current.startX = event.clientX;
@@ -1167,16 +1165,10 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     brandMarqueeDragRef.current.pointerType = event.pointerType;
     brandMarqueeDragRef.current.lockedAxis = event.pointerType === 'mouse' ? 'x' : null;
     brandMarqueeDragRef.current.suppressClick = false;
+    brandMarqueeDragRef.current.hasPointerCapture = false;
     brandMarqueeLastFrameRef.current = null;
     setIsBrandMarqueeDragging(true);
     setIsBrandMarqueePaused(true);
-    if (event.pointerType === 'mouse') {
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // Ignore capture errors and keep drag available.
-      }
-    }
   };
   const handleBrandMarqueePointerMove = (event) => {
     if (brandMarqueePointerIdRef.current !== event.pointerId) return;
@@ -1189,6 +1181,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     if (brandMarqueeDragRef.current.lockedAxis === 'y') return;
     if (Math.abs(deltaX) > 6) {
       brandMarqueeDragRef.current.suppressClick = true;
+      if (!brandMarqueeDragRef.current.hasPointerCapture) {
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+          brandMarqueeDragRef.current.hasPointerCapture = true;
+        } catch {
+          // Ignore capture errors and keep drag available.
+        }
+      }
     }
     if (event.pointerType === 'mouse' || brandMarqueeDragRef.current.lockedAxis === 'x') {
       event.preventDefault();
@@ -1197,11 +1197,20 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   };
   const endBrandMarqueeDrag = () => {
     if (!brandMarqueeDragRef.current.isDragging) return;
+    const capturedPointerId = brandMarqueePointerIdRef.current;
     brandMarqueeDragRef.current.isDragging = false;
     brandMarqueeDragRef.current.lockedAxis = null;
     brandMarqueeDragRef.current.pointerType = 'mouse';
     brandMarqueePointerIdRef.current = null;
     brandMarqueeLastFrameRef.current = null;
+    if (brandMarqueeDragRef.current.hasPointerCapture && brandMarqueeViewportRef.current?.hasPointerCapture?.(capturedPointerId)) {
+      try {
+        brandMarqueeViewportRef.current.releasePointerCapture(capturedPointerId);
+      } catch {
+        // Ignore release errors.
+      }
+    }
+    brandMarqueeDragRef.current.hasPointerCapture = false;
     setIsBrandMarqueeDragging(false);
     setIsBrandMarqueePaused(false);
     if (brandMarqueeDragRef.current.suppressClick) {
@@ -1274,9 +1283,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         <button
           key={`${trackKey}-${slide.id}-${repeatIndex}-${slideIndex}`}
           type="button"
-          onPointerDown={(event) => {
-            event.stopPropagation();
-          }}
           onClick={() => handleBrandSlideClick(slide.id)}
           onPointerUp={() => handleBrandSlideClick(slide.id)}
           className="py-1 hover:bg-white/70 transition-colors cursor-pointer"
@@ -1289,9 +1295,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             style={{ height: `${logoHeight}px`, width: 'auto', maxWidth: `${logoMaxWidth}px` }}
             loading={natural || measure ? 'eager' : 'lazy'}
             draggable={false}
-            onPointerDown={(event) => {
-              event.stopPropagation();
-            }}
             onClick={(event) => {
               event.stopPropagation();
               handleBrandSlideClick(slide.id);
