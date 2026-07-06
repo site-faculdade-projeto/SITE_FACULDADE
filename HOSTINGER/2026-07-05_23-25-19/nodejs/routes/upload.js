@@ -227,6 +227,23 @@ const ensureDir = (dirPath) => {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 };
+const sanitizeSvgBuffer = (buffer) => {
+  let svgContent = String(buffer ? buffer.toString('utf8') : '').replace(/^\uFEFF/, '').trim();
+  if (!/<svg[\s>]/i.test(svgContent)) {
+    throw new Error('Arquivo SVG inválido.');
+  }
+
+  svgContent = svgContent
+    .replace(/<\?xml[\s\S]*?\?>/gi, '')
+    .replace(/<!doctype[\s\S]*?>/gi, '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z0-9:_-]+\s*=\s*(".*?"|'.*?'|[^\s>]+)/gi, '')
+    .replace(/\s(?:href|xlink:href)\s*=\s*("javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi, '')
+    .replace(/\s(?:href|xlink:href)\s*=\s*("data:text\/html[^"]*"|'data:text\/html[^']*')/gi, '');
+
+  return Buffer.from(svgContent, 'utf8');
+};
 const toSafeVisualPath = (urlPath) => {
   if (!urlPath || typeof urlPath !== 'string') return '';
   const normalized = urlPath.startsWith('/uploads/visual/')
@@ -386,7 +403,8 @@ router.post('/products-shape-svg', authenticateAdmin, uploadSvg.single('image'),
     ensureDir(uploadDir);
 
     const filePath = path.join(uploadDir, fileName);
-    await fs.promises.writeFile(filePath, req.file.buffer);
+    const sanitizedSvgBuffer = sanitizeSvgBuffer(req.file.buffer);
+    await fs.promises.writeFile(filePath, sanitizedSvgBuffer);
 
     const imageUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
 

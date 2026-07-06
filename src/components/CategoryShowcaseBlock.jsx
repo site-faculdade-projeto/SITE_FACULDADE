@@ -644,7 +644,18 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
         .map((productId) => allProductsById.get(String(productId)))
         .filter(Boolean)
       : [];
-    if (explicitSlideProducts.length === 0 && linkedRoundProducts.length === 0) {
+    const uniqueSelectedProducts = Array.from(
+      new Map(
+        [...explicitSlideProducts, ...linkedRoundProducts]
+          .filter((product) => product?.id != null)
+          .map((product) => [String(product.id), product])
+      ).values()
+    );
+    if (uniqueSelectedProducts.length === 0) {
+      return;
+    }
+    if (uniqueSelectedProducts.length === 1) {
+      navigate(`/produto/${encodeURIComponent(String(uniqueSelectedProducts[0].id))}`);
       return;
     }
     if (typeof onOpenShowcase === 'function') {

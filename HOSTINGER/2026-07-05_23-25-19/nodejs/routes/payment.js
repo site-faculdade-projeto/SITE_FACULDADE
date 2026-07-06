@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
@@ -338,9 +338,18 @@ const getMercadoPagoAccessToken = async (connection) => {
     return rows.length > 0 ? rows[0].mp_access_token : null;
 };
 
+const resolveMercadoPagoAccessToken = (accessToken) => {
+    const resolvedToken = String(accessToken || process.env.MP_ACCESS_TOKEN || '').trim();
+    if (resolvedToken) return resolvedToken;
+    if (process.env.NODE_ENV === 'production') {
+        throw new Error('MP_ACCESS_TOKEN não configurado para produção.');
+    }
+    return `dev-mp-placeholder-${process.pid}`;
+};
+
 const createMercadoPagoPaymentClient = (accessToken) => {
     const client = new MercadoPagoConfig({
-        accessToken: accessToken || process.env.MP_ACCESS_TOKEN || 'TEST-00000000-0000-0000-0000-000000000000',
+        accessToken: resolveMercadoPagoAccessToken(accessToken),
         options: { timeout: 5000 }
     });
     return new Payment(client);
@@ -1125,5 +1134,9 @@ router.post('/process', authenticateCustomer, async (req, res) => {
         if (connection) connection.release();
     }
 });
+
+router.__private__ = {
+    resolveMercadoPagoAccessToken
+};
 
 module.exports = router;
