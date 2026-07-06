@@ -466,12 +466,16 @@ const BannersManager = () => {
     setCurrentBanner(null);
   };
 
-  const confirmDeleteBanner = () => {
-    if (bannerToDelete) {
-      deleteBanner(bannerToDelete.id);
-      toast({ title: "Banner excluído com sucesso!" });
-      setBannerToDelete(null);
-    }
+  const confirmDeleteBanner = async () => {
+    if (!bannerToDelete) return;
+    await deleteBanner(bannerToDelete.id);
+    toast({ title: "Banner excluído com sucesso!" });
+    resetSessionUploadedMedia();
+    resetBannerProductFilters();
+    setBannerToDelete(null);
+    setCurrentBanner(null);
+    setIsBannerProductPanelOpen(false);
+    setIsEditing(false);
   };
 
   if (isEditing) {

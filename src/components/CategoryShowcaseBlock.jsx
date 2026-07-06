@@ -1180,6 +1180,14 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     brandMarqueeLastFrameRef.current = null;
     setIsBrandMarqueeDragging(true);
     setIsBrandMarqueePaused(true);
+    if (event.pointerType !== 'mouse') {
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        brandMarqueeDragRef.current.hasPointerCapture = true;
+      } catch {
+        // Ignore capture errors and keep drag available.
+      }
+    }
   };
   const handleBrandMarqueePointerMove = (event) => {
     if (brandMarqueePointerIdRef.current !== event.pointerId) return;
