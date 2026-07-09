@@ -28,6 +28,14 @@ const toBooleanSetting = (value, fallback = true) => {
   return Boolean(value);
 };
 
+const normalizeNavigationCategoryId = (value) => String(value || '').trim().toLowerCase();
+
+const normalizeNavigationCategoryKey = (value) => normalizeNavigationCategoryId(value)
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '');
+
+
 function Home() {
   const { user, logoutUser } = useAuth();
   const { products, categories: dbCategories, settings } = useData();
@@ -43,6 +51,66 @@ function Home() {
     () => new Set(publicDbCategories.map((cat) => String(cat.slug ?? cat.id))),
     [publicDbCategories]
   );
+  const categoryDisplayOrder = useMemo(() => {
+    const publicCategoryById = new Map();
+    const publicCategoryBySlug = new Map();
+
+    publicDbCategories.forEach((category) => {
+      const idKey = normalizeNavigationCategoryId(category?.id);
+      const slugKey = normalizeNavigationCategoryId(category?.slug);
+      if (idKey) publicCategoryById.set(idKey, category);
+      if (slugKey) publicCategoryBySlug.set(slugKey, category);
+    });
+
+    const configuredItems = (Array.isArray(settings?.navItems) ? settings.navItems : [])
+      .slice()
+      .sort((a, b) => (a?.order || 0) - (b?.order || 0));
+
+    const orderMap = new Map();
+    const registeredCategoryKeys = new Set();
+    let nextOrder = 0;
+
+    const registerCategoryOrder = (value) => {
+      const normalizedId = normalizeNavigationCategoryId(value);
+      const normalizedLoose = normalizeNavigationCategoryKey(value);
+
+      if (normalizedId && !orderMap.has(normalizedId)) {
+        orderMap.set(normalizedId, nextOrder);
+      }
+      if (normalizedLoose && !orderMap.has(normalizedLoose)) {
+        orderMap.set(normalizedLoose, nextOrder);
+      }
+      if (normalizedId || normalizedLoose) {
+        nextOrder += 1;
+      }
+    };
+
+    configuredItems.forEach((item) => {
+      const rawId = normalizeNavigationCategoryId(item?.id);
+      const matchedCategory = (rawId && (publicCategoryBySlug.get(rawId) || publicCategoryById.get(rawId))) || null;
+      const candidateValues = matchedCategory
+        ? [matchedCategory.slug, matchedCategory.id, matchedCategory.name]
+        : [item?.id, item?.label];
+      const dedupeKey = candidateValues
+        .map((value) => normalizeNavigationCategoryKey(value))
+        .find(Boolean);
+
+      if (!dedupeKey || registeredCategoryKeys.has(dedupeKey)) return;
+
+      registeredCategoryKeys.add(dedupeKey);
+      candidateValues.forEach(registerCategoryOrder);
+    });
+
+    publicDbCategories.forEach((category) => {
+      const dedupeKey = normalizeNavigationCategoryKey(category?.slug || category?.id || category?.name);
+      if (!dedupeKey || registeredCategoryKeys.has(dedupeKey)) return;
+
+      registeredCategoryKeys.add(dedupeKey);
+      [category?.slug, category?.id, category?.name].forEach(registerCategoryOrder);
+    });
+
+    return orderMap;
+  }, [publicDbCategories, settings?.navItems]);
   const searchMatchingOptions = useMemo(
     () => normalizeSearchMatchingOptions(settings?.searchBarStyle),
     [settings?.searchBarStyle]
@@ -87,6 +155,15 @@ function Home() {
 
   // Handle navigation from other pages with category selection or cart open
   useEffect(() => {
+    if (location.state?.scrollToTopHome) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: {} }
+      );
+      return;
+    }
+
     if (location.state?.selectCategory) {
       handleCategorySelect(location.state.selectCategory, false, true);
       // Clear state to prevent re-triggering on reload
@@ -304,6 +381,34 @@ function Home() {
       return categoryMatch && brandMatch && priceMatch;
     });
 
+    const showAllProductsInNavigationOrder = selectedCategory === 'all'
+      && !searchQuery
+      && filters.categories.length === 0
+      && filters.brands.length === 0
+      && !filters.priceRange;
+
+    if (showAllProductsInNavigationOrder) {
+      const originalIndexMap = new Map(activeProducts.map((product, index) => [String(product?.id ?? `idx-${index}`), index]));
+      result.sort((a, b) => {
+        const aCategory = String(a?.category ?? '');
+        const bCategory = String(b?.category ?? '');
+        const aOrder = categoryDisplayOrder.get(normalizeNavigationCategoryId(aCategory))
+          ?? categoryDisplayOrder.get(normalizeNavigationCategoryKey(aCategory))
+          ?? Number.MAX_SAFE_INTEGER;
+        const bOrder = categoryDisplayOrder.get(normalizeNavigationCategoryId(bCategory))
+          ?? categoryDisplayOrder.get(normalizeNavigationCategoryKey(bCategory))
+          ?? Number.MAX_SAFE_INTEGER;
+
+        if (aOrder !== bOrder) return aOrder - bOrder;
+
+        const aIndex = originalIndexMap.get(String(a?.id)) ?? Number.MAX_SAFE_INTEGER;
+        const bIndex = originalIndexMap.get(String(b?.id)) ?? Number.MAX_SAFE_INTEGER;
+        return aIndex - bIndex;
+      });
+
+      return result;
+    }
+
     // Apply Sorting
     switch (sortBy) {
       case 'newest':
@@ -323,7 +428,7 @@ function Home() {
     }
 
     return result;
-  }, [activeProducts, filters, sortBy, searchQuery, searchMatchingOptions]);
+  }, [activeProducts, categoryDisplayOrder, filters, searchQuery, searchMatchingOptions, selectedCategory, sortBy]);
 
   const dynamicBrandOptions = useMemo(
     () => Array.from(new Set(sortedAndFilteredProducts.map((product) => product.brand).filter(Boolean)))

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -158,6 +158,173 @@ const BagPlusIcon = ({ className, style }) => (
     <path d="M9.5 14.5h5" />
   </svg>
 );
+
+const COLOR_PICKER_SWATCHES = [
+  '#dc2626',
+  '#ea580c',
+  '#ca8a04',
+  '#16a34a',
+  '#0891b2',
+  '#2563eb',
+  '#7c3aed',
+  '#db2777',
+  '#6b7280',
+  '#111827'
+];
+
+const clampColorChannel = (value) => {
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return 0;
+  return Math.max(0, Math.min(255, Math.round(numericValue)));
+};
+
+const expandHexColor = (value) => value
+  .split('')
+  .map((char) => `${char}${char}`)
+  .join('');
+
+const normalizeHexColor = (value, fallback = '#dc2626') => {
+  const rawValue = String(value || '').trim();
+  const hexValue = rawValue.startsWith('#') ? rawValue.slice(1) : rawValue;
+
+  if (/^[0-9a-fA-F]{3}$/.test(hexValue)) {
+    return `#${expandHexColor(hexValue).toLowerCase()}`;
+  }
+
+  if (/^[0-9a-fA-F]{6}$/.test(hexValue)) {
+    return `#${hexValue.toLowerCase()}`;
+  }
+
+  return fallback;
+};
+
+const hexToRgb = (value, fallback = '#dc2626') => {
+  const normalizedHex = normalizeHexColor(value, fallback).slice(1);
+  return {
+    r: parseInt(normalizedHex.slice(0, 2), 16),
+    g: parseInt(normalizedHex.slice(2, 4), 16),
+    b: parseInt(normalizedHex.slice(4, 6), 16)
+  };
+};
+
+const rgbToHex = ({ r, g, b }) => `#${[r, g, b]
+  .map((channel) => clampColorChannel(channel).toString(16).padStart(2, '0'))
+  .join('')}`;
+
+const CustomColorPickerInput = ({
+  value,
+  onChange,
+  defaultValue = '#dc2626',
+  label = 'Selecionar cor'
+}) => {
+  const normalizedValue = normalizeHexColor(value, defaultValue);
+  const rgb = hexToRgb(normalizedValue, defaultValue);
+  const [hexDraft, setHexDraft] = useState(normalizedValue.toUpperCase());
+
+  useEffect(() => {
+    setHexDraft(normalizedValue.toUpperCase());
+  }, [normalizedValue]);
+
+  const commitHexColor = (nextValue) => {
+    const nextHex = normalizeHexColor(nextValue, normalizedValue);
+    setHexDraft(nextHex.toUpperCase());
+    onChange(nextHex);
+  };
+
+  const handleChannelChange = (channel, nextValue) => {
+    const nextHex = rgbToHex({ ...rgb, [channel]: nextValue });
+    setHexDraft(nextHex.toUpperCase());
+    onChange(nextHex);
+  };
+
+  return (
+    <div className="w-full max-w-[420px] rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+      <div className="mb-4 flex items-center gap-3">
+        <div
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900"
+          aria-hidden="true"
+        >
+          <span
+            className="h-7 w-7 rounded-lg border border-white/70 shadow-inner"
+            style={{ backgroundColor: normalizedValue }}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">{label}</p>
+          <input
+            type="text"
+            inputMode="text"
+            value={hexDraft}
+            onChange={(e) => setHexDraft(e.target.value.toUpperCase())}
+            onBlur={() => commitHexColor(hexDraft)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitHexColor(hexDraft);
+              }
+              if (e.key === 'Escape') {
+                setHexDraft(normalizedValue.toUpperCase());
+              }
+            }}
+            className="mt-1 h-11 w-full rounded-xl border border-gray-200 bg-white px-4 font-medium uppercase tracking-[0.18em] text-gray-700 outline-none transition focus:border-purple-400 focus:ring-2 focus:ring-purple-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100 dark:focus:border-purple-500 dark:focus:ring-purple-900/30"
+            placeholder="#DC2626"
+            aria-label={`${label} em hexadecimal`}
+          />
+        </div>
+      </div>
+
+      <div className="mb-4 overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
+        <div
+          className="h-20 w-full"
+          style={{
+            background: `linear-gradient(135deg, ${normalizedValue} 0%, #ffffff 100%)`
+          }}
+        />
+      </div>
+
+      <div className="mb-4 grid grid-cols-5 gap-2">
+        {COLOR_PICKER_SWATCHES.map((swatch) => {
+          const isActive = swatch === normalizedValue;
+          return (
+            <button
+              key={swatch}
+              type="button"
+              onClick={() => commitHexColor(swatch)}
+              className={`h-9 rounded-xl border transition ${isActive ? 'border-purple-500 ring-2 ring-purple-200 dark:ring-purple-900/40' : 'border-gray-200 hover:scale-105 dark:border-gray-700'}`}
+              style={{ backgroundColor: swatch }}
+              aria-label={`Usar ${swatch}`}
+            />
+          );
+        })}
+      </div>
+
+      <div className="space-y-3">
+        {[
+          { key: 'r', label: 'R', value: rgb.r, accent: 'bg-red-500' },
+          { key: 'g', label: 'G', value: rgb.g, accent: 'bg-green-500' },
+          { key: 'b', label: 'B', value: rgb.b, accent: 'bg-blue-500' }
+        ].map((channel) => (
+          <div key={channel.key} className="flex items-center gap-3">
+            <span className="w-5 text-xs font-bold text-gray-500 dark:text-gray-400">{channel.label}</span>
+            <div className="relative flex-1">
+              <div className={`pointer-events-none absolute inset-y-0 left-0 my-auto h-2 w-full rounded-full opacity-20 ${channel.accent}`} />
+              <input
+                type="range"
+                min="0"
+                max="255"
+                value={channel.value}
+                onChange={(e) => handleChannelChange(channel.key, e.target.value)}
+                className="relative h-2 w-full cursor-pointer appearance-none rounded-full bg-transparent"
+                aria-label={`Canal ${channel.label}`}
+              />
+            </div>
+            <span className="w-9 text-right text-xs font-semibold text-gray-500 dark:text-gray-400">{channel.value}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
 
 const ICON_OPTIONS = [
   { value: 'Truck', label: 'Caminhão (Frete)' },
@@ -4035,13 +4202,12 @@ const SettingsManager = () => {
                     )}
 
                     {bgType === 'solid' && (
-                      <div className="flex items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-4">
                         <label className="text-sm text-gray-600 dark:text-gray-300">Cor</label>
-                        <input
-                          type="color"
+                        <CustomColorPickerInput
                           value={normalizedBg.solid || '#dc2626'}
-                          onChange={(e) => updateNavBackground({ solid: e.target.value })}
-                          className="h-10 w-14 rounded border border-gray-200 bg-white dark:border-gray-800"
+                          onChange={(nextColor) => updateNavBackground({ solid: nextColor })}
+                          label="Selecionar cor de fundo"
                         />
                       </div>
                     )}

@@ -27,7 +27,7 @@ const toastVariants = cva(
 				destructive:
 					'group destructive border-none bg-[#ef4444] text-white rounded-xl py-4 px-6 shadow-xl',
 				primary: 
-					'group primary border-none bg-theme-primary text-white rounded-full py-3 px-6 shadow-xl items-center justify-between',
+                                        'group primary w-auto max-w-[calc(100vw-2rem)] self-center border-none bg-theme-primary text-white rounded-full py-3 pl-6 pr-12 shadow-xl items-center justify-between sm:max-w-[320px]',
         success: 
           'group success border-none bg-[#28a745] text-white rounded-xl py-4 px-6 shadow-xl',
 			},

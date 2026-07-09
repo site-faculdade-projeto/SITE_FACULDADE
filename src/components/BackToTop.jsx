@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function BackToTop() {
   const [isVisible, setIsVisible] = useState(false);
+  const [isUserScrolling, setIsUserScrolling] = useState(false);
+  const scrollStopTimeoutRef = useRef(null);
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
     const toggleVisibility = () => {
@@ -13,11 +16,29 @@ export default function BackToTop() {
       } else {
         setIsVisible(false);
       }
+
+      if (!hasMountedRef.current) {
+        hasMountedRef.current = true;
+        return;
+      }
+
+      setIsUserScrolling(true);
+      if (scrollStopTimeoutRef.current) {
+        window.clearTimeout(scrollStopTimeoutRef.current);
+      }
+      scrollStopTimeoutRef.current = window.setTimeout(() => {
+        setIsUserScrolling(false);
+      }, 180);
     };
 
     toggleVisibility();
     window.addEventListener('scroll', toggleVisibility, { passive: true });
-    return () => window.removeEventListener('scroll', toggleVisibility);
+    return () => {
+      window.removeEventListener('scroll', toggleVisibility);
+      if (scrollStopTimeoutRef.current) {
+        window.clearTimeout(scrollStopTimeoutRef.current);
+      }
+    };
   }, []);
 
   const scrollToTop = () => {
@@ -31,10 +52,11 @@ export default function BackToTop() {
     <AnimatePresence>
       {isVisible && (
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 20 }}
-          className="fixed z-50 bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] sm:bottom-6 sm:right-6 lg:bottom-8 lg:right-8"
+          initial={{ opacity: 0, y: 20, x: 0 }}
+          animate={{ opacity: isUserScrolling ? 0.88 : 1, y: 0, x: isUserScrolling ? 44 : 0 }}
+          exit={{ opacity: 0, y: 20, x: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
+          className="fixed z-50 bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(0.35rem,env(safe-area-inset-right))] sm:bottom-6 sm:right-3 lg:bottom-8 lg:right-4"
         >
           <Button
             onClick={scrollToTop}

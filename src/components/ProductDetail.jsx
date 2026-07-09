@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -348,6 +348,9 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
   const [mainMediaHeight, setMainMediaHeight] = useState(0);
   const [mainMediaNavInset, setMainMediaNavInset] = useState({ left: 0, right: 0 });
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [isBackToTopScrolling, setIsBackToTopScrolling] = useState(false);
+  const backToTopScrollStopTimeoutRef = React.useRef(null);
+  const backToTopHasMountedRef = React.useRef(false);
   const resolveImageUrl = resolveMediaUrl;
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
   const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
@@ -389,10 +392,28 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
   useEffect(() => {
     const handleScroll = () => {
       setShowBackToTop(window.scrollY > 300);
+
+      if (!backToTopHasMountedRef.current) {
+        backToTopHasMountedRef.current = true;
+        return;
+      }
+
+      setIsBackToTopScrolling(true);
+      if (backToTopScrollStopTimeoutRef.current) {
+        window.clearTimeout(backToTopScrollStopTimeoutRef.current);
+      }
+      backToTopScrollStopTimeoutRef.current = window.setTimeout(() => {
+        setIsBackToTopScrolling(false);
+      }, 180);
     };
 
     window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (backToTopScrollStopTimeoutRef.current) {
+        window.clearTimeout(backToTopScrollStopTimeoutRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -1264,7 +1285,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     onAddToCart(productToAdd, Math.min(itemQuantity, availableStock));
     toast({
       variant: "primary",
-      title: "Item(ns) adicionado(s) ao carrinho",
+      title: "Adicionado à sacola",
     });
   };
 
@@ -3226,10 +3247,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
                 <motion.button
                   key="product-detail-back-to-top"
                   initial={{ opacity: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  animate={{ opacity: isBackToTopScrolling ? 0.88 : 1, scale: 1, x: isBackToTopScrolling ? 44 : 0 }}
                   exit={{ opacity: 0, scale: 0.5 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   onClick={scrollToTop}
-                  className="fixed bottom-8 right-8 z-50 inline-flex items-center justify-center text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rounded-full h-12 w-12 btn-primary shadow-lg"
+                  className="fixed z-50 bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(0.35rem,env(safe-area-inset-right))] sm:bottom-6 sm:right-3 lg:bottom-8 lg:right-4 inline-flex items-center justify-center text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 rounded-full h-12 w-12 btn-primary shadow-lg"
                   title="Voltar ao topo"
                 >
                   <ArrowUp className="h-6 w-6" />

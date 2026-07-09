@@ -1036,7 +1036,7 @@ const Header = ({
   const resetSearch = () => {
     setSearchTerm('');
     if (location.pathname !== '/' || location.search) {
-      navigate('/');
+      navigate('/', { state: { scrollToTopHome: true } });
     } else {
       const header = document.getElementById('main-header');
       if (header) {

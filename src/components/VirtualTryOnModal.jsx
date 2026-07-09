@@ -3038,7 +3038,7 @@ const VirtualTryOnModal = ({
                       >
                         {renderBuyButtonIcon('h-4 w-4 shrink-0')}
                       </motion.span>
-                      <span>{hasAppliedProducts ? (hasBuyableAppliedProducts ? 'Comprar' : 'Sem estoque') : 'Comprar'}</span>
+                      <span>{hasAppliedProducts ? (hasBuyableAppliedProducts ? 'Comprar' : 'Indisponível') : 'Comprar'}</span>
                     </span>
                   </Button>
                 </div>
@@ -3090,7 +3090,7 @@ const VirtualTryOnModal = ({
                               <span className="truncate">{entry.shade?.name || 'Padrao'}</span>
                             </div>
                             {isEntryOutOfStock ? (
-                              <p className="mt-1 text-[11px] font-semibold text-red-600">Sem estoque</p>
+                              <p className="mt-1 text-[11px] font-semibold text-red-600">Indisponível</p>
                             ) : null}
                           </div>
                         </button>
