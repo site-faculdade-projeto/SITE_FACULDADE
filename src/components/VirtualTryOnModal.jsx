@@ -21,7 +21,9 @@ import {
   SplitSquareHorizontal,
   Upload,
   Video,
-  X
+  X,
+  ZoomIn,
+  ZoomOut
 } from 'lucide-react';
 import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { Button } from '@/components/ui/button';
@@ -460,6 +462,11 @@ const VirtualTryOnModal = ({
   const [mobileControlsHeight, setMobileControlsHeight] = useState(44);
   const [isDraggingMobileSplit, setIsDraggingMobileSplit] = useState(false);
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [panPosition, setPanPosition] = useState({ x: 0, y: 0 });
+  const [isDraggingPan, setIsDraggingPan] = useState(false);
+  const panStartRef = useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
+  const scrollContainerRef = useRef(null);
   const [isCanvasHidden, setIsCanvasHidden] = useState(false);
   const [buyButtonFxKey, setBuyButtonFxKey] = useState(0);
   const [isBuyButtonFeedbackActive, setIsBuyButtonFeedbackActive] = useState(false);
@@ -479,7 +486,36 @@ const VirtualTryOnModal = ({
   const [selectedShadeId, setSelectedShadeId] = useState(selectedColor?.id || null);
   const [cameraPermissionError, setCameraPermissionError] = useState('');
   const [appliedProducts, setAppliedProducts] = useState([]);
-  const [liveVirtualTryOnSettings, setLiveVirtualTryOnSettings] = useState(mergedDefaultVirtualTryOnSettings);
+  
+  const effectiveVirtualTryOnSettings = useMemo(() => {
+    const customCalibrations = {};
+    
+    if (product?.virtualTryOnCustomCalibration || product?.virtual_try_on_custom_calibration) {
+      const target = product.virtualTryOnTarget || product.virtual_try_on_target || 'auto';
+      const calib = product.virtualTryOnCalibration || product.virtual_try_on_calibration || {};
+      if (target !== 'auto' && calib[target]) {
+        Object.assign(customCalibrations, calib[target]);
+      }
+    }
+
+    appliedProducts.forEach(entry => {
+      const p = entry.product;
+      if (p?.virtualTryOnCustomCalibration || p?.virtual_try_on_custom_calibration) {
+        const target = p.virtualTryOnTarget || p.virtual_try_on_target || 'auto';
+        const calib = p.virtualTryOnCalibration || p.virtual_try_on_calibration || {};
+        if (target !== 'auto' && calib[target]) {
+          Object.assign(customCalibrations, calib[target]);
+        }
+      }
+    });
+
+    return {
+      ...mergedDefaultVirtualTryOnSettings,
+      ...customCalibrations
+    };
+  }, [mergedDefaultVirtualTryOnSettings, product, appliedProducts]);
+
+  const [liveVirtualTryOnSettings, setLiveVirtualTryOnSettings] = useState(effectiveVirtualTryOnSettings);
   const [liveTargetIntensities, setLiveTargetIntensities] = useState({});
   const [horizontalRailUi, setHorizontalRailUi] = useState({
     categories: { canScroll: false, canScrollLeft: false, canScrollRight: false },
@@ -489,6 +525,7 @@ const VirtualTryOnModal = ({
   });
   const baseCanvasRef = useRef(null);
   const effectCanvasRef = useRef(null);
+  const clipWrapperRef = useRef(null);
   const compareContainerRef = useRef(null);
   const desktopSplitContainerRef = useRef(null);
   const liveCalibrationPanelRef = useRef(null);
@@ -696,6 +733,43 @@ const VirtualTryOnModal = ({
   if (!rendererRef.current) {
     rendererRef.current = new LayeredMakeupRenderer();
   }
+
+  useEffect(() => {
+    if (!isDraggingPan) return undefined;
+
+    const handleMouseMove = (event) => {
+      event.preventDefault();
+      if (!scrollContainerRef.current) return;
+      const dx = event.clientX - panStartRef.current.x;
+      const dy = event.clientY - panStartRef.current.y;
+      scrollContainerRef.current.scrollLeft = panStartRef.current.scrollLeft - dx;
+      scrollContainerRef.current.scrollTop = panStartRef.current.scrollTop - dy;
+    };
+
+    const handleTouchMove = (event) => {
+      if (event.touches[0] && scrollContainerRef.current) {
+        if (event.cancelable) event.preventDefault();
+        const dx = event.touches[0].clientX - panStartRef.current.x;
+        const dy = event.touches[0].clientY - panStartRef.current.y;
+        scrollContainerRef.current.scrollLeft = panStartRef.current.scrollLeft - dx;
+        scrollContainerRef.current.scrollTop = panStartRef.current.scrollTop - dy;
+      }
+    };
+
+    const stopDrag = () => setIsDraggingPan(false);
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopDrag);
+    window.addEventListener('touchmove', handleTouchMove, { passive: false });
+    window.addEventListener('touchend', stopDrag);
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopDrag);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', stopDrag);
+    };
+  }, [isDraggingPan]);
 
   useEffect(() => {
     if (!categories.some((item) => item.key === selectedCategoryKey) && categories[0]) {
@@ -994,11 +1068,11 @@ const VirtualTryOnModal = ({
       return;
     }
     setLiveVirtualTryOnSettings((prev) => (
-      areLiveCalibrationSettingsEqual(prev, mergedDefaultVirtualTryOnSettings)
+      areLiveCalibrationSettingsEqual(prev, effectiveVirtualTryOnSettings)
         ? prev
-        : mergedDefaultVirtualTryOnSettings
+        : effectiveVirtualTryOnSettings
     ));
-  }, [isOpen, mergedDefaultVirtualTryOnSettings]);
+  }, [isOpen, effectiveVirtualTryOnSettings]);
 
   useEffect(() => {
     liveCalibrationPanelSizeRef.current = liveCalibrationPanelSize;
@@ -1354,6 +1428,52 @@ const VirtualTryOnModal = ({
     const pct = ((clientX - rect.left) / rect.width) * 100;
     setComparePosition(Math.min(96, Math.max(4, pct)));
   }, []);
+
+  const updateClipPath = useCallback(() => {
+    if (!clipWrapperRef.current) return;
+    if (!isCompareEnabled) {
+      clipWrapperRef.current.style.clipPath = 'none';
+      return;
+    }
+    if (!scrollContainerRef.current) return;
+    
+    const container = scrollContainerRef.current;
+    const { scrollLeft, scrollWidth, clientWidth } = container;
+    
+    if (scrollWidth === 0) return;
+    
+    const sliderPixelPos = clientWidth * (comparePosition / 100);
+    const clipPct = ((scrollLeft + sliderPixelPos) / scrollWidth) * 100;
+    
+    clipWrapperRef.current.style.clipPath = `inset(0 0 0 ${clipPct}%)`;
+  }, [comparePosition, isCompareEnabled]);
+
+  useEffect(() => {
+    updateClipPath();
+    
+    // Força atualizações após a renderização inicial e durante animações de entrada
+    const timeout1 = setTimeout(updateClipPath, 50);
+    const timeout2 = setTimeout(updateClipPath, 200);
+    const timeout3 = setTimeout(updateClipPath, 500);
+    
+    let observer;
+    if (scrollContainerRef.current) {
+      observer = new ResizeObserver(() => {
+        updateClipPath();
+      });
+      observer.observe(scrollContainerRef.current);
+      if (scrollContainerRef.current.firstElementChild) {
+        observer.observe(scrollContainerRef.current.firstElementChild);
+      }
+    }
+    
+    return () => {
+      clearTimeout(timeout1);
+      clearTimeout(timeout2);
+      clearTimeout(timeout3);
+      if (observer) observer.disconnect();
+    };
+  }, [updateClipPath, zoomLevel, imageLoaded, isCompareEnabled, isRendering]);
 
   const handleOpacityDrag = useCallback((clientY) => {
     if (!opacitySliderRef.current || !activeProduct?.id) return;
@@ -2519,12 +2639,95 @@ const VirtualTryOnModal = ({
                 <>
                   <video ref={videoRef} className="hidden" playsInline muted />
                   <img ref={imageRef} src={imageUrl} alt="Foto para provador virtual" className="hidden" onLoad={() => setImageLoaded(true)} />
-                  <canvas ref={baseCanvasRef} className="absolute inset-0 w-full h-full object-cover" />
-                  <div
-                    className="absolute inset-0 overflow-hidden"
-                    style={{ clipPath: isCompareEnabled ? `inset(0 0 0 ${comparePosition}%)` : 'none' }}
+                  
+                  <div 
+                    ref={scrollContainerRef}
+                    className={`absolute inset-0 overflow-auto overscroll-none touch-pan-x touch-pan-y ${zoomLevel > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                    style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                    onMouseDown={(e) => {
+                      if (zoomLevel > 1 && !isDraggingCompare) {
+                        e.preventDefault();
+                        panStartRef.current = { 
+                          x: e.clientX, 
+                          y: e.clientY, 
+                          scrollLeft: scrollContainerRef.current?.scrollLeft || 0, 
+                          scrollTop: scrollContainerRef.current?.scrollTop || 0 
+                        };
+                        setIsDraggingPan(true);
+                      }
+                    }}
+                    onTouchStart={(e) => {
+                      if (zoomLevel > 1 && !isDraggingCompare && e.touches[0]) {
+                        panStartRef.current = { 
+                          x: e.touches[0].clientX, 
+                          y: e.touches[0].clientY,
+                          scrollLeft: scrollContainerRef.current?.scrollLeft || 0, 
+                          scrollTop: scrollContainerRef.current?.scrollTop || 0 
+                        };
+                        setIsDraggingPan(true);
+                      }
+                    }}
+                    onScroll={updateClipPath}
                   >
-                    <canvas ref={effectCanvasRef} className="absolute inset-0 w-full h-full object-cover" />
+                    <div 
+                      className="relative origin-center flex items-center justify-center"
+                      style={{ 
+                        width: `${zoomLevel * 100}%`, 
+                        height: `${zoomLevel * 100}%`,
+                        minWidth: '100%',
+                        minHeight: '100%'
+                      }}
+                    >
+                      <canvas ref={baseCanvasRef} className="absolute inset-0 w-full h-full object-contain" />
+                      <div
+                        ref={clipWrapperRef}
+                        className="absolute inset-0 overflow-hidden"
+                      >
+                        <canvas ref={effectCanvasRef} className="absolute inset-0 w-full h-full object-contain" />
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="absolute top-4 right-4 z-10 flex items-center gap-3 bg-black/40 backdrop-blur-md rounded-full px-4 py-2 shadow-sm border border-white/20">
+                    <span className="text-white text-[11px] font-bold uppercase tracking-wider">Zoom</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="3"
+                      step="0.05"
+                      value={zoomLevel}
+                      onChange={(e) => {
+                        const newZoom = parseFloat(e.target.value);
+                        const oldZoom = zoomLevel;
+                        setZoomLevel(newZoom);
+                        
+                        if (scrollContainerRef.current) {
+                          const container = scrollContainerRef.current;
+                          const { scrollLeft, scrollTop, clientWidth, clientHeight } = container;
+                          
+                          const zoomRatio = newZoom / oldZoom;
+                          const newScrollLeft = scrollLeft * zoomRatio + (clientWidth / 2) * (zoomRatio - 1);
+                          const newScrollTop = scrollTop * zoomRatio + (clientHeight / 2) * (zoomRatio - 1);
+                          
+                          // Força a atualização do DOM para que o container.scrollWidth acompanhe o zoom instantaneamente
+                          // Isso evita que o scroll seja "cortado" ou desça para 0 antes da renderização do React
+                          const innerDiv = container.firstElementChild;
+                          if (innerDiv) {
+                            innerDiv.style.width = `${newZoom * 100}%`;
+                            innerDiv.style.height = `${newZoom * 100}%`;
+                          }
+                          
+                          if (newZoom === 1) {
+                            container.scrollLeft = 0;
+                            container.scrollTop = 0;
+                          } else {
+                            container.scrollLeft = newScrollLeft;
+                            container.scrollTop = newScrollTop;
+                          }
+                        }
+                      }}
+                      className="w-24 accent-[#d61a77]"
+                    />
                   </div>
                   
                   {isCompareEnabled && (

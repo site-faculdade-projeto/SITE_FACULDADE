@@ -1,6 +1,7 @@
 import {
   FACE_OVAL,
   LEFT_BROW,
+  LEFT_BROW_LOWER,
   LEFT_EYE_LOWER,
   LEFT_EYE_UPPER,
   LIPS_INNER,
@@ -8,6 +9,7 @@ import {
   LOWER_LIP_OUTER,
   LIPS_OUTER,
   RIGHT_BROW,
+  RIGHT_BROW_LOWER,
   RIGHT_EYE_LOWER,
   RIGHT_EYE_UPPER,
   TARGET_META,
@@ -181,6 +183,17 @@ const maskSplinePolygon = (ctx, points, blur = 0) => {
   if (points.length < 3) return;
   ctx.save();
   ctx.globalCompositeOperation = 'destination-in';
+  ctx.filter = `blur(${blur}px)`;
+  drawSplinePolygon(ctx, points);
+  ctx.fill();
+  ctx.restore();
+};
+
+const softenSplinePolygon = (ctx, points, blur = 0, opacity = 0.35) => {
+  if (points.length < 3) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalAlpha = opacity;
   ctx.filter = `blur(${blur}px)`;
   drawSplinePolygon(ctx, points);
   ctx.fill();
@@ -1254,14 +1267,33 @@ export class LayeredMakeupRenderer {
     }
 
     if (target === 'eyeshadow') {
+      const interpolateArray = (pts, targetCount) => {
+        if (pts.length === targetCount) return pts;
+        const res = [];
+        for (let i = 0; i < targetCount; i++) {
+          const t = i / (targetCount - 1);
+          const floatIndex = t * (pts.length - 1);
+          const idx0 = Math.floor(floatIndex);
+          const idx1 = Math.min(idx0 + 1, pts.length - 1);
+          const localT = floatIndex - idx0;
+          res.push({
+            x: pts[idx0].x * (1 - localT) + pts[idx1].x * localT,
+            y: pts[idx0].y * (1 - localT) + pts[idx1].y * localT,
+          });
+        }
+        return res;
+      };
+
       const buildShadowPolygon = (browIndices, eyeIndices) => {
-        const browPoints = sortPointsByX(buildPoints(landmarks, browIndices, width, height));
+        let browPoints = sortPointsByX(buildPoints(landmarks, browIndices, width, height));
         const eyeUpperPoints = sortPointsByX(buildPoints(landmarks, eyeIndices, width, height));
         if (!browPoints.length || !eyeUpperPoints.length) return [];
 
-        const pointCount = Math.min(browPoints.length, eyeUpperPoints.length);
-        const trimmedBrow = browPoints.slice(0, pointCount);
-        const trimmedEye = eyeUpperPoints.slice(0, pointCount);
+        browPoints = interpolateArray(browPoints, eyeUpperPoints.length);
+
+        const pointCount = eyeUpperPoints.length;
+        const trimmedBrow = browPoints;
+        const trimmedEye = eyeUpperPoints;
         const eyeBounds = getBounds(trimmedEye);
         const verticalGap = trimmedEye.reduce((sum, eyePoint, index) => (
           sum + Math.abs((trimmedBrow[index]?.y ?? eyePoint.y) - eyePoint.y)
@@ -1284,7 +1316,7 @@ export class LayeredMakeupRenderer {
             0.08 +
             (outerFactor * 0.42) +
             (innerFactor * 0.12)
-          );
+          ) * Math.max(centerWeight, 0.1);
           const safeBrowGap = Math.max(verticalGap * (isInnerEdge ? eyeshadowInnerBrowGap : 0.09), 1.2);
           const candidateY = (
             browPoint.y +
@@ -1310,7 +1342,7 @@ export class LayeredMakeupRenderer {
             0.05 +
             (outerFactor * 0.28) +
             (innerFactor * 0.08)
-          );
+          ) * Math.max(centerWeight, 0.1);
           return {
             x: eyePoint.x + (horizontalDirection * widthExtension),
             y: eyePoint.y + Math.max(eyeBounds.height * (0.12 + (centerWeight * 0.04)), 1)
@@ -1359,7 +1391,7 @@ export class LayeredMakeupRenderer {
         const outerSide = innerSide === 'left' ? 'right' : 'left';
         const center = averagePoint(points);
 
-        fillSoftPolygon(effectCtx, points, tint, blur, blendMode);
+        fillSplinePolygon(effectCtx, points, tint, blur, blendMode);
 
         const innerFade = buildEyeshadowFade(bounds, innerSide, eyeshadowInnerSoftness);
         const outerFade = buildEyeshadowFade(bounds, outerSide, eyeshadowOuterSoftness);
@@ -1374,9 +1406,9 @@ export class LayeredMakeupRenderer {
         const normalizedCenterIntensity = Math.max(eyeshadowCenterIntensity || 1, 0.1);
         if (normalizedCenterIntensity > 1.001) {
           const centerBoostTint = hexToRgba(color, Math.min(alpha * (normalizedCenterIntensity - 1) * 0.7, 0.72));
-          fillSoftPolygon(effectCtx, centerPoints, centerBoostTint, Math.max(blur * 0.7, 1), blendMode);
+          fillSplinePolygon(effectCtx, centerPoints, centerBoostTint, Math.max(blur * 0.7, 1), blendMode);
         } else if (normalizedCenterIntensity < 0.999) {
-          softenPolygon(
+          softenSplinePolygon(
             effectCtx,
             centerPoints,
             Math.max(blur * 0.6, 1),
@@ -1385,8 +1417,8 @@ export class LayeredMakeupRenderer {
         }
       };
 
-      fillEyeshadow(buildShadowPolygon(LEFT_BROW, LEFT_EYE_UPPER));
-      fillEyeshadow(buildShadowPolygon(RIGHT_BROW, RIGHT_EYE_UPPER));
+      fillEyeshadow(buildShadowPolygon(LEFT_BROW_LOWER, LEFT_EYE_UPPER));
+      fillEyeshadow(buildShadowPolygon(RIGHT_BROW_LOWER, RIGHT_EYE_UPPER));
     }
 
     if (target === 'lashes') {

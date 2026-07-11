@@ -13,6 +13,7 @@ import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
+import { VIRTUAL_TRY_ON_CALIBRATION_SECTIONS } from './Settings';
 
 const clampPercentValue = (value) => {
   const numeric = Number(value);
@@ -827,9 +828,11 @@ const colorWithAlpha = (hexColor, alpha) => {
     show_description: true,
     show_details: true,
     show_copy_image: true,
-    virtual_try_on_enabled: false,
-    virtual_try_on_target: 'auto',
-    is_active: false
+        virtual_try_on_enabled: false,
+        virtual_try_on_target: 'auto',
+        virtual_try_on_custom_calibration: false,
+        virtual_try_on_calibration: {},
+        is_active: false
   });
   const usesColorInventory = hasMeaningfulColors(formData.colors);
   const colorStockTableRows = (formData.colors || [])
@@ -1689,6 +1692,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       show_copy_image: product.showCopyImage !== undefined ? !!product.showCopyImage : true,
       virtual_try_on_enabled: product.virtualTryOnEnabled !== undefined ? product.virtualTryOnEnabled : false,
       virtual_try_on_target: product.virtualTryOnTarget || 'auto',
+      virtual_try_on_custom_calibration: product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false,
+      virtual_try_on_calibration: (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
       is_active: product.isActive !== undefined ? product.isActive : true
     };
 
@@ -1784,6 +1789,8 @@ const colorWithAlpha = (hexColor, alpha) => {
         box_quantity: freshData.boxQuantity || product.boxQuantity || freshData.box_quantity || product.box_quantity || '',
         virtual_try_on_enabled: freshData.virtualTryOnEnabled !== undefined ? freshData.virtualTryOnEnabled : (product.virtualTryOnEnabled !== undefined ? product.virtualTryOnEnabled : false),
         virtual_try_on_target: freshData.virtualTryOnTarget || product.virtualTryOnTarget || 'auto',
+        virtual_try_on_custom_calibration: freshData.virtualTryOnCustomCalibration !== undefined ? !!freshData.virtualTryOnCustomCalibration : (product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false),
+        virtual_try_on_calibration: (typeof freshData.virtualTryOnCalibration === 'string' ? JSON.parse(freshData.virtualTryOnCalibration || '{}') : freshData.virtualTryOnCalibration) || (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
         is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true)
       };
 
@@ -1977,7 +1984,9 @@ const colorWithAlpha = (hexColor, alpha) => {
         color_image_fit: formData.color_image_fit || 'cover',
         card_color_swatch_size: clampCardColorSwatchSize(formData.card_color_swatch_size),
         virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
-        virtual_try_on_target: formData.virtual_try_on_target || 'auto'
+        virtual_try_on_target: formData.virtual_try_on_target || 'auto',
+        virtual_try_on_custom_calibration: !!formData.virtual_try_on_custom_calibration,
+        virtual_try_on_calibration: formData.virtual_try_on_calibration || {}
       };
 
       if (!editingProduct && duplicateSourceProductId) {
@@ -2007,7 +2016,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -5612,6 +5621,81 @@ const colorWithAlpha = (hexColor, alpha) => {
                                         <p className="text-xs text-gray-500 dark:text-gray-400">Use Automatico para deixar o sistema decidir pela categoria do produto.</p>
                                     </div>
                                 </div>
+                                {!!formData.virtual_try_on_enabled && (
+                                    <div className="mt-4 border-t border-fuchsia-200/50 dark:border-fuchsia-900/30 pt-4">
+                                        <label className="rounded-xl border border-gray-200 bg-white p-4 flex items-start gap-3 cursor-pointer dark:border-gray-800 dark:bg-gray-950 mb-4">
+                                            <input
+                                                type="checkbox"
+                                                className="mt-1 w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                                                checked={!!formData.virtual_try_on_custom_calibration}
+                                                onChange={(e) => setFormData({ ...formData, virtual_try_on_custom_calibration: e.target.checked })}
+                                            />
+                                            <span>
+                                                <span className="block text-sm font-bold text-gray-800 dark:text-gray-100">Configurações individuais de provador</span>
+                                                <span className="block text-xs text-gray-500 dark:text-gray-400">Permite ajustar os controles do provador virtual especificamente para este produto.</span>
+                                            </span>
+                                        </label>
+                                        {!!formData.virtual_try_on_custom_calibration && formData.virtual_try_on_target !== 'auto' && (
+                                            <div className="space-y-4">
+                                                {(() => {
+                                                    const section = VIRTUAL_TRY_ON_CALIBRATION_SECTIONS.find(s => s.id === formData.virtual_try_on_target);
+                                                    if (!section) return null;
+                                                    return (
+                                                        <div className="rounded-2xl border border-gray-200 p-5 space-y-4 dark:border-gray-800 dark:bg-gray-950/40">
+                                                            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                                                                <div>
+                                                                    <h4 className="font-semibold text-gray-800 dark:text-gray-100">{section.title}</h4>
+                                                                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{section.description}</p>
+                                                                </div>
+                                                            </div>
+                                                            <div className="grid md:grid-cols-2 gap-4">
+                                                                {section.sliders.map((slider) => {
+                                                                    const val = formData.virtual_try_on_calibration?.[formData.virtual_try_on_target]?.[slider.key] ?? slider.defaultValue;
+                                                                    return (
+                                                                        <div key={slider.key} className={slider.className || ""}>
+                                                                            <label className="text-sm font-medium text-gray-600 block mb-1 dark:text-gray-300">{slider.label}</label>
+                                                                            <input 
+                                                                                type="range" 
+                                                                                min={slider.min} 
+                                                                                max={slider.max} 
+                                                                                step={slider.step} 
+                                                                                className="w-full accent-theme-primary" 
+                                                                                value={val}
+                                                                                onChange={(e) => {
+                                                                                    const newVal = parseFloat(e.target.value);
+                                                                                    setFormData(prev => ({
+                                                                                        ...prev,
+                                                                                        virtual_try_on_calibration: {
+                                                                                            ...prev.virtual_try_on_calibration,
+                                                                                            [prev.virtual_try_on_target]: {
+                                                                                                ...(prev.virtual_try_on_calibration?.[prev.virtual_try_on_target] || {}),
+                                                                                                [slider.key]: newVal
+                                                                                            }
+                                                                                        }
+                                                                                    }));
+                                                                                }}
+                                                                            />
+                                                                            <div className="text-xs text-gray-400 mt-1 flex justify-between gap-3">
+                                                                                <span>{slider.leftLabel}</span>
+                                                                                <span>{val}</span>
+                                                                                <span>{slider.rightLabel}</span>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+                                        )}
+                                        {!!formData.virtual_try_on_custom_calibration && formData.virtual_try_on_target === 'auto' && (
+                                            <p className="text-sm text-amber-600 bg-amber-50 p-3 rounded-lg border border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/50 dark:text-amber-400">
+                                                Selecione uma area principal da simulacao especifica acima para ajustar os controles individuais. Em modo Automatico, os valores padroes serao utilizados.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
 

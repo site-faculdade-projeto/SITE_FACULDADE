@@ -10,6 +10,9 @@ export const RIGHT_EYE_UPPER = [362, 398, 384, 385, 386, 387, 388, 466];
 export const RIGHT_EYE_LOWER = [263, 249, 390, 373, 374, 380, 381, 382];
 export const LEFT_BROW = [70, 63, 105, 66, 107, 55, 65, 52];
 export const RIGHT_BROW = [336, 296, 334, 293, 300, 285, 295, 282];
+
+export const LEFT_BROW_LOWER = [70, 63, 105, 66, 107];
+export const RIGHT_BROW_LOWER = [336, 296, 334, 293, 300];
 export const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
 
 export const TARGET_META = {

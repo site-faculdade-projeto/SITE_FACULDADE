@@ -61,10 +61,10 @@ export default function BackToTop() {
           <Button
             onClick={scrollToTop}
             size="icon"
-            className="rounded-full h-12 w-12 bg-theme-primary hover:bg-theme-primary-dark shadow-lg text-white"
+            className="rounded-full h-8 w-8 bg-black/25 text-white/80 shadow-none backdrop-blur-sm hover:bg-black/40 hover:text-white"
             title="Voltar ao topo"
           >
-            <ArrowUp className="h-6 w-6" />
+            <ArrowUp className="h-3.5 w-3.5" />
           </Button>
         </motion.div>
       )}

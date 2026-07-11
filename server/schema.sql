@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS products (
   is_active BOOLEAN DEFAULT true,
   virtual_try_on_enabled BOOLEAN DEFAULT true,
   virtual_try_on_target VARCHAR(30) DEFAULT 'auto',
+  virtual_try_on_custom_calibration BOOLEAN DEFAULT false,
+  virtual_try_on_calibration TEXT NULL,
   color_display_shape VARCHAR(20) DEFAULT 'round',
   color_display_svg_path VARCHAR(255) NULL,
   color_image_fit VARCHAR(20) DEFAULT 'cover',
