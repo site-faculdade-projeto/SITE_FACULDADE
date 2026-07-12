@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -620,6 +620,26 @@ export const VIRTUAL_TRY_ON_CALIBRATION_SECTIONS = [
         rightLabel: 'Mais suave'
       },
       {
+        key: 'eyeshadowEdgeSoftness',
+        label: 'Suavidade da Borda',
+        min: 0,
+        max: 3,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Mais dura',
+        rightLabel: 'Mais esfumada'
+      },
+      {
+        key: 'eyeshadowTextureScale',
+        label: 'Tamanho da Textura',
+        min: 0.2,
+        max: 3,
+        step: 0.01,
+        defaultValue: 1,
+        leftLabel: 'Menor',
+        rightLabel: 'Maior'
+      },
+      {
         key: 'eyeshadowCenterIntensity',
         label: 'Intensidade no Meio da Sombra',
         min: 0.4,
@@ -1105,6 +1125,8 @@ const SettingsManager = () => {
     eyeshadowInnerBrowGap: 0.18,
     eyeshadowInnerSoftness: 0.35,
     eyeshadowOuterSoftness: 0.3,
+    eyeshadowEdgeSoftness: 1,
+    eyeshadowTextureScale: 1,
     eyeshadowCenterIntensity: 1,
     lashesThicknessScale: 1,
     lashesLift: 0,

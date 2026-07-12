@@ -119,6 +119,8 @@ const LIVE_CALIBRATION_SECTIONS = [
       { key: 'eyeshadowInnerBrowGap', label: 'Limite Interno na Sobrancelha', min: 0.05, max: 0.45, step: 0.01, defaultValue: 0.18, leftLabel: 'Avança mais', rightLabel: 'Segura mais' },
       { key: 'eyeshadowInnerSoftness', label: 'Suavidade no Início do Olho', min: 0, max: 0.8, step: 0.01, defaultValue: 0.35, leftLabel: 'Mais intensa', rightLabel: 'Mais suave' },
       { key: 'eyeshadowOuterSoftness', label: 'Suavidade no Fim do Olho', min: 0, max: 0.8, step: 0.01, defaultValue: 0.3, leftLabel: 'Mais intensa', rightLabel: 'Mais suave' },
+      { key: 'eyeshadowEdgeSoftness', label: 'Suavidade da Borda', min: 0, max: 3, step: 0.01, defaultValue: 1, leftLabel: 'Mais dura', rightLabel: 'Mais esfumada' },
+      { key: 'eyeshadowTextureScale', label: 'Tamanho da Textura', min: 0.2, max: 3, step: 0.01, defaultValue: 1, leftLabel: 'Menor', rightLabel: 'Maior' },
       { key: 'eyeshadowCenterIntensity', label: 'Intensidade no Meio da Sombra', min: 0.4, max: 1.8, step: 0.01, defaultValue: 1, leftLabel: 'Mais suave', rightLabel: 'Mais intensa', className: 'sm:col-span-2' }
     ]
   },
@@ -395,6 +397,8 @@ const VirtualTryOnModal = ({
     eyeshadowInnerBrowGap: 0.18,
     eyeshadowInnerSoftness: 0.35,
     eyeshadowOuterSoftness: 0.3,
+    eyeshadowEdgeSoftness: 1,
+    eyeshadowTextureScale: 1,
     eyeshadowCenterIntensity: 1,
     lashesThicknessScale: 1,
     lashesLift: 0,
@@ -1480,6 +1484,24 @@ const VirtualTryOnModal = ({
       if (observer) observer.disconnect();
     };
   }, [updateClipPath, zoomLevel, imageLoaded, isCompareEnabled, isRendering]);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.05 : 0.05;
+        setZoomLevel((prev) => Math.min(Math.max(1, prev + delta), 3));
+      }
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
 
   const handleOpacityDrag = useCallback((clientY) => {
     if (!opacitySliderRef.current || !activeProduct?.id) return;
@@ -2694,7 +2716,7 @@ const VirtualTryOnModal = ({
                     </div>
                   </div>
                   
-                  <div className="absolute top-4 right-4 z-10 flex items-center gap-3 bg-black/40 backdrop-blur-md rounded-full px-4 py-2 shadow-sm border border-white/20">
+                  <div className="absolute top-4 left-4 z-10 flex items-center gap-3 bg-black/40 backdrop-blur-md rounded-full px-4 py-2 shadow-sm border border-white/20">
                     <span className="text-white text-[11px] font-bold uppercase tracking-wider">Zoom</span>
                     <input
                       type="range"
@@ -2749,33 +2771,6 @@ const VirtualTryOnModal = ({
                       </button>
                     </div>
                   )}
-                  <div className="absolute left-3 bottom-8 lg:bottom-3 flex items-end gap-3 z-10">
-                    <div className="flex flex-col items-center gap-2">
-                      <span className="text-[10px] font-bold text-white/90">{currentAppliedOpacity}%</span>
-                      <button
-                        ref={opacitySliderRef}
-                        type="button"
-                        onMouseDown={(event) => {
-                          handleOpacityDrag(event.clientY);
-                          setIsDraggingOpacity(true);
-                        }}
-                        onTouchStart={(event) => {
-                          if (event.touches[0]) handleOpacityDrag(event.touches[0].clientY);
-                          setIsDraggingOpacity(true);
-                        }}
-                        className="relative h-[122px] w-6 rounded-full bg-white/15 border border-white/30 p-1 touch-none"
-                        aria-label="Controlar transparencia da cor aplicada"
-                      >
-                        <div className="absolute inset-x-2 top-1 bottom-1 rounded-full bg-white/10" />
-                        <div
-                          className="absolute left-1/2 w-4 h-4 rounded-full bg-white text-[8px] font-bold text-gray-800 flex items-center justify-center shadow -translate-x-1/2"
-                          style={{ bottom: `${opacityKnobOffset}px` }}
-                        >
-                          {Math.round(currentAppliedOpacity / 10) * 10}
-                        </div>
-                      </button>
-                    </div>
-                  </div>
                   {isLiveCalibrationOpen && liveCalibrationSections.length > 0 && (
                     <div
                       ref={liveCalibrationPanelRef}

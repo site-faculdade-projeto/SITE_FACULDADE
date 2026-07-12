@@ -4,7 +4,7 @@ import axios from 'axios';
 import { 
   Plus, Edit, Trash2, Search, Package, 
   ChevronLeft, ChevronRight, X, PlayCircle,
-  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles, Menu, ArrowUp
+  LayoutGrid, Image, FileText, CheckCircle, Truck, Copy, RefreshCw, RotateCcw, Check, AlertTriangle, Layers, Printer, Columns, ChevronDown, FileImage, Video, Link as LinkIcon, Sparkles, Menu, ArrowUp
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -5647,6 +5647,35 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                     <h4 className="font-semibold text-gray-800 dark:text-gray-100">{section.title}</h4>
                                                                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{section.description}</p>
                                                                 </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const globalConfig = settings?.virtualTryOnSettings || {};
+                                                                        const newCalibrationForTarget = {};
+                                                                        section.sliders.forEach(slider => {
+                                                                            if (globalConfig[slider.key] !== undefined) {
+                                                                                newCalibrationForTarget[slider.key] = globalConfig[slider.key];
+                                                                            } else {
+                                                                                newCalibrationForTarget[slider.key] = slider.defaultValue;
+                                                                            }
+                                                                        });
+                                                                        
+                                                                        setFormData(prev => ({
+                                                                            ...prev,
+                                                                            virtual_try_on_calibration: {
+                                                                                ...prev.virtual_try_on_calibration,
+                                                                                [prev.virtual_try_on_target]: {
+                                                                                    ...(prev.virtual_try_on_calibration?.[prev.virtual_try_on_target] || {}),
+                                                                                    ...newCalibrationForTarget
+                                                                                }
+                                                                            }
+                                                                        }));
+                                                                    }}
+                                                                    className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 px-4 py-2 bg-theme-primary hover:bg-theme-primary/90 text-white gap-1.5"
+                                                                >
+                                                                    <RotateCcw className="w-4 h-4" />
+                                                                    Voltar ao padrão
+                                                                </button>
                                                             </div>
                                                             <div className="grid md:grid-cols-2 gap-4">
                                                                 {section.sliders.map((slider) => {

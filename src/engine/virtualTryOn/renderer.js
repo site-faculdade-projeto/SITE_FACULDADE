@@ -673,6 +673,48 @@ const fillProjectedTextureMask = (ctx, points, image, bounds, options = {}) => {
   ctx.restore();
 };
 
+const fillProjectedTextureMaskSpline = (ctx, points, image, bounds, options = {}) => {
+  if (!ctx || !image || points.length < 3) return;
+  const {
+    alpha = 1,
+    blendMode = 'source-over',
+    extraFilter = '',
+    overscan = 1.08,
+    anchorY = 0.52,
+    textureScale = 1
+  } = options;
+
+  ctx.save();
+  ctx.globalCompositeOperation = blendMode;
+  ctx.globalAlpha = alpha;
+  if (extraFilter) {
+    ctx.filter = extraFilter.trim();
+  }
+
+  const pattern = ctx.createPattern(image, 'repeat');
+  if (pattern) {
+    const imgW = image.naturalWidth || image.videoWidth || image.width || 1;
+    const imgH = image.naturalHeight || image.videoHeight || image.height || 1;
+    
+    const targetW = Math.max(bounds.width * overscan, 1);
+    const targetH = Math.max(bounds.height * overscan, 1);
+    
+    const scale = Math.max(targetW / imgW, targetH / imgH) * Math.max(textureScale, 0.01);
+    
+    const offsetX = bounds.minX - ((targetW - bounds.width) / 2);
+    const offsetY = bounds.minY - ((targetH - bounds.height) * clampValue(anchorY, 0, 1));
+    
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
+    
+    ctx.fillStyle = pattern;
+    
+    const pad = 150 / scale; 
+    ctx.fillRect(-pad, -pad, (targetW / scale) + pad * 2, (targetH / scale) + pad * 2);
+  }
+  ctx.restore();
+};
+
 const drawClippedSourceDetail = (ctx, source, outerPoints, innerPoints, shouldCutInnerMouth, options = {}) => {
   if (!ctx || !source || outerPoints.length < 3) return;
   const { alpha = 0.2, blendMode = 'soft-light', extraFilter = '' } = options;
@@ -907,6 +949,8 @@ export class LayeredMakeupRenderer {
       eyeshadowInnerBrowGap = 0.18,
       eyeshadowInnerSoftness = 0.35,
       eyeshadowOuterSoftness = 0.3,
+      eyeshadowEdgeSoftness = 1,
+      eyeshadowTextureScale = 1,
       eyeshadowCenterIntensity = 1,
       lashesThicknessScale = 1,
       lashesLift = 0,
@@ -1304,8 +1348,8 @@ export class LayeredMakeupRenderer {
         const liftDistance = -(eyeshadowLift || 0) * Math.max(verticalGap, faceHeight * 0.045, 1);
         const widthScale = Math.max(eyeshadowWidthScale || 1, 0.4);
         const eyeCenterX = trimmedEye.reduce((sum, point) => sum + point.x, 0) / Math.max(pointCount, 1);
-        const isLeftScreenEye = eyeCenterX < (faceBounds.minX + (faceBounds.width / 2));
-        const extraHeight = (Math.max(eyeshadowHeightScale || 1, 0.4) - 1) * Math.max(verticalGap, faceHeight * 0.035, 1);
+        const noseTipX = (landmarks[1] ? landmarks[1].x : 0.5) * width;
+        const isLeftScreenEye = eyeCenterX < noseTipX;
 
         const topContourRaw = trimmedEye.map((eyePoint, index) => {
           const browPoint = trimmedBrow[index] || eyePoint;
@@ -1321,14 +1365,16 @@ export class LayeredMakeupRenderer {
             (innerFactor * 0.12)
           ) * Math.max(centerWeight, 0.1);
           const safeBrowGap = Math.max(verticalGap * (isInnerEdge ? eyeshadowInnerBrowGap : 0.09), 1.2);
-          const candidateY = (
-            browPoint.y +
-            safeBrowGap -
-            (extraHeight * (0.58 + (centerWeight * 0.18))) -
-            (liftDistance * 0.82)
-          );
           
-          const outerCornerShiftY = (eyeshadowOuterLowering || 0) * outerFactor * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
+          const maxShadowY = browPoint.y + safeBrowGap;
+          const minShadowY = eyePoint.y - Math.max(eyeBounds.height * 0.08, 1);
+          const hScale = Math.max(eyeshadowHeightScale || 1, 0.1);
+          
+          let candidateY = minShadowY - (minShadowY - maxShadowY) * hScale;
+          candidateY -= (liftDistance * 0.82);
+          candidateY = Math.max(candidateY, maxShadowY);
+          
+          const outerCornerShiftY = (eyeshadowOuterLowering || 0) * Math.pow(outerFactor, 2) * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
           
           const strictInnerFactor = Math.pow(Math.max(0, (innerFactor - 0.6) * 2.5), 2);
           const innerCornerShiftY = (eyeshadowInnerLowering || 0) * strictInnerFactor * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
@@ -1338,7 +1384,7 @@ export class LayeredMakeupRenderer {
           
           return {
             x: browPoint.x + (horizontalDirection * widthExtension),
-            y: Math.max(candidateY, browPoint.y + safeBrowGap) + outerCornerShiftY + innerCornerShiftY + innerTopShiftY
+            y: candidateY + outerCornerShiftY + innerCornerShiftY + innerTopShiftY
           };
         });
         const topContour = smoothPointSequence(topContourRaw, { smoothX: false, smoothY: true });
@@ -1400,13 +1446,75 @@ export class LayeredMakeupRenderer {
       const fillEyeshadow = (points) => {
         if (!points.length) return;
         const bounds = getBounds(points);
-        const centerX = faceBounds.minX + (faceBounds.width / 2);
+        const noseTipX = (landmarks[1] ? landmarks[1].x : 0.5) * width;
         const eyeCenterX = bounds.minX + (bounds.width / 2);
-        const innerSide = eyeCenterX < centerX ? 'right' : 'left';
+        const innerSide = eyeCenterX < noseTipX ? 'right' : 'left';
         const outerSide = innerSide === 'left' ? 'right' : 'left';
         const center = averagePoint(points);
 
-        fillSplinePolygon(effectCtx, points, tint, blur, blendMode);
+        if (textureImage) {
+          const preparedTextureImage = (texturePreprocessEnabled || textureRemoveLightingEnabled || textureUniformBrightnessEnabled)
+            ? getOrCreatePreprocessedTexture(textureImage, renderMode, {
+              removeLighting: textureRemoveLightingEnabled || texturePreprocessEnabled,
+              uniformBrightness: textureUniformBrightnessEnabled || texturePreprocessEnabled
+            })
+            : textureImage;
+
+          const textureStrength = Math.max(0, Math.min(effectiveIntensityRatio, 1));
+          const textureAlpha = Math.min(Math.max(Math.pow(textureStrength, renderMode === 'photo' ? 0.72 : 0.84) * 0.99 * textureOpacityRatio, 0.02), 0.99);
+          
+          const textureBlur = renderMode === 'photo'
+            ? Math.max(blur * 0.015, 0)
+            : Math.max(blur * 0.04, 0.08);
+
+          detailCtx.clearRect(0, 0, width, height);
+
+          fillProjectedTextureMaskSpline(
+            detailCtx,
+            points,
+            preparedTextureImage,
+            bounds,
+            {
+              alpha: textureAlpha,
+              blendMode: 'source-over',
+              extraFilter: renderMode === 'photo' ? 'saturate(1.24) contrast(1.12)' : 'saturate(1.12) contrast(1.06)',
+              blur: textureBlur,
+              overscan: 1.1,
+              anchorY: 0.5,
+              textureScale: eyeshadowTextureScale
+            }
+          );
+          
+          const highlightAlpha = renderMode === 'photo'
+            ? Math.min(Math.max(Math.pow(textureStrength, 0.88) * 0.36 * textureOpacityRatio, 0), 0.42)
+            : Math.min(Math.max(Math.pow(textureStrength, 0.95) * 0.22 * textureOpacityRatio, 0), 0.28);
+            
+          fillProjectedTextureMaskSpline(
+            detailCtx,
+            points,
+            preparedTextureImage,
+            bounds,
+            {
+              alpha: highlightAlpha,
+              blendMode: 'screen',
+              extraFilter: 'brightness(1.14) saturate(1.08)',
+              blur: renderMode === 'photo' ? 0 : Math.max(textureBlur * 0.25, 0),
+              overscan: 1.1,
+              anchorY: 0.5,
+              textureScale: eyeshadowTextureScale
+            }
+          );
+
+        maskSplinePolygon(detailCtx, points, Math.max(blur * eyeshadowEdgeSoftness, 1));
+
+        effectCtx.save();
+        effectCtx.globalCompositeOperation = blendMode;
+          effectCtx.drawImage(detailCanvas, 0, 0, width, height);
+          effectCtx.restore();
+
+        } else {
+          fillSplinePolygon(effectCtx, points, tint, Math.max(blur * eyeshadowEdgeSoftness, 1), blendMode);
+        }
 
         const innerFade = buildEyeshadowFade(bounds, innerSide, eyeshadowInnerSoftness);
         const outerFade = buildEyeshadowFade(bounds, outerSide, eyeshadowOuterSoftness);
