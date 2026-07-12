@@ -901,6 +901,9 @@ export class LayeredMakeupRenderer {
       eyeshadowLift = 0,
       eyeshadowWidthScale = 1,
       eyeshadowHeightScale = 1,
+      eyeshadowOuterLowering = 0,
+      eyeshadowInnerLowering = 0,
+      eyeshadowInnerTopLowering = 0,
       eyeshadowInnerBrowGap = 0.18,
       eyeshadowInnerSoftness = 0.35,
       eyeshadowOuterSoftness = 0.3,
@@ -1324,9 +1327,18 @@ export class LayeredMakeupRenderer {
             (extraHeight * (0.58 + (centerWeight * 0.18))) -
             (liftDistance * 0.82)
           );
+          
+          const outerCornerShiftY = (eyeshadowOuterLowering || 0) * outerFactor * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
+          
+          const strictInnerFactor = Math.pow(Math.max(0, (innerFactor - 0.6) * 2.5), 2);
+          const innerCornerShiftY = (eyeshadowInnerLowering || 0) * strictInnerFactor * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
+          
+          const upperInnerFactor = Math.pow(Math.max(0, (innerFactor - 0.75) * 4), 2);
+          const innerTopShiftY = (eyeshadowInnerTopLowering || 0) * upperInnerFactor * Math.max(verticalGap * 1.2, eyeBounds.height * 0.8, 1);
+          
           return {
             x: browPoint.x + (horizontalDirection * widthExtension),
-            y: Math.max(candidateY, browPoint.y + safeBrowGap)
+            y: Math.max(candidateY, browPoint.y + safeBrowGap) + outerCornerShiftY + innerCornerShiftY + innerTopShiftY
           };
         });
         const topContour = smoothPointSequence(topContourRaw, { smoothX: false, smoothY: true });
@@ -1343,9 +1355,12 @@ export class LayeredMakeupRenderer {
             (outerFactor * 0.28) +
             (innerFactor * 0.08)
           ) * Math.max(centerWeight, 0.1);
+          
+          const outerCornerShiftY = (eyeshadowOuterLowering || 0) * outerFactor * Math.max(verticalGap * 0.8, eyeBounds.height * 0.5, 1);
+          
           return {
             x: eyePoint.x + (horizontalDirection * widthExtension),
-            y: eyePoint.y + Math.max(eyeBounds.height * (0.12 + (centerWeight * 0.04)), 1)
+            y: eyePoint.y + Math.max(eyeBounds.height * (0.12 + (centerWeight * 0.04)), 1) + outerCornerShiftY
           };
         });
 
@@ -1419,6 +1434,74 @@ export class LayeredMakeupRenderer {
 
       fillEyeshadow(buildShadowPolygon(LEFT_BROW_LOWER, LEFT_EYE_UPPER));
       fillEyeshadow(buildShadowPolygon(RIGHT_BROW_LOWER, RIGHT_EYE_UPPER));
+
+      const buildEyeCutLoop = (upperIndices, lowerIndices) => {
+        const u = buildPoints(landmarks, upperIndices, width, height);
+        const l = buildPoints(landmarks, lowerIndices, width, height);
+        return [...u, ...l];
+      };
+
+      cutPolygon(effectCtx, buildEyeCutLoop(LEFT_EYE_UPPER, LEFT_EYE_LOWER), Math.max(blur * 0.15, 0.5));
+      cutPolygon(effectCtx, buildEyeCutLoop(RIGHT_EYE_UPPER, RIGHT_EYE_LOWER), Math.max(blur * 0.15, 0.5));
+
+      const maskDarkEyelashes = (indices) => {
+        const points = buildPoints(landmarks, indices, width, height);
+        if (points.length < 2) return;
+        
+        const bounds = getBounds(points);
+        const padX = bounds.width * 0.2;
+        const padY = bounds.height * 1.5; 
+        
+        const sx = Math.max(0, Math.floor(bounds.minX - padX));
+        const sy = Math.max(0, Math.floor(bounds.minY - padY));
+        const sw = Math.min(width - sx, Math.ceil(bounds.width + padX * 2));
+        const sh = Math.min(height - sy, Math.ceil(bounds.height + padY * 1.5));
+
+        if (sw <= 0 || sh <= 0) return;
+
+        try {
+          const baseData = baseCtx.getImageData(sx, sy, sw, sh).data;
+          const effectData = effectCtx.getImageData(sx, sy, sw, sh);
+          const data = effectData.data;
+
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) continue; 
+            
+            const r = baseData[i];
+            const g = baseData[i + 1];
+            const b = baseData[i + 2];
+            
+            const luma = (r * 0.299 + g * 0.587 + b * 0.114);
+            
+            if (luma < 95) {
+              const factor = Math.max(0, luma - 20) / 75; 
+              data[i + 3] = data[i + 3] * factor;
+            }
+          }
+          effectCtx.putImageData(effectData, sx, sy);
+        } catch (e) {
+          // Fallback if cross-origin getImageData fails
+          const upShift = -Math.max(bounds.height * 0.1, 1);
+          const shiftedPoints = shiftPoints(points, 0, upShift);
+          effectCtx.save();
+          effectCtx.globalCompositeOperation = 'destination-out';
+          effectCtx.lineWidth = Math.max(width * 0.008, 1.5);
+          effectCtx.lineCap = 'round';
+          effectCtx.lineJoin = 'round';
+          effectCtx.globalAlpha = 0.55; 
+          effectCtx.filter = `blur(${Math.max(blur * 0.3, 1)}px)`;
+          effectCtx.beginPath();
+          effectCtx.moveTo(shiftedPoints[0].x, shiftedPoints[0].y);
+          for (let i = 1; i < shiftedPoints.length; i += 1) {
+            effectCtx.lineTo(shiftedPoints[i].x, shiftedPoints[i].y);
+          }
+          effectCtx.stroke();
+          effectCtx.restore();
+        }
+      };
+
+      maskDarkEyelashes(LEFT_EYE_UPPER);
+      maskDarkEyelashes(RIGHT_EYE_UPPER);
     }
 
     if (target === 'lashes') {
@@ -1463,7 +1546,8 @@ export class LayeredMakeupRenderer {
       const buildExpandedCutLoop = (upperIndices, lowerIndices, scaleX, scaleY) => {
         const upperPoints = buildPoints(landmarks, upperIndices, width, height);
         const lowerPoints = buildPoints(landmarks, lowerIndices, width, height);
-        const loop = [...upperPoints, ...[...lowerPoints].reverse()];
+        const shouldReverse = upperIndices[0] === lowerIndices[0];
+        const loop = shouldReverse ? [...upperPoints, ...[...lowerPoints].reverse()] : [...upperPoints, ...lowerPoints];
         const center = averagePoint(loop);
         return scalePointsAroundCenter(loop, center, scaleX, scaleY);
       };

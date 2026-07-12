@@ -560,6 +560,36 @@ export const VIRTUAL_TRY_ON_CALIBRATION_SECTIONS = [
         className: 'md:col-span-2'
       },
       {
+        key: 'eyeshadowOuterLowering',
+        label: 'Queda no Canto Externo',
+        min: -0.5,
+        max: 0.5,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Sobe mais',
+        rightLabel: 'Desce mais'
+      },
+      {
+        key: 'eyeshadowInnerLowering',
+        label: 'Queda no Canto Interno',
+        min: -0.5,
+        max: 0.5,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Sobe mais',
+        rightLabel: 'Desce mais'
+      },
+      {
+        key: 'eyeshadowInnerTopLowering',
+        label: 'Queda da Curva Interna',
+        min: -0.5,
+        max: 0.5,
+        step: 0.01,
+        defaultValue: 0,
+        leftLabel: 'Sobe mais',
+        rightLabel: 'Desce mais'
+      },
+      {
         key: 'eyeshadowInnerBrowGap',
         label: 'Limite Interno na Sobrancelha (Nariz)',
         min: 0.05,
@@ -1069,6 +1099,9 @@ const SettingsManager = () => {
     eyeshadowLift: 0,
     eyeshadowWidthScale: 1,
     eyeshadowHeightScale: 1,
+    eyeshadowOuterLowering: 0,
+    eyeshadowInnerLowering: 0,
+    eyeshadowInnerTopLowering: 0,
     eyeshadowInnerBrowGap: 0.18,
     eyeshadowInnerSoftness: 0.35,
     eyeshadowOuterSoftness: 0.3,
