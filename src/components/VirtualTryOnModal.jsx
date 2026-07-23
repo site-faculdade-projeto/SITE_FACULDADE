@@ -473,6 +473,7 @@ const VirtualTryOnModal = ({
   const [isDraggingMobileSplit, setIsDraggingMobileSplit] = useState(false);
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const zoomLevelRef = useRef(1);
   const [panPosition, setPanPosition] = useState({ x: 0, y: 0 });
   const [isDraggingPan, setIsDraggingPan] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
@@ -1458,6 +1459,54 @@ const VirtualTryOnModal = ({
     clipWrapperRef.current.style.clipPath = `inset(0 0 0 ${clipPct}%)`;
   }, [comparePosition, isCompareEnabled]);
 
+  const applyZoom = useCallback((nextZoom, anchorPoint = null) => {
+    const clampedZoom = Math.min(Math.max(1, nextZoom), 3);
+    const container = scrollContainerRef.current;
+
+    if (!container) {
+      zoomLevelRef.current = clampedZoom;
+      setZoomLevel(clampedZoom);
+      return;
+    }
+
+    const oldZoom = zoomLevelRef.current;
+    if (clampedZoom === oldZoom) return;
+
+    const { scrollLeft, scrollTop, clientWidth, clientHeight } = container;
+    const anchorX = anchorPoint?.x ?? clientWidth / 2;
+    const anchorY = anchorPoint?.y ?? clientHeight / 2;
+    const zoomRatio = clampedZoom / oldZoom;
+
+    // Atualiza o tamanho interno antes do próximo paint para manter o scroll coerente.
+    const innerDiv = container.firstElementChild;
+    if (innerDiv) {
+      innerDiv.style.width = `${clampedZoom * 100}%`;
+      innerDiv.style.height = `${clampedZoom * 100}%`;
+    }
+
+    zoomLevelRef.current = clampedZoom;
+    setZoomLevel(clampedZoom);
+
+    requestAnimationFrame(() => {
+      const currentContainer = scrollContainerRef.current;
+      if (!currentContainer) return;
+
+      if (clampedZoom === 1) {
+        currentContainer.scrollLeft = 0;
+        currentContainer.scrollTop = 0;
+        return;
+      }
+
+      const nextScrollLeft = ((scrollLeft + anchorX) * zoomRatio) - anchorX;
+      const nextScrollTop = ((scrollTop + anchorY) * zoomRatio) - anchorY;
+      const maxScrollLeft = Math.max(0, currentContainer.scrollWidth - currentContainer.clientWidth);
+      const maxScrollTop = Math.max(0, currentContainer.scrollHeight - currentContainer.clientHeight);
+
+      currentContainer.scrollLeft = Math.min(Math.max(0, nextScrollLeft), maxScrollLeft);
+      currentContainer.scrollTop = Math.min(Math.max(0, nextScrollTop), maxScrollTop);
+    });
+  }, []);
+
   useEffect(() => {
     updateClipPath();
     
@@ -1484,24 +1533,6 @@ const VirtualTryOnModal = ({
       if (observer) observer.disconnect();
     };
   }, [updateClipPath, zoomLevel, imageLoaded, isCompareEnabled, isRendering]);
-
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const handleWheel = (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.05 : 0.05;
-        setZoomLevel((prev) => Math.min(Math.max(1, prev + delta), 3));
-      }
-    };
-
-    container.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      container.removeEventListener('wheel', handleWheel);
-    };
-  }, []);
 
   const handleOpacityDrag = useCallback((clientY) => {
     if (!opacitySliderRef.current || !activeProduct?.id) return;
@@ -2672,6 +2703,21 @@ const VirtualTryOnModal = ({
                     ref={scrollContainerRef}
                     className={`absolute inset-0 overflow-auto overscroll-none touch-pan-x touch-pan-y ${zoomLevel > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                    onWheel={(e) => {
+                      if (!(e.ctrlKey || e.metaKey)) return;
+
+                      e.preventDefault();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const intensity = e.deltaMode === 1
+                        ? 0.24
+                        : Math.min(0.32, Math.max(0.12, Math.abs(e.deltaY) * 0.01));
+                      const delta = e.deltaY > 0 ? -intensity : intensity;
+
+                      applyZoom(zoomLevelRef.current + delta, {
+                        x: e.clientX - rect.left,
+                        y: e.clientY - rect.top
+                      });
+                    }}
                     onMouseDown={(e) => {
                       if (zoomLevel > 1 && !isDraggingCompare) {
                         e.preventDefault();
@@ -2725,34 +2771,7 @@ const VirtualTryOnModal = ({
                       step="0.05"
                       value={zoomLevel}
                       onChange={(e) => {
-                        const newZoom = parseFloat(e.target.value);
-                        const oldZoom = zoomLevel;
-                        setZoomLevel(newZoom);
-                        
-                        if (scrollContainerRef.current) {
-                          const container = scrollContainerRef.current;
-                          const { scrollLeft, scrollTop, clientWidth, clientHeight } = container;
-                          
-                          const zoomRatio = newZoom / oldZoom;
-                          const newScrollLeft = scrollLeft * zoomRatio + (clientWidth / 2) * (zoomRatio - 1);
-                          const newScrollTop = scrollTop * zoomRatio + (clientHeight / 2) * (zoomRatio - 1);
-                          
-                          // Força a atualização do DOM para que o container.scrollWidth acompanhe o zoom instantaneamente
-                          // Isso evita que o scroll seja "cortado" ou desça para 0 antes da renderização do React
-                          const innerDiv = container.firstElementChild;
-                          if (innerDiv) {
-                            innerDiv.style.width = `${newZoom * 100}%`;
-                            innerDiv.style.height = `${newZoom * 100}%`;
-                          }
-                          
-                          if (newZoom === 1) {
-                            container.scrollLeft = 0;
-                            container.scrollTop = 0;
-                          } else {
-                            container.scrollLeft = newScrollLeft;
-                            container.scrollTop = newScrollTop;
-                          }
-                        }
+                        applyZoom(parseFloat(e.target.value));
                       }}
                       className="w-24 accent-[#d61a77]"
                     />
