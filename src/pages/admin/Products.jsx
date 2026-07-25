@@ -777,6 +777,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [expandedImageIndex, setExpandedImageIndex] = useState(null);
   const [expandedVideoIndex, setExpandedVideoIndex] = useState(null);
   const [expandedColorSections, setExpandedColorSections] = useState({});
+  const [expandedPaletteSections, setExpandedPaletteSections] = useState({});
   const [isColorStockTableExpanded, setIsColorStockTableExpanded] = useState(false);
   const [isSupplierSectionExpanded, setIsSupplierSectionExpanded] = useState(false);
   const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
@@ -811,6 +812,10 @@ const colorWithAlpha = (hexColor, alpha) => {
     color_display_shape: 'round',
     color_display_svg_path: '',
     color_image_fit: 'cover',
+    show_palette_color_names: true,
+    palette_preview_rows: 2,
+    palette_preview_columns: 5,
+    palette_colors: [],
     specs: [{ label: '', value: '' }],
     content_sections: getDefaultProductContentSections(),
     weight: '',
@@ -835,6 +840,16 @@ const colorWithAlpha = (hexColor, alpha) => {
         is_active: false
   });
   const usesColorInventory = hasMeaningfulColors(formData.colors);
+  const palettePreviewRows = Math.max(1, Math.min(6, Number(formData.palette_preview_rows) || 2));
+  const palettePreviewColumns = Math.max(1, Math.min(6, Number(formData.palette_preview_columns) || 5));
+  const paletteColorCount = (formData.palette_colors || []).length;
+  const effectivePaletteColumns = paletteColorCount > 0
+    ? Math.min(
+      palettePreviewColumns,
+      Math.max(1, Math.ceil(paletteColorCount / palettePreviewRows))
+    )
+    : palettePreviewColumns;
+  const paletteCaseMaxWidth = Math.min(800, Math.max(320, (effectivePaletteColumns * 120) + 96));
   const colorStockTableRows = (formData.colors || [])
     .filter((color) => String(color?.name || '').trim())
     .map((color, index) => ({
@@ -1506,6 +1521,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setDuplicateAssetPaths([]);
     setExpandedImageIndex(null);
     setExpandedColorSections({});
+    setExpandedPaletteSections({});
     setExpandedContentSectionEditors({});
     setIsColorStockTableExpanded(false);
     setIsSupplierSectionExpanded(false);
@@ -1544,10 +1560,14 @@ const colorWithAlpha = (hexColor, alpha) => {
       color_display_svg_path: '',
       color_image_fit: 'cover',
       card_color_swatch_size: 40,
+      palette_preview_rows: 2,
+      palette_preview_columns: 5,
       copy_image_path: '',
       show_description: true,
       show_details: true,
       show_copy_image: true,
+      show_palette_color_names: true,
+      palette_colors: [],
         virtual_try_on_enabled: false,
         virtual_try_on_target: 'auto',
         is_active: false
@@ -1556,6 +1576,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setInitialFormData(emptyData);
     setExpandedImageIndex(null);
     setExpandedColorSections({});
+    setExpandedPaletteSections({});
     setIsColorStockTableExpanded(false);
     setIsSupplierSectionExpanded(false);
     setIsBrandSectionExpanded(false);
@@ -1627,6 +1648,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setDuplicateAssetPaths([]);
       setExpandedImageIndex(null);
       setExpandedColorSections({});
+      setExpandedPaletteSections({});
       setExpandedContentSectionEditors({});
       setIsColorStockTableExpanded(false);
       setIsSupplierSectionExpanded(false);
@@ -1686,10 +1708,14 @@ const colorWithAlpha = (hexColor, alpha) => {
       color_display_shape: product.color_display_shape || 'round',
       color_display_svg_path: product.color_display_svg_path || '',
       color_image_fit: product.color_image_fit || 'cover',
+      palette_preview_rows: product.palette_preview_rows || 2,
+      palette_preview_columns: product.palette_preview_columns || 5,
       copy_image_path: product.copyImage || product.copy_image_path || '',
       show_description: product.showDescription !== undefined ? !!product.showDescription : true,
       show_details: product.showDetails !== undefined ? !!product.showDetails : true,
       show_copy_image: product.showCopyImage !== undefined ? !!product.showCopyImage : true,
+      show_palette_color_names: product.show_palette_color_names !== undefined ? !!product.show_palette_color_names : true,
+      palette_colors: Array.isArray(product.palette_colors) ? product.palette_colors.map((color) => ({ ...color })) : [],
       virtual_try_on_enabled: product.virtualTryOnEnabled !== undefined ? product.virtualTryOnEnabled : false,
       virtual_try_on_target: product.virtualTryOnTarget || 'auto',
       virtual_try_on_custom_calibration: product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false,
@@ -1766,10 +1792,15 @@ const colorWithAlpha = (hexColor, alpha) => {
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
           color_display_svg_path: freshData.color_display_svg_path || product.color_display_svg_path || '',
           color_image_fit: freshData.color_image_fit || product.color_image_fit || 'cover',
+          palette_preview_rows: freshData.palette_preview_rows || product.palette_preview_rows || 2,
+          palette_preview_columns: freshData.palette_preview_columns || product.palette_preview_columns || 5,
           copy_image_path: freshData.copyImage || freshData.copy_image_path || product.copyImage || product.copy_image_path || '',
           show_description: freshData.showDescription !== undefined ? !!freshData.showDescription : (product.showDescription !== undefined ? !!product.showDescription : true),
           show_details: freshData.showDetails !== undefined ? !!freshData.showDetails : (product.showDetails !== undefined ? !!product.showDetails : true),
           show_copy_image: freshData.showCopyImage !== undefined ? !!freshData.showCopyImage : (product.showCopyImage !== undefined ? !!product.showCopyImage : true),
+          palette_colors: Array.isArray(freshData.palette_colors)
+            ? freshData.palette_colors.map((color) => ({ ...color }))
+            : (Array.isArray(product.palette_colors) ? product.palette_colors.map((color) => ({ ...color })) : []),
           specs: parsedSpecs,
           content_sections: normalizeProductContentSections(freshData.contentSections || freshData.content_sections || product.contentSections || product.content_sections, {
             showDescription: freshData.showDescription !== undefined ? !!freshData.showDescription : (product.showDescription !== undefined ? !!product.showDescription : true),
@@ -1791,7 +1822,8 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_target: freshData.virtualTryOnTarget || product.virtualTryOnTarget || 'auto',
         virtual_try_on_custom_calibration: freshData.virtualTryOnCustomCalibration !== undefined ? !!freshData.virtualTryOnCustomCalibration : (product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false),
         virtual_try_on_calibration: (typeof freshData.virtualTryOnCalibration === 'string' ? JSON.parse(freshData.virtualTryOnCalibration || '{}') : freshData.virtualTryOnCalibration) || (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
-        is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true)
+        is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true),
+        show_palette_color_names: freshData.show_palette_color_names !== undefined ? freshData.show_palette_color_names : (product.show_palette_color_names !== undefined ? product.show_palette_color_names : true)
       };
 
       setFormData(mergedData);
@@ -1835,6 +1867,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           olistProductId: ''
         })),
         specs: formData.specs.map(spec => ({ ...spec })),
+        palette_colors: (formData.palette_colors || []).map(color => ({ ...color })),
         content_sections: normalizeProductContentSections(formData.content_sections, {
           showDescription: formData.show_description,
           showDetails: formData.show_details,
@@ -1982,11 +2015,15 @@ const colorWithAlpha = (hexColor, alpha) => {
         color_display_shape: formData.color_display_shape || 'round',
         color_display_svg_path: formData.color_display_svg_path?.trim() || '',
         color_image_fit: formData.color_image_fit || 'cover',
+        palette_preview_rows: palettePreviewRows,
+        palette_preview_columns: palettePreviewColumns,
         card_color_swatch_size: clampCardColorSwatchSize(formData.card_color_swatch_size),
         virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
         virtual_try_on_target: formData.virtual_try_on_target || 'auto',
         virtual_try_on_custom_calibration: !!formData.virtual_try_on_custom_calibration,
-        virtual_try_on_calibration: formData.virtual_try_on_calibration || {}
+        virtual_try_on_calibration: formData.virtual_try_on_calibration || {},
+        palette_colors: formData.palette_colors,
+        show_palette_color_names: formData.show_palette_color_names !== false
       };
 
       if (!editingProduct && duplicateSourceProductId) {
@@ -2016,7 +2053,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -2513,6 +2550,38 @@ const colorWithAlpha = (hexColor, alpha) => {
           ...prev.colors
         ]
       };
+    });
+  };
+
+  const addPaletteColor = () => {
+    setFormData((prev) => {
+      const newColor = {
+        editorId: createEditorId(),
+        name: '',
+        colorHex: '#ffffff',
+        imagePath: '',
+        displayShape: 'round',
+        imageFit: 'cover',
+        isTextOnly: false,
+        isActive: true
+      };
+      return { ...prev, palette_colors: [newColor, ...(prev.palette_colors || [])] };
+    });
+  };
+
+  const updatePaletteColor = (index, field, value) => {
+    setFormData((prev) => {
+      const newColors = [...(prev.palette_colors || [])];
+      newColors[index] = { ...newColors[index], [field]: value };
+      return { ...prev, palette_colors: newColors };
+    });
+  };
+
+  const removePaletteColor = (index) => {
+    setFormData((prev) => {
+      const newColors = [...(prev.palette_colors || [])];
+      newColors.splice(index, 1);
+      return { ...prev, palette_colors: newColors };
     });
   };
 
@@ -4776,6 +4845,22 @@ const colorWithAlpha = (hexColor, alpha) => {
                               Expedição & Frete
                             </span>
                         </button>
+                        <button 
+                            type="button"
+                            onClick={() => setActiveTab('palette')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'palette' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`w-5 h-5 shrink-0 ${activeTab === 'palette' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`}>
+                                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+                                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+                                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+                                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+                                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+                            </svg>
+                            <span className={`${activeTab === 'palette' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Paleta de sombra
+                            </span>
+                        </button>
                     </div>
                     </div>
                 </aside>
@@ -6843,6 +6928,267 @@ const colorWithAlpha = (hexColor, alpha) => {
                                   </div>
                                 </div>
                              </div>
+                        </div>
+
+                        {/* Tab: Palette */}
+                        <div className={activeTab === 'palette' ? 'block space-y-8' : 'hidden'}>
+                            <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
+                                <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 mb-6">
+                                    <div>
+                                        <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Paleta de sombra</h3>
+                                        <p className="text-sm text-gray-500 dark:text-gray-400">Adicione as cores para visualizar no estojo da paleta</p>
+                                    </div>
+                                    <div className="flex gap-4 items-center">
+                                        <Button type="button" onClick={addPaletteColor} className="btn-primary">
+                                            <Plus className="w-4 h-4 mr-2" /> Adicionar Cor à Paleta
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                {formData.palette_colors && formData.palette_colors.length > 0 && (
+                                    <div className="space-y-4">
+                                        {formData.palette_colors.map((color, index) => {
+                                            const sectionKey = color.editorId || color.id || `palette-color-${index}`;
+                                            const isExpanded = expandedPaletteSections[sectionKey] ?? false;
+
+                                            return (
+                                                <div key={sectionKey} className="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setExpandedPaletteSections((prev) => ({
+                                                                ...prev,
+                                                                [sectionKey]: !isExpanded
+                                                            }))
+                                                        }
+                                                        className="w-full grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition"
+                                                        style={selectionAccentStyles.selectedSurfaceStrong}
+                                                    >
+                                                        <span className="min-w-0 flex items-center gap-3">
+                                                            {renderColorSwatch(color, {
+                                                                sizeClass: color.imagePath ? 'w-20 h-20' : 'w-16 h-16',
+                                                                textClass: 'text-xs'
+                                                            })}
+                                                            <span className="min-w-0 flex-1">
+                                                                <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">
+                                                                    {color.name?.trim() || `Cor ${index + 1}`}
+                                                                </span>
+                                                            </span>
+                                                        </span>
+                                                        <span className="flex min-w-[84px] flex-col items-center justify-center px-2 text-center">
+                                                            <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                                                Status
+                                                            </span>
+                                                            <span className="text-sm font-extrabold leading-none" style={selectionAccentStyles.accentText}>
+                                                                {color.isActive ? 'Ativa' : 'Inativa'}
+                                                            </span>
+                                                        </span>
+                                                        <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                                                    </button>
+                                                    <div className={isExpanded ? 'block border-t border-gray-200 dark:border-gray-800' : 'hidden'}>
+                                                        <div className="p-5 space-y-5 bg-gray-50/70 dark:bg-gray-950/20">
+                                                            <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)] gap-4 items-start">
+                                                                <div className="space-y-4">
+                                                                    <div className="space-y-2">
+                                                                        <label className="text-xs font-bold text-gray-500 uppercase">Descrição da opção</label>
+                                                                        <input
+                                                                            type="text"
+                                                                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                            placeholder="Ex: Vermelho Intenso"
+                                                                            value={color.name}
+                                                                            onChange={(e) => updatePaletteColor(index, 'name', e.target.value)}
+                                                                        />
+                                                                    </div>
+                                                                    <div className="space-y-2">
+                                                                        <label className="text-xs font-bold text-gray-500 uppercase">Cor sólida</label>
+                                                                        <div className="flex items-center gap-3">
+                                                                            <input
+                                                                                type="color"
+                                                                                className="h-11 w-14 cursor-pointer rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-950"
+                                                                                value={color.colorHex}
+                                                                                onChange={(e) => updatePaletteColor(index, 'colorHex', e.target.value)}
+                                                                            />
+                                                                            <input
+                                                                                type="text"
+                                                                                className="flex-1 border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                                placeholder="#e5e7eb"
+                                                                                value={color.colorHex}
+                                                                                onChange={(e) => updatePaletteColor(index, 'colorHex', e.target.value)}
+                                                                            />
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <div className="space-y-2">
+                                                                    <label className="text-xs font-bold text-gray-500 uppercase">Imagem da opção</label>
+                                                                    <div className="rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-950">
+                                                                        <div className="flex flex-col sm:flex-row gap-3 items-start">
+                                                                            {color.imagePath ? (
+                                                                                <div className="w-24 h-24 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+                                                                                    <img src={resolveImageUrl(color.imagePath)} alt="Amostra" className="w-full h-full object-cover rounded-xl" />
+                                                                                </div>
+                                                                            ) : (
+                                                                                <div className="w-24 h-24 flex-shrink-0 flex items-center justify-center rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900 text-gray-400">
+                                                                                    <Image className="w-8 h-8 opacity-50" />
+                                                                                </div>
+                                                                            )}
+                                                                            <div className="flex-1 space-y-2 w-full">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                                    placeholder="URL da imagem..."
+                                                                                    value={color.imagePath}
+                                                                                    onChange={(e) => updatePaletteColor(index, 'imagePath', e.target.value)}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-4">
+                                                                <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da cor</label>
+                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                        <button type="button" onClick={() => updatePaletteColor(index, 'displayShape', 'round')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.displayShape === 'round' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Redondo</button>
+                                                                        <button type="button" onClick={() => updatePaletteColor(index, 'displayShape', 'square')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.displayShape === 'square' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Quadrado</button>
+                                                                        <button type="button" onClick={() => updatePaletteColor(index, 'displayShape', 'svg')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.displayShape === 'svg' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>SVG</button>
+                                                                    </div>
+                                                                </div>
+                                                                <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da cor</label>
+                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                        <button type="button" onClick={() => updatePaletteColor(index, 'imageFit', 'cover')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.imageFit === 'cover' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Expandir</button>
+                                                                        <button type="button" onClick={() => updatePaletteColor(index, 'imageFit', 'contain')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.imageFit === 'contain' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Enquadrar</button>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pt-4 border-t border-gray-200 dark:border-gray-800">
+                                                                <div className="flex flex-wrap items-center gap-4">
+                                                                    <label className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                                                                        <input type="checkbox" checked={color.isTextOnly} onChange={(e) => updatePaletteColor(index, 'isTextOnly', e.target.checked)} className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary" />
+                                                                        Apenas Texto
+                                                                    </label>
+                                                                    <label className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                                                                        <input type="checkbox" checked={color.isActive} onChange={(e) => updatePaletteColor(index, 'isActive', e.target.checked)} className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary" />
+                                                                        Ativo
+                                                                    </label>
+                                                                </div>
+                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                    <button type="button" onClick={() => removePaletteColor(index)} className="p-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-colors ml-1" title="Remover opção">
+                                                                        <Trash2 className="w-4 h-4" />
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Preview Estojo da Paleta */}
+                            {formData.palette_colors && formData.palette_colors.length > 0 && (
+                                <div className="mt-8 p-6 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
+                                    <div className="flex flex-col gap-4 mb-6">
+                                        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                                            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Paleta de cores</h3>
+                                            <label className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                                                    checked={formData.show_palette_color_names !== false}
+                                                    onChange={(e) => setFormData(prev => ({ ...prev, show_palette_color_names: e.target.checked }))}
+                                                />
+                                                Exibir nome das cores
+                                            </label>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Linhas da paleta</label>
+                                                <select
+                                                    value={palettePreviewRows}
+                                                    onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_rows: Number(e.target.value) }))}
+                                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                >
+                                                    {[1, 2, 3, 4, 5, 6].map((value) => (
+                                                        <option key={`palette-rows-${value}`} value={value}>{value}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
+                                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Colunas da paleta</label>
+                                                <select
+                                                    value={palettePreviewColumns}
+                                                    onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_columns: Number(e.target.value) }))}
+                                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                >
+                                                    {[1, 2, 3, 4, 5, 6].map((value) => (
+                                                        <option key={`palette-columns-${value}`} value={value}>{value}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-center">
+                                        <div className="bg-[#111111] p-6 sm:p-8 rounded-lg shadow-2xl relative w-full" style={{
+                                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.1)',
+                                            borderTop: '2px solid #222',
+                                            borderBottom: '4px solid #000',
+                                            maxWidth: `${paletteCaseMaxWidth}px`
+                                        }}>
+                                            {/* Lid reflection */}
+                                            <div className="absolute top-0 left-0 right-0 h-16 bg-gradient-to-b from-white/10 to-transparent rounded-t-lg pointer-events-none"></div>
+                                            
+                                            {/* Hinge */}
+                                            <div className="absolute top-0 left-8 right-8 h-1 bg-[#0a0a0a] shadow-inner"></div>
+
+                                            {/* Inner tray */}
+                                            <div
+                                                className="bg-[#1a1a1a] p-4 sm:p-6 rounded-md shadow-inner grid gap-4 sm:gap-6 justify-items-center relative overflow-hidden"
+                                                style={{
+                                                    boxShadow: 'inset 0 4px 6px rgba(0, 0, 0, 0.6)',
+                                                    gridTemplateColumns: `repeat(${effectivePaletteColumns}, minmax(0, 1fr))`
+                                                }}
+                                            >
+                                                {formData.palette_colors.map((color, idx) => {
+                                                    const isRound = color.displayShape === 'round';
+                                                    const isSquare = color.displayShape === 'square';
+                                                    const bgImage = color.imagePath ? `url(${resolveImageUrl(color.imagePath)})` : 'none';
+                                                    const bgColor = color.colorHex || '#444';
+                                                    const borderRadius = isRound ? '50%' : (isSquare ? '8px' : '0');
+
+                                                    return (
+                                                        <div key={color.editorId || color.id || idx} className="flex flex-col items-center gap-2 relative group z-10">
+                                                            <div
+                                                                className="w-16 h-16 sm:w-20 sm:h-20 shadow-inner relative flex items-center justify-center transition-transform hover:scale-105"
+                                                                style={{
+                                                                    backgroundColor: bgColor,
+                                                                    backgroundImage: bgImage,
+                                                                    backgroundSize: color.imageFit || 'cover',
+                                                                    backgroundPosition: 'center',
+                                                                    borderRadius: borderRadius,
+                                                                    boxShadow: 'inset 0 4px 8px rgba(0,0,0,0.4), 0 2px 4px rgba(0,0,0,0.5)',
+                                                                    border: '1px solid rgba(0,0,0,0.8)'
+                                                                }}
+                                                                title={color.name}
+                                                            >
+                                                                {/* Highlight/Shine effect */}
+                                                                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-white/20 to-transparent pointer-events-none" style={{ borderRadius }}></div>
+                                                            </div>
+                                                            {formData.show_palette_color_names !== false && (
+                                                                <span className="text-[10px] text-gray-400 font-medium truncate w-full text-center group-hover:text-white transition-colors">
+                                                                    {color.name || `Cor ${idx + 1}`}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         </div>
