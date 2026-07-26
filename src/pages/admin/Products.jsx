@@ -422,6 +422,7 @@ const AdminProducts = () => {
   const [confirmDeleteMeta, setConfirmDeleteMeta] = useState(null);
   const [confirmSkuGen, setConfirmSkuGen] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [paletteLidOpen, setPaletteLidOpen] = useState(true);
   const [uploadingBrandImage, setUploadingBrandImage] = useState(false);
   const [creatingCopyFolders, setCreatingCopyFolders] = useState(false);
   const [backfillingColorSkus, setBackfillingColorSkus] = useState(false);
@@ -783,6 +784,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
   const [expandedContentSectionEditors, setExpandedContentSectionEditors] = useState({});
   const [isSectionsSidebarCollapsed, setIsSectionsSidebarCollapsed] = useState(false);
+  const [paletteCaseBaseHeight, setPaletteCaseBaseHeight] = useState(0);
   const [editingColorStockRow, setEditingColorStockRow] = useState(null);
   const [editingColorStockValue, setEditingColorStockValue] = useState('');
   const [editingColorLowStockRow, setEditingColorLowStockRow] = useState(null);
@@ -850,6 +852,12 @@ const colorWithAlpha = (hexColor, alpha) => {
     )
     : palettePreviewColumns;
   const paletteCaseMaxWidth = Math.min(800, Math.max(320, (effectivePaletteColumns * 120) + 96));
+  const paletteCaseTopPadding = Math.max(120, paletteCaseBaseHeight + 4);
+  const paletteCaseActionReserve = 24;
+  const paletteCasePreviewMinHeight = Math.max(
+    320,
+    paletteCaseBaseHeight + paletteCaseTopPadding + paletteCaseActionReserve
+  );
   const colorStockTableRows = (formData.colors || [])
     .filter((color) => String(color?.name || '').trim())
     .map((color, index) => ({
@@ -1258,6 +1266,30 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
   }, [isModalOpen]);
 
+  useEffect(() => {
+    const baseNode = paletteCaseBaseRef.current;
+    if (!baseNode) return undefined;
+
+    const updatePaletteCaseBaseHeight = () => {
+      const nextHeight = Math.round(baseNode.getBoundingClientRect().height);
+      setPaletteCaseBaseHeight((currentHeight) => (currentHeight === nextHeight ? currentHeight : nextHeight));
+    };
+
+    updatePaletteCaseBaseHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      const frameId = window.requestAnimationFrame(updatePaletteCaseBaseHeight);
+      return () => window.cancelAnimationFrame(frameId);
+    }
+
+    const resizeObserver = new ResizeObserver(updatePaletteCaseBaseHeight);
+    resizeObserver.observe(baseNode);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
+  }, [paletteColorCount, effectivePaletteColumns, formData.show_palette_color_names]);
+
   const commitCardColorSwatchSizeDraft = () => {
     const nextValue = clampCardColorSwatchSize(cardColorSwatchSizeDraft);
     setFormData((prev) => ({ ...prev, card_color_swatch_size: nextValue }));
@@ -1376,6 +1408,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [isColumnDropdownOpen, setIsColumnDropdownOpen] = useState(false);
   const columnDropdownRef = useRef(null);
   const editorMainRef = useRef(null);
+  const paletteCaseBaseRef = useRef(null);
 
   useEffect(() => {
     // Load preferences
@@ -7089,103 +7122,220 @@ const colorWithAlpha = (hexColor, alpha) => {
 
                             {/* Preview Estojo da Paleta */}
                             {formData.palette_colors && formData.palette_colors.length > 0 && (
-                                <div className="mt-8 p-6 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
-                                    <div className="flex flex-col gap-4 mb-6">
-                                        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                                            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Paleta de cores</h3>
-                                            <label className="inline-flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
-                                                    checked={formData.show_palette_color_names !== false}
-                                                    onChange={(e) => setFormData(prev => ({ ...prev, show_palette_color_names: e.target.checked }))}
-                                                />
-                                                Exibir nome das cores
-                                            </label>
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Linhas da paleta</label>
-                                                <select
-                                                    value={palettePreviewRows}
-                                                    onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_rows: Number(e.target.value) }))}
-                                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-                                                >
-                                                    {[1, 2, 3, 4, 5, 6].map((value) => (
-                                                        <option key={`palette-rows-${value}`} value={value}>{value}</option>
-                                                    ))}
-                                                </select>
+                                <div className="relative mt-8 p-6 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
+                                    <div className="grid grid-cols-1 xl:grid-cols-[max-content_minmax(0,1fr)] gap-8 items-start">
+                                        <div className="w-[160px] space-y-4 xl:sticky xl:top-4">
+                                            <div className="w-[160px] space-y-2">
+                                                <label className="inline-flex items-center gap-2 whitespace-nowrap text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                                                        checked={formData.show_palette_color_names !== false}
+                                                        onChange={(e) => setFormData(prev => ({ ...prev, show_palette_color_names: e.target.checked }))}
+                                                    />
+                                                    Exibir nome das cores
+                                                </label>
                                             </div>
-                                            <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                                                <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Colunas da paleta</label>
-                                                <select
-                                                    value={palettePreviewColumns}
-                                                    onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_columns: Number(e.target.value) }))}
-                                                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                            <div className="space-y-3 w-[160px]">
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Linhas da paleta</label>
+                                                    <select
+                                                        value={palettePreviewRows}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_rows: Number(e.target.value) }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[1, 2, 3, 4, 5, 6].map((value) => (
+                                                            <option key={`palette-rows-${value}`} value={value}>{value}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Colunas da paleta</label>
+                                                    <select
+                                                        value={palettePreviewColumns}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_preview_columns: Number(e.target.value) }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[1, 2, 3, 4, 5, 6].map((value) => (
+                                                            <option key={`palette-columns-${value}`} value={value}>{value}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div
+                                            className="relative flex justify-center xl:justify-center py-3 sm:py-4 xl:pt-1 xl:-translate-x-6"
+                                            style={{ minHeight: `${paletteCasePreviewMinHeight}px` }}
+                                        >
+                                            <div
+                                                className="flex flex-col items-center relative w-full"
+                                                style={{
+                                                    maxWidth: `${paletteCaseMaxWidth}px`,
+                                                    paddingTop: `${paletteCaseTopPadding}px`
+                                                }}
+                                            >
+                                            {/* CONTAINER 3D DO ESTOJO */}
+                                            <div className="relative w-full" style={{ perspective: '1600px', transformStyle: 'preserve-3d' }}>
+                                                
+                                                {/* TAMPA (LID) ANIMADA */}
+                                                <div 
+                                                    className="absolute bottom-[calc(100%-8px)] left-0 right-0 z-30 cursor-pointer transition-all duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom"
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    aria-label={paletteLidOpen ? 'Fechar estojo' : 'Abrir estojo'}
+                                                    title={paletteLidOpen ? 'Clique para fechar o estojo' : 'Clique para abrir o estojo'}
+                                                    onClick={() => setPaletteLidOpen((prev) => !prev)}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter' || event.key === ' ') {
+                                                            event.preventDefault();
+                                                            setPaletteLidOpen((prev) => !prev);
+                                                        }
+                                                    }}
+                                                    style={{ 
+                                                        height: '100%',
+                                                        /* 
+                                                          Aberta: rotateX(0deg) -> Fica em pé/esticada para cima. 
+                                                          Como tem uma leve inclinação natural, usamos rotateX(15deg) para dar perspectiva
+                                                          Fechada: rotateX(-180deg) -> Gira para a frente, cobrindo a base.
+                                                        */
+                                                        transform: paletteLidOpen 
+                                                            ? 'rotateX(15deg)' 
+                                                            : 'rotateX(-180deg) translateY(0px)',
+                                                        zIndex: paletteLidOpen ? 10 : 40,
+                                                        pointerEvents: 'auto',
+                                                        transformStyle: 'preserve-3d'
+                                                    }}
                                                 >
-                                                    {[1, 2, 3, 4, 5, 6].map((value) => (
-                                                        <option key={`palette-columns-${value}`} value={value}>{value}</option>
-                                                    ))}
-                                                </select>
+                                                    {/* FACE INTERNA (Espelho) - Visível quando aberta */}
+                                                    <div 
+                                                        className="absolute inset-0 w-full h-full rounded-t-[16px] rounded-b-[4px] border border-[#050505] p-2.5 sm:p-3 transition-colors duration-700 overflow-hidden"
+                                                        style={{
+                                                            background: 'linear-gradient(to bottom, #2a2a2c, #1a1a1c)',
+                                                            boxShadow: '0 -5px 15px rgba(0,0,0,0.3), inset 0 2px 3px rgba(255,255,255,0.1)',
+                                                            backfaceVisibility: 'hidden', // Esconde esta face quando gira 180deg
+                                                            zIndex: 2
+                                                        }}
+                                                    >
+                                                        <div 
+                                                            className="w-full h-full rounded-[8px] border border-[#111] relative overflow-hidden"
+                                                            style={{
+                                                                backgroundColor: '#222',
+                                                                boxShadow: 'inset 0 0 20px rgba(0,0,0,0.8)'
+                                                            }}
+                                                        >
+                                                            <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-bl from-white/10 to-transparent pointer-events-none" />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* FACE EXTERNA (Logo) - Visível quando fechada */}
+                                                    <div 
+                                                        className="absolute inset-0 w-full h-full rounded-b-[16px] rounded-t-[4px] border border-[#050505] p-2.5 sm:p-3 overflow-hidden"
+                                                        style={{
+                                                            background: 'linear-gradient(to top, #222, #111)',
+                                                            boxShadow: '0 20px 30px rgba(0,0,0,0.8), inset 0 -2px 3px rgba(255,255,255,0.05)',
+                                                            backfaceVisibility: 'hidden',
+                                                            transform: 'rotateX(180deg)', // Gira 180deg em relação à face interna
+                                                            zIndex: 1
+                                                        }}
+                                                    >
+                                                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                                            <div className="absolute bottom-0 inset-x-0 h-1/2 bg-gradient-to-t from-white/5 to-transparent" />
+                                                            <span className="text-[#a8a8a8] font-sans tracking-[0.3em] text-xl opacity-70">PALETA</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* DOBRADIÇAS (HINGES) */}
+                                                <div className="absolute -top-[4px] left-0 right-0 flex justify-center gap-12 sm:gap-20 z-20 pointer-events-none">
+                                                    <div className="w-6 h-3 rounded-[2px] bg-gradient-to-b from-[#2a2a2c] to-[#050505] border border-[#000] shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
+                                                    <div className="w-6 h-3 rounded-[2px] bg-gradient-to-b from-[#2a2a2c] to-[#050505] border border-[#000] shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
+                                                </div>
+
+                                                {/* BASE DO ESTOJO */}
+                                                <div
+                                                    className="w-full relative z-20 rounded-[16px] bg-[#1a1a1c] p-3 sm:p-4 border border-[#0a0a0a]"
+                                                    ref={paletteCaseBaseRef}
+                                                    style={{ 
+                                                        boxShadow: '0 20px 40px -10px rgba(0,0,0,0.8), inset 0 2px 4px rgba(255,255,255,0.08)'
+                                                    }}
+                                                >
+                                                    {/* Fecho Frontal */}
+                                                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-12 h-1.5 rounded-t-md bg-[#0a0a0a] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]" />
+
+                                                    {/* BANDEJA INTERNA */}
+                                                    <div 
+                                                        className="w-full relative overflow-hidden rounded-[10px] p-4 sm:p-6 transition-all duration-700"
+                                                        style={{
+                                                            background: 'linear-gradient(to bottom, #2a2a2c, #1a1a1c)',
+                                                            boxShadow: 'inset 0 4px 10px rgba(0,0,0,0.45), inset 0 -2px 5px rgba(255,255,255,0.08), 0 2px 0 rgba(255,255,255,0.06)'
+                                                        }}
+                                                    >
+                                                        {/* Sombra projetada pela tampa quando meio fechada */}
+                                                        <div 
+                                                            className="absolute inset-0 bg-black pointer-events-none transition-opacity duration-700 z-50"
+                                                            style={{ opacity: paletteLidOpen ? 0 : 0.85 }}
+                                                        />
+
+                                                        {/* CAVIDADES DAS CORES */}
+                                                        <div 
+                                                            className="relative z-10 grid gap-5 sm:gap-8 justify-items-center"
+                                                            style={{ gridTemplateColumns: `repeat(${effectivePaletteColumns}, minmax(0, 1fr))` }}
+                                                        >
+                                                            {formData.palette_colors.map((color, idx) => {
+                                                                const isRound = color.displayShape === 'round';
+                                                                const isSquare = color.displayShape === 'square';
+                                                                const bgImage = color.imagePath ? `url(${resolveImageUrl(color.imagePath)})` : 'none';
+                                                                const bgColor = color.colorHex || '#444';
+                                                                const radius = isRound ? '50%' : (isSquare ? '6px' : '0');
+
+                                                                return (
+                                                                    <div key={color.editorId || color.id || idx} className="flex flex-col items-center gap-2 relative group z-10">
+                                                                        {/* Aro da Cavidade */}
+                                                                        <div 
+                                                                            className="p-[3px] sm:p-[4px]"
+                                                                            style={{
+                                                                                borderRadius: radius,
+                                                                                backgroundColor: '#111',
+                                                                                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.5)'
+                                                                            }}
+                                                                        >
+                                                                            {/* Sombra / Pó */}
+                                                                            <div 
+                                                                                className="w-[64px] h-[64px] sm:w-[76px] sm:h-[76px] relative transition-transform duration-300 group-hover:scale-[1.02]"
+                                                                                style={{
+                                                                                    backgroundColor: bgColor,
+                                                                                    backgroundImage: bgImage,
+                                                                                    backgroundSize: color.imageFit || 'cover',
+                                                                                    backgroundPosition: 'center',
+                                                                                    borderRadius: radius,
+                                                                                    boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.4)',
+                                                                                }}
+                                                                                title={color.name}
+                                                                            >
+                                                                                <div 
+                                                                                    className="absolute inset-0 pointer-events-none"
+                                                                                    style={{
+                                                                                        borderRadius: radius,
+                                                                                        background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 50%, rgba(0,0,0,0.15) 100%)'
+                                                                                    }}
+                                                                                />
+                                                                            </div>
+                                                                        </div>
+                                                                        {/* Rótulo */}
+                                                                        {formData.show_palette_color_names !== false && (
+                                                                            <span className="text-[10px] font-bold uppercase tracking-wider w-full text-center text-[#8a5c53] mt-1 group-hover:text-[#5c3a35] transition-colors">
+                                                                                {color.name || `Cor ${idx + 1}`}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="flex justify-center">
-                                        <div className="bg-[#111111] p-6 sm:p-8 rounded-lg shadow-2xl relative w-full" style={{
-                                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 2px 4px rgba(255, 255, 255, 0.1)',
-                                            borderTop: '2px solid #222',
-                                            borderBottom: '4px solid #000',
-                                            maxWidth: `${paletteCaseMaxWidth}px`
-                                        }}>
-                                            {/* Lid reflection */}
-                                            <div className="absolute top-0 left-0 right-0 h-16 bg-gradient-to-b from-white/10 to-transparent rounded-t-lg pointer-events-none"></div>
-                                            
-                                            {/* Hinge */}
-                                            <div className="absolute top-0 left-8 right-8 h-1 bg-[#0a0a0a] shadow-inner"></div>
-
-                                            {/* Inner tray */}
-                                            <div
-                                                className="bg-[#1a1a1a] p-4 sm:p-6 rounded-md shadow-inner grid gap-4 sm:gap-6 justify-items-center relative overflow-hidden"
-                                                style={{
-                                                    boxShadow: 'inset 0 4px 6px rgba(0, 0, 0, 0.6)',
-                                                    gridTemplateColumns: `repeat(${effectivePaletteColumns}, minmax(0, 1fr))`
-                                                }}
-                                            >
-                                                {formData.palette_colors.map((color, idx) => {
-                                                    const isRound = color.displayShape === 'round';
-                                                    const isSquare = color.displayShape === 'square';
-                                                    const bgImage = color.imagePath ? `url(${resolveImageUrl(color.imagePath)})` : 'none';
-                                                    const bgColor = color.colorHex || '#444';
-                                                    const borderRadius = isRound ? '50%' : (isSquare ? '8px' : '0');
-
-                                                    return (
-                                                        <div key={color.editorId || color.id || idx} className="flex flex-col items-center gap-2 relative group z-10">
-                                                            <div
-                                                                className="w-16 h-16 sm:w-20 sm:h-20 shadow-inner relative flex items-center justify-center transition-transform hover:scale-105"
-                                                                style={{
-                                                                    backgroundColor: bgColor,
-                                                                    backgroundImage: bgImage,
-                                                                    backgroundSize: color.imageFit || 'cover',
-                                                                    backgroundPosition: 'center',
-                                                                    borderRadius: borderRadius,
-                                                                    boxShadow: 'inset 0 4px 8px rgba(0,0,0,0.4), 0 2px 4px rgba(0,0,0,0.5)',
-                                                                    border: '1px solid rgba(0,0,0,0.8)'
-                                                                }}
-                                                                title={color.name}
-                                                            >
-                                                                {/* Highlight/Shine effect */}
-                                                                <div className="absolute inset-0 rounded-full bg-gradient-to-br from-white/20 to-transparent pointer-events-none" style={{ borderRadius }}></div>
-                                                            </div>
-                                                            {formData.show_palette_color_names !== false && (
-                                                                <span className="text-[10px] text-gray-400 font-medium truncate w-full text-center group-hover:text-white transition-colors">
-                                                                    {color.name || `Cor ${idx + 1}`}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
                                     </div>
                                 </div>
                             )}
