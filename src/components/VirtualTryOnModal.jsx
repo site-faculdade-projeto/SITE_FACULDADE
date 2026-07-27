@@ -33,6 +33,10 @@ import { DEFAULT_COLORS, IMAGE_MODE, MODEL_PATH, TARGET_META, VIDEO_MODE, WASM_P
 import { detectGraphicsCapabilities, getActiveTargets, normalizeHex, smoothLandmarks } from '@/engine/virtualTryOn/detection';
 import { FINISH_OPTIONS } from '@/engine/virtualTryOn/finishPresets';
 import { LayeredMakeupRenderer } from '@/engine/virtualTryOn/renderer';
+import { getPaletteCaseTheme, normalizePaletteCaseStyle } from '@/utils/paletteCaseTheme';
+import { DEFAULT_PALETTE_LID_FONT_VALUE, getPaletteLidFontFamily, normalizePaletteLidFontValue } from '@/utils/paletteLidFonts';
+import { getPaletteLidAutoFontSize } from '@/utils/paletteLidTextSizing';
+import { getVirtualTryOnCatalogBackgroundStyle } from '@/utils/virtualTryOnCatalogBackground';
 import { useData } from '@/context/DataContext';
 
 const PINK = '#d61a77';
@@ -234,13 +238,51 @@ const getCategoryKey = (item) => {
   return String(item?.category || item?.categorySlug || item?.slug || item?.categoryName || item?.name || 'geral').trim();
 };
 
-const buildCatalogProduct = (item) => ({
-  ...item,
-  images: item?.images || (item?.image ? [item.image] : []),
-  colors: item?.colors || [],
-  categoryName: item?.categoryName || item?.category || 'Geral',
-  virtualTryOnEnabled: isEnabledFlag(item?.virtualTryOnEnabled ?? item?.virtual_try_on_enabled, true)
-});
+const getNormalizedPaletteShades = (item) => {
+  if (!Array.isArray(item?.palette_colors)) return [];
+  return item.palette_colors
+    .filter((color) => color && typeof color === 'object' && color?.isActive !== false)
+    .map((color, index) => ({
+      ...color,
+      id: color?.id ?? color?.editorId ?? `palette-${item?.id ?? 'product'}-${index}`,
+      isPaletteShade: true
+    }));
+};
+
+const getProductTryOnShades = (item) => {
+  const paletteShades = getNormalizedPaletteShades(item);
+  if (paletteShades.length) return paletteShades;
+  return Array.isArray(item?.colors)
+    ? item.colors.filter((color) => color?.isActive !== false)
+    : [];
+};
+
+const getTryOnShadesKey = (item) => (
+  getProductTryOnShades(item)
+    .map((shade) => [
+      shade?.id,
+      shade?.editorId,
+      shade?.name,
+      shade?.colorHex || shade?.color_hex,
+      shade?.imagePath || shade?.image_path,
+      shade?.isActive,
+      shade?.isPaletteShade ? 'palette' : 'color'
+    ].join(':'))
+    .join('|')
+);
+
+const buildCatalogProduct = (item) => {
+  const paletteColors = getNormalizedPaletteShades(item);
+  return {
+    ...item,
+    images: item?.images || (item?.image ? [item.image] : []),
+    colors: Array.isArray(item?.colors) ? item.colors : [],
+    palette_colors: paletteColors,
+    tryOnShades: paletteColors.length ? paletteColors : getProductTryOnShades(item),
+    categoryName: item?.categoryName || item?.category || 'Geral',
+    virtualTryOnEnabled: isEnabledFlag(item?.virtualTryOnEnabled ?? item?.virtual_try_on_enabled, true)
+  };
+};
 
 const buildAppliedEntry = (item, shade) => ({
   productId: item.id,
@@ -253,22 +295,13 @@ const buildAppliedEntry = (item, shade) => ({
 const getProductStateKey = (item) => {
   if (!item) return '';
   const imagesKey = (item.images || []).map((image) => String(image || '')).join('|');
-  const colorsKey = (item.colors || [])
-    .map((color) => [
-      color?.id,
-      color?.name,
-      color?.colorHex || color?.color_hex,
-      color?.imagePath || color?.image_path,
-      color?.isActive
-    ].join(':'))
-    .join('|');
   return [
     item?.id,
     item?.name,
     item?.categoryName || item?.category || '',
     item?.image || '',
     imagesKey,
-    colorsKey
+    getTryOnShadesKey(item)
   ].join('||');
 };
 const getShadeStateKey = (shade) => {
@@ -349,6 +382,430 @@ const withSuppressedMediapipeInfo = async (callback) => {
   }
 };
 
+const TryOnPaletteCase = ({
+  productKey,
+  shades,
+  activeShadeId,
+  onShadeSelect,
+  resolveImageUrl,
+  showShadeNames = true,
+  previewRows = 2,
+  previewColumns = 5,
+  lidLabel = 'PALETA',
+  lidTextSizeClass = '',
+  lidTextSizeInline = 22,
+  lidTextFontFamily = DEFAULT_PALETTE_LID_FONT_VALUE,
+  lidTextColor = '',
+  lidTrimEnabled = false,
+  lidTrimColor = '#d28a6c',
+  lidTrimWidth = 4,
+  colorsGap = 20,
+  palettePadding = 24,
+  visualStyle = 'classic',
+  selectionBorderColor = '#f2c14e',
+  registerShadeRef
+}) => {
+  const [isLidOpen, setIsLidOpen] = useState(false);
+  const [baseHeight, setBaseHeight] = useState(0);
+  const [lidTopOverflow, setLidTopOverflow] = useState(0);
+  const baseRef = useRef(null);
+  const sceneRef = useRef(null);
+  const lidRef = useRef(null);
+  const openTimeoutRef = useRef(null);
+
+  const normalizedRows = Math.max(1, Math.min(6, Number(previewRows) || 2));
+  const normalizedColumns = Math.max(1, Math.min(6, Number(previewColumns) || 5));
+  const colorCount = Array.isArray(shades) ? shades.length : 0;
+  const effectiveColumns = colorCount > 0
+    ? Math.min(normalizedColumns, Math.max(1, Math.ceil(colorCount / normalizedRows)))
+    : normalizedColumns;
+  const normalizedVisualStyle = normalizePaletteCaseStyle(visualStyle);
+  const caseTheme = useMemo(() => getPaletteCaseTheme(normalizedVisualStyle), [normalizedVisualStyle]);
+  const normalizedLidTrimWidth = Math.max(1, Math.min(12, Number(lidTrimWidth) || 4));
+  const caseMaxWidth = Math.min(720, Math.max(300, (effectiveColumns * 84) + (Math.max(0, effectiveColumns - 1) * colorsGap) + (palettePadding * 2)));
+  const resolvedLidTextSizeInline = useMemo(() => getPaletteLidAutoFontSize({
+    baseFontSize: lidTextSizeInline,
+    label: lidLabel,
+    containerWidth: caseMaxWidth
+  }), [caseMaxWidth, lidLabel, lidTextSizeInline]);
+  const lidTrimOverflowAllowance = lidTrimEnabled ? Math.max(8, normalizedLidTrimWidth * 2) : 0;
+  const lidOpenAngleInRadians = (15 * Math.PI) / 180;
+  const lidOpenProjectedHeight = Math.ceil(baseHeight * Math.cos(lidOpenAngleInRadians));
+  const caseTopPadding = Math.max(
+    lidTrimOverflowAllowance,
+    Math.max(0, lidTopOverflow - 2) + lidTrimOverflowAllowance,
+    lidOpenProjectedHeight + lidTrimOverflowAllowance - 2
+  );
+  const casePreviewMinHeight = Math.max(320, baseHeight + caseTopPadding + 10 + lidTrimOverflowAllowance);
+
+  useEffect(() => {
+    if (openTimeoutRef.current) {
+      window.clearTimeout(openTimeoutRef.current);
+    }
+
+    setIsLidOpen(false);
+    // Espera a rolagem automática terminar antes de abrir a tampa.
+    openTimeoutRef.current = window.setTimeout(() => {
+      setIsLidOpen(true);
+    }, 820);
+
+    return () => {
+      if (openTimeoutRef.current) {
+        window.clearTimeout(openTimeoutRef.current);
+        openTimeoutRef.current = null;
+      }
+    };
+  }, [productKey]);
+
+  useEffect(() => {
+    const baseNode = baseRef.current;
+    if (!baseNode) return undefined;
+
+    const updateBaseHeight = () => {
+      const nextHeight = Math.round(baseNode.getBoundingClientRect().height);
+      setBaseHeight((currentHeight) => (currentHeight === nextHeight ? currentHeight : nextHeight));
+    };
+
+    updateBaseHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      const frameId = window.requestAnimationFrame(updateBaseHeight);
+      return () => window.cancelAnimationFrame(frameId);
+    }
+
+    const resizeObserver = new ResizeObserver(updateBaseHeight);
+    resizeObserver.observe(baseNode);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
+  }, [colorCount, effectiveColumns, showShadeNames]);
+
+  useEffect(() => {
+    const sceneNode = sceneRef.current;
+    const lidNode = lidRef.current;
+    if (!sceneNode || !lidNode) return undefined;
+
+    let frameId = null;
+    let timeoutId = null;
+    const animationDurationMs = 820;
+    const visualTopInset = 24;
+
+    const measureOverflow = () => {
+      const sceneRect = sceneNode.getBoundingClientRect();
+      const lidRect = lidNode.getBoundingClientRect();
+      const nextOverflow = Math.max(0, Math.ceil(sceneRect.top - lidRect.top) - visualTopInset);
+      setLidTopOverflow((currentOverflow) => (currentOverflow === nextOverflow ? currentOverflow : nextOverflow));
+    };
+
+    const startMeasurementWindow = () => {
+      const startedAt = performance.now();
+
+      const measureFrame = () => {
+        measureOverflow();
+        if (performance.now() - startedAt < animationDurationMs) {
+          frameId = window.requestAnimationFrame(measureFrame);
+        }
+      };
+
+      frameId = window.requestAnimationFrame(measureFrame);
+    };
+
+    measureOverflow();
+    startMeasurementWindow();
+
+    const handleTransitionLifecycle = () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      startMeasurementWindow();
+    };
+
+    lidNode.addEventListener('transitionrun', handleTransitionLifecycle);
+    lidNode.addEventListener('transitionend', measureOverflow);
+
+    timeoutId = window.setTimeout(measureOverflow, animationDurationMs + 80);
+
+    return () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+      }
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+      lidNode.removeEventListener('transitionrun', handleTransitionLifecycle);
+      lidNode.removeEventListener('transitionend', measureOverflow);
+    };
+  }, [isLidOpen, baseHeight, colorCount, effectiveColumns, lidTrimOverflowAllowance, palettePadding, colorsGap, showShadeNames]);
+
+  return (
+    <div
+      className="relative flex justify-center pt-1 pb-1"
+      style={{ minHeight: `${casePreviewMinHeight}px` }}
+    >
+      <div
+        className="relative flex w-full flex-col items-center"
+        style={{
+          maxWidth: `${caseMaxWidth}px`,
+          paddingTop: `${caseTopPadding}px`
+        }}
+      >
+        <div ref={sceneRef} className="relative w-full" style={{ perspective: '1600px', transformStyle: 'preserve-3d' }}>
+          <div
+            ref={lidRef}
+            className="absolute bottom-[calc(100%-1px)] left-0 right-0 z-30 cursor-pointer origin-bottom transition-all duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+            role="button"
+            tabIndex={0}
+            aria-label={isLidOpen ? 'Fechar estojo' : 'Abrir estojo'}
+            title={isLidOpen ? 'Clique para fechar o estojo' : 'Clique para abrir o estojo'}
+            onClick={() => setIsLidOpen((prev) => !prev)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                setIsLidOpen((prev) => !prev);
+              }
+            }}
+            style={{
+              height: '100%',
+              transform: isLidOpen ? 'rotateX(15deg)' : 'rotateX(-180deg) translateY(4px)',
+              zIndex: isLidOpen ? 10 : 40,
+              pointerEvents: 'auto',
+              transformStyle: 'preserve-3d'
+            }}
+          >
+            <div
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-t-[16px] rounded-b-[4px] border border-[#050505] p-2.5 transition-colors duration-700 sm:p-3"
+              style={{
+                ...caseTheme.lidInner,
+                backfaceVisibility: 'hidden',
+                zIndex: 2
+              }}
+            >
+              {lidTrimEnabled ? (
+                <div
+                  className="pointer-events-none absolute"
+                  style={{
+                    inset: `${Math.max(1, Math.ceil(normalizedLidTrimWidth / 2))}px`,
+                    borderRadius: '14px 14px 6px 6px',
+                    border: `${normalizedLidTrimWidth}px solid ${lidTrimColor}`,
+                    boxShadow: '0 0 0 1px rgba(255,255,255,0.16), inset 0 0 10px rgba(255,255,255,0.08)',
+                    zIndex: 3
+                  }}
+                />
+              ) : null}
+              <div
+                className="relative h-full w-full overflow-visible rounded-[8px] border border-[#111]"
+                style={caseTheme.lidMirrorFrame}
+              >
+                <div className="pointer-events-none absolute right-0 top-0 h-full w-full bg-gradient-to-bl from-white/10 to-transparent" />
+                {normalizedVisualStyle !== 'classic' ? (
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <span
+                      className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-70 ${lidTextSizeClass}`}
+                      style={{
+                        ...caseTheme.lidText,
+                        display: 'block',
+                        width: '100%',
+                        textAlign: 'center',
+                        fontSize: `${resolvedLidTextSizeInline}px`,
+                        fontFamily: lidTextFontFamily,
+                        lineHeight: 1,
+                        letterSpacing: '0.24em',
+                        marginLeft: '-0.24em',
+                        color: lidTextColor || (normalizedVisualStyle === 'glass' ? 'rgba(246,250,255,0.58)' : 'rgba(246,250,255,0.68)'),
+                        textShadow: normalizedVisualStyle === 'glass'
+                          ? '0 1px 0 rgba(255,255,255,0.24), 0 -1px 0 rgba(94,120,153,0.12), 0 2px 8px rgba(145,184,228,0.08)'
+                          : caseTheme.lidText.textShadow,
+                        filter: 'none'
+                      }}
+                    >
+                      {Array.from(String(lidLabel || '')).map((char, charIndex) => (
+                        <span
+                          key={`${char}-${charIndex}`}
+                          className="inline-block"
+                          style={{ transform: 'scaleX(-1)' }}
+                        >
+                          {char === ' ' ? '\u00A0' : char}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+            <div
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-b-[16px] rounded-t-[4px] border border-[#050505] p-2.5 sm:p-3"
+              style={{
+                ...caseTheme.lidOuter,
+                backfaceVisibility: 'hidden',
+                transform: 'rotateX(180deg)',
+                zIndex: 1
+              }}
+            >
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <div className="absolute bottom-0 inset-x-0 h-1/2 bg-gradient-to-t from-white/5 to-transparent" />
+                {lidTrimEnabled ? (
+                  <div
+                    className="absolute"
+                    style={{
+                      inset: `${Math.max(1, Math.ceil(normalizedLidTrimWidth / 2))}px`,
+                      borderRadius: '8px',
+                      border: `${normalizedLidTrimWidth}px solid ${lidTrimColor}`,
+                      boxShadow: '0 0 0 1px rgba(255,255,255,0.12), inset 0 0 10px rgba(255,255,255,0.06)'
+                    }}
+                  />
+                ) : null}
+                <span
+                  className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-95 ${lidTextSizeClass}`}
+                  style={{
+                    ...caseTheme.lidText,
+                    display: 'block',
+                    width: '100%',
+                    textAlign: 'center',
+                    fontSize: `${resolvedLidTextSizeInline}px`,
+                    fontFamily: lidTextFontFamily,
+                    lineHeight: 1,
+                    letterSpacing: '0.24em',
+                    marginRight: '-0.24em',
+                    color: lidTextColor || caseTheme.lidText.color
+                  }}
+                >
+                  {lidLabel}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="pointer-events-none absolute -top-[4px] left-0 right-0 z-20 flex justify-center gap-12 sm:gap-20">
+            <div className="h-3 w-6 rounded-[2px] border" style={caseTheme.hinges} />
+            <div className="h-3 w-6 rounded-[2px] border" style={caseTheme.hinges} />
+          </div>
+
+          <div
+            className="relative z-20 w-full rounded-[16px] border border-[#0a0a0a] bg-[#1a1a1c] p-3 sm:p-4"
+            ref={baseRef}
+            style={caseTheme.base}
+          >
+            <div className="absolute -bottom-1 left-1/2 h-1.5 w-12 -translate-x-1/2 rounded-t-md" style={caseTheme.latch} />
+
+            <div
+              className="relative w-full overflow-hidden rounded-[10px] transition-all duration-700"
+              style={{
+                ...caseTheme.tray,
+                padding: `${palettePadding}px`
+              }}
+            >
+              <div
+                className="pointer-events-none absolute inset-0 z-50 transition-opacity duration-700"
+                style={{
+                  background: caseTheme.trayClosedShadow.background,
+                  opacity: isLidOpen ? 0 : caseTheme.trayClosedShadow.closedOpacity
+                }}
+              />
+
+              <div
+                className="relative z-10 grid justify-items-center justify-center"
+                style={{ 
+                  gridTemplateColumns: `repeat(${effectiveColumns}, max-content)`,
+                  gap: `${colorsGap}px`
+                }}
+              >
+                {shades.map((shade, idx) => {
+                  const shadeDisplayMode = getShadeDisplayMode(shade);
+                  const shadeSvgPath = getShadeSvgPath(shade);
+                  const shadeImageFit = getShadeImageFitClass(shade) === 'object-contain' ? 'contain' : 'cover';
+                  const shadeHex = normalizeHex(shade?.colorHex || shade?.color_hex) || '#444';
+                  const shadeTexturePath = getShadeTexturePath(shade);
+                  const isSelected = String(shade?.id) === String(activeShadeId);
+                  const radius = shadeDisplayMode === 'round' ? '50%' : (shadeDisplayMode === 'square' ? '6px' : '0');
+                  const svgMaskStyle = shadeDisplayMode === 'svg' && shadeSvgPath
+                    ? {
+                        WebkitMaskImage: `url("${resolveImageUrl(shadeSvgPath)}")`,
+                        maskImage: `url("${resolveImageUrl(shadeSvgPath)}")`,
+                        WebkitMaskRepeat: 'no-repeat',
+                        maskRepeat: 'no-repeat',
+                        WebkitMaskPosition: 'center',
+                        maskPosition: 'center',
+                        WebkitMaskSize: 'contain',
+                        maskSize: 'contain'
+                      }
+                    : null;
+
+                  return (
+                    <button
+                      key={shade?.id ?? shade?.editorId ?? idx}
+                      type="button"
+                      ref={(node) => registerShadeRef?.(shade, idx, node)}
+                      onClick={() => onShadeSelect(shade?.id)}
+                      className="group relative z-10 flex flex-col items-center gap-2"
+                    >
+                      <div
+                        className="p-[3px] sm:p-[4px]"
+                        style={{
+                          borderRadius: radius,
+                          backgroundColor: caseTheme.cavityFrame.backgroundColor,
+                          border: normalizedVisualStyle === 'acrylic' ? '1px solid rgba(255,255,255,0.26)' : 'none',
+                          boxShadow: isSelected
+                            ? `0 0 0 2px ${selectionBorderColor}, 0 0 14px ${hexToRgba(selectionBorderColor, 0.45)}, ${caseTheme.cavityFrame.boxShadow}`
+                            : caseTheme.cavityFrame.boxShadow,
+                          transition: 'box-shadow 220ms ease'
+                        }}
+                      >
+                        <div
+                          className="relative h-[64px] w-[64px] transition-transform duration-300 group-hover:scale-[1.02] sm:h-[76px] sm:w-[76px]"
+                          title={shade?.name || `Cor ${idx + 1}`}
+                          style={{
+                            backgroundColor: shadeDisplayMode === 'svg' ? '#111' : shadeHex,
+                            backgroundImage: shadeTexturePath && shadeDisplayMode !== 'svg' ? `url(${resolveImageUrl(shadeTexturePath)})` : 'none',
+                            backgroundSize: shadeImageFit,
+                            backgroundPosition: 'center',
+                            borderRadius: radius,
+                            ...caseTheme.cavitySurface
+                          }}
+                        >
+                          {shadeDisplayMode === 'svg' && svgMaskStyle ? (
+                            shadeTexturePath ? (
+                              <img
+                                src={resolveImageUrl(shadeTexturePath)}
+                                alt={shade?.name || `Cor ${idx + 1}`}
+                                className={`h-full w-full ${getShadeImageFitClass(shade)}`}
+                                style={svgMaskStyle}
+                              />
+                            ) : (
+                              <div className="h-full w-full" style={{ ...svgMaskStyle, backgroundColor: shadeHex }} />
+                            )
+                          ) : null}
+                          <div
+                            className="pointer-events-none absolute inset-0"
+                            style={{
+                              borderRadius: radius,
+                              ...caseTheme.cavityGloss
+                            }}
+                          />
+                        </div>
+                      </div>
+                      {showShadeNames ? (
+                        <span
+                          className={`mt-1 w-full text-center text-[10px] font-bold uppercase tracking-wider transition-colors ${isSelected ? 'font-extrabold' : ''}`}
+                          style={{ color: isSelected ? selectionBorderColor : caseTheme.labelColor }}
+                        >
+                          {shade?.name || `Cor ${idx + 1}`}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const VirtualTryOnModal = ({
   isOpen,
   onClose,
@@ -380,6 +837,8 @@ const VirtualTryOnModal = ({
     lipsUpperBottomEdgePull: 0.05,
     lipsLowerExpansion: -0.07,
     lipsSkinMaskPull: -0.15,
+    lipGlossPlacement: 'both',
+    lipGlossIntensity: 52,
     lipLinerThickness: 1,
     lipLinerSoftness: 1,
     lipLinerRoundness: 1,
@@ -410,6 +869,16 @@ const VirtualTryOnModal = ({
     consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
     selectionBorderColor: '#f2c14e',
+    catalogSectionBackgroundColor: '#ececef',
+    catalogSectionBackgroundType: 'solid',
+    catalogSectionGradientColor1: '#f8ecff',
+    catalogSectionGradientColor2: '#ffd6e7',
+    catalogSectionGradientColor1X: 18,
+    catalogSectionGradientColor1Y: 18,
+    catalogSectionGradientColor2X: 84,
+    catalogSectionGradientColor2Y: 86,
+    catalogSectionLightFocusX: 24,
+    catalogSectionLightFocusY: 16,
     shadeIconSizePx: 42,
     buyEffectActionDelayMs: 1180,
     buyEffectFlightDurationMs: 1900,
@@ -437,6 +906,10 @@ const VirtualTryOnModal = ({
   }), [defaultVirtualTryOnSettings, settings?.virtualTryOnSettings]);
 
   const selectionBorderColor = mergedDefaultVirtualTryOnSettings.selectionBorderColor || '#f2c14e';
+  const catalogSectionBackgroundStyle = useMemo(
+    () => getVirtualTryOnCatalogBackgroundStyle(mergedDefaultVirtualTryOnSettings),
+    [mergedDefaultVirtualTryOnSettings]
+  );
   const buyEffectActionDelayMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectActionDelayMs, 0, 3000, 1180);
   const buyEffectFlightDurationMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectFlightDurationMs, 600, 4000, 1900);
   const buyEffectFeedbackLeadMs = clampSettingNumber(mergedDefaultVirtualTryOnSettings.buyEffectFeedbackLeadMs, 0, 1200, 160);
@@ -546,6 +1019,8 @@ const VirtualTryOnModal = ({
   const productsScrollRef = useRef(null);
   const appliedProductsScrollRef = useRef(null);
   const shadesScrollRef = useRef(null);
+  const controlsPanelScrollRef = useRef(null);
+  const paletteSectionRef = useRef(null);
   const buyButtonRef = useRef(null);
   const buyButtonIconRef = useRef(null);
   const imageRef = useRef(null);
@@ -584,6 +1059,8 @@ const VirtualTryOnModal = ({
   const shadeOptionRefs = useRef(new Map());
   const selectedShadeByProductRef = useRef(new Map());
   const pendingShadeRevealRef = useRef(null);
+  const pendingPaletteScrollProductRef = useRef(null);
+  const hasAutoScrolledPaletteOnOpenRef = useRef(false);
   const skipNextAppliedProductSyncRef = useRef(false);
   const buyActionTimeoutRef = useRef(null);
   const buyFeedbackStartTimeoutRef = useRef(null);
@@ -595,22 +1072,13 @@ const VirtualTryOnModal = ({
 
   const baseProductSyncKey = useMemo(() => {
     const productImagesKey = (product?.images || []).map((image) => String(image || '')).join('|');
-    const productColorsKey = (product?.colors || [])
-      .map((color) => [
-        color?.id,
-        color?.name,
-        color?.colorHex || color?.color_hex,
-        color?.imagePath || color?.image_path,
-        color?.isActive
-      ].join(':'))
-      .join('|');
     return [
       product?.id,
       product?.name,
       getCategoryKey(product),
       product?.image || '',
       productImagesKey,
-      productColorsKey
+      getTryOnShadesKey(product)
     ].join('||');
   }, [product]);
   const baseCatalogProduct = useMemo(() => buildCatalogProduct(product), [baseProductSyncKey, product]);
@@ -685,9 +1153,56 @@ const VirtualTryOnModal = ({
 
   const activeTargets = useMemo(() => getActiveTargets(activeProduct), [activeProduct]);
   const availableShades = useMemo(
-    () => (activeProduct?.colors || []).filter((color) => color?.isActive !== false),
+    () => activeProduct?.tryOnShades || getProductTryOnShades(activeProduct),
     [activeProduct]
   );
+  const activeProductHasPalette = useMemo(
+    () => Array.isArray(activeProduct?.palette_colors) && activeProduct.palette_colors.length > 0,
+    [activeProduct]
+  );
+  const activePaletteRows = useMemo(
+    () => Math.max(1, Math.min(6, Number(activeProduct?.palette_preview_rows) || 2)),
+    [activeProduct]
+  );
+  const activePaletteColumns = useMemo(
+    () => Math.max(1, Math.min(6, Number(activeProduct?.palette_preview_columns) || 5)),
+    [activeProduct]
+  );
+  const activePaletteCaseStyle = useMemo(
+    () => normalizePaletteCaseStyle(activeProduct?.palette_case_style),
+    [activeProduct?.palette_case_style]
+  );
+  const paletteLidLabel = useMemo(
+    () => String(activeProduct?.palette_name || '').trim() || String(settings?.siteName || '').trim() || 'PALETA',
+    [activeProduct?.palette_name, settings?.siteName]
+  );
+  
+  const paletteLidTextSizeClass = '';
+  const paletteLidTextSizeInline = useMemo(() => {
+    return Number(activeProduct?.palette_lid_text_size || 22);
+  }, [activeProduct?.palette_lid_text_size]);
+
+  const paletteLidTextFontFamily = useMemo(() => {
+    return getPaletteLidFontFamily(normalizePaletteLidFontValue(activeProduct?.palette_lid_text_font));
+  }, [activeProduct?.palette_lid_text_font]);
+
+  const paletteLidTextColor = useMemo(
+    () => activeProduct?.palette_lid_text_color || '',
+    [activeProduct?.palette_lid_text_color]
+  );
+  const paletteLidTrimEnabled = useMemo(
+    () => activeProduct?.palette_lid_trim_enabled === true,
+    [activeProduct?.palette_lid_trim_enabled]
+  );
+  const paletteLidTrimColor = useMemo(
+    () => activeProduct?.palette_lid_trim_color || '#d28a6c',
+    [activeProduct?.palette_lid_trim_color]
+  );
+  const paletteLidTrimWidth = useMemo(
+    () => Math.max(1, Math.min(12, Number(activeProduct?.palette_lid_trim_width) || 4)),
+    [activeProduct?.palette_lid_trim_width]
+  );
+
   const availableShadeIdsKey = useMemo(
     () => availableShades.map((shade) => String(shade?.id ?? '')).join('|'),
     [availableShades]
@@ -703,14 +1218,19 @@ const VirtualTryOnModal = ({
   }, [availableShades, selectedColor, selectedShadeId]);
   const activeShadeStateKey = useMemo(() => getShadeStateKey(activeShade), [activeShade]);
   const getShadeAvailableStock = useCallback((shade, productContext = null) => {
-    if (shade && (shade.id !== undefined || shade.name || shade.colorHex || shade.color_hex)) {
-      const shadeStock = Number(shade.stock);
-      return Number.isFinite(shadeStock) && shadeStock >= 0 ? shadeStock : 0;
-    }
-
     const fallbackProduct = productContext || activeProduct;
     const productStock = Number(fallbackProduct?.stock);
-    return Number.isFinite(productStock) && productStock >= 0 ? productStock : 0;
+    const resolvedProductStock = Number.isFinite(productStock) && productStock >= 0 ? productStock : 0;
+
+    if (shade && (shade.id !== undefined || shade.name || shade.colorHex || shade.color_hex)) {
+      if (shade?.isPaletteShade) {
+        return resolvedProductStock;
+      }
+      const shadeStock = Number(shade.stock);
+      return Number.isFinite(shadeStock) && shadeStock >= 0 ? shadeStock : resolvedProductStock;
+    }
+
+    return resolvedProductStock;
   }, [activeProduct]);
   const isShadeOutOfStock = useCallback((shade, productContext = null) => (
     getShadeAvailableStock(shade, productContext) <= 0
@@ -800,7 +1320,7 @@ const VirtualTryOnModal = ({
     if (!isOpen) return;
 
     const nextCategoryKey = getCategoryKey(product);
-    const nextShadeId = selectedColor?.id ?? baseCatalogProduct?.colors?.find((shade) => shade?.isActive !== false)?.id ?? null;
+    const nextShadeId = selectedColor?.id ?? baseCatalogProduct?.tryOnShades?.[0]?.id ?? null;
 
     setSelectedCategoryKey((prev) => (prev === nextCategoryKey ? prev : nextCategoryKey));
     setActiveProduct((prev) => (
@@ -877,8 +1397,25 @@ const VirtualTryOnModal = ({
     if (activeProduct?.id && shadeId !== undefined && shadeId !== null && shadeId !== '') {
       selectedShadeByProductRef.current.set(String(activeProduct.id), shadeId);
     }
+    const resolvedShade = availableShades.find((shade) => String(shade?.id) === String(shadeId)) || null;
+    if (activeProduct?.id && resolvedShade) {
+      const nextEntry = buildAppliedEntry(activeProduct, resolvedShade);
+      setAppliedProducts((prev) => {
+        const existingIndex = prev.findIndex((entry) => String(entry.productId) === String(activeProduct.id));
+        const isEquivalent = existingIndex >= 0 && areAppliedEntriesEquivalent(prev[existingIndex], nextEntry);
+
+        if (existingIndex >= 0) {
+          if (isEquivalent) {
+            return prev;
+          }
+          return prev.map((entry, index) => (index === existingIndex ? nextEntry : entry));
+        }
+
+        return [nextEntry, ...prev].slice(0, 8);
+      });
+    }
     setSelectedShadeId(shadeId);
-  }, [activeProduct?.id]);
+  }, [activeProduct, activeProduct?.id, availableShades]);
   const renderShadeSwatch = useCallback((shade, { isSelected = false } = {}) => {
     const safeShade = getSafeShade(shade);
     const isOutOfStock = getShadeAvailableStock(safeShade) <= 0;
@@ -973,12 +1510,9 @@ const VirtualTryOnModal = ({
 
   const scrollToShadeOption = useCallback((shadeId, behavior = 'smooth') => {
     if (shadeId === undefined || shadeId === null || shadeId === '') return;
-    const container = shadesScrollRef.current;
     const shadeElement = shadeOptionRefs.current.get(String(shadeId));
-    if (!container || !shadeElement) return;
+    if (!shadeElement) return;
 
-    // O scrollIntoView nativo do navegador lida perfeitamente com centralização
-    // e recalcula a rota mesmo se o layout (como pr-10) mudar durante a animação.
     shadeElement.scrollIntoView({ behavior, inline: 'center', block: 'nearest' });
   }, []);
 
@@ -1186,6 +1720,7 @@ const VirtualTryOnModal = ({
         target,
         color,
         intensity: liveTargetIntensities[target] ?? 100,
+        hasTextureSource: Boolean(resolvedTexturePath),
         texturePath,
         textureImage: textureCacheEntry?.status === 'loaded' ? textureCacheEntry.image : null,
         texturePreprocessEnabled: !!(entry.shade?.texturePreprocessEnabled ?? entry.shade?.texture_preprocess_enabled),
@@ -2238,10 +2773,28 @@ const VirtualTryOnModal = ({
     return appliedEntry?.shade?.id ?? null;
   }, [appliedProducts]);
 
+  const scrollPaletteSectionIntoView = useCallback((behavior = 'smooth') => {
+    const container = controlsPanelScrollRef.current;
+    const paletteNode = paletteSectionRef.current;
+    if (!container || !paletteNode) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const paletteRect = paletteNode.getBoundingClientRect();
+    const currentScrollTop = container.scrollTop;
+    const topPadding = 12;
+    const targetScrollTop = currentScrollTop + (paletteRect.top - containerRect.top) - topPadding;
+
+    container.scrollTo({
+      top: Math.max(0, targetScrollTop),
+      behavior
+    });
+  }, []);
+
   const selectCatalogProduct = useCallback(async (catalogItem, options = {}) => {
     const { applyToTryOn = true, loadProductDetails = true } = options;
     if (!catalogItem?.id) return;
     if (String(catalogItem.id) === String(activeProduct?.id)) return;
+    pendingPaletteScrollProductRef.current = String(catalogItem.id);
     const preservedShadeId = getAppliedShadeIdForProduct(catalogItem.id);
     const shouldSkipInitialAppliedSync = !applyToTryOn || preservedShadeId !== null;
 
@@ -2270,7 +2823,8 @@ const VirtualTryOnModal = ({
       skipNextAppliedProductSyncRef.current = shouldSkipInitialAppliedSync;
       setActiveProduct(nextProduct);
       if (preservedShadeId !== null) {
-        const resolvedShade = (nextProduct.colors || []).find((shade) => String(shade.id) === String(preservedShadeId));
+        const resolvedShade = (nextProduct.tryOnShades || getProductTryOnShades(nextProduct))
+          .find((shade) => String(shade.id) === String(preservedShadeId));
         if (resolvedShade) {
           setSelectedShadeId(resolvedShade.id);
         }
@@ -2282,6 +2836,61 @@ const VirtualTryOnModal = ({
       setIsLoadingProduct(false);
     }
   }, [activeProduct?.id, baseCatalogProduct, getAppliedShadeIdForProduct]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      hasAutoScrolledPaletteOnOpenRef.current = false;
+      pendingPaletteScrollProductRef.current = null;
+      return undefined;
+    }
+    if (hasAutoScrolledPaletteOnOpenRef.current) return undefined;
+    if (!activeProductHasPalette || isLoadingProduct) return undefined;
+    if (typeof window === 'undefined') {
+      hasAutoScrolledPaletteOnOpenRef.current = true;
+      return undefined;
+    }
+
+    let timeoutId = null;
+    const frameId = window.requestAnimationFrame(() => {
+      timeoutId = window.setTimeout(() => {
+        scrollPaletteSectionIntoView('smooth');
+        hasAutoScrolledPaletteOnOpenRef.current = true;
+      }, 320);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [activeProductHasPalette, isLoadingProduct, isOpen, scrollPaletteSectionIntoView]);
+
+  useEffect(() => {
+    const pendingProductId = pendingPaletteScrollProductRef.current;
+    if (!pendingProductId) return undefined;
+    if (String(activeProduct?.id || '') !== String(pendingProductId)) return undefined;
+    if (!activeProductHasPalette || isLoadingProduct) return undefined;
+    if (typeof window === 'undefined') {
+      pendingPaletteScrollProductRef.current = null;
+      return undefined;
+    }
+
+    let timeoutId = null;
+    const frameId = window.requestAnimationFrame(() => {
+      timeoutId = window.setTimeout(() => {
+        scrollPaletteSectionIntoView('smooth');
+        pendingPaletteScrollProductRef.current = null;
+      }, 260);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [activeProduct?.id, activeProductHasPalette, isLoadingProduct, scrollPaletteSectionIntoView]);
 
   useEffect(() => {
     if (!categoryProducts.length) return;
@@ -3044,8 +3653,8 @@ const VirtualTryOnModal = ({
               </div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 lg:px-0 flex flex-col gap-4 lg:gap-6 pb-6 lg:pb-0 lg:pt-8">
-              <section className="rounded-md border bg-[#ececef] p-2.5 lg:w-full" style={{ borderColor: PINK }}>
+            <div ref={controlsPanelScrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 lg:px-0 flex flex-col gap-4 lg:gap-6 pb-6 lg:pb-0 lg:pt-8">
+              <section className="rounded-md border p-2.5 lg:w-full" style={{ borderColor: PINK, ...catalogSectionBackgroundStyle }}>
                 <h4 className="text-[15px] font-bold text-black mb-3">Categorias</h4>
                 {renderHorizontalRail(
                   'categories',
@@ -3096,7 +3705,7 @@ const VirtualTryOnModal = ({
                 )}
               </section>
 
-              <section className="rounded-md border bg-[#ececef] p-2.5 lg:w-full" style={{ borderColor: PINK }}>
+              <section className="rounded-md border p-2.5 lg:w-full" style={{ borderColor: PINK, ...catalogSectionBackgroundStyle }}>
                 <h4 className="text-[15px] font-bold text-black mb-3">Produtos</h4>
                 <div className="min-h-[172px]">
                   {renderHorizontalRail(
@@ -3133,7 +3742,41 @@ const VirtualTryOnModal = ({
                   )}
                 </div>
 
-                {renderHorizontalRail(
+                {activeProductHasPalette ? (
+                  <div ref={paletteSectionRef} className="mt-2">
+                    <TryOnPaletteCase
+                      productKey={`${activeProduct?.id || 'product'}-${availableShadeIdsKey}`}
+                      shades={availableShades}
+                      activeShadeId={activeShade?.id}
+                      onShadeSelect={handleShadeSelection}
+                      resolveImageUrl={resolveImageUrl}
+                      showShadeNames={activeProduct?.show_palette_color_names !== false}
+                      previewRows={activePaletteRows}
+                      previewColumns={activePaletteColumns}
+                      lidLabel={paletteLidLabel}
+                      lidTextSizeClass={paletteLidTextSizeClass}
+                      lidTextSizeInline={paletteLidTextSizeInline}
+                      lidTextFontFamily={paletteLidTextFontFamily}
+                      lidTextColor={paletteLidTextColor}
+                      lidTrimEnabled={paletteLidTrimEnabled}
+                      lidTrimColor={paletteLidTrimColor}
+                      lidTrimWidth={paletteLidTrimWidth}
+                      colorsGap={activeProduct?.palette_colors_gap !== undefined ? activeProduct.palette_colors_gap : 20}
+                      palettePadding={activeProduct?.palette_padding !== undefined ? activeProduct.palette_padding : 24}
+                      visualStyle={activePaletteCaseStyle}
+                      selectionBorderColor={selectionBorderColor}
+                      registerShadeRef={(shade, index, node) => {
+                        const shadeKey = String(shade?.id ?? shade?.name ?? index);
+                        if (!shadeKey) return;
+                        if (node) {
+                          shadeOptionRefs.current.set(shadeKey, node);
+                        } else {
+                          shadeOptionRefs.current.delete(shadeKey);
+                        }
+                      }}
+                    />
+                  </div>
+                ) : renderHorizontalRail(
                   'shades',
                   shadesScrollRef,
                   'flex items-start gap-3 overflow-x-auto pt-2 hide-scrollbar cursor-grab select-none',
@@ -3273,9 +3916,10 @@ const VirtualTryOnModal = ({
                   {appliedProducts.map((entry) => {
                     const selected = String(entry.productId) === String(activeProduct?.id);
                     const isEntryOutOfStock = isShadeOutOfStock(entry.shade, entry.product);
+                    const entryUsesPalette = Array.isArray(entry.product?.palette_colors) && entry.product.palette_colors.length > 0;
                     return (
                       <div
-                        key={`${entry.productId}-${entry.shade?.id || 'default'}`}
+                        key={entryUsesPalette ? String(entry.productId) : `${entry.productId}-${entry.shade?.id || 'default'}`}
                         className={`relative shrink-0 w-[242px] rounded-[8px] border bg-[#f7f7f8] p-3 transition-shadow ${selected ? 'shadow-md' : ''}`}
                         style={{
                           borderColor: selected ? selectionBorderColor : '#d9a1be',
@@ -3308,10 +3952,12 @@ const VirtualTryOnModal = ({
                           </div>
                           <div className="min-w-0 flex-1 pt-6">
                             <p className="text-[14px] font-medium text-gray-900 truncate">{entry.productName}</p>
-                            <div className="flex items-center gap-2 mt-1 text-[12px] text-gray-700">
-                              <span className="w-3 h-3 rounded-full border border-gray-300 inline-block" style={{ backgroundColor: normalizeHex(entry.shade?.colorHex || entry.shade?.color_hex) || '#8b5a3c' }} />
-                              <span className="truncate">{entry.shade?.name || 'Padrao'}</span>
-                            </div>
+                            {!entryUsesPalette ? (
+                              <div className="flex items-center gap-2 mt-1 text-[12px] text-gray-700">
+                                <span className="w-3 h-3 rounded-full border border-gray-300 inline-block" style={{ backgroundColor: normalizeHex(entry.shade?.colorHex || entry.shade?.color_hex) || '#8b5a3c' }} />
+                                <span className="truncate">{entry.shade?.name || 'Padrao'}</span>
+                              </div>
+                            ) : null}
                             {isEntryOutOfStock ? (
                               <p className="mt-1 text-[11px] font-semibold text-red-600">Indisponível</p>
                             ) : null}

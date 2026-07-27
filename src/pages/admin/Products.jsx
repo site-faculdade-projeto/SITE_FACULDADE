@@ -13,13 +13,22 @@ import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
-import { VIRTUAL_TRY_ON_CALIBRATION_SECTIONS } from './Settings';
+import { getPaletteCaseTheme, normalizePaletteCaseStyle } from '@/utils/paletteCaseTheme';
+import { DEFAULT_PALETTE_LID_FONT_VALUE, getPaletteLidFontFamily, normalizePaletteLidFontValue, PALETTE_LID_FONT_OPTIONS } from '@/utils/paletteLidFonts';
+import { getPaletteLidAutoFontSize } from '@/utils/paletteLidTextSizing';
+import { VIRTUAL_TRY_ON_CALIBRATION_SECTIONS } from '@/utils/virtualTryOnCalibrationSections';
 
 const clampPercentValue = (value) => {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return 100;
   return Math.max(0, Math.min(100, Math.round(numeric)));
 };
+
+const LIP_GLOSS_PLACEMENT_OPTIONS = [
+  { value: 'upper', label: 'Superior' },
+  { value: 'lower', label: 'Inferior' },
+  { value: 'both', label: 'Os dois' }
+];
 
 const clampColorTextureOpacity = (value) => clampPercentValue(value);
 const clampColorTextureIntensity = (value) => clampPercentValue(value);
@@ -785,6 +794,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [expandedContentSectionEditors, setExpandedContentSectionEditors] = useState({});
   const [isSectionsSidebarCollapsed, setIsSectionsSidebarCollapsed] = useState(false);
   const [paletteCaseBaseHeight, setPaletteCaseBaseHeight] = useState(0);
+  const [paletteLidTopOverflow, setPaletteLidTopOverflow] = useState(0);
   const [editingColorStockRow, setEditingColorStockRow] = useState(null);
   const [editingColorStockValue, setEditingColorStockValue] = useState('');
   const [editingColorLowStockRow, setEditingColorLowStockRow] = useState(null);
@@ -814,6 +824,16 @@ const colorWithAlpha = (hexColor, alpha) => {
     color_display_shape: 'round',
     color_display_svg_path: '',
     color_image_fit: 'cover',
+    palette_name: '',
+    palette_case_style: 'classic',
+    palette_lid_text_size: '22',
+    palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE,
+    palette_lid_text_color: '#8f9197',
+    palette_lid_trim_enabled: false,
+    palette_lid_trim_color: '#d28a6c',
+    palette_lid_trim_width: 4,
+    palette_colors_gap: 20,
+    palette_padding: 24,
     show_palette_color_names: true,
     palette_preview_rows: 2,
     palette_preview_columns: 5,
@@ -851,9 +871,36 @@ const colorWithAlpha = (hexColor, alpha) => {
       Math.max(1, Math.ceil(paletteColorCount / palettePreviewRows))
     )
     : palettePreviewColumns;
-  const paletteCaseMaxWidth = Math.min(800, Math.max(320, (effectivePaletteColumns * 120) + 96));
-  const paletteCaseTopPadding = Math.max(120, paletteCaseBaseHeight + 4);
-  const paletteCaseActionReserve = 24;
+  const paletteCaseStyle = normalizePaletteCaseStyle(formData.palette_case_style);
+  const paletteCaseTheme = getPaletteCaseTheme(paletteCaseStyle);
+  const paletteLidLabel = String(formData.palette_name || '').trim() || String(settings?.siteName || '').trim() || 'PALETA';
+  const paletteLidTextSizeClass = '';
+    const paletteLidTextSizeInline = Number(formData.palette_lid_text_size || 22);
+
+    const paletteLidTextFontFamily = getPaletteLidFontFamily(formData.palette_lid_text_font);
+
+    const paletteLidTextColor = formData.palette_lid_text_color || '';
+    const paletteLidTrimEnabled = formData.palette_lid_trim_enabled === true;
+    const paletteLidTrimColor = formData.palette_lid_trim_color || '#d28a6c';
+    const paletteLidTrimWidth = Math.max(1, Math.min(12, Number(formData.palette_lid_trim_width) || 4));
+    const currentColorsGap = formData.palette_colors_gap !== undefined ? formData.palette_colors_gap : 20;
+    const currentPalettePadding = formData.palette_padding !== undefined ? formData.palette_padding : 24;
+
+  const paletteCaseMaxWidth = Math.min(800, Math.max(320, (effectivePaletteColumns * 84) + (Math.max(0, effectivePaletteColumns - 1) * currentColorsGap) + (currentPalettePadding * 2)));
+  const paletteLidResolvedTextSizeInline = getPaletteLidAutoFontSize({
+    baseFontSize: paletteLidTextSizeInline,
+    label: paletteLidLabel,
+    containerWidth: paletteCaseMaxWidth
+  });
+  const paletteLidTrimOverflowAllowance = paletteLidTrimEnabled ? Math.max(8, paletteLidTrimWidth * 2) : 0;
+  const paletteLidOpenAngleInRadians = (15 * Math.PI) / 180;
+  const paletteLidOpenProjectedHeight = Math.ceil(paletteCaseBaseHeight * Math.cos(paletteLidOpenAngleInRadians));
+  const paletteCaseTopPadding = Math.max(
+    paletteLidTrimOverflowAllowance,
+    Math.max(0, paletteLidTopOverflow - 2) + paletteLidTrimOverflowAllowance,
+    paletteLidOpenProjectedHeight + paletteLidTrimOverflowAllowance - 2
+  );
+  const paletteCaseActionReserve = 10 + paletteLidTrimOverflowAllowance;
   const paletteCasePreviewMinHeight = Math.max(
     320,
     paletteCaseBaseHeight + paletteCaseTopPadding + paletteCaseActionReserve
@@ -1290,6 +1337,64 @@ const colorWithAlpha = (hexColor, alpha) => {
     };
   }, [paletteColorCount, effectivePaletteColumns, formData.show_palette_color_names]);
 
+  useEffect(() => {
+    const sceneNode = paletteCaseSceneRef.current;
+    const lidNode = paletteCaseLidRef.current;
+    if (!sceneNode || !lidNode) return undefined;
+
+    let frameId = null;
+    let timeoutId = null;
+    const animationDurationMs = 820;
+    const visualTopInset = 24;
+
+    const measureOverflow = () => {
+      const sceneRect = sceneNode.getBoundingClientRect();
+      const lidRect = lidNode.getBoundingClientRect();
+      const nextOverflow = Math.max(0, Math.ceil(sceneRect.top - lidRect.top) - visualTopInset);
+      setPaletteLidTopOverflow((currentOverflow) => (currentOverflow === nextOverflow ? currentOverflow : nextOverflow));
+    };
+
+    const startMeasurementWindow = () => {
+      const startedAt = performance.now();
+
+      const measureFrame = () => {
+        measureOverflow();
+        if (performance.now() - startedAt < animationDurationMs) {
+          frameId = window.requestAnimationFrame(measureFrame);
+        }
+      };
+
+      frameId = window.requestAnimationFrame(measureFrame);
+    };
+
+    measureOverflow();
+    startMeasurementWindow();
+
+    const handleTransitionLifecycle = () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      startMeasurementWindow();
+    };
+
+    lidNode.addEventListener('transitionrun', handleTransitionLifecycle);
+    lidNode.addEventListener('transitionend', measureOverflow);
+
+    timeoutId = window.setTimeout(measureOverflow, animationDurationMs + 80);
+
+    return () => {
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+      }
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+      lidNode.removeEventListener('transitionrun', handleTransitionLifecycle);
+      lidNode.removeEventListener('transitionend', measureOverflow);
+    };
+  }, [paletteLidOpen, paletteCaseBaseHeight, paletteColorCount, effectivePaletteColumns, paletteLidTrimOverflowAllowance, currentPalettePadding, currentColorsGap, formData.show_palette_color_names]);
+
   const commitCardColorSwatchSizeDraft = () => {
     const nextValue = clampCardColorSwatchSize(cardColorSwatchSizeDraft);
     setFormData((prev) => ({ ...prev, card_color_swatch_size: nextValue }));
@@ -1409,6 +1514,8 @@ const colorWithAlpha = (hexColor, alpha) => {
   const columnDropdownRef = useRef(null);
   const editorMainRef = useRef(null);
   const paletteCaseBaseRef = useRef(null);
+  const paletteCaseSceneRef = useRef(null);
+  const paletteCaseLidRef = useRef(null);
 
   useEffect(() => {
     // Load preferences
@@ -1593,6 +1700,16 @@ const colorWithAlpha = (hexColor, alpha) => {
       color_display_svg_path: '',
       color_image_fit: 'cover',
       card_color_swatch_size: 40,
+      palette_name: '',
+      palette_case_style: 'classic',
+      palette_lid_text_size: '22',
+      palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE,
+      palette_lid_text_color: '#8f9197',
+      palette_lid_trim_enabled: false,
+      palette_lid_trim_color: '#d28a6c',
+      palette_lid_trim_width: 4,
+      palette_colors_gap: 20,
+      palette_padding: 24,
       palette_preview_rows: 2,
       palette_preview_columns: 5,
       copy_image_path: '',
@@ -1741,6 +1858,16 @@ const colorWithAlpha = (hexColor, alpha) => {
       color_display_shape: product.color_display_shape || 'round',
       color_display_svg_path: product.color_display_svg_path || '',
       color_image_fit: product.color_image_fit || 'cover',
+      palette_name: product.palette_name || '',
+      palette_case_style: normalizePaletteCaseStyle(product.palette_case_style),
+      palette_lid_text_size: String(product.palette_lid_text_size || '22'),
+      palette_lid_text_font: normalizePaletteLidFontValue(product.palette_lid_text_font),
+      palette_lid_text_color: product.palette_lid_text_color || '#8f9197',
+      palette_lid_trim_enabled: product.palette_lid_trim_enabled !== undefined ? !!product.palette_lid_trim_enabled : false,
+      palette_lid_trim_color: product.palette_lid_trim_color || '#d28a6c',
+      palette_lid_trim_width: product.palette_lid_trim_width !== undefined ? Number(product.palette_lid_trim_width) : 4,
+      palette_colors_gap: product.palette_colors_gap !== undefined ? Number(product.palette_colors_gap) : 20,
+      palette_padding: product.palette_padding !== undefined ? Number(product.palette_padding) : 24,
       palette_preview_rows: product.palette_preview_rows || 2,
       palette_preview_columns: product.palette_preview_columns || 5,
       copy_image_path: product.copyImage || product.copy_image_path || '',
@@ -1825,6 +1952,24 @@ const colorWithAlpha = (hexColor, alpha) => {
           color_display_shape: freshData.color_display_shape || product.color_display_shape || 'round',
           color_display_svg_path: freshData.color_display_svg_path || product.color_display_svg_path || '',
           color_image_fit: freshData.color_image_fit || product.color_image_fit || 'cover',
+          palette_name: freshData.palette_name || product.palette_name || initialData.palette_name || '',
+          palette_case_style: normalizePaletteCaseStyle(freshData.palette_case_style || product.palette_case_style || initialData.palette_case_style),
+          palette_lid_text_size: String(freshData.palette_lid_text_size || product.palette_lid_text_size || initialData.palette_lid_text_size || '22'),
+          palette_lid_text_font: normalizePaletteLidFontValue(freshData.palette_lid_text_font || product.palette_lid_text_font || initialData.palette_lid_text_font || DEFAULT_PALETTE_LID_FONT_VALUE),
+          palette_lid_text_color: freshData.palette_lid_text_color || product.palette_lid_text_color || initialData.palette_lid_text_color || '#8f9197',
+          palette_lid_trim_enabled: freshData.palette_lid_trim_enabled !== undefined
+            ? !!freshData.palette_lid_trim_enabled
+            : (product.palette_lid_trim_enabled !== undefined ? !!product.palette_lid_trim_enabled : initialData.palette_lid_trim_enabled),
+          palette_lid_trim_color: freshData.palette_lid_trim_color || product.palette_lid_trim_color || initialData.palette_lid_trim_color || '#d28a6c',
+          palette_lid_trim_width: freshData.palette_lid_trim_width !== undefined
+            ? Number(freshData.palette_lid_trim_width)
+            : (product.palette_lid_trim_width !== undefined ? Number(product.palette_lid_trim_width) : initialData.palette_lid_trim_width),
+          palette_colors_gap: freshData.palette_colors_gap !== undefined
+            ? Number(freshData.palette_colors_gap)
+            : (product.palette_colors_gap !== undefined ? Number(product.palette_colors_gap) : initialData.palette_colors_gap),
+          palette_padding: freshData.palette_padding !== undefined
+            ? Number(freshData.palette_padding)
+            : (product.palette_padding !== undefined ? Number(product.palette_padding) : initialData.palette_padding),
           palette_preview_rows: freshData.palette_preview_rows || product.palette_preview_rows || 2,
           palette_preview_columns: freshData.palette_preview_columns || product.palette_preview_columns || 5,
           copy_image_path: freshData.copyImage || freshData.copy_image_path || product.copyImage || product.copy_image_path || '',
@@ -2048,6 +2193,16 @@ const colorWithAlpha = (hexColor, alpha) => {
         color_display_shape: formData.color_display_shape || 'round',
         color_display_svg_path: formData.color_display_svg_path?.trim() || '',
         color_image_fit: formData.color_image_fit || 'cover',
+        palette_name: String(formData.palette_name || '').trim(),
+        palette_case_style: normalizePaletteCaseStyle(formData.palette_case_style),
+        palette_lid_text_size: String(formData.palette_lid_text_size || '22').trim(),
+        palette_lid_text_font: normalizePaletteLidFontValue(formData.palette_lid_text_font),
+        palette_lid_text_color: String(formData.palette_lid_text_color || '#8f9197').trim(),
+        palette_lid_trim_enabled: !!formData.palette_lid_trim_enabled,
+        palette_lid_trim_color: String(formData.palette_lid_trim_color || '#d28a6c').trim(),
+        palette_lid_trim_width: Math.max(1, Math.min(12, Number(formData.palette_lid_trim_width) || 4)),
+        palette_colors_gap: Math.max(0, Math.min(100, Number(formData.palette_colors_gap) || 20)),
+        palette_padding: Math.max(0, Math.min(100, Number(formData.palette_padding) || 24)),
         palette_preview_rows: palettePreviewRows,
         palette_preview_columns: palettePreviewColumns,
         card_color_swatch_size: clampCardColorSwatchSize(formData.card_color_swatch_size),
@@ -2086,7 +2241,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
           weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
+          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_name: '', palette_case_style: 'classic', palette_lid_text_size: '22', palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE, palette_lid_text_color: '#8f9197', palette_lid_trim_enabled: false, palette_lid_trim_color: '#d28a6c', palette_lid_trim_width: 4, palette_colors_gap: 20, palette_padding: 24, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
         };
         setFormData(emptyData);
         await refreshAllProducts();
@@ -2618,6 +2773,25 @@ const colorWithAlpha = (hexColor, alpha) => {
     });
   };
 
+  const movePaletteColor = (index, direction) => {
+    setFormData((prev) => {
+      const newColors = [...(prev.palette_colors || [])];
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+
+      if (
+        index < 0
+        || index >= newColors.length
+        || targetIndex < 0
+        || targetIndex >= newColors.length
+      ) {
+        return prev;
+      }
+
+      [newColors[index], newColors[targetIndex]] = [newColors[targetIndex], newColors[index]];
+      return { ...prev, palette_colors: newColors };
+    });
+  };
+
   const updateColorField = (index, field, value) => {
     setFormData(prev => {
       const newColors = [...prev.colors];
@@ -2817,6 +2991,42 @@ const colorWithAlpha = (hexColor, alpha) => {
       }
     } catch (error) {
       toast({ title: "Erro ao enviar imagem da cor", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handlePaletteColorImageUpload = async (e, index) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const category = categories.find((cat) => cat.id === Number(formData.category_id));
+    const categorySlug = category?.slug || slugify(category?.name || 'sem-categoria');
+    const productSlug = slugify(formData.name || 'produto');
+
+    const formUpload = new FormData();
+    formUpload.append('image', file);
+    formUpload.append('category_slug', categorySlug);
+    formUpload.append('product_slug', productSlug);
+    formUpload.append('product_name', formData.name || 'produto');
+    formUpload.append('variant', 'palette-color');
+
+    setUploadingImage(true);
+    try {
+      const response = await axios.post('/api/upload/products', formUpload, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      if (response.data.success) {
+        const uploadedUrl = response.data.imageUrl;
+        updatePaletteColor(index, 'imagePath', uploadedUrl);
+        toast({ title: "Imagem da cor da paleta enviada com sucesso!" });
+      }
+    } catch (error) {
+      toast({ title: "Erro ao enviar imagem da cor da paleta", variant: "destructive" });
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -5016,6 +5226,49 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 >
                                                     <Check className="w-4 h-4 mr-2 group-hover:text-white transition-colors" /> Confirma geração
                                                 </Button>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Tamanho do texto</label>
+                                                    <select
+                                                        value={formData.palette_lid_text_size || '22'}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_size: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48, 56, 64, 72].map(size => (
+                                                            <option key={`font-size-${size}`} value={String(size)}>{size}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Fonte do texto</label>
+                                                    <select
+                                                        value={normalizePaletteLidFontValue(formData.palette_lid_text_font)}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_font: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {PALETTE_LID_FONT_OPTIONS.map((fontOption) => (
+                                                            <option key={`palette-lid-font-a-${fontOption.label}`} value={fontOption.value}>
+                                                                {fontOption.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Cor do texto</label>
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="color"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="w-8 h-8 p-0 border-0 rounded cursor-pointer bg-transparent"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="flex-1 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 uppercase"
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
                                         ) : (
                                             <Button 
@@ -5619,6 +5872,92 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                         />
                                                     </div>
                                                 ) : null}
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Tamanho do texto</label>
+                                                    <select
+                                                        value={formData.palette_lid_text_size || '22'}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_size: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48, 56, 64, 72].map(size => (
+                                                            <option key={`font-size-${size}`} value={String(size)}>{size}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Fonte do texto</label>
+                                                    <select
+                                                        value={normalizePaletteLidFontValue(formData.palette_lid_text_font)}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_font: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {PALETTE_LID_FONT_OPTIONS.map((fontOption) => (
+                                                            <option key={`palette-lid-font-b-${fontOption.label}`} value={fontOption.value}>
+                                                                {fontOption.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Cor do texto</label>
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="color"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="w-8 h-8 p-0 border-0 rounded cursor-pointer bg-transparent"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="flex-1 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 uppercase"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Tamanho da fonte</label>
+                                                    <select
+                                                        value={formData.palette_lid_text_size || '22'}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_size: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48, 56, 64, 72].map(size => (
+                                                            <option key={`font-size-${size}`} value={String(size)}>{size}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Fonte do texto</label>
+                                                    <select
+                                                        value={normalizePaletteLidFontValue(formData.palette_lid_text_font)}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_font: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {PALETTE_LID_FONT_OPTIONS.map((fontOption) => (
+                                                            <option key={`palette-lid-font-c-${fontOption.label}`} value={fontOption.value}>
+                                                                {fontOption.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Cor da fonte</label>
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="color"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="w-8 h-8 p-0 border-0 rounded cursor-pointer bg-transparent"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="flex-1 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 uppercase"
+                                                        />
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
                                     ) : null}
@@ -5777,6 +6116,10 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                                 newCalibrationForTarget[slider.key] = slider.defaultValue;
                                                                             }
                                                                         });
+                                                                        if (section.id === 'lips') {
+                                                                            newCalibrationForTarget.lipGlossPlacement = globalConfig.lipGlossPlacement || 'both';
+                                                                            newCalibrationForTarget.lipGlossIntensity = globalConfig.lipGlossIntensity ?? 52;
+                                                                        }
                                                                         
                                                                         setFormData(prev => ({
                                                                             ...prev,
@@ -5831,6 +6174,87 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                     );
                                                                 })}
                                                             </div>
+                                                            {section.id === 'lips' && (() => {
+                                                                const globalConfig = settings?.virtualTryOnSettings || {};
+                                                                const currentTargetCalibration = formData.virtual_try_on_calibration?.[formData.virtual_try_on_target] || {};
+                                                                const glossPlacement = currentTargetCalibration.lipGlossPlacement || globalConfig.lipGlossPlacement || 'both';
+                                                                const glossIntensity = currentTargetCalibration.lipGlossIntensity ?? globalConfig.lipGlossIntensity ?? 52;
+
+                                                                return (
+                                                                    <div className="rounded-2xl border border-pink-100 bg-pink-50/60 p-4 space-y-4 dark:border-pink-900/40 dark:bg-pink-950/10">
+                                                                        <div>
+                                                                            <h5 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Brilho gloss dos lábios</h5>
+                                                                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                                                                Define onde o brilho especular aparece neste produto e com qual força.
+                                                                            </p>
+                                                                        </div>
+
+                                                                        <div className="space-y-2">
+                                                                            <label className="text-xs font-bold uppercase text-gray-500">Área do brilho</label>
+                                                                            <div className="flex flex-wrap gap-2">
+                                                                                {LIP_GLOSS_PLACEMENT_OPTIONS.map((option) => {
+                                                                                    const isActive = glossPlacement === option.value;
+                                                                                    return (
+                                                                                        <button
+                                                                                            key={option.value}
+                                                                                            type="button"
+                                                                                            onClick={() => {
+                                                                                                setFormData(prev => ({
+                                                                                                    ...prev,
+                                                                                                    virtual_try_on_calibration: {
+                                                                                                        ...prev.virtual_try_on_calibration,
+                                                                                                        [prev.virtual_try_on_target]: {
+                                                                                                            ...(prev.virtual_try_on_calibration?.[prev.virtual_try_on_target] || {}),
+                                                                                                            lipGlossPlacement: option.value
+                                                                                                        }
+                                                                                                    }
+                                                                                                }));
+                                                                                            }}
+                                                                                            className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                                                                                                isActive
+                                                                                                    ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+                                                                                                    : 'border-gray-200 bg-white text-gray-600 hover:border-theme-primary/40 hover:text-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300'
+                                                                                            }`}
+                                                                                        >
+                                                                                            {option.label}
+                                                                                        </button>
+                                                                                    );
+                                                                                })}
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div>
+                                                                            <label className="text-sm font-medium text-gray-600 block mb-1 dark:text-gray-300">Intensidade do brilho</label>
+                                                                            <input
+                                                                                type="range"
+                                                                                min="0"
+                                                                                max="100"
+                                                                                step="1"
+                                                                                className="w-full accent-theme-primary"
+                                                                                value={glossIntensity}
+                                                                                onChange={(e) => {
+                                                                                    const newVal = Number(e.target.value);
+                                                                                    setFormData(prev => ({
+                                                                                        ...prev,
+                                                                                        virtual_try_on_calibration: {
+                                                                                            ...prev.virtual_try_on_calibration,
+                                                                                            [prev.virtual_try_on_target]: {
+                                                                                                ...(prev.virtual_try_on_calibration?.[prev.virtual_try_on_target] || {}),
+                                                                                                lipGlossIntensity: newVal
+                                                                                            }
+                                                                                        }
+                                                                                    }));
+                                                                                }}
+                                                                            />
+                                                                            <div className="text-xs text-gray-400 mt-1 flex justify-between gap-3">
+                                                                                <span>Sem brilho</span>
+                                                                                <span>{glossIntensity}%</span>
+                                                                                <span>Mais intenso</span>
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     );
                                                 })()}
@@ -6978,11 +7402,25 @@ const colorWithAlpha = (hexColor, alpha) => {
                                     </div>
                                 </div>
 
+                                <div className="mb-6 max-w-md space-y-2">
+                                    <label className="block text-sm font-bold text-gray-700 dark:text-gray-300">Nome da Paleta</label>
+                                    <input
+                                        type="text"
+                                        className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                        placeholder="Ex: Summer Glow"
+                                        value={formData.palette_name || ''}
+                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_name: e.target.value }))}
+                                    />
+                                </div>
+
                                 {formData.palette_colors && formData.palette_colors.length > 0 && (
                                     <div className="space-y-4">
                                         {formData.palette_colors.map((color, index) => {
                                             const sectionKey = color.editorId || color.id || `palette-color-${index}`;
                                             const isExpanded = expandedPaletteSections[sectionKey] ?? false;
+                                            const paletteColorsCount = formData.palette_colors.length;
+                                            const isFirstPaletteColor = index === 0;
+                                            const isLastPaletteColor = index === paletteColorsCount - 1;
 
                                             return (
                                                 <div key={sectionKey} className="rounded-xl border border-gray-200 bg-white dark:bg-gray-900 dark:border-gray-700 overflow-hidden">
@@ -7066,12 +7504,45 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                             )}
                                                                             <div className="flex-1 space-y-2 w-full">
                                                                                 <input
+                                                                                    type="file"
+                                                                                    accept="image/*"
+                                                                                    className="hidden"
+                                                                                    id={`upload-palette-color-img-${index}`}
+                                                                                    onChange={(e) => handlePaletteColorImageUpload(e, index)}
+                                                                                    disabled={uploadingImage}
+                                                                                />
+                                                                                <input
                                                                                     type="text"
                                                                                     className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                                                                                     placeholder="URL da imagem..."
                                                                                     value={color.imagePath}
                                                                                     onChange={(e) => updatePaletteColor(index, 'imagePath', e.target.value)}
                                                                                 />
+                                                                                <div className="flex gap-2 flex-wrap">
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            if (uploadingImage) return;
+                                                                                            const input = document.getElementById(`upload-palette-color-img-${index}`);
+                                                                                            if (input) input.click();
+                                                                                        }}
+                                                                                        disabled={uploadingImage}
+                                                                                        className="text-[11px] font-bold px-3 py-1.5 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                                                        style={{ ...selectionAccentStyles.selectedSurface, ...selectionAccentStyles.accentText }}
+                                                                                    >
+                                                                                        <FileImage className="w-3.5 h-3.5" />
+                                                                                        {color.imagePath ? 'Alterar Imagem da Opção' : 'Upload de Imagem da Opção'}
+                                                                                    </button>
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => updatePaletteColor(index, 'imagePath', '')}
+                                                                                        disabled={!color.imagePath}
+                                                                                        className="text-[11px] font-bold px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 rounded transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                                                                                    >
+                                                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                                                        Excluir Imagem da Opção
+                                                                                    </button>
+                                                                                </div>
                                                                             </div>
                                                                         </div>
                                                                     </div>
@@ -7106,6 +7577,29 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                     </label>
                                                                 </div>
                                                                 <div className="flex flex-wrap items-center gap-2">
+                                                                    <span className="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                                                                        Ordem {index + 1} de {paletteColorsCount}
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => movePaletteColor(index, 'up')}
+                                                                        disabled={isFirstPaletteColor}
+                                                                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-[11px] font-bold text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300 dark:hover:bg-gray-900"
+                                                                        title="Mover opção para cima"
+                                                                    >
+                                                                        <ArrowUp className="h-3.5 w-3.5" />
+                                                                        Subir
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => movePaletteColor(index, 'down')}
+                                                                        disabled={isLastPaletteColor}
+                                                                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-[11px] font-bold text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300 dark:hover:bg-gray-900"
+                                                                        title="Mover opção para baixo"
+                                                                    >
+                                                                        <ArrowUp className="h-3.5 w-3.5 rotate-180" />
+                                                                        Descer
+                                                                    </button>
                                                                     <button type="button" onClick={() => removePaletteColor(index)} className="p-2 bg-red-50 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-colors ml-1" title="Remover opção">
                                                                         <Trash2 className="w-4 h-4" />
                                                                     </button>
@@ -7123,8 +7617,8 @@ const colorWithAlpha = (hexColor, alpha) => {
                             {/* Preview Estojo da Paleta */}
                             {formData.palette_colors && formData.palette_colors.length > 0 && (
                                 <div className="relative mt-8 p-6 bg-gray-50 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
-                                    <div className="grid grid-cols-1 xl:grid-cols-[max-content_minmax(0,1fr)] gap-8 items-start">
-                                        <div className="w-[160px] space-y-4 xl:sticky xl:top-4">
+                                    <div className="flex flex-col xl:flex-row gap-8 items-start">
+                                        <div className="w-[160px] shrink-0 space-y-4 xl:sticky xl:top-4">
                                             <div className="w-[160px] space-y-2">
                                                 <label className="inline-flex items-center gap-2 whitespace-nowrap text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
                                                     <input
@@ -7137,6 +7631,18 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 </label>
                                             </div>
                                             <div className="space-y-3 w-[160px]">
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Visual da caixa</label>
+                                                    <select
+                                                        value={paletteCaseStyle}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_case_style: normalizePaletteCaseStyle(e.target.value) }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        <option value="classic">Preto</option>
+                                                        <option value="acrylic">Acrílico</option>
+                                                        <option value="glass">Vidro</option>
+                                                    </select>
+                                                </div>
                                                 <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
                                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Linhas da paleta</label>
                                                     <select
@@ -7161,25 +7667,137 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                         ))}
                                                     </select>
                                                 </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Tamanho da fonte</label>
+                                                    <select
+                                                        value={formData.palette_lid_text_size || '22'}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_size: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 48, 56, 64, 72].map(size => (
+                                                            <option key={`font-size-${size}`} value={String(size)}>{size}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Fonte do texto</label>
+                                                    <select
+                                                        value={normalizePaletteLidFontValue(formData.palette_lid_text_font)}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_font: e.target.value }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {PALETTE_LID_FONT_OPTIONS.map((fontOption) => (
+                                                            <option key={`palette-lid-font-d-${fontOption.label}`} value={fontOption.value}>
+                                                                {fontOption.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Cor da fonte</label>
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="color"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="w-8 h-8 p-0 border-0 rounded cursor-pointer bg-transparent"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={formData.palette_lid_text_color || '#8f9197'}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_text_color: e.target.value }))}
+                                                            className="flex-1 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 uppercase"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800 space-y-3">
+                                                    <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-500 uppercase cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            className="w-4 h-4 rounded text-theme-primary focus:ring-theme-primary"
+                                                            checked={paletteLidTrimEnabled}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_trim_enabled: e.target.checked }))}
+                                                        />
+                                                        Friso da tampa
+                                                    </label>
+                                                    <div className={paletteLidTrimEnabled ? '' : 'opacity-50'}>
+                                                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-2">Cor do friso</label>
+                                                        <div className="flex gap-2">
+                                                            <input
+                                                                type="color"
+                                                                value={formData.palette_lid_trim_color || '#d28a6c'}
+                                                                onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_trim_color: e.target.value }))}
+                                                                className="w-8 h-8 p-0 border-0 rounded cursor-pointer bg-transparent"
+                                                                disabled={!paletteLidTrimEnabled}
+                                                            />
+                                                            <input
+                                                                type="text"
+                                                                value={formData.palette_lid_trim_color || '#d28a6c'}
+                                                                onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_trim_color: e.target.value }))}
+                                                                className="flex-1 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 uppercase"
+                                                                disabled={!paletteLidTrimEnabled}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                    <div className={paletteLidTrimEnabled ? '' : 'opacity-50'}>
+                                                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-2">Largura do friso</label>
+                                                        <select
+                                                            value={formData.palette_lid_trim_width !== undefined ? formData.palette_lid_trim_width : 4}
+                                                            onChange={(e) => setFormData((prev) => ({ ...prev, palette_lid_trim_width: Number(e.target.value) }))}
+                                                            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                            disabled={!paletteLidTrimEnabled}
+                                                        >
+                                                            {[1, 2, 3, 4, 5, 6, 8, 10, 12].map(width => (
+                                                                <option key={`trim-width-${width}`} value={width}>{width}px</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Espaçamento das cores</label>
+                                                    <select
+                                                        value={formData.palette_colors_gap !== undefined ? formData.palette_colors_gap : 20}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_colors_gap: Number(e.target.value) }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[0, 2, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48].map(gap => (
+                                                            <option key={`gap-${gap}`} value={gap}>{gap}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div className="w-[160px] rounded-xl border border-gray-200 bg-white p-3 dark:bg-gray-900 dark:border-gray-800">
+                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Espaçamento da borda</label>
+                                                    <select
+                                                        value={formData.palette_padding !== undefined ? formData.palette_padding : 24}
+                                                        onChange={(e) => setFormData((prev) => ({ ...prev, palette_padding: Number(e.target.value) }))}
+                                                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                                                    >
+                                                        {[0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64].map(padding => (
+                                                            <option key={`padding-${padding}`} value={padding}>{padding}px</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
                                             </div>
                                         </div>
                                         <div
-                                            className="relative flex justify-center xl:justify-center py-3 sm:py-4 xl:pt-1 xl:-translate-x-6"
+                                            className="relative flex flex-1 w-full justify-center pt-1 pb-3 sm:pb-4 xl:pt-0 overflow-x-auto"
                                             style={{ minHeight: `${paletteCasePreviewMinHeight}px` }}
                                         >
                                             <div
-                                                className="flex flex-col items-center relative w-full"
+                                                className="flex flex-col items-center relative w-full shrink-0"
                                                 style={{
-                                                    maxWidth: `${paletteCaseMaxWidth}px`,
+                                                    width: `${paletteCaseMaxWidth}px`,
+                                                    minWidth: `${paletteCaseMaxWidth}px`,
                                                     paddingTop: `${paletteCaseTopPadding}px`
                                                 }}
                                             >
                                             {/* CONTAINER 3D DO ESTOJO */}
-                                            <div className="relative w-full" style={{ perspective: '1600px', transformStyle: 'preserve-3d' }}>
+                                            <div ref={paletteCaseSceneRef} className="relative w-full" style={{ perspective: '1600px', transformStyle: 'preserve-3d' }}>
                                                 
                                                 {/* TAMPA (LID) ANIMADA */}
-                                                <div 
-                                                    className="absolute bottom-[calc(100%-8px)] left-0 right-0 z-30 cursor-pointer transition-all duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom"
+                                                <div
+                                                    ref={paletteCaseLidRef}
+                                                    className="absolute bottom-[calc(100%-1px)] left-0 right-0 z-30 cursor-pointer transition-all duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] origin-bottom"
                                                     role="button"
                                                     tabIndex={0}
                                                     aria-label={paletteLidOpen ? 'Fechar estojo' : 'Abrir estojo'}
@@ -7198,9 +7816,9 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                           Como tem uma leve inclinação natural, usamos rotateX(15deg) para dar perspectiva
                                                           Fechada: rotateX(-180deg) -> Gira para a frente, cobrindo a base.
                                                         */
-                                                        transform: paletteLidOpen 
-                                                            ? 'rotateX(15deg)' 
-                                                            : 'rotateX(-180deg) translateY(0px)',
+                                                        transform: paletteLidOpen
+                                                            ? 'rotateX(15deg)'
+                                                            : 'rotateX(-180deg) translateY(4px)',
                                                         zIndex: paletteLidOpen ? 10 : 40,
                                                         pointerEvents: 'auto',
                                                         transformStyle: 'preserve-3d'
@@ -7210,20 +7828,63 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                     <div 
                                                         className="absolute inset-0 w-full h-full rounded-t-[16px] rounded-b-[4px] border border-[#050505] p-2.5 sm:p-3 transition-colors duration-700 overflow-hidden"
                                                         style={{
-                                                            background: 'linear-gradient(to bottom, #2a2a2c, #1a1a1c)',
-                                                            boxShadow: '0 -5px 15px rgba(0,0,0,0.3), inset 0 2px 3px rgba(255,255,255,0.1)',
+                                                            ...paletteCaseTheme.lidInner,
                                                             backfaceVisibility: 'hidden', // Esconde esta face quando gira 180deg
                                                             zIndex: 2
                                                         }}
                                                     >
-                                                        <div 
-                                                            className="w-full h-full rounded-[8px] border border-[#111] relative overflow-hidden"
+                                                        {paletteLidTrimEnabled ? (
+                                                            <div
+                                                                className="absolute pointer-events-none"
+                                                                style={{
+                                                                    inset: `${Math.max(1, Math.ceil(paletteLidTrimWidth / 2))}px`,
+                                                                    borderRadius: '14px 14px 6px 6px',
+                                                                    border: `${paletteLidTrimWidth}px solid ${paletteLidTrimColor}`,
+                                                                    boxShadow: '0 0 0 1px rgba(255,255,255,0.16), inset 0 0 10px rgba(255,255,255,0.08)',
+                                                                    zIndex: 3
+                                                                }}
+                                                            />
+                                                        ) : null}
+                                                        <div
+                                                            className="w-full h-full rounded-[8px] border border-[#111] relative overflow-visible"
                                                             style={{
-                                                                backgroundColor: '#222',
-                                                                boxShadow: 'inset 0 0 20px rgba(0,0,0,0.8)'
+                                                                ...paletteCaseTheme.lidMirrorFrame
                                                             }}
                                                         >
                                                             <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-bl from-white/10 to-transparent pointer-events-none" />
+                                                            {paletteCaseStyle !== 'classic' ? (
+                                                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                                                    <span
+                                                                        className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-70 ${paletteLidTextSizeClass}`}
+                                                                        style={{
+                                                                            ...paletteCaseTheme.lidText,
+                                                                            display: 'block',
+                                                                            width: '100%',
+                                                                            textAlign: 'center',
+                                                                            fontSize: `${paletteLidResolvedTextSizeInline}px`,
+                                                                            fontFamily: paletteLidTextFontFamily,
+                                                                            lineHeight: 1,
+                                                                            letterSpacing: '0.24em',
+                                                                            marginLeft: '-0.24em',
+                                                                            color: paletteLidTextColor || (paletteCaseStyle === 'glass' ? 'rgba(246,250,255,0.58)' : 'rgba(246,250,255,0.68)'),
+                                                                            textShadow: paletteCaseStyle === 'glass'
+                                                                                ? '0 1px 0 rgba(255,255,255,0.24), 0 -1px 0 rgba(94,120,153,0.12), 0 2px 8px rgba(145,184,228,0.08)'
+                                                                                : paletteCaseTheme.lidText.textShadow,
+                                                                            filter: 'none'
+                                                                        }}
+                                                                    >
+                                                                        {Array.from(String(paletteLidLabel || '')).map((char, charIndex) => (
+                                                                            <span
+                                                                                key={`${char}-${charIndex}`}
+                                                                                className="inline-block"
+                                                                                style={{ transform: 'scaleX(-1)' }}
+                                                                            >
+                                                                                {char === ' ' ? '\u00A0' : char}
+                                                                            </span>
+                                                                        ))}
+                                                                    </span>
+                                                                </div>
+                                                            ) : null}
                                                         </div>
                                                     </div>
 
@@ -7231,8 +7892,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                     <div 
                                                         className="absolute inset-0 w-full h-full rounded-b-[16px] rounded-t-[4px] border border-[#050505] p-2.5 sm:p-3 overflow-hidden"
                                                         style={{
-                                                            background: 'linear-gradient(to top, #222, #111)',
-                                                            boxShadow: '0 20px 30px rgba(0,0,0,0.8), inset 0 -2px 3px rgba(255,255,255,0.05)',
+                                                            ...paletteCaseTheme.lidOuter,
                                                             backfaceVisibility: 'hidden',
                                                             transform: 'rotateX(180deg)', // Gira 180deg em relação à face interna
                                                             zIndex: 1
@@ -7240,46 +7900,77 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                     >
                                                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                                                             <div className="absolute bottom-0 inset-x-0 h-1/2 bg-gradient-to-t from-white/5 to-transparent" />
-                                                            <span className="text-[#a8a8a8] font-sans tracking-[0.3em] text-xl opacity-70">PALETA</span>
+                                                            {paletteLidTrimEnabled ? (
+                                                                <div
+                                                                    className="absolute"
+                                                                    style={{
+                                                                        inset: `${Math.max(1, Math.ceil(paletteLidTrimWidth / 2))}px`,
+                                                                        borderRadius: '8px',
+                                                                        border: `${paletteLidTrimWidth}px solid ${paletteLidTrimColor}`,
+                                                                        boxShadow: '0 0 0 1px rgba(255,255,255,0.12), inset 0 0 10px rgba(255,255,255,0.06)'
+                                                                    }}
+                                                                />
+                                                            ) : null}
+                                                            <span
+                                                                className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-95 ${paletteLidTextSizeClass}`}
+                                                                style={{
+                                                                    ...paletteCaseTheme.lidText,
+                                                                    display: 'block',
+                                                                    width: '100%',
+                                                                    textAlign: 'center',
+                                                                    fontSize: `${paletteLidResolvedTextSizeInline}px`,
+                                                                    fontFamily: paletteLidTextFontFamily,
+                                                                    lineHeight: 1,
+                                                                    letterSpacing: '0.24em',
+                                                                    marginRight: '-0.24em',
+                                                                    color: paletteLidTextColor || paletteCaseTheme.lidText.color
+                                                                }}
+                                                            >
+                                                                {paletteLidLabel}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                 </div>
 
                                                 {/* DOBRADIÇAS (HINGES) */}
                                                 <div className="absolute -top-[4px] left-0 right-0 flex justify-center gap-12 sm:gap-20 z-20 pointer-events-none">
-                                                    <div className="w-6 h-3 rounded-[2px] bg-gradient-to-b from-[#2a2a2c] to-[#050505] border border-[#000] shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
-                                                    <div className="w-6 h-3 rounded-[2px] bg-gradient-to-b from-[#2a2a2c] to-[#050505] border border-[#000] shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
+                                                    <div className="w-6 h-3 rounded-[2px] border" style={paletteCaseTheme.hinges} />
+                                                    <div className="w-6 h-3 rounded-[2px] border" style={paletteCaseTheme.hinges} />
                                                 </div>
 
                                                 {/* BASE DO ESTOJO */}
                                                 <div
                                                     className="w-full relative z-20 rounded-[16px] bg-[#1a1a1c] p-3 sm:p-4 border border-[#0a0a0a]"
                                                     ref={paletteCaseBaseRef}
-                                                    style={{ 
-                                                        boxShadow: '0 20px 40px -10px rgba(0,0,0,0.8), inset 0 2px 4px rgba(255,255,255,0.08)'
-                                                    }}
+                                                    style={paletteCaseTheme.base}
                                                 >
                                                     {/* Fecho Frontal */}
-                                                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-12 h-1.5 rounded-t-md bg-[#0a0a0a] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]" />
+                                                    <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-12 h-1.5 rounded-t-md" style={paletteCaseTheme.latch} />
 
                                                     {/* BANDEJA INTERNA */}
                                                     <div 
-                                                        className="w-full relative overflow-hidden rounded-[10px] p-4 sm:p-6 transition-all duration-700"
+                                                        className="w-full relative overflow-hidden rounded-[10px] transition-all duration-700"
                                                         style={{
-                                                            background: 'linear-gradient(to bottom, #2a2a2c, #1a1a1c)',
-                                                            boxShadow: 'inset 0 4px 10px rgba(0,0,0,0.45), inset 0 -2px 5px rgba(255,255,255,0.08), 0 2px 0 rgba(255,255,255,0.06)'
+                                                            ...paletteCaseTheme.tray,
+                                                            padding: `${formData.palette_padding !== undefined ? formData.palette_padding : 24}px`
                                                         }}
                                                     >
                                                         {/* Sombra projetada pela tampa quando meio fechada */}
                                                         <div 
-                                                            className="absolute inset-0 bg-black pointer-events-none transition-opacity duration-700 z-50"
-                                                            style={{ opacity: paletteLidOpen ? 0 : 0.85 }}
+                                                            className="absolute inset-0 pointer-events-none transition-opacity duration-700 z-50"
+                                                            style={{
+                                                                background: paletteCaseTheme.trayClosedShadow.background,
+                                                                opacity: paletteLidOpen ? 0 : paletteCaseTheme.trayClosedShadow.closedOpacity
+                                                            }}
                                                         />
 
                                                         {/* CAVIDADES DAS CORES */}
                                                         <div 
-                                                            className="relative z-10 grid gap-5 sm:gap-8 justify-items-center"
-                                                            style={{ gridTemplateColumns: `repeat(${effectivePaletteColumns}, minmax(0, 1fr))` }}
+                                                            className="relative z-10 grid justify-items-center justify-center"
+                                                            style={{ 
+                                                                gridTemplateColumns: `repeat(${effectivePaletteColumns}, max-content)`,
+                                                                gap: `${formData.palette_colors_gap !== undefined ? formData.palette_colors_gap : 20}px`
+                                                            }}
                                                         >
                                                             {formData.palette_colors.map((color, idx) => {
                                                                 const isRound = color.displayShape === 'round';
@@ -7295,8 +7986,8 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                             className="p-[3px] sm:p-[4px]"
                                                                             style={{
                                                                                 borderRadius: radius,
-                                                                                backgroundColor: '#111',
-                                                                                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.5)'
+                                                                                border: paletteCaseStyle === 'acrylic' ? '1px solid rgba(255,255,255,0.26)' : 'none',
+                                                                                ...paletteCaseTheme.cavityFrame
                                                                             }}
                                                                         >
                                                                             {/* Sombra / Pó */}
@@ -7308,7 +7999,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                                     backgroundSize: color.imageFit || 'cover',
                                                                                     backgroundPosition: 'center',
                                                                                     borderRadius: radius,
-                                                                                    boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.4)',
+                                                                                    ...paletteCaseTheme.cavitySurface
                                                                                 }}
                                                                                 title={color.name}
                                                                             >
@@ -7316,14 +8007,14 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                                     className="absolute inset-0 pointer-events-none"
                                                                                     style={{
                                                                                         borderRadius: radius,
-                                                                                        background: 'linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 50%, rgba(0,0,0,0.15) 100%)'
+                                                                                        ...paletteCaseTheme.cavityGloss
                                                                                     }}
                                                                                 />
                                                                             </div>
                                                                         </div>
                                                                         {/* Rótulo */}
                                                                         {formData.show_palette_color_names !== false && (
-                                                                            <span className="text-[10px] font-bold uppercase tracking-wider w-full text-center text-[#8a5c53] mt-1 group-hover:text-[#5c3a35] transition-colors">
+                                                                            <span className="mt-1 w-full text-center text-[10px] font-bold uppercase tracking-wider transition-colors group-hover:opacity-90" style={{ color: paletteCaseTheme.labelColor }}>
                                                                                 {color.name || `Cor ${idx + 1}`}
                                                                             </span>
                                                                         )}

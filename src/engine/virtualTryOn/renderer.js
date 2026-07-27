@@ -900,6 +900,208 @@ const applyFinishPass = (ctx, width, height, finishConfig) => {
   }
 };
 
+const fillGlossEllipse = (ctx, { centerX, centerY, radiusX, radiusY, alpha, blur = 0, rotation = 0, edgeSoftness = 0.72 }) => {
+  if (alpha <= 0 || radiusX <= 0 || radiusY <= 0) return;
+
+  const scaleY = radiusY / radiusX;
+
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  ctx.rotate(rotation);
+  ctx.scale(1, scaleY);
+  ctx.filter = blur > 0 ? `blur(${blur}px)` : 'none';
+
+  const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radiusX);
+  gradient.addColorStop(0, `rgba(255,255,255,${alpha})`);
+  gradient.addColorStop(0.28, `rgba(255,255,255,${alpha * 0.96})`);
+  gradient.addColorStop(edgeSoftness, `rgba(255,255,255,${alpha * 0.18})`);
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, radiusX, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+};
+
+const getDeterministicUnitValue = (seed) => {
+  const normalizedSeed = Math.sin(seed * 12.9898) * 43758.5453123;
+  return normalizedSeed - Math.floor(normalizedSeed);
+};
+
+const buildGlossSparkleDescriptors = ({
+  bounds,
+  count,
+  startSeed,
+  focusX,
+  focusY,
+  spreadX,
+  spreadY,
+  intensityRatio,
+  baseRadiusX,
+  baseRadiusY,
+  blur,
+  rotation
+}) => Array.from({ length: count }, (_, index) => {
+  const seed = startSeed + index;
+  const offsetX = (getDeterministicUnitValue(seed) - 0.5) * spreadX;
+  const offsetY = (getDeterministicUnitValue(seed + 13) - 0.5) * spreadY;
+  const sizeFactor = 0.55 + (getDeterministicUnitValue(seed + 29) * 0.95);
+  const alphaFactor = 0.42 + (getDeterministicUnitValue(seed + 43) * 0.9);
+  const sparkleRotation = rotation + ((getDeterministicUnitValue(seed + 61) - 0.5) * 0.55);
+
+  return {
+    centerX: bounds.minX + (bounds.width * focusX) + (bounds.width * offsetX),
+    centerY: bounds.minY + (bounds.height * focusY) + (bounds.height * offsetY),
+    radiusX: bounds.width * baseRadiusX * sizeFactor,
+    radiusY: bounds.height * baseRadiusY * Math.max(0.55, sizeFactor * 0.92),
+    alpha: Math.min(0.95, intensityRatio * alphaFactor),
+    blur,
+    rotation: sparkleRotation,
+    edgeSoftness: 0.58
+  };
+});
+
+const renderLipGlossHighlight = (ctx, upperLipPoints, lowerLipPoints, options = {}) => {
+  const placement = ['upper', 'lower', 'both'].includes(options.placement) ? options.placement : 'both';
+  const intensityRatio = clampValue((Number(options.intensity) || 0) / 100, 0, 1);
+
+  if (!upperLipPoints?.length || !lowerLipPoints?.length || intensityRatio <= 0) return;
+
+  const renderMode = options.renderMode || 'video';
+  const upperBounds = getBounds(upperLipPoints);
+  const lowerBounds = getBounds(lowerLipPoints);
+  const upperBlur = renderMode === 'photo' ? 0.25 : 0.95;
+  const lowerBlur = renderMode === 'photo' ? 0.35 : 1.1;
+
+  const paintGlossInPolygon = (points, descriptors) => {
+    if (!points?.length || !descriptors?.length) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    drawPolygon(ctx, points);
+    ctx.clip();
+
+    descriptors.forEach((descriptor) => fillGlossEllipse(ctx, descriptor));
+    ctx.restore();
+  };
+
+  if (placement === 'upper' || placement === 'both') {
+    paintGlossInPolygon(upperLipPoints, [
+      {
+        centerX: upperBounds.minX + (upperBounds.width * 0.56),
+        centerY: upperBounds.minY + (upperBounds.height * 0.56),
+        radiusX: upperBounds.width * 0.18,
+        radiusY: upperBounds.height * 0.1,
+        alpha: 0.1 * intensityRatio,
+        blur: upperBlur,
+        rotation: -0.12
+      },
+      {
+        centerX: upperBounds.minX + (upperBounds.width * 0.63),
+        centerY: upperBounds.minY + (upperBounds.height * 0.53),
+        radiusX: upperBounds.width * 0.045,
+        radiusY: upperBounds.height * 0.048,
+        alpha: 0.2 * intensityRatio,
+        blur: upperBlur * 0.45,
+        edgeSoftness: 0.5
+      },
+      {
+        centerX: upperBounds.minX + (upperBounds.width * 0.47),
+        centerY: upperBounds.minY + (upperBounds.height * 0.5),
+        radiusX: upperBounds.width * 0.03,
+        radiusY: upperBounds.height * 0.04,
+        alpha: 0.16 * intensityRatio,
+        blur: upperBlur * 0.3,
+        edgeSoftness: 0.48
+      }
+    ]);
+  }
+
+  if (placement === 'lower' || placement === 'both') {
+    const lowerBaseDescriptors = [
+      {
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.57),
+        centerY: lowerBounds.minY + (lowerBounds.height * 0.46),
+        radiusX: lowerBounds.width * 0.19,
+        radiusY: lowerBounds.height * 0.09,
+        alpha: 0.18 * intensityRatio,
+        blur: lowerBlur,
+        rotation: -0.08,
+        edgeSoftness: 0.68
+      },
+      {
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.61),
+        centerY: lowerBounds.minY + (lowerBounds.height * 0.49),
+        radiusX: lowerBounds.width * 0.09,
+        radiusY: lowerBounds.height * 0.05,
+        alpha: 0.22 * intensityRatio,
+        blur: lowerBlur * 0.55,
+        rotation: -0.05,
+        edgeSoftness: 0.62
+      },
+      {
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.67),
+        centerY: lowerBounds.minY + (lowerBounds.height * 0.52),
+        radiusX: lowerBounds.width * 0.045,
+        radiusY: lowerBounds.height * 0.028,
+        alpha: 0.28 * intensityRatio,
+        blur: lowerBlur * 0.2,
+        rotation: -0.08,
+        edgeSoftness: 0.42
+      }
+    ];
+
+    const sparkleDescriptors = buildGlossSparkleDescriptors({
+      bounds: lowerBounds,
+      count: 22,
+      startSeed: lowerBounds.minX + lowerBounds.minY + lowerBounds.width,
+      focusX: 0.58,
+      focusY: 0.5,
+      spreadX: 0.23,
+      spreadY: 0.16,
+      intensityRatio: 0.38 * intensityRatio,
+      baseRadiusX: 0.012,
+      baseRadiusY: 0.028,
+      blur: renderMode === 'photo' ? 0 : 0.15,
+      rotation: -0.1
+    });
+
+    const coreSparkles = buildGlossSparkleDescriptors({
+      bounds: lowerBounds,
+      count: 9,
+      startSeed: lowerBounds.maxX + lowerBounds.maxY + lowerBounds.height,
+      focusX: 0.59,
+      focusY: 0.51,
+      spreadX: 0.12,
+      spreadY: 0.08,
+      intensityRatio: 0.62 * intensityRatio,
+      baseRadiusX: 0.01,
+      baseRadiusY: 0.022,
+      blur: 0,
+      rotation: -0.06
+    }).map((descriptor) => ({
+      ...descriptor,
+      edgeSoftness: 0.36
+    }));
+
+    paintGlossInPolygon(lowerLipPoints, [
+      ...lowerBaseDescriptors,
+      ...sparkleDescriptors,
+      ...coreSparkles,
+      {
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.54),
+        centerY: lowerBounds.minY + (lowerBounds.height * 0.5),
+        radiusX: lowerBounds.width * 0.022,
+        radiusY: lowerBounds.height * 0.034,
+        alpha: 0.8 * intensityRatio,
+        blur: 0,
+        edgeSoftness: 0.28
+      }
+    ]);
+  }
+};
+
 export class LayeredMakeupRenderer {
   constructor() {
     this.baseLayer = createLayerCanvas();
@@ -932,6 +1134,8 @@ export class LayeredMakeupRenderer {
       lipsUpperBottomEdgePull = 0.05,
       lipsLowerExpansion = -0.07,
       lipsSkinMaskPull = -0.15,
+      lipGlossPlacement = 'both',
+      lipGlossIntensity = 52,
       lipLinerThickness = 1,
       lipLinerSoftness = 1,
       lipLinerRoundness = 1,
@@ -1014,6 +1218,7 @@ export class LayeredMakeupRenderer {
       color,
       intensity: effectIntensity = 100,
       opacity = 100,
+      hasTextureSource = false,
       textureImage = null,
       texturePreprocessEnabled = false,
       textureRemoveLightingEnabled = false,
@@ -1038,6 +1243,7 @@ export class LayeredMakeupRenderer {
       );
       const blur = (targetMeta.blur || 0) * (finishConfig.blurMultiplier || 1);
       const tint = hexToRgba(color, alpha);
+      const shouldUseTextureOnly = hasTextureSource === true;
       effectCtx.clearRect(0, 0, width, height);
 
       if (target === 'lips') {
@@ -1189,7 +1395,7 @@ export class LayeredMakeupRenderer {
           });
           effectCtx.drawImage(textureCanvas, 0, 0, width, height);
         }
-      } else {
+      } else if (!shouldUseTextureOnly) {
         fillSoftPolygon(effectCtx, upperLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
         fillSoftPolygon(effectCtx, expandedLowerLip, tint, Math.max(blur * 0.4, 1.0), blendMode);
       }
@@ -1210,6 +1416,12 @@ export class LayeredMakeupRenderer {
       if (shouldCutInnerMouth) {
         cutPolygon(effectCtx, fullLipsInner, Math.max(blur * 0.15, 0.5));
       }
+
+      renderLipGlossHighlight(effectCtx, upperLip, expandedLowerLip, {
+        placement: lipGlossPlacement,
+        intensity: lipGlossIntensity,
+        renderMode
+      });
     }
 
     if (target === 'lip_liner') {
@@ -1512,7 +1724,7 @@ export class LayeredMakeupRenderer {
           effectCtx.drawImage(detailCanvas, 0, 0, width, height);
           effectCtx.restore();
 
-        } else {
+        } else if (!shouldUseTextureOnly) {
           fillSplinePolygon(effectCtx, points, tint, Math.max(blur * eyeshadowEdgeSoftness, 1), blendMode);
         }
 
@@ -1527,10 +1739,10 @@ export class LayeredMakeupRenderer {
 
         const centerPoints = scalePointsAroundCenter(points, center, 0.56, 0.9);
         const normalizedCenterIntensity = Math.max(eyeshadowCenterIntensity || 1, 0.1);
-        if (normalizedCenterIntensity > 1.001) {
+        if (!shouldUseTextureOnly && normalizedCenterIntensity > 1.001) {
           const centerBoostTint = hexToRgba(color, Math.min(alpha * (normalizedCenterIntensity - 1) * 0.7, 0.72));
           fillSplinePolygon(effectCtx, centerPoints, centerBoostTint, Math.max(blur * 0.7, 1), blendMode);
-        } else if (normalizedCenterIntensity < 0.999) {
+        } else if (!shouldUseTextureOnly && normalizedCenterIntensity < 0.999) {
           softenSplinePolygon(
             effectCtx,
             centerPoints,

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
@@ -20,6 +20,7 @@ import SearchTrendsManager from './SearchTrends';
 
 import { defaultPrivacySections, defaultTermsSections } from '@/lib/legalDefaults';
 import { getDefaultSearchMatchingOptions } from '@/lib/searchText';
+import { getVirtualTryOnCatalogBackgroundConfig, getVirtualTryOnCatalogBackgroundStyle } from '@/utils/virtualTryOnCatalogBackground';
 
 const LEGAL_ICON_OPTIONS = [
   { value: 'Shield', label: 'Escudo' },
@@ -353,6 +354,12 @@ const SECTIONS = [
   { id: 'legal', label: 'Políticas e Termos', icon: FileText },
   { id: 'customers', label: 'Gerenciar Clientes', icon: Users },
   { id: 'admin_users', label: 'Gerenciar Administradores', icon: Shield },
+];
+
+const LIP_GLOSS_PLACEMENT_OPTIONS = [
+  { value: 'upper', label: 'Superior' },
+  { value: 'lower', label: 'Inferior' },
+  { value: 'both', label: 'Os dois' }
 ];
 
 const toBooleanSetting = (value, fallback = true) => {
@@ -1108,6 +1115,8 @@ const SettingsManager = () => {
     lipsUpperBottomEdgePull: 0.05,
     lipsLowerExpansion: -0.07,
     lipsSkinMaskPull: -0.15,
+    lipGlossPlacement: 'both',
+    lipGlossIntensity: 52,
     lipLinerThickness: 1,
     lipLinerSoftness: 1,
     lipLinerRoundness: 1,
@@ -1138,6 +1147,16 @@ const SettingsManager = () => {
     consentText: 'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.',
     consentReferenceImage: '',
     selectionBorderColor: '#f2c14e',
+    catalogSectionBackgroundColor: '#ececef',
+    catalogSectionBackgroundType: 'solid',
+    catalogSectionGradientColor1: '#f8ecff',
+    catalogSectionGradientColor2: '#ffd6e7',
+    catalogSectionGradientColor1X: 18,
+    catalogSectionGradientColor1Y: 18,
+    catalogSectionGradientColor2X: 84,
+    catalogSectionGradientColor2Y: 86,
+    catalogSectionLightFocusX: 24,
+    catalogSectionLightFocusY: 16,
     shadeIconSizePx: 42,
     buyEffectActionDelayMs: 1180,
     buyEffectFlightDurationMs: 1900,
@@ -3590,6 +3609,8 @@ const SettingsManager = () => {
       }
     }));
   };
+  const catalogSectionBackgroundConfig = getVirtualTryOnCatalogBackgroundConfig(formData.virtualTryOnSettings || {});
+  const catalogSectionBackgroundPreviewStyle = getVirtualTryOnCatalogBackgroundStyle(formData.virtualTryOnSettings || {});
   const moveVirtualTryOnCalibrationSection = (sectionId, direction) => {
     setFormData((prev) => {
       const currentSettings = {
@@ -3638,6 +3659,64 @@ const SettingsManager = () => {
           <span>{slider.leftLabel}</span>
           <span>{displayValue}</span>
           <span>{slider.rightLabel}</span>
+        </div>
+      </div>
+    );
+  };
+  const renderLipGlossSettings = () => {
+    const glossPlacement = formData.virtualTryOnSettings?.lipGlossPlacement || 'both';
+    const glossIntensity = formData.virtualTryOnSettings?.lipGlossIntensity ?? 52;
+
+    return (
+      <div className="rounded-2xl border border-pink-100 bg-pink-50/60 p-4 space-y-4 dark:border-pink-900/40 dark:bg-pink-950/10">
+        <div>
+          <h5 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Brilho gloss dos lábios</h5>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Adiciona o brilho especular dos lábios e permite escolher onde ele aparece.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-bold uppercase text-gray-500">Área do brilho</label>
+          <div className="flex flex-wrap gap-2">
+            {LIP_GLOSS_PLACEMENT_OPTIONS.map((option) => {
+              const isActive = glossPlacement === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => updateVirtualTryOnSetting('lipGlossPlacement', option.value)}
+                  className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                    isActive
+                      ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+                      : 'border-gray-200 bg-white text-gray-600 hover:border-theme-primary/40 hover:text-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-sm font-medium text-gray-600 block mb-1 dark:text-gray-300">
+            Intensidade do brilho
+          </label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={glossIntensity}
+            onChange={(e) => updateVirtualTryOnSetting('lipGlossIntensity', Number(e.target.value))}
+            className="w-full accent-theme-primary"
+          />
+          <div className="text-xs text-gray-400 mt-1 flex justify-between gap-3">
+            <span>Sem brilho</span>
+            <span>{glossIntensity}%</span>
+            <span>Mais intenso</span>
+          </div>
         </div>
       </div>
     );
@@ -3883,6 +3962,148 @@ const SettingsManager = () => {
                     rightLabel: 'Maior',
                     formatValue: (value) => `${value}px`
                   })}
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <h5 className="text-sm font-medium text-gray-700 dark:text-gray-300">Cor de fundo das seções</h5>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Controla o fundo das seções `Categorias` e `Produtos` no provador.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { key: 'solid', label: 'Solido' },
+                      { key: 'gradient', label: 'Degrade' }
+                    ].map((option) => {
+                      const isActive = catalogSectionBackgroundConfig.backgroundType === option.key;
+                      return (
+                        <button
+                          key={option.key}
+                          type="button"
+                          onClick={() => updateVirtualTryOnSetting('catalogSectionBackgroundType', option.key)}
+                          className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${
+                            isActive
+                              ? 'border-theme-primary bg-theme-primary/10 text-theme-primary'
+                              : 'border-gray-200 bg-white text-gray-600 hover:border-theme-primary/40 hover:text-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
+                    <div className="h-28 w-full" style={catalogSectionBackgroundPreviewStyle} />
+                    <div className="border-t border-gray-200 bg-white px-4 py-3 text-xs text-gray-500 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-400">
+                      Previa ao vivo do fundo aplicado nas secoes do provador.
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <label className="text-xs font-bold uppercase text-gray-500">Cor base</label>
+                      <div className="flex items-center gap-4">
+                        <div
+                          className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-gray-200 shadow-inner"
+                          style={{ backgroundColor: catalogSectionBackgroundConfig.solidColor }}
+                        >
+                          <input
+                            type="color"
+                            value={catalogSectionBackgroundConfig.solidColor}
+                            onChange={(e) => updateVirtualTryOnSetting('catalogSectionBackgroundColor', e.target.value)}
+                            className="h-full w-full cursor-pointer opacity-0"
+                          />
+                        </div>
+                        <div className="flex-1">
+                          <input
+                            type="text"
+                            value={formData.virtualTryOnSettings?.catalogSectionBackgroundColor || '#ececef'}
+                            onChange={(e) => updateVirtualTryOnSetting('catalogSectionBackgroundColor', e.target.value)}
+                            className="w-full max-w-[220px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {catalogSectionBackgroundConfig.backgroundType === 'gradient' && (
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold uppercase text-gray-500">Cor 2</label>
+                        <div className="flex items-center gap-4">
+                          <div
+                            className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-gray-200 shadow-inner"
+                            style={{ backgroundColor: catalogSectionBackgroundConfig.gradientColor2 }}
+                          >
+                            <input
+                              type="color"
+                              value={catalogSectionBackgroundConfig.gradientColor2}
+                              onChange={(e) => updateVirtualTryOnSetting('catalogSectionGradientColor2', e.target.value)}
+                              className="h-full w-full cursor-pointer opacity-0"
+                            />
+                          </div>
+                          <div className="flex-1">
+                            <input
+                              type="text"
+                              value={formData.virtualTryOnSettings?.catalogSectionGradientColor2 || '#ffd6e7'}
+                              onChange={(e) => updateVirtualTryOnSetting('catalogSectionGradientColor2', e.target.value)}
+                              className="w-full max-w-[220px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {catalogSectionBackgroundConfig.backgroundType === 'gradient' && (
+                    <>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold uppercase text-gray-500">Cor 1 do degrade</label>
+                          <div className="flex items-center gap-4">
+                            <div
+                              className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-gray-200 shadow-inner"
+                              style={{ backgroundColor: catalogSectionBackgroundConfig.gradientColor1 }}
+                            >
+                              <input
+                                type="color"
+                                value={catalogSectionBackgroundConfig.gradientColor1}
+                                onChange={(e) => updateVirtualTryOnSetting('catalogSectionGradientColor1', e.target.value)}
+                                className="h-full w-full cursor-pointer opacity-0"
+                              />
+                            </div>
+                            <div className="flex-1">
+                              <input
+                                type="text"
+                                value={formData.virtualTryOnSettings?.catalogSectionGradientColor1 || '#f8ecff'}
+                                onChange={(e) => updateVirtualTryOnSetting('catalogSectionGradientColor1', e.target.value)}
+                                className="w-full max-w-[220px] rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700 outline-none transition focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        {[
+                          { key: 'catalogSectionGradientColor1X', label: 'Inicio X da Cor 1', defaultValue: 18 },
+                          { key: 'catalogSectionGradientColor1Y', label: 'Inicio Y da Cor 1', defaultValue: 18 },
+                          { key: 'catalogSectionGradientColor2X', label: 'Inicio X da Cor 2', defaultValue: 84 },
+                          { key: 'catalogSectionGradientColor2Y', label: 'Inicio Y da Cor 2', defaultValue: 86 },
+                          { key: 'catalogSectionLightFocusX', label: 'Foco da Luz X', defaultValue: 24 },
+                          { key: 'catalogSectionLightFocusY', label: 'Foco da Luz Y', defaultValue: 16 }
+                        ].map((slider) => renderVirtualTryOnSlider({
+                          ...slider,
+                          min: 0,
+                          max: 100,
+                          step: 1,
+                          leftLabel: '0%',
+                          rightLabel: '100%',
+                          formatValue: (value) => `${value}%`
+                        }))}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -4168,6 +4389,7 @@ const SettingsManager = () => {
                     <div className="grid md:grid-cols-2 gap-4">
                       {section.sliders.map(renderVirtualTryOnSlider)}
                     </div>
+                    {section.id === 'lips' && renderLipGlossSettings()}
                   </div>
                 ))}
               </div>
