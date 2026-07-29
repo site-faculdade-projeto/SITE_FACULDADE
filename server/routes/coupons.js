@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
-const { verifyAdminJwt } = require('../jwt');
+const { verifyAdminJwt, verifyUserJwtSync } = require('../jwt');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -184,13 +184,25 @@ router.delete('/:id', authenticateAdmin, async (req, res) => {
 
 // VALIDATE Coupon
 router.post('/validate', async (req, res) => {
-  const { code, cartTotal, userId, cartItems } = req.body;
+  const { code, cartTotal } = req.body;
+  const authHeader = req.headers['authorization'] || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  let authenticatedUserId = null;
 
   if (!code) {
     return res.status(400).json({ success: false, message: 'Código do cupom obrigatório.' });
   }
 
   try {
+    if (token) {
+      try {
+        const decoded = verifyUserJwtSync(token);
+        authenticatedUserId = decoded?.id || null;
+      } catch (authError) {
+        return res.status(401).json({ success: false, valid: false, message: 'Token inválido.' });
+      }
+    }
+
     // 1. Find coupon
     const [coupons] = await db.query('SELECT * FROM coupons WHERE code = ?', [code.toUpperCase()]);
     
@@ -227,10 +239,10 @@ router.post('/validate', async (req, res) => {
     }
 
     // 5. Check User Usage Limit
-    if (userId && coupon.usage_per_user !== null) {
+    if (authenticatedUserId && coupon.usage_per_user !== null) {
       const [userUsages] = await db.query(
         'SELECT COUNT(*) as count FROM coupon_usages WHERE coupon_id = ? AND user_id = ?', 
-        [coupon.id, userId]
+        [coupon.id, authenticatedUserId]
       );
       if (userUsages[0].count >= coupon.usage_per_user) {
         return res.status(400).json({ success: false, valid: false, message: 'Você já atingiu o limite de uso deste cupom.' });

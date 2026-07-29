@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
@@ -196,6 +196,16 @@ const computeCouponDiscount = async (connection, couponId, subtotalAmount, userI
   return Math.max(0, Math.min(discount, Number(subtotalAmount)));
 };
 
+const hasColumn = async (connection, tableName, columnName) => {
+    const [rows] = await connection.query(
+        `SELECT COUNT(*) AS count
+         FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+        [tableName, columnName]
+    );
+    return Number(rows[0]?.count || 0) > 0;
+};
+
 let orderStockSchemaReady = false;
 let paymentStatusSchemaReady = false;
 let orderItemsColorSchemaReady = false;
@@ -211,6 +221,23 @@ const ensureOrderStockSchema = async (connection) => {
             throw error;
         }
     }
+    
+    // Ensure other order columns needed for payment
+    const requiredOrderColumns = [
+        ['subtotal_amount', 'DECIMAL(10,2) NULL'],
+        ['shipping_method', 'VARCHAR(100) NULL'],
+        ['shipping_cost', 'DECIMAL(10,2) NULL'],
+        ['discount_amount', 'DECIMAL(10,2) NULL'],
+        ['cashback_used', 'DECIMAL(10,2) NULL'],
+        ['coupon_id', 'INT NULL']
+    ];
+
+    for (const [columnName, definition] of requiredOrderColumns) {
+        if (!(await hasColumn(connection, 'orders', columnName))) {
+            await connection.query(`ALTER TABLE orders ADD COLUMN ${columnName} ${definition}`);
+        }
+    }
+
     orderStockSchemaReady = true;
 };
 
@@ -220,16 +247,6 @@ const ensurePaymentStatusSchema = async (connection) => {
         "ALTER TABLE payments MODIFY COLUMN payment_status ENUM('pending','approved','failed','refunded','cancelled','rejected','in_process') DEFAULT 'pending'"
     );
     paymentStatusSchemaReady = true;
-};
-
-const hasColumn = async (connection, tableName, columnName) => {
-    const [rows] = await connection.query(
-        `SELECT COUNT(*) AS count
-         FROM INFORMATION_SCHEMA.COLUMNS
-         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
-        [tableName, columnName]
-    );
-    return Number(rows[0]?.count || 0) > 0;
 };
 
 const ensureOrderItemsColorSchema = async (connection) => {
@@ -672,7 +689,39 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             }
         }
 
-        const shippingCost = Math.max(0, Number(shipping?.cost || 0));
+        let validatedShippingCost = 0;
+        let validatedShippingMethod = shipping?.method || 'Padrão';
+        
+        if (!shipping || !shipping.token || !shipping.option_id) {
+            await connection.rollback();
+            return res.status(400).json({ success: false, message: 'Selecione uma opção de frete válida antes de finalizar o pagamento.' });
+        }
+
+        try {
+            const jwt = require('jsonwebtoken');
+            const decoded = jwt.verify(shipping.token, process.env.JWT_SECRET || 'fallback_secret_key_123');
+            if (decoded && decoded.options) {
+                const selectedOption = decoded.options.find(o => String(o.id) === String(shipping.option_id));
+                if (selectedOption) {
+                    validatedShippingCost = Math.max(0, Number(selectedOption.price));
+                    validatedShippingMethod = selectedOption.name;
+                } else {
+                    throw new Error('Opção de frete não encontrada no token.');
+                }
+            } else {
+                throw new Error('Token de frete com formato inválido.');
+            }
+        } catch (err) {
+            console.error('Erro na validação do frete:', err);
+            await connection.rollback();
+            return res.status(400).json({ success: false, message: 'Frete inválido ou expirado. Por favor, recalcule o frete no checkout.' });
+        }
+
+        const shippingCost = validatedShippingCost;
+        if (shipping) {
+            shipping.cost = shippingCost;
+            shipping.method = validatedShippingMethod;
+        }
         const couponDiscount = await computeCouponDiscount(connection, coupon_id, serverSubtotal, normalizedUserId);
         const cashbackRequested = Math.max(0, Number(cashback_used || 0));
         const maxCashbackUsable = Math.max(0, serverSubtotal + shippingCost - couponDiscount);
@@ -855,12 +904,12 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                 `INSERT INTO orders (
                     user_id, address_id, total_amount, subtotal_amount, 
                     shipping_method, shipping_cost, discount_amount, 
-                    status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+                    status, created_at, cashback_used, coupon_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)`,
                 [
                     normalizedUserId, addressId, finalAmount, serverSubtotal,
                     shipping?.method || 'Padrão', shippingCost, couponDiscount,
-                    'pending'
+                    'pending', cashbackToUse, coupon_id || null
                 ]
             );
             orderId = orderResult.insertId;

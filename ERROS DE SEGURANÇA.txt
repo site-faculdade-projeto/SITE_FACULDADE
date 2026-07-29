@@ -1,0 +1,309 @@
+o hacker explorou falhas clássicas de segurança em aplicações SaaS, principalmente relacionadas à confiança excessiva no cliente (frontend), falta de autorização no backend e APIs inseguras. Não há exploração de vulnerabilidades avançadas (como buffer overflow ou RCE); praticamente tudo decorre de erros de arquitetura.
+
+Segue uma análise técnica de cada vulnerabilidade.
+
+Vulnerabilidade	O que aconteceu	Gravidade
+Confiança no Frontend	O servidor aceitou dados enviados pelo navegador sem validar.	🔴 Crítica
+Manipulação de parâmetros (Parameter Tampering)	Alteração do valor do pagamento (amount).	🔴 Crítica
+Broken Access Control	Usuário acessando recursos de outros usuários.	🔴 Crítica
+IDOR (Insecure Direct Object Reference)	Bastou alterar um ID para acessar dados de terceiros.	🔴 Crítica
+Falta de validação de autorização	Backend não verificava se o recurso pertencia ao usuário autenticado.	🔴 Crítica
+Role Manipulation	Alteração do campo role=user para admin.	🔴 Crítica
+Mass Assignment / Overposting	API aceitava alteração de campos sensíveis como role.	🔴 Crítica
+Exposição de rotas internas	Código React revelou rotas administrativas.	🟡 Média
+Exposição de funcionalidades administrativas	Menus e APIs administrativas acessíveis ao cliente.	🔴 Alta
+API Excessivamente Confiável	Backend aceitava qualquer JSON enviado.	🔴 Crítica
+Enumeração de usuários	Foi possível listar todos os usuários.	🟠 Alta
+Enumeração de recursos	IDs sequenciais permitiam descobrir registros.	🟠 Alta
+Informações sensíveis no Frontend	Webhooks, endpoints e estrutura do projeto expostos.	🟡 Média
+Falta de validação server-side	Toda lógica importante estava no frontend.	🔴 Crítica
+1. Confiança no Frontend
+
+O maior erro mostrado.
+
+O frontend enviava:
+
+{
+   "amount": 99.90
+}
+
+O hacker alterou para
+
+{
+   "amount": 0.01
+}
+
+O servidor simplesmente aceitou.
+
+Erro
+
+A regra de negócio estava no navegador.
+
+Correto
+
+O cliente deveria enviar apenas
+
+{
+   "plan": "premium"
+}
+
+O servidor deveria consultar o preço no banco.
+
+2. Parameter Tampering
+
+O atacante modificou parâmetros enviados na requisição.
+
+Exemplo:
+
+amount
+userId
+role
+id
+
+Isso é chamado de:
+
+Parameter Tampering
+
+É extremamente comum.
+
+3. Broken Access Control
+
+Essa é considerada pelo OWASP a vulnerabilidade nº 1 atualmente.
+
+O backend permitia acessar qualquer recurso somente alterando um ID.
+
+Exemplo
+
+GET /maps/20
+
+Virou
+
+GET /maps/19
+
+O servidor respondeu normalmente.
+
+Nunca verificou:
+
+"Esse mapa pertence ao usuário autenticado?"
+
+4. IDOR (Insecure Direct Object Reference)
+
+Essa foi explorada várias vezes.
+
+Exemplo:
+
+/api/maps/20
+
+virou
+
+/api/maps/21
+
+ou
+
+/api/maps/22
+
+e o servidor retornava os dados.
+
+Isso é um IDOR clássico.
+
+5. Enumeração de usuários
+
+Como os IDs eram previsíveis,
+
+1
+2
+3
+4
+5
+6
+...
+
+foi possível descobrir
+
+nomes
+mapas
+pesquisas
+
+de todos os usuários.
+
+6. Falta de autorização
+
+Mesmo autenticado como usuário comum,
+
+ele conseguiu acessar
+
+dashboard de outro usuário
+
+porque o backend nunca verificava
+
+if(resource.userId != loggedUser.id)
+7. Manipulação do Role
+
+O frontend recebia
+
+{
+   "role":"user"
+}
+
+O hacker interceptou
+
+e alterou para
+
+{
+   "role":"admin"
+}
+
+Resultado:
+
+Todo o painel administrativo apareceu.
+
+Isso significa que o backend confiava completamente no campo role recebido.
+
+8. Controle de acesso feito apenas no React
+
+O React escondia
+
+AdminMenu
+
+fazendo
+
+if(role=="admin")
+
+Mas o backend não fazia a mesma validação.
+
+Ou seja
+
+o React escondia apenas visualmente.
+
+9. Mass Assignment (Overposting)
+
+Depois ele encontrou um PATCH parecido com
+
+{
+   "isExempt":true
+}
+
+e mudou para
+
+{
+   "role":"admin"
+}
+
+O servidor aceitou.
+
+Isso indica Mass Assignment.
+
+Campos que jamais deveriam ser alterados pelo usuário estavam livres.
+
+10. APIs administrativas expostas
+
+Mesmo sem ser administrador,
+
+existiam endpoints como
+
+/admin/users
+/admin/webhooks
+/admin/plans
+
+Eles apenas estavam escondidos na interface.
+
+O backend deveria retornar
+
+403 Forbidden
+11. Exposição do código React
+
+Como o projeto era um SPA em React,
+
+todo o bundle JavaScript foi baixado.
+
+Nele o hacker encontrou
+
+rotas
+páginas
+hooks
+componentes
+serviços
+webhooks
+
+Isso não é exatamente uma vulnerabilidade (em SPAs é esperado que o código cliente seja acessável), mas aumenta a superfície de reconhecimento se informações sensíveis estiverem embutidas.
+
+12. Exposição de Webhooks
+
+Ele encontrou referências como
+
+webhook
+Mercado Pago
+Abacate Pay
+
+Esses endpoints ficaram visíveis.
+
+Embora o nome das rotas não seja necessariamente um problema, expor detalhes desnecessários facilita o reconhecimento do sistema.
+
+13. Enumeração de Recursos
+
+O sistema usava IDs previsíveis.
+
+Exemplo
+
+1
+2
+3
+4
+5
+
+Isso permitiu descobrir recursos apenas incrementando números.
+
+14. Backend sem validação
+
+Em praticamente todos os exemplos o backend aceitava:
+
+amount
+role
+id
+userId
+
+como verdade.
+
+Esse foi o maior problema do vídeo.
+
+15. Segurança baseada na Interface (Security by UI)
+
+Os desenvolvedores confiaram que esconder botões impediria o acesso.
+
+Exemplo:
+
+Botão Administrador
+
+estava oculto.
+
+Mas bastou enviar a requisição diretamente.
+
+A interface nunca deve ser considerada um mecanismo de segurança.
+
+16. Ausência de validação de propriedade do recurso
+
+Sempre que um recurso era acessado, o backend deveria verificar algo equivalente a:
+
+O usuário autenticado é realmente o dono deste recurso?
+
+Pela descrição do vídeo, essa verificação não existia.
+
+17. Lógica de pagamento no cliente
+
+O valor do plano estava sendo decidido pelo navegador.
+
+Toda lógica financeira deve permanecer exclusivamente no servidor.
+
+Resumo dos principais erros arquiteturais
+
+Os problemas explorados podem ser agrupados em sete categorias principais:
+
+Confiar em dados enviados pelo frontend.
+Não validar autorização no backend para cada requisição.
+Permitir alteração de campos sensíveis (role, amount, etc.).
+Utilizar IDs previsíveis sem verificar a propriedade do recurso (IDOR).
+Concentrar regras de negócio no cliente em vez do servidor.
+Expor funcionalidades administrativas apenas escondendo a interface, sem proteção efetiva no backend.
+Aceitar qualquer parâmetro enviado pelo cliente sem validação rigorosa.
+
+Essas falhas correspondem a várias categorias do OWASP Top 10, especialmente Broken Access Control, Insecure Design, Security Misconfiguration e Identification and Authentication Failures. Elas são consideradas entre as vulnerabilidades mais críticas em aplicações web porque podem permitir desde acesso indevido a dados até escalonamento completo de privilégios.

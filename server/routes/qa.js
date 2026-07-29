@@ -58,6 +58,25 @@ const maskAuthorName = (firstName, lastName) => {
   return `${first} ${last.charAt(0).toUpperCase()}.`;
 };
 
+const getAccessibleAnswer = async (connection, answerId, userId) => {
+  const [answers] = await connection.query(
+    `SELECT
+       a.id,
+       q.id AS question_id
+     FROM product_answers a
+     JOIN product_questions q ON q.id = a.question_id
+     WHERE a.id = ?
+       AND (
+         q.status = 'PUBLISHED'
+         OR (q.user_id = ? AND q.status != 'REJECTED')
+       )
+     LIMIT 1`,
+    [answerId, userId]
+  );
+
+  return answers[0] || null;
+};
+
 router.get('/product/:id', async (req, res) => {
   const productId = req.params.id;
   const authHeader = req.headers['authorization'];
@@ -159,9 +178,13 @@ router.post('/', authenticateToken, async (req, res) => {
 
 // Feedback (Joinha) nas respostas
 router.post('/answers/:id/feedback', authenticateToken, async (req, res) => {
-  const answerId = req.params.id;
+  const answerId = Number(req.params.id);
   const { vote } = req.body; // 'UP' ou 'DOWN'
   const userId = req.user.id;
+
+  if (!Number.isInteger(answerId) || answerId <= 0) {
+    return res.status(400).json({ success: false, message: 'Resposta inválida.' });
+  }
 
   if (!['UP', 'DOWN'].includes(vote)) {
     return res.status(400).json({ success: false, message: 'Voto inválido.' });
@@ -172,10 +195,10 @@ router.post('/answers/:id/feedback', authenticateToken, async (req, res) => {
     await connection.beginTransaction();
 
     // 1. Verificar se a resposta existe
-    const [answers] = await connection.query('SELECT id FROM product_answers WHERE id = ?', [answerId]);
-    if (answers.length === 0) {
+    const answer = await getAccessibleAnswer(connection, answerId, userId);
+    if (!answer) {
       await connection.rollback();
-      return res.status(404).json({ success: false, message: 'Resposta não encontrada.' });
+      return res.status(404).json({ success: false, message: 'Resposta não encontrada ou indisponível.' });
     }
 
     // 2. Criar ou atualizar o feedback
@@ -229,12 +252,22 @@ router.post('/answers/:id/feedback', authenticateToken, async (req, res) => {
 
 // Remover feedback
 router.delete('/answers/:id/feedback', authenticateToken, async (req, res) => {
-  const answerId = req.params.id;
+  const answerId = Number(req.params.id);
   const userId = req.user.id;
+
+  if (!Number.isInteger(answerId) || answerId <= 0) {
+    return res.status(400).json({ success: false, message: 'Resposta inválida.' });
+  }
 
   const connection = await db.getConnection();
   try {
     await connection.beginTransaction();
+
+    const answer = await getAccessibleAnswer(connection, answerId, userId);
+    if (!answer) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, message: 'Resposta não encontrada ou indisponível.' });
+    }
 
     // 1. Remover o feedback
     await connection.query(

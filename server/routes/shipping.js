@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const melhorEnvioService = require('../services/melhorEnvio');
+const jwt = require('jsonwebtoken');
 
 // Helper to guess state from CEP (simplified)
 const getStateFromCEP = (cep) => {
@@ -376,6 +377,13 @@ router.post('/calculate', async (req, res) => {
     // Remove duplicates by name
     options = options.filter((v,i,a)=>a.findIndex(v2=>(v2.name===v.name))===i);
 
+    // Sign the calculated options to prevent tampering in the frontend
+    const optionsToken = jwt.sign(
+        { options: options.map(o => ({ id: o.id, name: o.name, price: o.price })) },
+        process.env.JWT_SECRET || 'fallback_secret_key_123',
+        { expiresIn: '1h' }
+    );
+
     res.json({
       success: true,
       data: {
@@ -383,7 +391,8 @@ router.post('/calculate', async (req, res) => {
         totalWeight,
         totalVolume,
         userState,
-        options
+        options,
+        token: optionsToken
       }
     });
 

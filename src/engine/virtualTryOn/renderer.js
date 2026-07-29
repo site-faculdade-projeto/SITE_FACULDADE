@@ -900,7 +900,20 @@ const applyFinishPass = (ctx, width, height, finishConfig) => {
   }
 };
 
-const fillGlossEllipse = (ctx, { centerX, centerY, radiusX, radiusY, alpha, blur = 0, rotation = 0, edgeSoftness = 0.72 }) => {
+const fillGlossEllipse = (
+  ctx,
+  {
+    centerX,
+    centerY,
+    radiusX,
+    radiusY,
+    alpha,
+    blur = 0,
+    rotation = 0,
+    edgeSoftness = 0.72,
+    tint = '255,255,255'
+  }
+) => {
   if (alpha <= 0 || radiusX <= 0 || radiusY <= 0) return;
 
   const scaleY = radiusY / radiusX;
@@ -912,10 +925,10 @@ const fillGlossEllipse = (ctx, { centerX, centerY, radiusX, radiusY, alpha, blur
   ctx.filter = blur > 0 ? `blur(${blur}px)` : 'none';
 
   const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radiusX);
-  gradient.addColorStop(0, `rgba(255,255,255,${alpha})`);
-  gradient.addColorStop(0.28, `rgba(255,255,255,${alpha * 0.96})`);
-  gradient.addColorStop(edgeSoftness, `rgba(255,255,255,${alpha * 0.18})`);
-  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  gradient.addColorStop(0, `rgba(${tint},${alpha})`);
+  gradient.addColorStop(0.28, `rgba(${tint},${alpha * 0.96})`);
+  gradient.addColorStop(edgeSoftness, `rgba(${tint},${alpha * 0.18})`);
+  gradient.addColorStop(1, `rgba(${tint},0)`);
 
   ctx.fillStyle = gradient;
   ctx.beginPath();
@@ -962,6 +975,44 @@ const buildGlossSparkleDescriptors = ({
   };
 });
 
+const buildGlossClusterRows = ({
+  bounds,
+  rows,
+  focusX,
+  focusY,
+  spreadX,
+  spreadY,
+  baseRadiusX,
+  baseRadiusY,
+  intensityRatio,
+  rotation = 0,
+  fanOut = 0,
+  blur = 0,
+  tint = '255,255,255',
+  seedOffset = 0
+}) => rows.flatMap((row, rowIndex) => Array.from({ length: row.count }, (_, itemIndex) => {
+  const seed = seedOffset + (rowIndex * 100) + itemIndex;
+  const horizontalProgress = row.count === 1 ? 0.5 : itemIndex / (row.count - 1);
+  const centeredProgress = horizontalProgress - 0.5;
+  const xJitter = (getDeterministicUnitValue(seed + 7) - 0.5) * 0.03;
+  const yJitter = (getDeterministicUnitValue(seed + 19) - 0.5) * spreadY;
+  const sizeFactor = 0.5 + (getDeterministicUnitValue(seed + 31) * 1.0);
+  const alphaFactor = (row.alphaMultiplier || 1) * (0.6 + (getDeterministicUnitValue(seed + 47) * 0.6));
+  const baseRotation = rotation + (centeredProgress * fanOut);
+
+  return {
+    centerX: bounds.minX + (bounds.width * (focusX + (centeredProgress * spreadX) + xJitter)),
+    centerY: bounds.minY + (bounds.height * (focusY + (row.offsetY ?? 0) + (centeredProgress * (row.curve ?? 0)) + yJitter)),
+    radiusX: bounds.width * baseRadiusX * sizeFactor,
+    radiusY: bounds.height * baseRadiusY * Math.max(0.65, sizeFactor * 0.96),
+    alpha: Math.min(0.98, intensityRatio * alphaFactor),
+    blur,
+    rotation: baseRotation + ((getDeterministicUnitValue(seed + 59) - 0.5) * 0.15),
+    edgeSoftness: row.edgeSoftness ?? 0.3,
+    tint
+  };
+}));
+
 const renderLipGlossHighlight = (ctx, upperLipPoints, lowerLipPoints, options = {}) => {
   const placement = ['upper', 'lower', 'both'].includes(options.placement) ? options.placement : 'both';
   const intensityRatio = clampValue((Number(options.intensity) || 0) / 100, 0, 1);
@@ -971,132 +1022,156 @@ const renderLipGlossHighlight = (ctx, upperLipPoints, lowerLipPoints, options = 
   const renderMode = options.renderMode || 'video';
   const upperBounds = getBounds(upperLipPoints);
   const lowerBounds = getBounds(lowerLipPoints);
-  const upperBlur = renderMode === 'photo' ? 0.25 : 0.95;
-  const lowerBlur = renderMode === 'photo' ? 0.35 : 1.1;
+  const upperBlur = renderMode === 'photo' ? 0.18 : 0.55;
+  const lowerBlur = renderMode === 'photo' ? 0.2 : 0.65;
 
-  const paintGlossInPolygon = (points, descriptors) => {
-    if (!points?.length || !descriptors?.length) return;
+  const paintGlossPasses = (points, passes) => {
+    if (!points?.length || !passes?.length) return;
 
     ctx.save();
-    ctx.globalCompositeOperation = 'screen';
     drawPolygon(ctx, points);
     ctx.clip();
 
-    descriptors.forEach((descriptor) => fillGlossEllipse(ctx, descriptor));
+    passes.forEach((pass) => {
+      if (!pass.descriptors?.length) return;
+      ctx.save();
+      ctx.globalCompositeOperation = pass.compositeOperation || 'screen';
+      pass.descriptors.forEach((descriptor) => fillGlossEllipse(ctx, descriptor));
+      ctx.restore();
+    });
+
     ctx.restore();
   };
 
   if (placement === 'upper' || placement === 'both') {
-    paintGlossInPolygon(upperLipPoints, [
+    paintGlossPasses(upperLipPoints, [
       {
-        centerX: upperBounds.minX + (upperBounds.width * 0.56),
-        centerY: upperBounds.minY + (upperBounds.height * 0.56),
-        radiusX: upperBounds.width * 0.18,
-        radiusY: upperBounds.height * 0.1,
-        alpha: 0.1 * intensityRatio,
-        blur: upperBlur,
-        rotation: -0.12
-      },
-      {
-        centerX: upperBounds.minX + (upperBounds.width * 0.63),
-        centerY: upperBounds.minY + (upperBounds.height * 0.53),
-        radiusX: upperBounds.width * 0.045,
-        radiusY: upperBounds.height * 0.048,
-        alpha: 0.2 * intensityRatio,
-        blur: upperBlur * 0.45,
-        edgeSoftness: 0.5
-      },
-      {
-        centerX: upperBounds.minX + (upperBounds.width * 0.47),
-        centerY: upperBounds.minY + (upperBounds.height * 0.5),
-        radiusX: upperBounds.width * 0.03,
-        radiusY: upperBounds.height * 0.04,
-        alpha: 0.16 * intensityRatio,
-        blur: upperBlur * 0.3,
-        edgeSoftness: 0.48
+        compositeOperation: 'screen',
+        descriptors: [
+          {
+            centerX: upperBounds.minX + (upperBounds.width * 0.5),
+            centerY: upperBounds.minY + (upperBounds.height * 0.6),
+            radiusX: upperBounds.width * 0.15,
+            radiusY: upperBounds.height * 0.04,
+            alpha: 0.08 * intensityRatio,
+            blur: upperBlur,
+            rotation: 0,
+            edgeSoftness: 0.6,
+            tint: '255,244,246'
+          },
+          {
+            centerX: upperBounds.minX + (upperBounds.width * 0.5),
+            centerY: upperBounds.minY + (upperBounds.height * 0.58),
+            radiusX: upperBounds.width * 0.08,
+            radiusY: upperBounds.height * 0.02,
+            alpha: 0.12 * intensityRatio,
+            blur: upperBlur * 0.3,
+            rotation: 0,
+            edgeSoftness: 0.4
+          }
+        ]
       }
     ]);
   }
 
   if (placement === 'lower' || placement === 'both') {
-    const lowerBaseDescriptors = [
+    const lowerWetFilm = [
       {
-        centerX: lowerBounds.minX + (lowerBounds.width * 0.57),
-        centerY: lowerBounds.minY + (lowerBounds.height * 0.46),
-        radiusX: lowerBounds.width * 0.19,
-        radiusY: lowerBounds.height * 0.09,
-        alpha: 0.18 * intensityRatio,
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.5),
+        centerY: lowerBounds.minY + (lowerBounds.height * 0.5),
+        radiusX: lowerBounds.width * 0.22,
+        radiusY: lowerBounds.height * 0.08,
+        alpha: 0.1 * intensityRatio,
         blur: lowerBlur,
-        rotation: -0.08,
-        edgeSoftness: 0.68
+        rotation: 0,
+        edgeSoftness: 0.6,
+        tint: '255,242,245'
       },
       {
-        centerX: lowerBounds.minX + (lowerBounds.width * 0.61),
-        centerY: lowerBounds.minY + (lowerBounds.height * 0.49),
-        radiusX: lowerBounds.width * 0.09,
-        radiusY: lowerBounds.height * 0.05,
-        alpha: 0.22 * intensityRatio,
-        blur: lowerBlur * 0.55,
-        rotation: -0.05,
-        edgeSoftness: 0.62
-      },
-      {
-        centerX: lowerBounds.minX + (lowerBounds.width * 0.67),
+        centerX: lowerBounds.minX + (lowerBounds.width * 0.5),
         centerY: lowerBounds.minY + (lowerBounds.height * 0.52),
-        radiusX: lowerBounds.width * 0.045,
-        radiusY: lowerBounds.height * 0.028,
-        alpha: 0.28 * intensityRatio,
-        blur: lowerBlur * 0.2,
-        rotation: -0.08,
-        edgeSoftness: 0.42
+        radiusX: lowerBounds.width * 0.15,
+        radiusY: lowerBounds.height * 0.05,
+        alpha: 0.08 * intensityRatio,
+        blur: lowerBlur * 0.9,
+        rotation: 0,
+        edgeSoftness: 0.56,
+        tint: '255,245,247'
       }
     ];
 
-    const sparkleDescriptors = buildGlossSparkleDescriptors({
+    const lowerSoftFragments = buildGlossSparkleDescriptors({
       bounds: lowerBounds,
-      count: 22,
+      count: 24,
       startSeed: lowerBounds.minX + lowerBounds.minY + lowerBounds.width,
-      focusX: 0.58,
+      focusX: 0.5,
       focusY: 0.5,
-      spreadX: 0.23,
-      spreadY: 0.16,
-      intensityRatio: 0.38 * intensityRatio,
-      baseRadiusX: 0.012,
-      baseRadiusY: 0.028,
-      blur: renderMode === 'photo' ? 0 : 0.15,
-      rotation: -0.1
-    });
-
-    const coreSparkles = buildGlossSparkleDescriptors({
-      bounds: lowerBounds,
-      count: 9,
-      startSeed: lowerBounds.maxX + lowerBounds.maxY + lowerBounds.height,
-      focusX: 0.59,
-      focusY: 0.51,
-      spreadX: 0.12,
-      spreadY: 0.08,
-      intensityRatio: 0.62 * intensityRatio,
-      baseRadiusX: 0.01,
-      baseRadiusY: 0.022,
-      blur: 0,
-      rotation: -0.06
+      spreadX: 0.45,
+      spreadY: 0.18,
+      intensityRatio: 0.35 * intensityRatio,
+      baseRadiusX: 0.015,
+      baseRadiusY: 0.025,
+      blur: lowerBlur * 0.2,
+      rotation: 0
     }).map((descriptor) => ({
       ...descriptor,
-      edgeSoftness: 0.36
+      edgeSoftness: 0.38,
+      tint: '255,249,250'
     }));
 
-    paintGlossInPolygon(lowerLipPoints, [
-      ...lowerBaseDescriptors,
-      ...sparkleDescriptors,
-      ...coreSparkles,
+    const lowerClusterDots = buildGlossClusterRows({
+      bounds: lowerBounds,
+      rows: [
+        { count: 12, offsetY: -0.04, curve: 0.02, alphaMultiplier: 0.8, edgeSoftness: 0.25 },
+        { count: 16, offsetY: 0.0, curve: 0.01, alphaMultiplier: 1.0, edgeSoftness: 0.2 },
+        { count: 14, offsetY: 0.04, curve: 0.0, alphaMultiplier: 0.85, edgeSoftness: 0.2 }
+      ],
+      focusX: 0.5,
+      focusY: 0.5,
+      spreadX: 0.45,
+      spreadY: 0.15,
+      baseRadiusX: 0.008,
+      baseRadiusY: 0.018,
+      intensityRatio: 0.85 * intensityRatio,
+      rotation: 0,
+      fanOut: 0.25,
+      blur: 0,
+      tint: '255,255,255',
+      seedOffset: lowerBounds.maxX + lowerBounds.height
+    });
+
+    const lowerSpecularCores = buildGlossClusterRows({
+      bounds: lowerBounds,
+      rows: [
+        { count: 8, offsetY: -0.02, curve: 0.01, alphaMultiplier: 1.1, edgeSoftness: 0.15 },
+        { count: 10, offsetY: 0.02, curve: 0.0, alphaMultiplier: 1.1, edgeSoftness: 0.15 }
+      ],
+      focusX: 0.5,
+      focusY: 0.5,
+      spreadX: 0.35,
+      spreadY: 0.1,
+      baseRadiusX: 0.005,
+      baseRadiusY: 0.012,
+      intensityRatio: 1.0 * intensityRatio,
+      rotation: 0,
+      fanOut: 0.2,
+      blur: 0,
+      tint: '255,255,255',
+      seedOffset: lowerBounds.minX + lowerBounds.maxY
+    });
+
+    paintGlossPasses(lowerLipPoints, [
       {
-        centerX: lowerBounds.minX + (lowerBounds.width * 0.54),
-        centerY: lowerBounds.minY + (lowerBounds.height * 0.5),
-        radiusX: lowerBounds.width * 0.022,
-        radiusY: lowerBounds.height * 0.034,
-        alpha: 0.8 * intensityRatio,
-        blur: 0,
-        edgeSoftness: 0.28
+        compositeOperation: 'screen',
+        descriptors: lowerWetFilm
+      },
+      {
+        compositeOperation: 'lighter',
+        descriptors: [...lowerSoftFragments, ...lowerClusterDots]
+      },
+      {
+        compositeOperation: 'lighter',
+        descriptors: lowerSpecularCores
       }
     ]);
   }

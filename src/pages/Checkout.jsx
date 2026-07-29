@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -114,6 +114,7 @@ const Checkout = () => {
   const [cep, setCep] = useState('');
   const [loadingShipping, setLoadingShipping] = useState(false);
   const [shippingOptions, setShippingOptions] = useState([]);
+  const [shippingToken, setShippingToken] = useState(null);
   const [selectedShipping, setSelectedShipping] = useState(null);
   const [address, setAddress] = useState(null);
   const [addressForm, setAddressForm] = useState({
@@ -377,7 +378,9 @@ const Checkout = () => {
 
     payload.shipping = {
         cost: selectedShipping ? selectedShipping.price : 0,
-        method: selectedShipping ? selectedShipping.name : 'Unknown'
+        method: selectedShipping ? selectedShipping.name : '',
+        option_id: selectedShipping ? selectedShipping.id : null,
+        token: shippingToken
     };
 
     return new Promise((resolve, reject) => {
@@ -528,6 +531,7 @@ const Checkout = () => {
 
     setLoadingShipping(true);
     setShippingOptions([]);
+    setShippingToken(null);
     setSelectedShipping(null);
 
     try {
@@ -538,6 +542,7 @@ const Checkout = () => {
 
       if (response.data.success) {
         setShippingOptions(response.data.data.options);
+        setShippingToken(response.data.data.token);
         
         if (user?.address) {
             setAddress(user.address);

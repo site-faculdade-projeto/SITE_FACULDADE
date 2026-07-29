@@ -111,9 +111,11 @@ router.get('/product/:id', async (req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
     const { product_id, order_id, rating, title, comment, media } = req.body;
     const userId = req.user.id;
+    const normalizedProductId = Number(product_id);
+    const normalizedOrderId = Number(order_id);
 
     // 1. Basic Validation
-    if (!product_id || !order_id || !rating) {
+    if (!normalizedProductId || !normalizedOrderId || !rating) {
         return res.status(400).json({ success: false, message: 'Campos obrigatórios ausentes.' });
     }
 
@@ -136,7 +138,7 @@ router.post('/', authenticateToken, async (req, res) => {
         const [orders] = await connection.query(`
             SELECT status FROM orders 
             WHERE id = ? AND user_id = ?
-        `, [order_id, userId]);
+        `, [normalizedOrderId, userId]);
 
         if (orders.length === 0) {
             throw new Error('Pedido não encontrado ou não pertence ao usuário.');
@@ -147,11 +149,21 @@ router.post('/', authenticateToken, async (req, res) => {
             throw new Error('Você só pode avaliar produtos de pedidos entregues.');
         }
 
+        const [orderItems] = await connection.query(`
+            SELECT id FROM order_items
+            WHERE order_id = ? AND product_id = ?
+            LIMIT 1
+        `, [normalizedOrderId, normalizedProductId]);
+
+        if (orderItems.length === 0) {
+            throw new Error('Este produto não faz parte do pedido informado.');
+        }
+
         // 4. Verify if already reviewed
         const [existing] = await connection.query(`
             SELECT id FROM product_reviews 
             WHERE product_id = ? AND user_id = ? AND order_id = ?
-        `, [product_id, userId, order_id]);
+        `, [normalizedProductId, userId, normalizedOrderId]);
 
         if (existing.length > 0) {
             throw new Error('Você já avaliou este produto para este pedido.');
@@ -164,7 +176,7 @@ router.post('/', authenticateToken, async (req, res) => {
         const [result] = await connection.query(`
             INSERT INTO product_reviews (product_id, user_id, order_id, rating, title, comment, status, is_verified)
             VALUES (?, ?, ?, ?, ?, ?, 'PENDING', TRUE)
-        `, [product_id, userId, order_id, rating, safeTitle, safeComment]);
+        `, [normalizedProductId, userId, normalizedOrderId, rating, safeTitle, safeComment]);
 
         const reviewId = result.insertId;
 
