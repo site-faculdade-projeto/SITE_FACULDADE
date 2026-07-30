@@ -598,8 +598,10 @@ router.post('/process', authenticateCustomer, async (req, res) => {
             await connection.rollback();
             return res.status(400).json({ success: false, message: 'Itens inválidos.' });
         }
+        
+        // Aplica o bloqueio pessimista (FOR UPDATE) na tabela de produtos
         const [products] = await connection.query(
-            'SELECT id, price, promotional_price, stock, is_active, name FROM products WHERE id IN (?)',
+            'SELECT id, price, promotional_price, stock, is_active, name FROM products WHERE id IN (?) FOR UPDATE',
             [productIds]
         );
         const productMap = new Map(products.map(product => [Number(product.id), product]));
@@ -608,11 +610,13 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                 .map(item => Number(item.selected_color_id))
                 .filter(id => Number.isInteger(id) && id > 0)
         )];
+        
+        // Aplica o bloqueio pessimista (FOR UPDATE) nas variações de cor
         const [productColors] = requestedColorIds.length > 0
             ? await connection.query(
                 `SELECT id, product_id, name, color_hex, price, promotional_price, stock, is_active, image_path, linked_image_path, thumb_path
                  FROM product_color_options
-                 WHERE id IN (?)`,
+                 WHERE id IN (?) FOR UPDATE`,
                 [requestedColorIds]
             )
             : [[]];
@@ -699,7 +703,10 @@ router.post('/process', authenticateCustomer, async (req, res) => {
 
         try {
             const jwt = require('jsonwebtoken');
-            const decoded = jwt.verify(shipping.token, process.env.JWT_SECRET || 'fallback_secret_key_123');
+            if (!process.env.JWT_SECRET) {
+                throw new Error('JWT_SECRET não configurado no servidor.');
+            }
+            const decoded = jwt.verify(shipping.token, process.env.JWT_SECRET);
             if (decoded && decoded.options) {
                 const selectedOption = decoded.options.find(o => String(o.id) === String(shipping.option_id));
                 if (selectedOption) {

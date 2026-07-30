@@ -1,0 +1,470 @@
+Checklist de Segurança para seu E-commerce
+1. Race Condition (Condição de Corrida) ⭐⭐⭐⭐⭐
+O que ele explorou
+
+Ele enviou várias requisições simultâneas para a mesma operação.
+
+Exemplos:
+
+Curtir uma postagem
+Comprar cursos
+Solicitar reembolso
+
+Em um dos sistemas conseguiu:
+
+comprar dois cursos
+pagar apenas um
+pedir reembolso dos dois
+gerar dinheiro infinito.
+Como evitar
+
+Use:
+
+Transações no banco
+Lock pessimista/otimista
+Operações atômicas
+UNIQUE constraints
+UPDATE ... WHERE ...
+
+Para pagamentos:
+
+Nunca faça:
+
+1. verificar saldo
+2. descontar saldo
+3. concluir compra
+
+Faça tudo dentro de uma única transação.
+
+2. IDOR (Insecure Direct Object Reference) ⭐⭐⭐⭐⭐
+
+Ele tentou:
+
+apagar comentários de outros usuários
+acessar recursos de terceiros
+alterar conteúdos que não pertenciam a ele
+
+O backend estava validando corretamente.
+
+Verifique no seu site
+
+Toda rota deve validar:
+
+Esse recurso pertence ao usuário autenticado?
+
+Nunca apenas:
+
+DELETE /produto/25
+
+Sem verificar:
+
+produto.userId == usuário logado
+3. Validação apenas no Front-end ⭐⭐⭐⭐⭐
+
+O vídeo reforça:
+
+Nunca confiar no Front-end.
+
+Isso vale totalmente para React.
+
+Todo dado vindo do navegador deve ser considerado malicioso.
+
+Exemplo:
+
+Não confiar em:
+
+if(preco > 0)
+
+no React.
+
+O backend precisa validar novamente.
+
+4. Upload de Arquivos ⭐⭐⭐⭐⭐
+
+Ele tentou enviar:
+
+arquivos inválidos
+formatos diferentes
+
+O sistema fazia corretamente:
+
+validação MIME Type
+Magic Bytes
+
+Isso é excelente.
+
+No seu sistema eu faria:
+
+✔ validar extensão
+
+✔ validar MIME
+
+✔ validar Magic Bytes
+
+✔ renomear arquivo
+
+✔ armazenar fora da pasta pública
+
+✔ limitar tamanho
+
+✔ remover metadados
+
+5. URLs externas em imagens ⭐⭐⭐⭐☆
+
+Essa foi uma falha encontrada.
+
+Ao editar uma publicação era possível colocar:
+
+https://meuservidor.com/tracker.png
+
+Quando alguém visualizava:
+
+o navegador fazia uma requisição ao atacante.
+
+O atacante descobria:
+
+IP
+navegador
+localização aproximada
+horário
+No seu e-commerce
+
+Nunca aceite:
+
+https://qualquer-site.com/imagem.jpg
+
+Permita somente imagens do seu domínio.
+
+6. Query String gigante ⭐⭐⭐⭐☆
+
+Mesmo restringindo o domínio da imagem, o hacker conseguiu fazer:
+
+imagem.jpg?AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...
+
+Isso bypassava a validação.
+
+Sempre limite:
+
+tamanho da URL
+tamanho da Query String
+7. Tamanho dos Inputs ⭐⭐⭐⭐⭐
+
+Outro sistema não limitava:
+
+Título
+
+Descrição
+
+Comentário
+
+Nome
+
+Resultado:
+
+O atacante podia enviar dezenas de MB.
+
+Problemas:
+
+banco crescendo
+custo
+lentidão
+DoS
+
+No seu sistema:
+
+Defina tamanho máximo para tudo.
+
+Exemplo:
+
+Nome
+
+100 caracteres
+
+Produto
+
+150
+
+Descrição
+
+3000
+
+CEP
+
+9
+
+Telefone
+
+15
+
+CPF
+
+14
+
+Email
+
+254
+8. Lógica de Negócio ⭐⭐⭐⭐⭐
+
+Essa foi uma das principais falhas.
+
+O sistema permitia:
+
+Compra
+
+↓
+
+Afiliado recebe comissão
+
+↓
+
+Solicita saque
+
+↓
+
+Cliente pede reembolso
+
+↓
+
+Dinheiro infinito.
+
+Esse tipo de erro não é SQL Injection.
+
+É erro de regra de negócio.
+
+No seu e-commerce pense em:
+
+cupom reutilizado
+cashback duplicado
+estoque negativo
+pedido pago duas vezes
+cancelamento após envio
+duas compras simultâneas
+9. Secrets no Código ⭐⭐⭐⭐⭐
+
+O vídeo mostra que a IA colocou:
+
+JWT_SECRET
+
+API_KEY
+
+SENHAS
+
+DATABASE_URL
+
+diretamente no código.
+
+Isso é gravíssimo.
+
+No seu projeto:
+
+Nunca:
+
+const SECRET="123"
+
+Sempre:
+
+.env
+
+No servidor:
+
+Variáveis de ambiente.
+
+10. Enumeração de Usuários ⭐⭐⭐⭐☆
+
+Ele elogiou uma proteção.
+
+Ao tentar login:
+
+Errado:
+
+Email não encontrado
+
+ou
+
+Senha incorreta
+
+Correto:
+
+Usuário ou senha inválidos.
+
+Assim o atacante não descobre quais emails existem.
+
+11. Rate Limiting ⭐⭐⭐⭐⭐
+
+Outro ponto muito elogiado.
+
+Cada endpoint tinha limite próprio.
+
+Exemplo:
+
+Login
+
+5/minuto
+
+Cadastro
+
+3/minuto
+
+Recuperação senha
+
+2/minuto
+
+Pesquisa
+
+100/minuto
+12. Defesa em Profundidade ⭐⭐⭐⭐⭐
+
+Mesmo que uma camada falhe, outra protege.
+
+Exemplo:
+
+React valida
+
+↓
+
+API valida
+
+↓
+
+ORM valida
+
+↓
+
+Banco valida
+
+↓
+
+Constraint valida
+
+13. SQL Injection ⭐⭐⭐⭐⭐
+
+Foi citado no prompt de segurança.
+
+Sempre:
+
+Prepared Statements
+
+Nunca:
+
+SELECT * FROM usuarios
+WHERE email=' " + email + " '
+14. XSS ⭐⭐⭐⭐⭐
+
+Também citado explicitamente.
+
+Nunca renderizar HTML vindo do usuário.
+
+Escapar sempre.
+
+Principalmente:
+
+avaliações
+comentários
+descrição
+15. Controle de Acesso ⭐⭐⭐⭐⭐
+
+O hacker tentou acessar:
+
+recursos de outros usuários
+
+e o backend bloqueou.
+
+Sempre validar:
+
+usuário
+permissões
+ownership
+16. Operações Atômicas ⭐⭐⭐⭐⭐
+
+Muito enfatizado.
+
+Exemplos:
+
+Pagamento
+
+↓
+
+Estoque
+
+↓
+
+Saldo
+
+↓
+
+Cupom
+
+↓
+
+Cashback
+
+Tudo deve ocorrer em uma única transação.
+
+17. JWT
+
+O especialista mencionou:
+
+revogação de JWT
+regras explícitas
+nunca confiar no frontend
+
+Implemente:
+
+expiração curta
+refresh token
+blacklist quando necessário
+validação de assinatura
+rotação de chaves quando apropriado
+18. Autenticação
+
+Foi recomendado:
+
+Nunca desenvolver autenticação do zero.
+
+Use soluções maduras.
+
+19. IA atacando o próprio sistema
+
+O especialista fez algo muito interessante.
+
+Depois que a IA criou o sistema, ele pediu:
+
+"Agora tente hackear esse sistema."
+
+Ela encontrou vulnerabilidades antes do pentest.
+
+Isso é uma ótima prática para desenvolvimento assistido por IA.
+
+20. Testes Automatizados de Segurança
+
+Outro ponto muito elogiado.
+
+A IA gerava testes automaticamente para detectar regressões.
+
+Inclua testes para:
+
+autenticação
+autorização
+uploads
+XSS
+SQL Injection
+Race Condition
+regras de negócio
+limites de tamanho
+validação de entrada
+Itens que considero mais importantes para o seu e-commerce
+
+Pelo que você já descreveu sobre sua arquitetura (React 18, Node.js/Express, Axios, autenticação e recursos como upload de imagens e provador virtual), eu priorizaria esta ordem:
+
+Race Conditions em compras, pagamentos, cupons, estoque e cashback.
+IDOR em pedidos, endereços, carrinho, avaliações e dados do cliente.
+Validação completa no backend (nunca confiar apenas no React).
+Controle rigoroso de uploads (MIME, Magic Bytes, tamanho e armazenamento).
+Proteção contra XSS em comentários, avaliações e descrições.
+SQL Injection usando consultas parametrizadas e ORM corretamente.
+Rate Limiting para login, cadastro, recuperação de senha e APIs sensíveis.
+Gestão segura de secrets exclusivamente por variáveis de ambiente.
+Validação de tamanho para todos os campos e uploads.
+Revisão das regras de negócio, especialmente pagamentos, cancelamentos, reembolsos, cupons e estoque.
+
+Considerando a tecnologia que você usa, posso montar uma auditoria de segurança específica para seu stack (React + Vite + Express + Axios + MySQL + Hostinger) com cerca de 80 a 120 verificações organizadas por prioridade (Crítica, Alta, Média e Baixa), funcionando como um checklist completo antes de colocar o sistema em produção.

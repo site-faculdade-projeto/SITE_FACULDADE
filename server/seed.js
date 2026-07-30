@@ -1,4 +1,4 @@
-﻿const db = require('./database');
+const db = require('./database');
 const bcrypt = require('bcrypt');
 
 const productsData = [
@@ -332,14 +332,16 @@ async function seed() {
 
     // Admin User (Default)
     const salt = await bcrypt.genSalt(10);
-    const hash = await bcrypt.hash('admin123', salt);
+    const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin123';
+    const hash = await bcrypt.hash(adminPassword, salt);
+    const adminEmail = process.env.ADMIN_DEFAULT_EMAIL || 'admin@Bela Amori.com';
     
     await db.query(
       `INSERT IGNORE INTO admin_users (name, email, password_hash, role) 
        VALUES (?, ?, ?, ?)`,
-      ['Admin Bela Amori', 'admin@Bela Amori.com', hash, 'superadmin']
+      ['Admin Bela Amori', adminEmail, hash, 'superadmin']
     );
-    console.log('Admin user seeded.');
+    console.log(`Admin user seeded with email: ${adminEmail}`);
 
     console.log('Seed completed successfully.');
     process.exit(0);

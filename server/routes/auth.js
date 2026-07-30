@@ -138,7 +138,7 @@ const captchaTtlMs = 10 * 60 * 1000;
 const maxDelayMs = 5000;
 const admin2faCodeTtlMs = 10 * 60 * 1000;
 const admin2faMaxAttempts = 5;
-const admin2faRecipient = 'rg142silva@gmail.com';
+const admin2faRecipient = process.env.ADMIN_RECOVERY_EMAIL || '';
 let admin2faTablesReady = false;
 const getAdminTwoFactorHashSecret = () => {
   const configuredSecret = String(process.env.ADMIN_2FA_HASH_SECRET || process.env.JWT_SECRET || '').trim();
@@ -418,12 +418,17 @@ router.post('/register', registerValidation, async (req, res) => {
   try {
     // Check if user exists (Email or CPF)
     const [existingUsers] = await db.query(
-      'SELECT id FROM users WHERE email = ? OR cpf = ?', 
+      'SELECT id, email FROM users WHERE email = ? OR cpf = ?', 
       [email, cpf]
     );
 
     if (existingUsers.length > 0) {
-      return res.status(409).json({ success: false, message: 'Email ou CPF já cadastrado.' });
+      // Retorna sucesso aparente para ofuscar a enumeracao de usuarios.
+      // Em um cenario ideal, aqui se dispararia um email avisando sobre a tentativa de cadastro duplo.
+      return res.status(201).json({ 
+        success: true, 
+        message: 'Conta criada com sucesso! Verifique seu email.' 
+      });
     }
 
     // Hash Password

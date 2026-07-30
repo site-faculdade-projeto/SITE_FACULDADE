@@ -377,10 +377,14 @@ router.post('/calculate', async (req, res) => {
     // Remove duplicates by name
     options = options.filter((v,i,a)=>a.findIndex(v2=>(v2.name===v.name))===i);
 
+    if (!process.env.JWT_SECRET) {
+      throw new Error('A chave secreta JWT_SECRET nao esta configurada no servidor.');
+    }
+
     // Sign the calculated options to prevent tampering in the frontend
     const optionsToken = jwt.sign(
         { options: options.map(o => ({ id: o.id, name: o.name, price: o.price })) },
-        process.env.JWT_SECRET || 'fallback_secret_key_123',
+        process.env.JWT_SECRET,
         { expiresIn: '1h' }
     );
 

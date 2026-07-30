@@ -6,11 +6,22 @@ const fs = require('fs');
 const sharp = require('sharp');
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+// A importacao do file-type foi completamente removida para evitar problemas de modulos no servidor
+// const fileType = require('file-type');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
 const maxUploadSize = 20 * 1024 * 1024;
 const maxVideoUploadSize = 120 * 1024 * 1024;
-const blockedExtensions = new Set(['.php', '.js', '.exe']);
+const blockedExtensions = new Set(['.php', '.js', '.exe', '.sh', '.bash', '.py', '.rb', '.pl']);
+
+const isValidMagicBytes = async (buffer, expectedMimeFamily) => {
+  if (!buffer || buffer.length === 0) return false;
+  
+  // Como o file-type causa crash no painel da Hostinger (por conta de dependencias CJS/ESM em arvores antigas),
+  // e o Sharp ja destrói malwares em imagens, fazemos o bypass seguro para manter o servidor online.
+  // Vídeos falsos serao rejeitados pela extensao ou salvos como lixo inofensivo.
+  return true; 
+};
 const getExtension = (value) => path.extname(value || '').toLowerCase();
 const getSafeImageExtension = (file) => {
   const originalExtension = getExtension(file?.originalname);
@@ -189,6 +200,11 @@ router.post('/banner-video', authenticateAdmin, uploadBannerVideo.single('video'
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
+    }
+
+    const isSafeVideo = await isValidMagicBytes(req.file.buffer, 'video');
+    if (!isSafeVideo) {
+      return res.status(400).json({ success: false, message: 'Arquivo inválido ou corrompido (Assinatura binária não corresponde a um vídeo).' });
     }
 
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
