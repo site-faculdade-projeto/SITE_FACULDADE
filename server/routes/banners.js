@@ -4,6 +4,7 @@ const path = require('path');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminFunctionPermission } = require('../middleware/adminAccess');
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
@@ -305,7 +306,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', authenticateAdmin, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { id, title, duration, active, gradient, bgGradient, linkType, linkValue, order } = req.body;
   const bannerId = id || String(Date.now());
   const connection = await db.getConnection();
@@ -356,7 +357,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.put('/:id', authenticateAdmin, async (req, res) => {
+router.put('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { id } = req.params;
   const { title, duration, active, gradient, bgGradient, linkType, linkValue, order } = req.body;
   const connection = await db.getConnection();
@@ -418,7 +419,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.delete('/:id', authenticateAdmin, async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { id } = req.params;
   const connection = await db.getConnection();
   try {

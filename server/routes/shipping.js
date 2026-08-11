@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 const melhorEnvioService = require('../services/melhorEnvio');
 const jwt = require('jsonwebtoken');
 
@@ -67,7 +68,7 @@ const authenticateAdmin = (req, res, next) => {
 };
 
 // GET All Rules & Settings
-router.get('/', authenticateAdmin, async (req, res) => {
+router.get('/', authenticateAdmin, requireAdminScreenPermission('shipping_rules'), async (req, res) => {
   try {
     const [rules] = await db.query('SELECT * FROM shipping_rules');
     const [settingsRows] = await db.query('SELECT * FROM shipping_settings LIMIT 1');
@@ -126,7 +127,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
 });
 
 // POST Save Rules
-router.post('/', authenticateAdmin, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminScreenPermission('shipping_rules'), async (req, res) => {
   const { weightRules, volumeRules, regionRules, freeShipping, storePickup, shippingMethods, melhorEnvio } = req.body;
   
   const connection = await db.getConnection();

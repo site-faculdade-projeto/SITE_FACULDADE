@@ -605,14 +605,16 @@ const TryOnPaletteCase = ({
                       className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-70 ${lidTextSizeClass}`}
                       style={{
                         ...caseTheme.lidText,
-                        display: 'block',
+                        display: 'flex',
+                        justifyContent: 'center',
+                        gap: '0.24em',
                         width: '100%',
-                        textAlign: 'center',
+                        transform: 'scaleX(-1)',
                         fontSize: `${resolvedLidTextSizeInline}px`,
                         fontFamily: lidTextFontFamily,
                         lineHeight: 1,
-                        letterSpacing: '0.24em',
-                        marginLeft: '-0.24em',
+                        letterSpacing: 'normal',
+                        marginLeft: 0,
                         color: lidTextColor || (normalizedVisualStyle === 'glass' ? 'rgba(246,250,255,0.58)' : 'rgba(246,250,255,0.68)'),
                         textShadow: normalizedVisualStyle === 'glass'
                           ? '0 1px 0 rgba(255,255,255,0.24), 0 -1px 0 rgba(94,120,153,0.12), 0 2px 8px rgba(145,184,228,0.08)'
@@ -620,11 +622,11 @@ const TryOnPaletteCase = ({
                         filter: 'none'
                       }}
                     >
-                      {Array.from(String(lidLabel || '')).map((char, charIndex) => (
+                      {Array.from(String(lidLabel || '')).reverse().map((char, charIndex) => (
                         <span
                           key={`${char}-${charIndex}`}
                           className="inline-block"
-                          style={{ transform: 'scaleX(-1)' }}
+                          style={char.toUpperCase() === 'C' ? { transform: 'scaleX(-1)' } : undefined}
                         >
                           {char === ' ' ? '\u00A0' : char}
                         </span>
@@ -3313,7 +3315,7 @@ const VirtualTryOnModal = ({
                     className={`absolute inset-0 overflow-auto overscroll-none touch-pan-x touch-pan-y ${zoomLevel > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                     onWheel={(e) => {
-                      if (!(e.ctrlKey || e.metaKey)) return;
+                      if (!e.shiftKey) return;
 
                       e.preventDefault();
                       const rect = e.currentTarget.getBoundingClientRect();
@@ -3372,7 +3374,10 @@ const VirtualTryOnModal = ({
                   </div>
                   
                   <div className="absolute top-4 left-4 z-10 flex items-center gap-3 bg-black/40 backdrop-blur-md rounded-full px-4 py-2 shadow-sm border border-white/20">
-                    <span className="text-white text-[11px] font-bold uppercase tracking-wider">Zoom</span>
+                    <div className="flex flex-col items-center justify-center">
+                      <span className="text-white text-[11px] font-bold uppercase tracking-wider">Zoom</span>
+                      <span className="text-white/70 text-[9px] tracking-wide mt-[1px]">Shift+Scroll</span>
+                    </div>
                     <input
                       type="range"
                       min="1"

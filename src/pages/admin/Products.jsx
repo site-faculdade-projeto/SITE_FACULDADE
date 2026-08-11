@@ -7858,14 +7858,16 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                         className={`max-w-full whitespace-nowrap px-5 font-semibold uppercase opacity-70 ${paletteLidTextSizeClass}`}
                                                                         style={{
                                                                             ...paletteCaseTheme.lidText,
-                                                                            display: 'block',
+                                                                            display: 'flex',
+                                                                            justifyContent: 'center',
+                                                                            gap: '0.24em',
                                                                             width: '100%',
-                                                                            textAlign: 'center',
+                                                                            transform: 'scaleX(-1)',
                                                                             fontSize: `${paletteLidResolvedTextSizeInline}px`,
                                                                             fontFamily: paletteLidTextFontFamily,
                                                                             lineHeight: 1,
-                                                                            letterSpacing: '0.24em',
-                                                                            marginLeft: '-0.24em',
+                                                                            letterSpacing: 'normal',
+                                                                            marginLeft: 0,
                                                                             color: paletteLidTextColor || (paletteCaseStyle === 'glass' ? 'rgba(246,250,255,0.58)' : 'rgba(246,250,255,0.68)'),
                                                                             textShadow: paletteCaseStyle === 'glass'
                                                                                 ? '0 1px 0 rgba(255,255,255,0.24), 0 -1px 0 rgba(94,120,153,0.12), 0 2px 8px rgba(145,184,228,0.08)'
@@ -7873,11 +7875,11 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                             filter: 'none'
                                                                         }}
                                                                     >
-                                                                        {Array.from(String(paletteLidLabel || '')).map((char, charIndex) => (
+                                                                        {Array.from(String(paletteLidLabel || '')).reverse().map((char, charIndex) => (
                                                                             <span
                                                                                 key={`${char}-${charIndex}`}
                                                                                 className="inline-block"
-                                                                                style={{ transform: 'scaleX(-1)' }}
+                                                                                style={char.toUpperCase() === 'C' ? { transform: 'scaleX(-1)' } : undefined}
                                                                             >
                                                                                 {char === ' ' ? '\u00A0' : char}
                                                                             </span>

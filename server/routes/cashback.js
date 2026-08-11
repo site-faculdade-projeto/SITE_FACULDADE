@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -65,7 +66,7 @@ router.get('/', async (req, res) => {
 });
 
 // Criar nova regra
-router.post('/', authenticateAdmin, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminScreenPermission('cashback_rules'), async (req, res) => {
   const { name, type, value, min_order_value, start_at, end_at, status } = req.body;
   
   try {
@@ -88,7 +89,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
 });
 
 // Atualizar regra
-router.put('/:id', authenticateAdmin, async (req, res) => {
+router.put('/:id', authenticateAdmin, requireAdminScreenPermission('cashback_rules'), async (req, res) => {
   const { id } = req.params;
   const { name, type, value, min_order_value, start_at, end_at, status } = req.body;
   
@@ -115,7 +116,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
 });
 
 // Excluir regra
-router.delete('/:id', authenticateAdmin, async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('cashback_rules'), async (req, res) => {
   const { id } = req.params;
   
   try {

@@ -4,9 +4,19 @@ const db = require('../database');
 const bcrypt = require('bcrypt');
 const { verifyAdminJwt } = require('../jwt');
 const {
+  requireAdminScreenPermission,
+  requireAdminFunctionPermission
+} = require('../middleware/adminAccess');
+const {
   registerAdminMutationEvent,
   registerAdminPermissionChangeEvent
 } = require('../services/adminSecurityService');
+const {
+  getAdminAccessMap,
+  resolveAdminAccess,
+  upsertAdminAccess,
+  deleteAdminAccess
+} = require('../services/adminPermissionsService');
 
 const sanitizeText = value => {
   if (value === undefined || value === null) return value;
@@ -211,7 +221,7 @@ router.use((req, res, next) => {
   return next();
 });
 
-router.get('/audit-logs', async (req, res) => {
+router.get('/audit-logs', requireAdminScreenPermission('audit_logs'), async (req, res) => {
   try {
     await ensureAuditLogsTable();
     const limit = Math.min(Number(req.query.limit) || 50, 200);
@@ -234,7 +244,7 @@ router.get('/audit-logs', async (req, res) => {
   }
 });
 
-router.delete('/audit-logs', async (req, res) => {
+router.delete('/audit-logs', requireAdminScreenPermission('audit_logs'), async (req, res) => {
   try {
     await ensureAuditLogsTable();
     const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
@@ -250,7 +260,7 @@ router.delete('/audit-logs', async (req, res) => {
   }
 });
 
-router.delete('/audit-logs/:id', async (req, res) => {
+router.delete('/audit-logs/:id', requireAdminScreenPermission('audit_logs'), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) {
     return res.status(400).json({ success: false, message: 'Id inválido.' });
@@ -265,7 +275,7 @@ router.delete('/audit-logs/:id', async (req, res) => {
   }
 });
 
-router.get('/observability/overview', async (req, res) => {
+router.get('/observability/overview', requireAdminScreenPermission('observability'), async (req, res) => {
   try {
     const [securityCountRows] = await db.query(
       `SELECT COUNT(*) AS total, SUM(CASE WHEN created_at >= NOW() - INTERVAL 24 HOUR THEN 1 ELSE 0 END) AS recent
@@ -345,7 +355,7 @@ router.get('/observability/overview', async (req, res) => {
   }
 });
 
-router.get('/analytics/funnel-summary', async (req, res) => {
+router.get('/analytics/funnel-summary', requireAdminScreenPermission('observability'), async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT
@@ -470,7 +480,7 @@ router.put('/preferences', async (req, res) => {
 // ==========================================
 
 // GET All Users (Customers)
-router.get('/users', async (req, res) => {
+router.get('/users', requireAdminFunctionPermission('manage_customers'), async (req, res) => {
   try {
     // Select all users, exclude sensitive data like password_hash
     const [users] = await db.query(
@@ -502,7 +512,7 @@ router.get('/users', async (req, res) => {
 });
 
 // GET User Details (including address)
-router.get('/users/:id/details', async (req, res) => {
+router.get('/users/:id/details', requireAdminFunctionPermission('manage_customers'), async (req, res) => {
   const { id } = req.params;
   try {
     const [users] = await db.query(
@@ -557,7 +567,7 @@ router.get('/users/:id/details', async (req, res) => {
 });
 
 // UPDATE User
-router.put('/users/:id', async (req, res) => {
+router.put('/users/:id', requireAdminFunctionPermission('manage_customers'), async (req, res) => {
   const { id } = req.params;
   const { name, surname, email, phone, gender, birthDate, cpf, address } = req.body;
   const safeName = name ? sanitizeText(name) : name;
@@ -621,7 +631,7 @@ router.put('/users/:id', async (req, res) => {
 });
 
 // DELETE User
-router.delete('/users/:id', async (req, res) => {
+router.delete('/users/:id', requireAdminFunctionPermission('manage_customers'), async (req, res) => {
   const { id } = req.params;
 
   try {
@@ -661,15 +671,36 @@ const requireSuperAdmin = (req, res, next) => {
   return next();
 };
 
-router.get('/admins', async (req, res) => {
+router.get('/admins', requireAdminFunctionPermission('manage_admin_users'), async (req, res) => {
   try {
     const [admins] = await db.query(
       `SELECT id, name, email, role, is_active, created_at 
        FROM admin_users 
        ORDER BY created_at DESC`
     );
+    const accessMap = await getAdminAccessMap(db, admins.map((admin) => admin.id));
+    const adminsWithAccess = admins.map((admin) => {
+      const resolvedAccess = resolveAdminAccess({
+        role: admin.role,
+        storedAccess: accessMap.get(admin.id)
+      });
+
+      return {
+        ...admin,
+        permissions: resolvedAccess.permissions,
+        permissionsConfigured: resolvedAccess.permissionsConfigured,
+        permissionsSource: resolvedAccess.permissionsSource
+      };
+    });
     
-    res.json({ success: true, admins });
+    res.json({
+      success: true,
+      admins: adminsWithAccess,
+      currentAdmin: {
+        id: req.adminId,
+        role: req.adminRole
+      }
+    });
   } catch (error) {
     console.error('Erro ao buscar administradores:', error);
     res.status(500).json({ success: false, message: 'Erro ao buscar administradores.' });
@@ -678,7 +709,7 @@ router.get('/admins', async (req, res) => {
 
 // CREATE Admin User
 router.post('/admins', requireSuperAdmin, async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role, permissions } = req.body;
 
   // Basic validation
   if (!name || !email || !password || !role) {
@@ -701,11 +732,17 @@ router.post('/admins', requireSuperAdmin, async (req, res) => {
        VALUES (?, ?, ?, ?)`,
       [name, email, hash, role]
     );
+    if (role === 'superadmin') {
+      await deleteAdminAccess(db, result.insertId);
+    } else {
+      await upsertAdminAccess(db, result.insertId, permissions);
+    }
 
     await logAudit('ADMIN_CREATED', {
       targetAdminId: result.insertId,
       email,
       role,
+      permissions,
       ipAddress: getIpAddress(req),
       userAgent: (req.headers['user-agent'] || '').slice(0, 255)
     }, req.adminId);
@@ -720,7 +757,7 @@ router.post('/admins', requireSuperAdmin, async (req, res) => {
 // UPDATE Admin User
 router.put('/admins/:id', requireSuperAdmin, async (req, res) => {
   const { id } = req.params;
-  const { name, email, role, password, isActive } = req.body;
+  const { name, email, role, password, isActive, permissions } = req.body;
 
   try {
     const [existing] = await db.query('SELECT id, password_hash, role, is_active FROM admin_users WHERE id = ?', [id]);
@@ -728,6 +765,10 @@ router.put('/admins/:id', requireSuperAdmin, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Administrador não encontrado.' });
     }
     const beforeAdmin = existing[0];
+    const [emailInUse] = await db.query('SELECT id FROM admin_users WHERE email = ? AND id <> ?', [email, id]);
+    if (emailInUse.length > 0) {
+      return res.status(409).json({ success: false, message: 'Email já cadastrado.' });
+    }
 
     const passwordHash = password && password.trim() !== ''
       ? await bcrypt.hash(password, await bcrypt.genSalt(10))
@@ -737,12 +778,18 @@ router.put('/admins/:id', requireSuperAdmin, async (req, res) => {
       'UPDATE admin_users SET name = ?, email = ?, role = ?, is_active = ?, password_hash = COALESCE(?, password_hash) WHERE id = ?',
       [name, email, role, isActive, passwordHash, id]
     );
+    if (role === 'superadmin') {
+      await deleteAdminAccess(db, id);
+    } else {
+      await upsertAdminAccess(db, id, permissions);
+    }
 
     await logAudit('ADMIN_UPDATED', {
       targetAdminId: id,
       email,
       role,
       isActive,
+      permissions,
       ipAddress: getIpAddress(req),
       userAgent: (req.headers['user-agent'] || '').slice(0, 255)
     }, req.adminId);
@@ -803,6 +850,7 @@ router.delete('/admins/:id', requireSuperAdmin, async (req, res) => {
     }
 
     await db.query('DELETE FROM admin_users WHERE id = ?', [id]);
+    await deleteAdminAccess(db, id);
     await logAudit('ADMIN_DELETED', {
       targetAdminId: id,
       role: target[0].role,
@@ -823,7 +871,7 @@ const { sendCampaignEmail } = require('../emailService');
 // ==========================================
 
 // GET Newsletter Subscribers
-router.get('/newsletter/subscribers', async (req, res) => {
+router.get('/newsletter/subscribers', requireAdminScreenPermission('newsletter'), async (req, res) => {
   try {
     const [subscribers] = await db.query(
       `SELECT id, first_name, last_name, email, created_at 
@@ -840,7 +888,7 @@ router.get('/newsletter/subscribers', async (req, res) => {
 });
 
 // SEND Newsletter Campaign
-router.post('/newsletter/send', async (req, res) => {
+router.post('/newsletter/send', requireAdminScreenPermission('newsletter'), async (req, res) => {
   const { subject, content } = req.body;
 
   if (!subject || !content) {
@@ -897,7 +945,7 @@ router.post('/newsletter/send', async (req, res) => {
 // ==========================================
 
 // GET All Reviews for Moderation
-router.get('/reviews', async (req, res) => {
+router.get('/reviews', requireAdminScreenPermission('reviews'), async (req, res) => {
   try {
     const [reviews] = await db.query(
       `SELECT r.*, p.name as product_name, pi.image_path as product_image, u.first_name, u.last_name, u.email
@@ -992,7 +1040,7 @@ router.patch('/reviews/:id', async (req, res) => {
 });
 
 // DELETE Review
-router.delete('/reviews/:id', async (req, res) => {
+router.delete('/reviews/:id', requireAdminScreenPermission('reviews'), async (req, res) => {
   const { id } = req.params;
   const connection = await db.getConnection();
   try {
@@ -1046,7 +1094,7 @@ router.delete('/reviews/:id', async (req, res) => {
 // ==========================================
 
 // GET All Orders
-router.get('/orders', async (req, res) => {
+router.get('/orders', requireAdminScreenPermission('orders'), async (req, res) => {
   const { include_deleted } = req.query;
   try {
     const includeDeleted = include_deleted === 'true';
@@ -1090,7 +1138,7 @@ router.get('/orders', async (req, res) => {
 });
 
 // GET Orders Count
-router.get('/orders/count', async (req, res) => {
+router.get('/orders/count', requireAdminScreenPermission('orders'), async (req, res) => {
   try {
     const [rows] = await db.query('SELECT COUNT(*) as count FROM orders WHERE deleted_at IS NULL');
     res.json({ success: true, count: rows[0].count });
@@ -1101,7 +1149,7 @@ router.get('/orders/count', async (req, res) => {
 });
 
 // GET Single Order Details (with Address Fallback)
-router.get('/orders/:id', async (req, res) => {
+router.get('/orders/:id', requireAdminScreenPermission('orders'), async (req, res) => {
   const { id } = req.params;
   try {
     // 1. Get Order basic info
@@ -1178,7 +1226,7 @@ router.get('/orders/:id', async (req, res) => {
 });
 
 // POST Archive/Soft-Delete Order
-router.post('/orders/:id/archive', async (req, res) => {
+router.post('/orders/:id/archive', requireAdminScreenPermission('orders'), async (req, res) => {
   const { id } = req.params;
   const { reason_code, reason_text, type } = req.body; // type: 'ARCHIVE' or 'DELETE'
 
@@ -1252,7 +1300,7 @@ router.post('/orders/:id/archive', async (req, res) => {
 
 
 // POST Moderate Review
-router.post('/reviews/:id/moderate', async (req, res) => {
+router.post('/reviews/:id/moderate', requireAdminScreenPermission('reviews'), async (req, res) => {
   const { id } = req.params;
   const { status, notes } = req.body; // status: 'APPROVED' or 'REJECTED'
   const safeNotes = sanitizeText(notes);
@@ -1312,7 +1360,7 @@ router.post('/reviews/:id/moderate', async (req, res) => {
   }
 });
 
-router.get('/qa/questions/count', authenticateAdmin, async (req, res) => {
+router.get('/qa/questions/count', requireAdminScreenPermission('qa'), async (req, res) => {
   try {
     const [rows] = await db.query('SELECT COUNT(*) as count FROM product_questions WHERE status = "PENDING"');
     res.json({ success: true, count: parseInt(rows[0].count, 10) });
@@ -1322,7 +1370,7 @@ router.get('/qa/questions/count', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/qa/questions', async (req, res) => {
+router.get('/qa/questions', requireAdminScreenPermission('qa'), async (req, res) => {
   const { status } = req.query;
   try {
     const statusFilter = ['PENDING', 'PUBLISHED', 'REJECTED'].includes(status) ? status : null;
@@ -1352,7 +1400,7 @@ router.get('/qa/questions', async (req, res) => {
   }
 });
 
-router.post('/qa/questions/:id/answer', authenticateAdmin, async (req, res) => {
+router.post('/qa/questions/:id/answer', requireAdminScreenPermission('qa'), async (req, res) => {
   const { id } = req.params;
   const { answer } = req.body;
   const admin_id = req.adminId;
@@ -1414,7 +1462,7 @@ router.post('/qa/questions/:id/answer', authenticateAdmin, async (req, res) => {
             }
 });
 
-router.post('/qa/questions/:id/moderate', authenticateAdmin, async (req, res) => {
+router.post('/qa/questions/:id/moderate', requireAdminScreenPermission('qa'), async (req, res) => {
   const { id } = req.params;
   const { status, notes } = req.body;
   const admin_id = req.adminId;
@@ -1458,7 +1506,7 @@ router.post('/qa/questions/:id/moderate', authenticateAdmin, async (req, res) =>
 });
 
 // DELETE Question (Hard delete)
-router.delete('/qa/questions/:id', authenticateAdmin, async (req, res) => {
+router.delete('/qa/questions/:id', requireAdminScreenPermission('qa'), async (req, res) => {
   const { id } = req.params;
   const admin_id = req.adminId;
   
@@ -1509,7 +1557,7 @@ router.delete('/qa/questions/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/contact/messages/count', authenticateAdmin, async (req, res) => {
+router.get('/contact/messages/count', requireAdminScreenPermission('contact_messages'), async (req, res) => {
   try {
     await ensureContactMessagesTable();
     const [rows] = await db.query('SELECT COUNT(*) as count FROM contact_messages WHERE status = "NEW"');
@@ -1521,7 +1569,7 @@ router.get('/contact/messages/count', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/contact/messages', authenticateAdmin, async (req, res) => {
+router.get('/contact/messages', requireAdminScreenPermission('contact_messages'), async (req, res) => {
   const { status } = req.query;
   try {
     await ensureContactMessagesTable();
@@ -1542,7 +1590,7 @@ router.get('/contact/messages', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.put('/contact/messages/:id/status', authenticateAdmin, async (req, res) => {
+router.put('/contact/messages/:id/status', requireAdminScreenPermission('contact_messages'), async (req, res) => {
   const { id } = req.params;
   const { status } = req.body;
 
@@ -1566,7 +1614,7 @@ router.put('/contact/messages/:id/status', authenticateAdmin, async (req, res) =
   }
 });
 
-router.delete('/contact/messages/:id', authenticateAdmin, async (req, res) => {
+router.delete('/contact/messages/:id', requireAdminScreenPermission('contact_messages'), async (req, res) => {
   const { id } = req.params;
   try {
     await ensureContactMessagesTable();
@@ -1582,7 +1630,7 @@ router.delete('/contact/messages/:id', authenticateAdmin, async (req, res) => {
 });
 
 // Search Trends Management
-router.get('/search-trends', authenticateAdmin, async (req, res) => {
+router.get('/search-trends', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   try {
     const [trends] = await db.query('SELECT * FROM search_trends ORDER BY count DESC, created_at DESC');
     res.json({ success: true, trends });
@@ -1592,7 +1640,7 @@ router.get('/search-trends', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/search-trends', authenticateAdmin, async (req, res) => {
+router.post('/search-trends', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { term, count, active } = req.body;
   try {
     const [result] = await db.query(
@@ -1606,7 +1654,7 @@ router.post('/search-trends', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.put('/search-trends/:id', authenticateAdmin, async (req, res) => {
+router.put('/search-trends/:id', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { id } = req.params;
   const { term, count, active } = req.body;
   try {
@@ -1621,7 +1669,7 @@ router.put('/search-trends/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.delete('/search-trends/:id', authenticateAdmin, async (req, res) => {
+router.delete('/search-trends/:id', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   const { id } = req.params;
   try {
     await db.query('DELETE FROM search_trends WHERE id = ?', [id]);

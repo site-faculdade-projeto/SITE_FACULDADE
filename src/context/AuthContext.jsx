@@ -76,6 +76,7 @@ export const AuthProvider = ({ children }) => {
     if (typeof window === 'undefined') return false;
     return sessionStorage.getItem('Bela AmoriAdmin') === 'true';
   });
+  const [adminUser, setAdminUser] = useState(null);
   
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('Bela AmoriUser');
@@ -153,10 +154,12 @@ export const AuthProvider = ({ children }) => {
       }).then(response => {
         if (response.data.success) {
           setIsAdmin(true);
+          setAdminUser(response.data.admin || null);
           sessionStorage.setItem('Bela AmoriAdmin', 'true');
         }
       }).catch(() => {
         setIsAdmin(false);
+        setAdminUser(null);
         sessionStorage.removeItem('Bela AmoriAdmin');
         sessionStorage.removeItem('Bela AmoriAdminToken');
         localStorage.removeItem('Bela AmoriAdmin');
@@ -164,11 +167,38 @@ export const AuthProvider = ({ children }) => {
       });
     } else {
       setIsAdmin(false);
+      setAdminUser(null);
       sessionStorage.removeItem('Bela AmoriAdmin');
       sessionStorage.removeItem('Bela AmoriAdminToken');
       localStorage.removeItem('Bela AmoriAdmin');
     }
   }, [adminToken]);
+
+  const refreshAdminSession = async () => {
+    const storedAdminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+    if (!storedAdminToken) {
+      setAdminUser(null);
+      setIsAdmin(false);
+      return null;
+    }
+
+    try {
+      const response = await axios.get('/api/auth/admin/verify', {
+        headers: { Authorization: `Bearer ${storedAdminToken}` }
+      });
+      if (response.data?.success) {
+        setIsAdmin(true);
+        setAdminUser(response.data.admin || null);
+        sessionStorage.setItem('Bela AmoriAdmin', 'true');
+        return response.data.admin || null;
+      }
+    } catch (_error) {
+      setIsAdmin(false);
+      setAdminUser(null);
+    }
+
+    return null;
+  };
 
   const login = async (username, password, captchaPayload = {}) => {
     try {
@@ -353,6 +383,7 @@ export const AuthProvider = ({ children }) => {
       }).catch(() => {});
     }
     setIsAdmin(false);
+    setAdminUser(null);
     sessionStorage.removeItem('Bela AmoriAdmin');
     sessionStorage.removeItem('Bela AmoriAdminToken');
     localStorage.removeItem('Bela AmoriAdmin');
@@ -375,11 +406,13 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider value={{ 
       isAdmin, 
+      adminUser,
       user,
       token,
       adminToken,
       login, 
       verifyAdminTwoFactor,
+      refreshAdminSession,
       logout,
       loginUser,
       loginWithGoogle,

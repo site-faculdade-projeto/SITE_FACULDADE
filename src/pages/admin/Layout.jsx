@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity, Tag, BellRing, BadgePercent } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 // Configuration for Admin Layout Customization
 const LAYOUT_CONFIG = {
@@ -15,29 +16,29 @@ const LAYOUT_CONFIG = {
 
 // Admin Navigation Items - Add or remove items here
 const MENU_ITEMS = [
-  { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log' },
-  { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products' },
-  { icon: Truck, label: 'Fornecedores', path: '/entrar-99x-log/suppliers' },
-  { icon: BadgePercent, label: 'Marcas', path: '/entrar-99x-log/brands' },
-  { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories' },
-  { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator' },
-  { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders' },
-  { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules' },
-  { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings' },
-  { icon: CreditCard, label: 'Pagamentos', path: '/entrar-99x-log/payments' },
-  { icon: Ticket, label: 'Cupons', path: '/entrar-99x-log/coupons' },
-  { icon: Wallet, label: 'Cashback', path: '/entrar-99x-log/cashback-rules' },
-  { icon: MessageSquare, label: 'Avaliações', path: '/entrar-99x-log/reviews' },
-  { icon: MessageSquare, label: 'Perguntas', path: '/entrar-99x-log/qa' },
-  { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages' },
-  { icon: BellRing, label: 'Avisos de Estoque', path: '/entrar-99x-log/stock-alerts' },
-  { icon: Mail, label: 'Newsletter', path: '/entrar-99x-log/newsletter' },
-  { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs' },
-  { icon: Activity, label: 'Observabilidade', path: '/entrar-99x-log/observability' },
+  { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log', permissionKey: 'dashboard' },
+  { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products', permissionKey: 'products' },
+  { icon: Truck, label: 'Fornecedores', path: '/entrar-99x-log/suppliers', permissionKey: 'suppliers' },
+  { icon: BadgePercent, label: 'Marcas', path: '/entrar-99x-log/brands', permissionKey: 'brands' },
+  { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories', permissionKey: 'categories' },
+  { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator', permissionKey: 'calculator' },
+  { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders', permissionKey: 'orders' },
+  { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules', permissionKey: 'shipping_rules' },
+  { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings', permissionKey: 'settings' },
+  { icon: CreditCard, label: 'Pagamentos', path: '/entrar-99x-log/payments', permissionKey: 'payments' },
+  { icon: Ticket, label: 'Cupons', path: '/entrar-99x-log/coupons', permissionKey: 'coupons' },
+  { icon: Wallet, label: 'Cashback', path: '/entrar-99x-log/cashback-rules', permissionKey: 'cashback_rules' },
+  { icon: MessageSquare, label: 'Avaliações', path: '/entrar-99x-log/reviews', permissionKey: 'reviews' },
+  { icon: MessageSquare, label: 'Perguntas', path: '/entrar-99x-log/qa', permissionKey: 'qa' },
+  { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages', permissionKey: 'contact_messages' },
+  { icon: BellRing, label: 'Avisos de Estoque', path: '/entrar-99x-log/stock-alerts', permissionKey: 'stock_alerts' },
+  { icon: Mail, label: 'Newsletter', path: '/entrar-99x-log/newsletter', permissionKey: 'newsletter' },
+  { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs', permissionKey: 'audit_logs' },
+  { icon: Activity, label: 'Observabilidade', path: '/entrar-99x-log/observability', permissionKey: 'observability' },
 ];
 
 const AdminLayout = () => {
-  const { logout } = useAuth();
+  const { logout, adminUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -94,6 +95,8 @@ const AdminLayout = () => {
     navigate('/entrar-99x-log/login');
   };
 
+  const visibleMenuItems = MENU_ITEMS.filter((item) => hasAdminPermission(adminUser, item.permissionKey, 'screen'));
+
   return (
     <div className="flex h-screen bg-gray-100 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
       {/* Sidebar */}
@@ -128,7 +131,7 @@ const AdminLayout = () => {
         </div>
         
         <nav className="p-4 space-y-2 flex-1 overflow-y-auto overflow-x-hidden">
-          {MENU_ITEMS.map((item) => {
+          {visibleMenuItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path || (item.path.includes('?') && (location.pathname + location.search) === item.path);
             

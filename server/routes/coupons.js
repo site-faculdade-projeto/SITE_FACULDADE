@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt, verifyUserJwtSync } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -56,7 +57,7 @@ const authenticateAdmin = (req, res, next) => {
 // ==========================================
 
 // GET All Coupons (Admin)
-router.get('/', authenticateAdmin, async (req, res) => {
+router.get('/', authenticateAdmin, requireAdminScreenPermission('coupons'), async (req, res) => {
   try {
     const [coupons] = await db.query('SELECT * FROM coupons ORDER BY created_at DESC');
     
@@ -69,7 +70,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
 });
 
 // GET Coupon by ID (Admin)
-router.get('/:id', authenticateAdmin, async (req, res) => {
+router.get('/:id', authenticateAdmin, requireAdminScreenPermission('coupons'), async (req, res) => {
   try {
     const [coupons] = await db.query('SELECT * FROM coupons WHERE id = ?', [req.params.id]);
     if (coupons.length === 0) {
@@ -83,7 +84,7 @@ router.get('/:id', authenticateAdmin, async (req, res) => {
 });
 
 // CREATE Coupon (Admin)
-router.post('/', authenticateAdmin, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminScreenPermission('coupons'), async (req, res) => {
   const { 
     code, type, value, min_order_value, max_discount, 
     start_at, end_at, usage_limit, usage_per_user, 
@@ -124,7 +125,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
 });
 
 // UPDATE Coupon (Admin)
-router.put('/:id', authenticateAdmin, async (req, res) => {
+router.put('/:id', authenticateAdmin, requireAdminScreenPermission('coupons'), async (req, res) => {
   const { id } = req.params;
   const { 
     code, type, value, min_order_value, max_discount, 
@@ -168,7 +169,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
 });
 
 // DELETE Coupon (Admin)
-router.delete('/:id', authenticateAdmin, async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('coupons'), async (req, res) => {
   try {
     await db.query('DELETE FROM coupons WHERE id = ?', [req.params.id]);
     res.json({ success: true, message: 'Cupom excluído com sucesso.' });

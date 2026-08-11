@@ -46,6 +46,7 @@ import { Toaster } from '@/components/ui/toaster';
 import GlobalStyles from '@/components/GlobalStyles';
 import CookieConsentManager from '@/components/CookieConsentManager';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
+import { hasAdminPermission } from '@/lib/adminPermissions';
 
 const RequireAuth = ({ children }) => {
   const { isAdmin } = useAuth();
@@ -53,6 +54,27 @@ const RequireAuth = ({ children }) => {
     return <Navigate to="/entrar-99x-log/login" replace />;
   }
   return children;
+};
+
+const RequireAdminPermission = ({ permissionKey, children }) => {
+  const { adminUser } = useAuth();
+
+  if (!adminUser) {
+    return null;
+  }
+
+  if (hasAdminPermission(adminUser, permissionKey, 'screen')) {
+    return children;
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 rounded-3xl border border-red-100 bg-white p-8 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Acesso não autorizado</h2>
+      <p className="text-sm text-gray-600 dark:text-gray-300">
+        Sua conta não possui autorização para acessar esta tela do painel administrativo.
+      </p>
+    </div>
+  );
 };
 
 const MaintenanceGate = ({ children }) => {
@@ -123,27 +145,27 @@ const App = () => {
                   <AdminLayout />
                 </RequireAuth>
               }>
-                <Route index element={<AdminDashboard />} />
-                <Route path="banners" element={<BannersManager />} />
-                <Route path="settings" element={<SettingsManager />} />
-                <Route path="payments" element={<PaymentSettings />} />
-                <Route path="cashback-rules" element={<CashbackRules />} />
-                <Route path="coupons" element={<CouponsManager />} />
-                <Route path="shipping-rules" element={<ShippingRules />} />
-                <Route path="products" element={<ProductsManager />} />
-                <Route path="suppliers" element={<EntityCatalogManager entity="supplier" />} />
-                <Route path="brands" element={<EntityCatalogManager entity="brand" />} />
-                <Route path="categories" element={<AdminCategories />} />
-                <Route path="orders" element={<AdminOrders />} />
-                <Route path="reviews" element={<ReviewsManager />} />
-                <Route path="qa" element={<QAManager />} />
-                <Route path="calculator" element={<SalesCalculator />} />
-                <Route path="newsletter" element={<NewsletterManager />} />
-                <Route path="stock-alerts" element={<StockAlerts />} />
-                <Route path="contact-messages" element={<ContactMessages />} />
-                <Route path="search-trends" element={<SearchTrendsManager />} />
-                <Route path="audit-logs" element={<AuditLogs />} />
-                <Route path="observability" element={<Observability />} />
+                <Route index element={<RequireAdminPermission permissionKey="dashboard"><AdminDashboard /></RequireAdminPermission>} />
+                <Route path="banners" element={<RequireAdminPermission permissionKey="settings"><BannersManager /></RequireAdminPermission>} />
+                <Route path="settings" element={<RequireAdminPermission permissionKey="settings"><SettingsManager /></RequireAdminPermission>} />
+                <Route path="payments" element={<RequireAdminPermission permissionKey="payments"><PaymentSettings /></RequireAdminPermission>} />
+                <Route path="cashback-rules" element={<RequireAdminPermission permissionKey="cashback_rules"><CashbackRules /></RequireAdminPermission>} />
+                <Route path="coupons" element={<RequireAdminPermission permissionKey="coupons"><CouponsManager /></RequireAdminPermission>} />
+                <Route path="shipping-rules" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingRules /></RequireAdminPermission>} />
+                <Route path="products" element={<RequireAdminPermission permissionKey="products"><ProductsManager /></RequireAdminPermission>} />
+                <Route path="suppliers" element={<RequireAdminPermission permissionKey="suppliers"><EntityCatalogManager entity="supplier" /></RequireAdminPermission>} />
+                <Route path="brands" element={<RequireAdminPermission permissionKey="brands"><EntityCatalogManager entity="brand" /></RequireAdminPermission>} />
+                <Route path="categories" element={<RequireAdminPermission permissionKey="categories"><AdminCategories /></RequireAdminPermission>} />
+                <Route path="orders" element={<RequireAdminPermission permissionKey="orders"><AdminOrders /></RequireAdminPermission>} />
+                <Route path="reviews" element={<RequireAdminPermission permissionKey="reviews"><ReviewsManager /></RequireAdminPermission>} />
+                <Route path="qa" element={<RequireAdminPermission permissionKey="qa"><QAManager /></RequireAdminPermission>} />
+                <Route path="calculator" element={<RequireAdminPermission permissionKey="calculator"><SalesCalculator /></RequireAdminPermission>} />
+                <Route path="newsletter" element={<RequireAdminPermission permissionKey="newsletter"><NewsletterManager /></RequireAdminPermission>} />
+                <Route path="stock-alerts" element={<RequireAdminPermission permissionKey="stock_alerts"><StockAlerts /></RequireAdminPermission>} />
+                <Route path="contact-messages" element={<RequireAdminPermission permissionKey="contact_messages"><ContactMessages /></RequireAdminPermission>} />
+                <Route path="search-trends" element={<RequireAdminPermission permissionKey="settings"><SearchTrendsManager /></RequireAdminPermission>} />
+                <Route path="audit-logs" element={<RequireAdminPermission permissionKey="audit_logs"><AuditLogs /></RequireAdminPermission>} />
+                <Route path="observability" element={<RequireAdminPermission permissionKey="observability"><Observability /></RequireAdminPermission>} />
               </Route>
 
               {/* Fallback */}

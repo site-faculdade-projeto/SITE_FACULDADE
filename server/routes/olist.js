@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwtSync } = require('../jwt');
+const { requireAdminFunctionPermission } = require('../middleware/adminAccess');
 const {
   getOlistConfig,
   getWebhookUrls,
@@ -58,7 +59,7 @@ const authenticateAdmin = async (req, res, next) => {
   }
 };
 
-router.get('/config', authenticateAdmin, async (req, res) => {
+router.get('/config', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   const config = getOlistConfig();
   const baseUrl = getBaseUrl(req);
   const webhookUrls = baseUrl ? getWebhookUrls(baseUrl) : null;
@@ -79,7 +80,7 @@ router.get('/config', authenticateAdmin, async (req, res) => {
   });
 });
 
-router.get('/overview', authenticateAdmin, async (req, res) => {
+router.get('/overview', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   const baseUrl = getBaseUrl(req);
   const webhookUrls = baseUrl ? getWebhookUrls(baseUrl) : null;
 
@@ -139,7 +140,7 @@ router.get('/overview', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/logs', authenticateAdmin, async (req, res) => {
+router.get('/logs', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const connection = await db.getConnection();
     try {
@@ -163,7 +164,7 @@ router.get('/logs', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/test-connection', authenticateAdmin, async (req, res) => {
+router.post('/test-connection', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await testOlistConnection();
     res.json({ success: true, result });
@@ -173,7 +174,7 @@ router.post('/test-connection', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/sync/products/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/products/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await pullProductsFromOlist({
       limit: req.body?.limit,
@@ -188,7 +189,7 @@ router.post('/sync/products/pull', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/sync/products/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/products/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncProductFromOlist(req.params.remoteId, {
       autoCreateProducts: req.body?.autoCreateProducts,
@@ -201,7 +202,7 @@ router.post('/sync/products/:remoteId/pull', authenticateAdmin, async (req, res)
   }
 });
 
-router.post('/sync/orders/:orderId/push', authenticateAdmin, async (req, res) => {
+router.post('/sync/orders/:orderId/push', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await pushOrderToOlist(req.params.orderId, { reason: 'manual' });
     res.json({ success: true, result });
@@ -211,7 +212,7 @@ router.post('/sync/orders/:orderId/push', authenticateAdmin, async (req, res) =>
   }
 });
 
-router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncOrderFromOlist(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });
@@ -221,7 +222,7 @@ router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, async (req,
   }
 });
 
-router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncInvoiceFromOlist(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });

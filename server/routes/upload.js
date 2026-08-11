@@ -6,6 +6,10 @@ const fs = require('fs');
 const sharp = require('sharp');
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const {
+  requireAdminScreenPermission,
+  requireAdminFunctionPermission
+} = require('../middleware/adminAccess');
 // A importacao do file-type foi completamente removida para evitar problemas de modulos no servidor
 // const fileType = require('file-type');
 
@@ -143,7 +147,7 @@ const authenticateAdmin = (req, res, next) => {
   });
 };
 
-router.post('/', authenticateAdmin, uploadBanner.single('image'), async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), uploadBanner.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
@@ -196,7 +200,7 @@ router.post('/', authenticateAdmin, uploadBanner.single('image'), async (req, re
   }
 });
 
-router.post('/banner-video', authenticateAdmin, uploadBannerVideo.single('video'), async (req, res) => {
+router.post('/banner-video', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), uploadBannerVideo.single('video'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
@@ -310,7 +314,7 @@ const uploadSvg = multer({
   }
 });
 
-router.post('/products', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
+router.post('/products', authenticateAdmin, requireAdminScreenPermission('products'), uploadProduct.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
@@ -375,7 +379,7 @@ router.post('/products', authenticateAdmin, uploadProduct.single('image'), async
   }
 });
 
-router.post('/products-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+router.post('/products-video', authenticateAdmin, requireAdminScreenPermission('products'), uploadVisualVideo.single('video'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
@@ -405,7 +409,7 @@ router.post('/products-video', authenticateAdmin, uploadVisualVideo.single('vide
   }
 });
 
-router.post('/products-shape-svg', authenticateAdmin, uploadSvg.single('image'), async (req, res) => {
+router.post('/products-shape-svg', authenticateAdmin, requireAdminScreenPermission('products'), uploadSvg.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhum arquivo SVG enviado' });
@@ -435,7 +439,7 @@ router.post('/products-shape-svg', authenticateAdmin, uploadSvg.single('image'),
   }
 });
 
-router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (req, res) => {
+router.post('/visual', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), uploadProduct.single('image'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
@@ -468,7 +472,7 @@ router.post('/visual', authenticateAdmin, uploadProduct.single('image'), async (
   }
 });
 
-router.post('/visual-video', authenticateAdmin, uploadVisualVideo.single('video'), async (req, res) => {
+router.post('/visual-video', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), uploadVisualVideo.single('video'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
@@ -496,7 +500,7 @@ router.post('/visual-video', authenticateAdmin, uploadVisualVideo.single('video'
   }
 });
 
-router.delete('/visual', authenticateAdmin, async (req, res) => {
+router.delete('/visual', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   try {
     const urlPath = req.body?.path || req.query?.path;
     const filePath = toSafeVisualPath(urlPath);
@@ -511,7 +515,7 @@ router.delete('/visual', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.delete('/banner-media', authenticateAdmin, async (req, res) => {
+router.delete('/banner-media', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
   try {
     const urlPath = req.body?.path || req.query?.path;
     const filePath = toSafeBannerPath(urlPath);

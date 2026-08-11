@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 
 const ensureExtraCostsTable = async () => {
   await db.query(`
@@ -135,7 +136,7 @@ const authenticateAdmin = (req, res, next) => {
 };
 
 // GET all saved simulations
-router.get('/', authenticateAdmin, async (req, res) => {
+router.get('/', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     const [rows] = await db.query('SELECT * FROM saved_simulations ORDER BY created_at DESC');
     res.json(rows);
@@ -146,7 +147,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
 });
 
 // POST save a simulation
-router.post('/', authenticateAdmin, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   const { name, data } = req.body;
   if (!name || !data) {
     return res.status(400).json({ error: 'Name and data are required' });
@@ -165,7 +166,7 @@ router.post('/', authenticateAdmin, async (req, res) => {
 });
 
 // GET all extra costs
-router.get('/extra-costs', authenticateAdmin, async (req, res) => {
+router.get('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await ensureExtraCostsTable();
     const [rows] = await db.query('SELECT id, name, value, created_at, updated_at FROM extra_costs ORDER BY name ASC');
@@ -177,7 +178,7 @@ router.get('/extra-costs', authenticateAdmin, async (req, res) => {
 });
 
 // POST create extra cost
-router.post('/extra-costs', authenticateAdmin, async (req, res) => {
+router.post('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   const { name, value } = req.body;
   const trimmedName = (name || '').trim();
   const numericValue = Number(value) || 0;
@@ -204,7 +205,7 @@ router.post('/extra-costs', authenticateAdmin, async (req, res) => {
 });
 
 // DELETE extra cost
-router.delete('/extra-costs/:id', authenticateAdmin, async (req, res) => {
+router.delete('/extra-costs/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await ensureExtraCostsTable();
     await db.query('DELETE FROM extra_costs WHERE id = ?', [req.params.id]);
@@ -215,7 +216,7 @@ router.delete('/extra-costs/:id', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/mercadolivre-commissions', authenticateAdmin, async (req, res) => {
+router.get('/mercadolivre-commissions', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await ensureMercadoLivreCommissionsTable();
     const [rows] = await db.query(`
@@ -237,7 +238,7 @@ router.get('/mercadolivre-commissions', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.put('/mercadolivre-commissions', authenticateAdmin, async (req, res) => {
+router.put('/mercadolivre-commissions', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   const commissionClassic = Number(req.body.commissionClassic) || 0;
   const commissionPremium = Number(req.body.commissionPremium) || 0;
   const fixedFee = Number(req.body.fixedFee) || 0;
@@ -270,7 +271,7 @@ router.put('/mercadolivre-commissions', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/mercadolivre-category-commissions', authenticateAdmin, async (req, res) => {
+router.get('/mercadolivre-category-commissions', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await ensureMercadoLivreCategoryCommissionsTable();
     const [rows] = await db.query(`
@@ -290,7 +291,7 @@ router.get('/mercadolivre-category-commissions', authenticateAdmin, async (req, 
   }
 });
 
-router.put('/mercadolivre-category-commissions', authenticateAdmin, async (req, res) => {
+router.put('/mercadolivre-category-commissions', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   const categories = Array.isArray(req.body.categories) ? req.body.categories : [];
   if (categories.length === 0) {
     return res.status(400).json({ error: 'Categories are required' });
@@ -331,7 +332,7 @@ router.put('/mercadolivre-category-commissions', authenticateAdmin, async (req, 
 });
 
 // DELETE a simulation
-router.delete('/:id', authenticateAdmin, async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await db.query('DELETE FROM saved_simulations WHERE id = ?', [req.params.id]);
     res.json({ success: true });

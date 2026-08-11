@@ -1,6 +1,7 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
+import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -19,6 +20,7 @@ import BannersManager from './Banners';
 import SearchTrendsManager from './SearchTrends';
 
 import { defaultPrivacySections, defaultTermsSections } from '@/lib/legalDefaults';
+import { hasAdminPermission, SETTINGS_SECTION_PERMISSION_MAP } from '@/lib/adminPermissions';
 import { getDefaultSearchMatchingOptions } from '@/lib/searchText';
 import { getVirtualTryOnCatalogBackgroundConfig, getVirtualTryOnCatalogBackgroundStyle } from '@/utils/virtualTryOnCatalogBackground';
 
@@ -764,6 +766,7 @@ const normalizeCalibrationSectionOrder = (order) => {
 };
 
 const SettingsManager = () => {
+  const { adminUser } = useAuth();
   const { settings, updateSettings, categories, products } = useData();
   const [activeSection, setActiveSection] = useState('category_showcases');
   const [activeLegalEditor, setActiveLegalEditor] = useState('privacy');
@@ -774,16 +777,30 @@ const SettingsManager = () => {
     ? `${window.location.protocol}//${window.location.hostname}:5000`
     : 'http://localhost:5000';
   const apiBase = (envApiBase || browserFallbackApiBase).replace(/\/$/, '');
+  const visibleSections = useMemo(() => SECTIONS.filter((section) => {
+    const requiredFunction = SETTINGS_SECTION_PERMISSION_MAP[section.id];
+    if (!requiredFunction) return true;
+    return hasAdminPermission(adminUser, requiredFunction, 'function');
+  }), [adminUser]);
+  const fallbackSection = visibleSections[0]?.id || 'category_showcases';
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const section = params.get('section');
-    if (section) {
+    const requestedSectionIsVisible = visibleSections.some((entry) => entry.id === section);
+    if (section && requestedSectionIsVisible) {
       setActiveSection(section);
     } else {
-      setActiveSection('category_showcases');
+      setActiveSection(fallbackSection);
     }
-  }, [location]);
+  }, [location, fallbackSection, visibleSections]);
+
+  useEffect(() => {
+    const sectionStillVisible = visibleSections.some((entry) => entry.id === activeSection);
+    if (!sectionStillVisible) {
+      setActiveSection(fallbackSection);
+    }
+  }, [activeSection, fallbackSection, visibleSections]);
 
   const [paymentSettings, setPaymentSettings] = useState({
     mp_public_key: '',
@@ -10644,7 +10661,7 @@ const SettingsManager = () => {
            <div className="sticky top-8 bg-white p-2 lg:p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 overflow-hidden">
               <p className="hidden lg:block text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4 dark:text-gray-500">Configurações</p>
               <div className="flex overflow-x-auto lg:overflow-x-visible lg:flex-col gap-2 lg:gap-0 lg:space-y-2 pb-2 lg:pb-0 custom-scrollbar">
-                 {SECTIONS.map(section => {
+                 {visibleSections.map(section => {
                     const Icon = section.icon;
                     const isActive = activeSection === section.id;
                     return (

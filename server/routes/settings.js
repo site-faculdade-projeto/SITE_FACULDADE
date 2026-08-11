@@ -1,9 +1,65 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
-const { verifyAdminJwt } = require('../jwt');
+const {
+  ensureAdminContext,
+  requireAnyAdminPermission,
+  requireAdminFunctionPermission,
+  hasScreenPermission,
+  hasFunctionPermission
+} = require('../middleware/adminAccess');
 let settingsColumnsReady = false;
+
+const STOREFRONT_SETTINGS_FIELDS = [
+  'siteName', 'contactEmail', 'headerLogo', 'headerBackground', 'navBackground', 'headerFrieze', 'footerLogo',
+  'footerBackground', 'footerTextColor', 'scrollbar', 'topBarItems', 'navItems', 'navHiddenIds', 'categoryShowcases',
+  'instagramIcon', 'tiktokIcon', 'youtubeIcon', 'shopeeIcon', 'mercadolivreIcon', 'amazonIcon', 'instagramUrl',
+  'tiktokUrl', 'youtubeUrl', 'shopeeUrl', 'mercadolivreUrl', 'amazonUrl', 'homeButtonsEffects', 'productCardStyle',
+  'homeLooseCardsEnabled', 'browserTabText', 'productAddButtonMode', 'searchBarStyle', 'headerStarsEffect',
+  'mainBackground', 'titlesStyle', 'themeColors', 'virtualTryOnSettings'
+];
+const INTEGRATIONS_SETTINGS_FIELDS = [
+  'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_secure', 'email_from',
+  'newsletter_smtp_host', 'newsletter_smtp_port', 'newsletter_smtp_user', 'newsletter_smtp_pass', 'newsletter_smtp_secure', 'newsletter_email_from',
+  'orders_smtp_host', 'orders_smtp_port', 'orders_smtp_user', 'orders_smtp_pass', 'orders_smtp_secure', 'orders_email_from', 'orders_notification_email',
+  'googleOauthEnabled', 'googleClientId', 'googleSupportEmail', 'googleAllowedDomain'
+];
+const PAYMENT_SETTINGS_FIELDS = ['mp_public_key', 'mp_access_token'];
+const SECURITY_SETTINGS_FIELDS = [
+  'maintenanceEnabled', 'maintenanceTitle', 'maintenanceMessage', 'maintenanceEstimatedEnd', 'maintenanceShowContact',
+  'maintenanceContactEmail', 'maintenanceContactPhone', 'maintenanceCtaLabel', 'maintenanceCtaUrl',
+  'maintenanceScheduleEnabled', 'maintenanceWindowStart', 'maintenanceWindowEnd', 'maintenanceIpWhitelist'
+];
+const LEGAL_SETTINGS_FIELDS = ['privacyPolicyText', 'termsOfServiceText'];
+
+const SETTINGS_GROUPS = [
+  {
+    name: 'storefront',
+    fields: STOREFRONT_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_storefront_content')
+  },
+  {
+    name: 'integrations',
+    fields: INTEGRATIONS_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_integrations')
+  },
+  {
+    name: 'payments',
+    fields: PAYMENT_SETTINGS_FIELDS,
+    allowed: (req) => hasScreenPermission(req, 'payments')
+  },
+  {
+    name: 'security',
+    fields: SECURITY_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_site_security')
+  },
+  {
+    name: 'legal',
+    fields: LEGAL_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_legal_content')
+  }
+];
 
 const parseTimestamp = (value) => {
   if (!value) return null;
@@ -110,6 +166,43 @@ const normalizeNavItemsOrder = (navItems) => {
       order: index + 1
     }));
 };
+
+const pickAllowedSettingsFields = (req, payload) => {
+  const allowedFields = new Set(
+    SETTINGS_GROUPS
+      .filter((group) => group.allowed(req))
+      .flatMap((group) => group.fields)
+  );
+
+  const filtered = {};
+  for (const field of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(payload, field)) {
+      filtered[field] = payload[field];
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(payload, 'maintenanceActive') && hasFunctionPermission(req, 'manage_site_security')) {
+    filtered.maintenanceActive = payload.maintenanceActive;
+  }
+
+  return filtered;
+};
+
+const sanitizeSensitiveSettingsResponse = (payload) => {
+  const nextPayload = { ...payload };
+  if (Object.prototype.hasOwnProperty.call(nextPayload, 'smtp_pass')) nextPayload.smtp_pass = '';
+  if (Object.prototype.hasOwnProperty.call(nextPayload, 'newsletter_smtp_pass')) nextPayload.newsletter_smtp_pass = '';
+  if (Object.prototype.hasOwnProperty.call(nextPayload, 'orders_smtp_pass')) nextPayload.orders_smtp_pass = '';
+  if (Object.prototype.hasOwnProperty.call(nextPayload, 'mp_access_token')) {
+    nextPayload.mp_access_token = nextPayload.mp_access_token ? '__configured__' : '';
+  }
+  return nextPayload;
+};
+
+const getForbiddenSettingsGroups = (req, body) => SETTINGS_GROUPS
+  .filter((group) => group.fields.some((field) => Object.prototype.hasOwnProperty.call(body, field)))
+  .filter((group) => !group.allowed(req))
+  .map((group) => group.name);
 
 const ensureSettingsColumns = async () => {
   if (settingsColumnsReady) return;
@@ -227,65 +320,10 @@ const ensureSettingsColumns = async () => {
   settingsColumnsReady = true;
 };
 
-const authenticateAdmin = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
-  }
-
-  verifyAdminJwt(token, async (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
-    if (!decoded.isAdmin && !decoded.adminId) {
-      return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
-    }
-
-    try {
-      const adminId = decoded.adminId || decoded.id;
-      const sessionId = decoded.sessionId;
-      if (!sessionId) {
-        return res.status(403).json({ success: false, message: 'Sessão inválida.' });
-      }
-
-      const [sessions] = await db.query(
-        'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
-        [adminId, sessionId]
-      );
-      if (sessions.length === 0) {
-        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
-      }
-
-      try {
-        await db.query(
-          'UPDATE admin_sessions SET last_active = CURRENT_TIMESTAMP WHERE admin_id = ? AND session_token = ?',
-          [adminId, sessionId]
-        );
-      } catch (touchError) {
-        const code = String(touchError?.code || '');
-        const message = String(touchError?.message || '').toLowerCase();
-        const missingLastActive = code === 'ER_BAD_FIELD_ERROR' || message.includes('unknown column') || message.includes('last_active');
-        if (!missingLastActive) {
-          throw touchError;
-        }
-      }
-
-      const [admins] = await db.query('SELECT id FROM admin_users WHERE id = ? AND is_active = 1', [adminId]);
-      if (admins.length === 0) {
-        return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
-      }
-
-      req.adminId = adminId;
-      next();
-    } catch (dbError) {
-      console.error('Database error in auth middleware:', dbError);
-      return res.status(500).json({ success: false, message: 'Erro interno no servidor.' });
-    }
-  });
-};
+const authenticateAdmin = ensureAdminContext;
 
 // POST test-email
-router.post('/test-email', authenticateAdmin, async (req, res) => {
+router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   const { 
     type = 'transactional', // 'transactional', 'newsletter', 'orders'
     smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
@@ -515,7 +553,14 @@ const parseMixedField = (value) => {
 };
 
 // GET settings (admin only - should add middleware ideally)
-router.get('/', authenticateAdmin, async (req, res) => {
+router.get(
+  '/',
+  authenticateAdmin,
+  requireAnyAdminPermission({
+    screens: ['payments'],
+    functions: ['manage_storefront_content', 'manage_integrations', 'manage_site_security', 'manage_legal_content']
+  }),
+  async (req, res) => {
   try {
     await ensureSettingsColumns();
     const [rows] = await db.query(`
@@ -628,7 +673,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
       settings.mainBackground = parseJsonField(settings.mainBackground, null);
       settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
       settings.themeColors = parseJsonField(settings.themeColors, null);
-      res.json(settings);
+      res.json(sanitizeSensitiveSettingsResponse(pickAllowedSettingsFields(req, settings)));
     } else {
       res.json({});
     }
@@ -638,7 +683,7 @@ router.get('/', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/maintenance/my-ip', authenticateAdmin, async (req, res) => {
+router.get('/maintenance/my-ip', authenticateAdmin, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
   try {
     const ipAddress = normalizeIpAddress(getRequestIpAddress(req));
     if (!ipAddress) {
@@ -652,7 +697,14 @@ router.get('/maintenance/my-ip', authenticateAdmin, async (req, res) => {
 });
 
 // PUT settings
-router.put('/', authenticateAdmin, async (req, res) => {
+router.put(
+  '/',
+  authenticateAdmin,
+  requireAnyAdminPermission({
+    screens: ['payments'],
+    functions: ['manage_storefront_content', 'manage_integrations', 'manage_site_security', 'manage_legal_content']
+  }),
+  async (req, res) => {
   const { 
     smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
     newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
@@ -683,6 +735,15 @@ router.put('/', authenticateAdmin, async (req, res) => {
   const pickPayload = (field, fallbackValue) => (hasField(field) ? req.body[field] : fallbackValue);
 
   try {
+    const forbiddenGroups = getForbiddenSettingsGroups(req, req.body || {});
+    if (forbiddenGroups.length > 0) {
+      return res.status(403).json({
+        success: false,
+        message: 'Você não possui permissão para alterar uma ou mais áreas desta configuração.',
+        forbiddenGroups
+      });
+    }
+
     await ensureSettingsColumns();
     const [rows] = await db.query('SELECT * FROM site_settings LIMIT 1');
     

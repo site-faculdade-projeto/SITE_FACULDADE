@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwtSync } = require('../jwt');
+const { requireAdminFunctionPermission } = require('../middleware/adminAccess');
 const {
   getErpConfigOverview,
   getErpOverview,
@@ -66,7 +67,7 @@ const authenticateAdmin = async (req, res, next) => {
   }
 };
 
-router.get('/config', authenticateAdmin, async (req, res) => {
+router.get('/config', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await getErpConfigOverview(getBaseUrl(req));
     res.json(result);
@@ -76,7 +77,7 @@ router.get('/config', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/oauth/:provider/start', authenticateAdmin, async (req, res) => {
+router.post('/oauth/:provider/start', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await startProviderOAuth(req.params.provider, {
       adminId: req.adminId,
@@ -89,7 +90,7 @@ router.post('/oauth/:provider/start', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.delete('/providers/:provider/connection', authenticateAdmin, async (req, res) => {
+router.delete('/providers/:provider/connection', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await disconnectProviderConnection(req.params.provider);
     res.json(result);
@@ -107,7 +108,7 @@ router.get('/oauth/bling/callback', async (req, res) => {
     .send(renderBlingCallbackPage(result));
 });
 
-router.get('/overview', authenticateAdmin, async (req, res) => {
+router.get('/overview', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await getErpOverview(getBaseUrl(req));
     res.json(result);
@@ -117,7 +118,7 @@ router.get('/overview', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/logs', authenticateAdmin, async (req, res) => {
+router.get('/logs', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await getErpLogs(req.query.limit);
     res.json(result);
@@ -127,7 +128,7 @@ router.get('/logs', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/test-connection', authenticateAdmin, async (req, res) => {
+router.post('/test-connection', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await testActiveErpConnection();
     res.json({ success: true, result });
@@ -137,7 +138,7 @@ router.post('/test-connection', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/sync/products/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/products/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await pullProductsFromActiveErp({
       limit: req.body?.limit,
@@ -152,7 +153,7 @@ router.post('/sync/products/pull', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/sync/products/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/products/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncProductFromActiveErp(req.params.remoteId, {
       autoCreateProducts: req.body?.autoCreateProducts,
@@ -165,7 +166,7 @@ router.post('/sync/products/:remoteId/pull', authenticateAdmin, async (req, res)
   }
 });
 
-router.post('/sync/orders/:orderId/push', authenticateAdmin, async (req, res) => {
+router.post('/sync/orders/:orderId/push', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await pushOrderToActiveErp(req.params.orderId, { reason: 'manual' });
     res.json({ success: true, result });
@@ -175,7 +176,7 @@ router.post('/sync/orders/:orderId/push', authenticateAdmin, async (req, res) =>
   }
 });
 
-router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncOrderFromActiveErp(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });
@@ -185,7 +186,7 @@ router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, async (req,
   }
 });
 
-router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, async (req, res) => {
+router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await syncInvoiceFromActiveErp(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });
@@ -195,7 +196,7 @@ router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, async (req, res)
   }
 });
 
-router.post('/reconcile/colors', authenticateAdmin, async (req, res) => {
+router.post('/reconcile/colors', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
   try {
     const result = await reconcileColorMappingsFromActiveErp({
       limit: req.body?.limit,

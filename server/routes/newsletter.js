@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 const { sendCampaignEmail } = require('../emailService');
 
 const authenticateAdmin = (req, res, next) => {
@@ -53,7 +54,7 @@ const authenticateAdmin = (req, res, next) => {
 };
 
 // Listar assinantes
-router.get('/subscribers', authenticateAdmin, async (req, res) => {
+router.get('/subscribers', authenticateAdmin, requireAdminScreenPermission('newsletter'), async (req, res) => {
   try {
     const [rows] = await db.query(
       'SELECT id, first_name, last_name, email, created_at FROM users WHERE newsletter_optin = 1 ORDER BY created_at DESC'
@@ -66,7 +67,7 @@ router.get('/subscribers', authenticateAdmin, async (req, res) => {
 });
 
 // Listar campanhas (enviadas e rascunhos)
-router.get('/campaigns', authenticateAdmin, async (req, res) => {
+router.get('/campaigns', authenticateAdmin, requireAdminScreenPermission('newsletter'), async (req, res) => {
   try {
     const [rows] = await db.query(
       'SELECT * FROM newsletter_campaigns ORDER BY created_at DESC'
@@ -79,7 +80,7 @@ router.get('/campaigns', authenticateAdmin, async (req, res) => {
 });
 
 // Salvar rascunho (Criar ou Atualizar)
-router.post('/save', authenticateAdmin, async (req, res) => {
+router.post('/save', authenticateAdmin, requireAdminScreenPermission('newsletter'), async (req, res) => {
   const { id, subject, content } = req.body;
 
   if (!subject || !content) {
@@ -109,7 +110,7 @@ router.post('/save', authenticateAdmin, async (req, res) => {
 });
 
 // Enviar campanha
-router.post('/send', authenticateAdmin, async (req, res) => {
+router.post('/send', authenticateAdmin, requireAdminScreenPermission('newsletter'), async (req, res) => {
   const { id, subject, content, recipientIds } = req.body;
 
   if (!subject || !content) {

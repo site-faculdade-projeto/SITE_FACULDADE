@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 const { body, validationResult } = require('express-validator');
 const axios = require('axios');
 const fs = require('fs');
@@ -295,10 +296,21 @@ const ensureProductDisplaySupport = async () => {
   const displayColumns = [
     ['description_style', 'TEXT NULL'],
     ['content_sections', 'TEXT NULL'],
+    ['virtual_try_on_enabled', 'BOOLEAN DEFAULT true'],
+    ['virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'"],
+    ['virtual_try_on_custom_calibration', 'BOOLEAN DEFAULT false'],
+    ['virtual_try_on_calibration', 'TEXT NULL'],
+    ['color_display_shape', "VARCHAR(20) DEFAULT 'round'"],
     ['copy_image_path', 'VARCHAR(255) NULL'],
     ['show_description', 'BOOLEAN DEFAULT true'],
     ['show_details', 'BOOLEAN DEFAULT true'],
     ['show_copy_image', 'BOOLEAN DEFAULT true'],
+    ['palette_name', 'VARCHAR(255) NULL'],
+    ['palette_case_style', "VARCHAR(20) DEFAULT 'classic'"],
+    ['show_palette_color_names', 'BOOLEAN DEFAULT true'],
+    ['palette_preview_rows', 'INT DEFAULT 2'],
+    ['palette_preview_columns', 'INT DEFAULT 5'],
+    ['palette_colors', 'JSON NULL'],
     ['color_display_svg_path', 'VARCHAR(255) NULL'],
     ['color_image_fit', "VARCHAR(20) DEFAULT 'cover'"],
     ['card_color_swatch_size', 'INT DEFAULT 32'],
@@ -817,7 +829,7 @@ const productValidation = [
 ];
 
 // BULK UPDATE Category
-router.put('/bulk/category', authenticateAdmin, async (req, res) => {
+router.put('/bulk/category', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const { productIds, categoryId } = req.body;
   
   if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
@@ -849,7 +861,7 @@ router.put('/bulk/category', authenticateAdmin, async (req, res) => {
 });
 
 // BULK UPDATE Virtual Try On
-router.put('/bulk/virtual-try-on', authenticateAdmin, async (req, res) => {
+router.put('/bulk/virtual-try-on', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const { productIds, virtualTryOnEnabled } = req.body;
 
   if (!productIds || !Array.isArray(productIds) || productIds.length === 0) {
@@ -876,7 +888,7 @@ router.put('/bulk/virtual-try-on', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/colors/backfill-skus', authenticateAdmin, async (req, res) => {
+router.post('/colors/backfill-skus', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const limit = Math.min(Math.max(Number(req.body?.limit) || 1000, 1), 10000);
   const connection = await db.getConnection();
   let transactionStarted = false;
@@ -1190,7 +1202,7 @@ router.get('/categories/all', async (req, res) => {
 });
 
 // Toggle category visibility in public site
-router.put('/categories/:id/status', authenticateAdmin, async (req, res) => {
+router.put('/categories/:id/status', authenticateAdmin, requireAdminScreenPermission('categories'), async (req, res) => {
   const { id } = req.params;
   const { is_active } = req.body;
   if (typeof is_active !== 'boolean') {
@@ -1260,7 +1272,7 @@ router.get('/categories/check-usage/:slug', async (req, res) => {
 });
 
 // ADD Category
-router.post('/categories', authenticateAdmin, async (req, res) => {
+router.post('/categories', authenticateAdmin, requireAdminScreenPermission('categories'), async (req, res) => {
   const { name, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
@@ -1301,7 +1313,7 @@ router.post('/categories', authenticateAdmin, async (req, res) => {
 });
 
 // UPDATE Category
-  router.put('/categories/:id', authenticateAdmin, async (req, res) => {
+  router.put('/categories/:id', authenticateAdmin, requireAdminScreenPermission('categories'), async (req, res) => {
     const { id } = req.params;
     const { name, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height } = req.body;
     if (!name || !name.trim()) {
@@ -1337,7 +1349,7 @@ router.post('/categories', authenticateAdmin, async (req, res) => {
   });
 
   // DELETE Category
-router.delete('/categories/:id', authenticateAdmin, async (req, res) => {
+router.delete('/categories/:id', authenticateAdmin, requireAdminScreenPermission('categories'), async (req, res) => {
   const { id } = req.params;
   try {
     // 1. Check if category exists
@@ -1367,7 +1379,7 @@ router.delete('/categories/:id', authenticateAdmin, async (req, res) => {
 });
 
 // ADD Brand
-router.post('/brands', authenticateAdmin, async (req, res) => {
+router.post('/brands', authenticateAdmin, requireAdminScreenPermission('brands'), async (req, res) => {
   const { name, image_path } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
@@ -1386,7 +1398,7 @@ router.post('/brands', authenticateAdmin, async (req, res) => {
 });
 
 // UPDATE Brand
-router.put('/brands/:id', authenticateAdmin, async (req, res) => {
+router.put('/brands/:id', authenticateAdmin, requireAdminScreenPermission('brands'), async (req, res) => {
   const { id } = req.params;
   const { name, image_path } = req.body;
   if (!name || !name.trim()) {
@@ -1419,7 +1431,7 @@ router.put('/brands/:id', authenticateAdmin, async (req, res) => {
 });
 
 // DELETE Brand
-router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
+router.delete('/brands/:id', authenticateAdmin, requireAdminScreenPermission('brands'), async (req, res) => {
   const { id } = req.params;
   try {
     await ensureBrandImageSupport();
@@ -1455,7 +1467,7 @@ router.delete('/brands/:id', authenticateAdmin, async (req, res) => {
 });
 
 // ADD Supplier
-router.post('/suppliers', authenticateAdmin, async (req, res) => {
+router.post('/suppliers', authenticateAdmin, requireAdminScreenPermission('suppliers'), async (req, res) => {
   const { name } = req.body;
   if (!name || !name.trim()) {
     return res.status(400).json({ success: false, message: 'Nome é obrigatório.' });
@@ -1474,7 +1486,7 @@ router.post('/suppliers', authenticateAdmin, async (req, res) => {
 });
 
 // UPDATE Supplier
-router.put('/suppliers/:id', authenticateAdmin, async (req, res) => {
+router.put('/suppliers/:id', authenticateAdmin, requireAdminScreenPermission('suppliers'), async (req, res) => {
   const { id } = req.params;
   const { name } = req.body;
   if (!name || !name.trim()) {
@@ -1498,7 +1510,7 @@ router.put('/suppliers/:id', authenticateAdmin, async (req, res) => {
 });
 
 // DELETE Supplier
-router.delete('/suppliers/:id', authenticateAdmin, async (req, res) => {
+router.delete('/suppliers/:id', authenticateAdmin, requireAdminScreenPermission('suppliers'), async (req, res) => {
   const { id } = req.params;
   try {
     await ensureSupplierSupport();
@@ -1526,7 +1538,7 @@ router.delete('/suppliers/:id', authenticateAdmin, async (req, res) => {
 });
 
 // DOWNLOAD Copy folders manifest (Hostinger-compatible fallback)
-router.post('/copy-folders', authenticateAdmin, async (req, res) => {
+router.post('/copy-folders', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   try {
     await ensureProductDisplaySupport();
     const rawIds = Array.isArray(req.body?.productIds) ? req.body.productIds : [];
@@ -1576,7 +1588,7 @@ router.post('/copy-folders', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/repair-independent-assets', authenticateAdmin, async (req, res) => {
+router.post('/repair-independent-assets', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const connection = await db.getConnection();
   const createdAssetPaths = new Set();
   const skippedMissingAssets = new Set();
@@ -1679,7 +1691,7 @@ router.post('/repair-independent-assets', authenticateAdmin, async (req, res) =>
   }
 });
 
-router.post('/cleanup-orphan-asset-references', authenticateAdmin, async (req, res) => {
+router.post('/cleanup-orphan-asset-references', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const connection = await db.getConnection();
   const existenceCache = new Map();
   const affectedProductIds = new Set();
@@ -2008,7 +2020,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST Create Product (Admin)
-router.post('/', authenticateAdmin, productValidation, async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), productValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ success: false, errors: errors.array() });
@@ -2200,7 +2212,7 @@ router.post('/', authenticateAdmin, productValidation, async (req, res) => {
 });
 
 // UPDATE Product (Admin)
-router.put('/:id', authenticateAdmin, async (req, res) => {
+router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors } = req.body;
   const productId = req.params.id;
 
@@ -2415,7 +2427,7 @@ router.put('/:id', authenticateAdmin, async (req, res) => {
 });
 
 // DELETE Product (Admin)
-router.delete('/:id', authenticateAdmin, async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
   try {
     const [[product]] = await db.query(
       'SELECT copy_image_path, color_display_svg_path FROM products WHERE id = ? LIMIT 1',

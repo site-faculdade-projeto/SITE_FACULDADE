@@ -8,6 +8,8 @@ const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const db = require('../database');
 const { registerAdminLoginEvent } = require('../services/adminSecurityService');
+const { getAdminAccessMap, resolveAdminAccess } = require('../services/adminPermissionsService');
+const { ensureAdminContext, requireAdminFunctionPermission } = require('../middleware/adminAccess');
 const isProductionEnvironment = process.env.NODE_ENV === 'production';
 const fallbackAdminTwoFactorHashSecret = crypto.randomBytes(32).toString('hex');
 
@@ -305,51 +307,7 @@ const issueAdminSessionToken = async (req, admin) => {
   return { token, ipAddress, userAgent: rawUserAgent.slice(0, 255) };
 };
 
-const authenticateAdminAccess = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Token de autenticação não fornecido.' });
-  }
-
-  verifyAdminJwt(token, async (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: 'Token inválido.' });
-    if (!decoded.isAdmin && !decoded.adminId) {
-      return res.status(403).json({ success: false, message: 'Acesso restrito a administradores.' });
-    }
-
-    const adminId = decoded.adminId || decoded.id;
-    const sessionId = decoded.sessionId;
-    if (!sessionId) {
-      return res.status(403).json({ success: false, message: 'Sessão inválida.' });
-    }
-
-    try {
-      const [sessions] = await db.query(
-        'SELECT id FROM admin_sessions WHERE admin_id = ? AND session_token = ? AND revoked_at IS NULL AND expires_at > NOW()',
-        [adminId, sessionId]
-      );
-      if (sessions.length === 0) {
-        return res.status(403).json({ success: false, message: 'Sessão expirada.' });
-      }
-
-      const [admins] = await db.query(
-        'SELECT id, name, email, role, is_active FROM admin_users WHERE id = ?',
-        [adminId]
-      );
-      if (admins.length === 0 || !admins[0].is_active) {
-        return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
-      }
-
-      req.admin = admins[0];
-      req.adminSessionId = sessionId;
-      next();
-    } catch (error) {
-      console.error('Erro ao autenticar sessão admin:', error);
-      return res.status(500).json({ success: false, message: 'Erro no servidor.' });
-    }
-  });
-};
+const authenticateAdminAccess = ensureAdminContext;
 
 const sendAdminTwoFactorCode = async ({ admin, requestId, ipAddress, userAgent }) => {
   const numericCode = String(Math.floor(100000 + Math.random() * 900000));
@@ -982,7 +940,7 @@ router.post('/admin/login/verify-2fa', authLimiter, [
   }
 });
 
-router.get('/admin/trusted-ips', authenticateAdminAccess, async (req, res) => {
+router.get('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
   try {
     await ensureAdminTwoFactorTables();
     const [rows] = await db.query(
@@ -1010,7 +968,7 @@ router.get('/admin/trusted-ips', authenticateAdminAccess, async (req, res) => {
   }
 });
 
-router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, async (req, res) => {
+router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
   const trustedIpId = Number(req.params.id);
   if (!Number.isInteger(trustedIpId) || trustedIpId <= 0) {
     return res.status(400).json({ success: false, message: 'Identificador inválido.' });
@@ -1035,7 +993,7 @@ router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, async (req, res
   }
 });
 
-router.delete('/admin/trusted-ips', authenticateAdminAccess, async (req, res) => {
+router.delete('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
   try {
     await ensureAdminTwoFactorTables();
     const [result] = await db.query(
@@ -1090,14 +1048,23 @@ router.get('/admin/verify', async (req, res) => {
       if (admins.length === 0 || !admins[0].is_active) {
         return res.status(403).json({ success: false, message: 'Administrador não encontrado ou inativo.' });
       }
+      const admin = admins[0];
+      const accessMap = await getAdminAccessMap(db, [admin.id]);
+      const resolvedAccess = resolveAdminAccess({
+        role: admin.role,
+        storedAccess: accessMap.get(admin.id)
+      });
 
       res.json({
         success: true,
         admin: {
-          id: admins[0].id,
-          name: admins[0].name,
-          email: admins[0].email,
-          role: admins[0].role
+          id: admin.id,
+          name: admin.name,
+          email: admin.email,
+          role: admin.role,
+          permissions: resolvedAccess.permissions,
+          permissionsConfigured: resolvedAccess.permissionsConfigured,
+          permissionsSource: resolvedAccess.permissionsSource
         }
       });
     } catch (error) {

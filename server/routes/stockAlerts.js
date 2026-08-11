@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 const {
   ensureStockAlertsTable,
   subscribeToStockAlert,
@@ -91,7 +92,7 @@ router.post('/subscribe', async (req, res) => {
   }
 });
 
-router.get('/admin/subscriptions', authenticateAdmin, async (req, res) => {
+router.get('/admin/subscriptions', authenticateAdmin, requireAdminScreenPermission('stock_alerts'), async (req, res) => {
   try {
     await ensureStockAlertsTable();
     const subscriptions = await listStockAlertSubscriptions({
@@ -105,7 +106,7 @@ router.get('/admin/subscriptions', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.get('/admin/stats', authenticateAdmin, async (req, res) => {
+router.get('/admin/stats', authenticateAdmin, requireAdminScreenPermission('stock_alerts'), async (req, res) => {
   try {
     await ensureStockAlertsTable();
     const stats = await getStockAlertStats();
@@ -116,7 +117,7 @@ router.get('/admin/stats', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.put('/admin/:id/status', authenticateAdmin, async (req, res) => {
+router.put('/admin/:id/status', authenticateAdmin, requireAdminScreenPermission('stock_alerts'), async (req, res) => {
   try {
     await ensureStockAlertsTable();
     const status = String(req.body.status || '').trim().toUpperCase();
@@ -131,7 +132,7 @@ router.put('/admin/:id/status', authenticateAdmin, async (req, res) => {
   }
 });
 
-router.post('/admin/:id/send', authenticateAdmin, async (req, res) => {
+router.post('/admin/:id/send', authenticateAdmin, requireAdminScreenPermission('stock_alerts'), async (req, res) => {
   try {
     await ensureStockAlertsTable();
     const result = await sendNotificationForSubscription(Number(req.params.id));
