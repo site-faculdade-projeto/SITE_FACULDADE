@@ -59,7 +59,7 @@ const authenticateAdmin = async (req, res, next) => {
   }
 };
 
-router.get('/config', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.get('/config', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   const config = getOlistConfig();
   const baseUrl = getBaseUrl(req);
   const webhookUrls = baseUrl ? getWebhookUrls(baseUrl) : null;
@@ -80,7 +80,7 @@ router.get('/config', authenticateAdmin, requireAdminFunctionPermission('manage_
   });
 });
 
-router.get('/overview', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.get('/overview', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   const baseUrl = getBaseUrl(req);
   const webhookUrls = baseUrl ? getWebhookUrls(baseUrl) : null;
 
@@ -140,7 +140,7 @@ router.get('/overview', authenticateAdmin, requireAdminFunctionPermission('manag
   }
 });
 
-router.get('/logs', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.get('/logs', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const connection = await db.getConnection();
     try {
@@ -164,7 +164,7 @@ router.get('/logs', authenticateAdmin, requireAdminFunctionPermission('manage_in
   }
 });
 
-router.post('/test-connection', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/test-connection', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await testOlistConnection();
     res.json({ success: true, result });
@@ -174,7 +174,7 @@ router.post('/test-connection', authenticateAdmin, requireAdminFunctionPermissio
   }
 });
 
-router.post('/sync/products/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/sync/products/pull', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await pullProductsFromOlist({
       limit: req.body?.limit,
@@ -189,7 +189,7 @@ router.post('/sync/products/pull', authenticateAdmin, requireAdminFunctionPermis
   }
 });
 
-router.post('/sync/products/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/sync/products/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await syncProductFromOlist(req.params.remoteId, {
       autoCreateProducts: req.body?.autoCreateProducts,
@@ -202,7 +202,7 @@ router.post('/sync/products/:remoteId/pull', authenticateAdmin, requireAdminFunc
   }
 });
 
-router.post('/sync/orders/:orderId/push', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/sync/orders/:orderId/push', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await pushOrderToOlist(req.params.orderId, { reason: 'manual' });
     res.json({ success: true, result });
@@ -212,7 +212,7 @@ router.post('/sync/orders/:orderId/push', authenticateAdmin, requireAdminFunctio
   }
 });
 
-router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await syncOrderFromOlist(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });
@@ -222,7 +222,7 @@ router.post('/sync/orders/remote/:remoteId/pull', authenticateAdmin, requireAdmi
   }
 });
 
-router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/sync/invoices/:remoteId/pull', authenticateAdmin, requireAdminFunctionPermission('manage_settings_olist'), async (req, res) => {
   try {
     const result = await syncInvoiceFromOlist(req.params.remoteId, { direction: 'PULL' });
     res.json({ success: true, result });

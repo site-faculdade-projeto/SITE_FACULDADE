@@ -10,11 +10,69 @@ const ensureExtraCostsTable = async () => {
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
       value DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+      sort_order INT NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       UNIQUE KEY unique_extra_cost_name (name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
+
+  const [sortOrderColumn] = await db.query(`SHOW COLUMNS FROM extra_costs LIKE 'sort_order'`);
+  if (!Array.isArray(sortOrderColumn) || sortOrderColumn.length === 0) {
+    await db.query('ALTER TABLE extra_costs ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER value');
+  }
+};
+
+const clampExtraCostPosition = (value, total) => {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed)) return total;
+  if (total <= 0) return 1;
+  return Math.max(1, Math.min(total, parsed));
+};
+
+const reorderExtraCostIds = (ids, movingId, targetPosition) => {
+  const currentIds = Array.isArray(ids) ? [...ids] : [];
+  const fromIndex = currentIds.findIndex((id) => Number(id) === Number(movingId));
+  if (fromIndex === -1) return currentIds;
+
+  const [moving] = currentIds.splice(fromIndex, 1);
+  const targetIndex = clampExtraCostPosition(targetPosition, currentIds.length + 1) - 1;
+  currentIds.splice(targetIndex, 0, moving);
+  return currentIds;
+};
+
+const persistExtraCostOrder = async (orderedIds) => {
+  for (let index = 0; index < orderedIds.length; index += 1) {
+    await db.query(
+      'UPDATE extra_costs SET sort_order = ? WHERE id = ?',
+      [index + 1, orderedIds[index]]
+    );
+  }
+};
+
+const getOrderedExtraCosts = async () => {
+  await ensureExtraCostsTable();
+  const [rows] = await db.query(`
+    SELECT id, name, value, sort_order, created_at, updated_at
+    FROM extra_costs
+    ORDER BY
+      CASE WHEN sort_order IS NULL OR sort_order <= 0 THEN 1 ELSE 0 END ASC,
+      sort_order ASC,
+      name ASC,
+      id ASC
+  `);
+
+  const orderedIds = rows.map((row) => Number(row.id));
+  const needsNormalization = rows.some((row, index) => Number(row.sort_order) !== index + 1);
+
+  if (needsNormalization && orderedIds.length > 0) {
+    await persistExtraCostOrder(orderedIds);
+  }
+
+  return rows.map((row, index) => ({
+    ...row,
+    sort_order: index + 1
+  }));
 };
 
 const ensureMercadoLivreCommissionsTable = async () => {
@@ -165,11 +223,35 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('calculator'), 
   }
 });
 
+// PUT update a saved simulation
+router.put('/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
+  const { name, data } = req.body;
+  if (!name || !data) {
+    return res.status(400).json({ error: 'Name and data are required' });
+  }
+
+  try {
+    const [result] = await db.query(
+      'UPDATE saved_simulations SET name = ?, data = ? WHERE id = ?',
+      [name, JSON.stringify(data), req.params.id]
+    );
+
+    if (!result.affectedRows) {
+      return res.status(404).json({ error: 'Simulation not found' });
+    }
+
+    const [rows] = await db.query('SELECT * FROM saved_simulations WHERE id = ?', [req.params.id]);
+    res.json(rows[0]);
+  } catch (error) {
+    console.error('Error updating simulation:', error);
+    res.status(500).json({ error: 'Failed to update simulation' });
+  }
+});
+
 // GET all extra costs
 router.get('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
-    await ensureExtraCostsTable();
-    const [rows] = await db.query('SELECT id, name, value, created_at, updated_at FROM extra_costs ORDER BY name ASC');
+    const rows = await getOrderedExtraCosts();
     res.json(rows);
   } catch (error) {
     console.error('Error fetching extra costs:', error);
@@ -179,7 +261,7 @@ router.get('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calc
 
 // POST create extra cost
 router.post('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
-  const { name, value } = req.body;
+  const { name, value, sortOrder } = req.body;
   const trimmedName = (name || '').trim();
   const numericValue = Number(value) || 0;
 
@@ -188,13 +270,19 @@ router.post('/extra-costs', authenticateAdmin, requireAdminScreenPermission('cal
   }
 
   try {
-    await ensureExtraCostsTable();
+    const existingRows = await getOrderedExtraCosts();
     const [result] = await db.query(
-      'INSERT INTO extra_costs (name, value) VALUES (?, ?)',
-      [trimmedName, numericValue]
+      'INSERT INTO extra_costs (name, value, sort_order) VALUES (?, ?, ?)',
+      [trimmedName, numericValue, existingRows.length + 1]
     );
-    const [rows] = await db.query('SELECT id, name, value, created_at, updated_at FROM extra_costs WHERE id = ?', [result.insertId]);
-    res.status(201).json(rows[0]);
+    const reorderedIds = reorderExtraCostIds(
+      [...existingRows.map((row) => row.id), result.insertId],
+      result.insertId,
+      clampExtraCostPosition(sortOrder, existingRows.length + 1)
+    );
+    await persistExtraCostOrder(reorderedIds);
+    const rows = await getOrderedExtraCosts();
+    res.status(201).json(rows.find((row) => Number(row.id) === Number(result.insertId)));
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'Extra cost already exists' });
@@ -204,11 +292,60 @@ router.post('/extra-costs', authenticateAdmin, requireAdminScreenPermission('cal
   }
 });
 
+// PUT update extra cost
+router.put('/extra-costs/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
+  const { name, value, sortOrder } = req.body;
+  const trimmedName = (name || '').trim();
+  const numericValue = Number(value) || 0;
+  const extraCostId = Number(req.params.id);
+
+  if (!trimmedName) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+
+  try {
+    const existingRows = await getOrderedExtraCosts();
+    const targetExists = existingRows.some((row) => Number(row.id) === extraCostId);
+    if (!targetExists) {
+      return res.status(404).json({ error: 'Extra cost not found' });
+    }
+
+    const [result] = await db.query(
+      'UPDATE extra_costs SET name = ?, value = ? WHERE id = ?',
+      [trimmedName, numericValue, extraCostId]
+    );
+
+    if (!result.affectedRows) {
+      return res.status(404).json({ error: 'Extra cost not found' });
+    }
+
+    if (sortOrder !== undefined) {
+      const reorderedIds = reorderExtraCostIds(
+        existingRows.map((row) => row.id),
+        extraCostId,
+        clampExtraCostPosition(sortOrder, existingRows.length)
+      );
+      await persistExtraCostOrder(reorderedIds);
+    }
+
+    const rows = await getOrderedExtraCosts();
+    res.json(rows.find((row) => Number(row.id) === extraCostId));
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Extra cost already exists' });
+    }
+    console.error('Error updating extra cost:', error);
+    res.status(500).json({ error: 'Failed to update extra cost' });
+  }
+});
+
 // DELETE extra cost
 router.delete('/extra-costs/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
     await ensureExtraCostsTable();
     await db.query('DELETE FROM extra_costs WHERE id = ?', [req.params.id]);
+    const remainingRows = await getOrderedExtraCosts();
+    await persistExtraCostOrder(remainingRows.map((row) => row.id));
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting extra cost:', error);

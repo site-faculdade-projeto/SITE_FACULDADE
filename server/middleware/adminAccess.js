@@ -1,6 +1,10 @@
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
-const { getAdminAccessMap, resolveAdminAccess } = require('../services/adminPermissionsService');
+const {
+  getAdminAccessMap,
+  resolveAdminAccess,
+  LEGACY_FUNCTION_PERMISSION_GROUPS
+} = require('../services/adminPermissionsService');
 
 const getBearerToken = (req) => {
   const authHeader = String(req.headers?.authorization || '');
@@ -115,7 +119,16 @@ const hasFunctionPermission = (req, permissionKey) => {
   if (!permissionKey) return false;
   if (req.adminRole === 'superadmin') return true;
   const functions = req.adminAccess?.permissions?.functions || [];
-  return functions.includes(permissionKey);
+  if (functions.includes(permissionKey)) {
+    return true;
+  }
+
+  const impliedChildren = LEGACY_FUNCTION_PERMISSION_GROUPS[permissionKey];
+  if (Array.isArray(impliedChildren) && impliedChildren.some((childKey) => functions.includes(childKey))) {
+    return true;
+  }
+
+  return false;
 };
 
 const requireAnyAdminPermission = ({ screens = [], functions = [], message } = {}) => async (req, res, next) => {

@@ -20,14 +20,48 @@ const SCREEN_PERMISSIONS = [
   'observability'
 ];
 
+const LEGACY_FUNCTION_PERMISSION_GROUPS = {
+  manage_storefront_content: [
+    'manage_settings_category_showcases',
+    'manage_settings_banners',
+    'manage_settings_search_trends',
+    'manage_settings_virtual_try_on',
+    'manage_settings_nav',
+    'manage_settings_topbar',
+    'manage_settings_visual'
+  ],
+  manage_integrations: [
+    'manage_settings_email',
+    'manage_settings_oauth_google',
+    'manage_settings_olist'
+  ],
+  manage_site_security: [
+    'manage_settings_maintenance',
+    'manage_settings_security'
+  ],
+  manage_legal_content: ['manage_settings_legal'],
+  manage_customers: ['manage_settings_customers'],
+  manage_admin_users: ['manage_settings_admin_users']
+};
+
 const FUNCTION_PERMISSIONS = [
-  'manage_storefront_content',
-  'manage_integrations',
-  'manage_site_security',
-  'manage_legal_content',
-  'manage_customers',
-  'manage_admin_users',
-  'authorize_admin_access'
+  'authorize_admin_access',
+  'manage_settings_category_showcases',
+  'manage_settings_banners',
+  'manage_settings_search_trends',
+  'manage_settings_virtual_try_on',
+  'manage_settings_nav',
+  'manage_settings_topbar',
+  'manage_settings_visual',
+  'manage_settings_email',
+  'manage_settings_maintenance',
+  'manage_settings_oauth_google',
+  'manage_settings_security',
+  'manage_settings_olist',
+  'manage_settings_legal',
+  'manage_settings_customers',
+  'manage_settings_admin_users',
+  ...Object.keys(LEGACY_FUNCTION_PERMISSION_GROUPS)
 ];
 
 const parseJsonArray = (value) => {
@@ -50,9 +84,26 @@ const normalizePermissionList = (values, allowedKeys) => {
   )];
 };
 
+const LEGACY_FUNCTION_KEYS = Object.keys(LEGACY_FUNCTION_PERMISSION_GROUPS);
+
+const expandFunctionPermissions = (values) => {
+  const normalized = normalizePermissionList(values, FUNCTION_PERMISSIONS);
+  const expanded = new Set();
+
+  for (const key of normalized) {
+    if (LEGACY_FUNCTION_PERMISSION_GROUPS[key]) {
+      LEGACY_FUNCTION_PERMISSION_GROUPS[key].forEach((childKey) => expanded.add(childKey));
+      continue;
+    }
+    expanded.add(key);
+  }
+
+  return [...expanded].filter((key) => !LEGACY_FUNCTION_KEYS.includes(key));
+};
+
 const buildPermissionsPayload = (rawPermissions) => ({
   screens: normalizePermissionList(rawPermissions?.screens, SCREEN_PERMISSIONS),
-  functions: normalizePermissionList(rawPermissions?.functions, FUNCTION_PERMISSIONS)
+  functions: expandFunctionPermissions(rawPermissions?.functions)
 });
 
 let adminAccessControlReady = false;
@@ -126,7 +177,7 @@ const resolveAdminAccess = ({ role, storedAccess }) => {
       permissionsSource: 'superadmin',
       permissions: {
         screens: [...SCREEN_PERMISSIONS],
-        functions: [...FUNCTION_PERMISSIONS]
+        functions: FUNCTION_PERMISSIONS.filter((key) => !LEGACY_FUNCTION_KEYS.includes(key))
       }
     };
   }
@@ -144,7 +195,7 @@ const resolveAdminAccess = ({ role, storedAccess }) => {
     permissionsSource: 'legacy-full-access',
     permissions: {
       screens: [...SCREEN_PERMISSIONS],
-      functions: [...FUNCTION_PERMISSIONS]
+      functions: FUNCTION_PERMISSIONS.filter((key) => !LEGACY_FUNCTION_KEYS.includes(key))
     }
   };
 };
@@ -188,6 +239,7 @@ const deleteAdminAccess = async (db, adminId) => {
 module.exports = {
   SCREEN_PERMISSIONS,
   FUNCTION_PERMISSIONS,
+  LEGACY_FUNCTION_PERMISSION_GROUPS,
   buildPermissionsPayload,
   ensureAdminAccessControlTable,
   getAdminAccessMap,

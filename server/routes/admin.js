@@ -1630,7 +1630,7 @@ router.delete('/contact/messages/:id', requireAdminScreenPermission('contact_mes
 });
 
 // Search Trends Management
-router.get('/search-trends', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.get('/search-trends', requireAdminFunctionPermission('manage_settings_search_trends'), async (req, res) => {
   try {
     const [trends] = await db.query('SELECT * FROM search_trends ORDER BY count DESC, created_at DESC');
     res.json({ success: true, trends });
@@ -1640,7 +1640,7 @@ router.get('/search-trends', requireAdminFunctionPermission('manage_storefront_c
   }
 });
 
-router.post('/search-trends', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.post('/search-trends', requireAdminFunctionPermission('manage_settings_search_trends'), async (req, res) => {
   const { term, count, active } = req.body;
   try {
     const [result] = await db.query(
@@ -1654,7 +1654,7 @@ router.post('/search-trends', requireAdminFunctionPermission('manage_storefront_
   }
 });
 
-router.put('/search-trends/:id', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.put('/search-trends/:id', requireAdminFunctionPermission('manage_settings_search_trends'), async (req, res) => {
   const { id } = req.params;
   const { term, count, active } = req.body;
   try {
@@ -1669,7 +1669,7 @@ router.put('/search-trends/:id', requireAdminFunctionPermission('manage_storefro
   }
 });
 
-router.delete('/search-trends/:id', requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.delete('/search-trends/:id', requireAdminFunctionPermission('manage_settings_search_trends'), async (req, res) => {
   const { id } = req.params;
   try {
     await db.query('DELETE FROM search_trends WHERE id = ?', [id]);

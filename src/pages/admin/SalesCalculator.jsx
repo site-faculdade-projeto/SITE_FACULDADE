@@ -1,10 +1,10 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Calculator, Search, DollarSign, Package, Truck, 
   ShoppingBag, BarChart3, Info, AlertCircle, ArrowLeft, Trash2, ChevronDown, Percent, Users,
-  FileText, Save, X, Clock, Play, FolderOpen, AlertTriangle, Printer
+  FileText, Save, X, Clock, Play, FolderOpen, AlertTriangle, Printer, RefreshCw
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
@@ -255,7 +255,9 @@ const SalesCalculator = () => {
   const [extraCostForm, setExtraCostForm] = useState({ name: '', value: 0 });
   const [extraCostLoading, setExtraCostLoading] = useState(false);
   const [extraCostSaving, setExtraCostSaving] = useState(false);
+  const [extraCostReorderingId, setExtraCostReorderingId] = useState(null);
   const [showAddExtraCostForm, setShowAddExtraCostForm] = useState(false);
+  const [editingExtraCostId, setEditingExtraCostId] = useState(null);
   const [extraCostToDelete, setExtraCostToDelete] = useState(null);
   const [isExtraCostTableOpen, setIsExtraCostTableOpen] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
@@ -273,17 +275,25 @@ const SalesCalculator = () => {
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [searchSimulation, setSearchSimulation] = useState('');
   const [simulationToDelete, setSimulationToDelete] = useState(null);
+  const [updatingSimulationId, setUpdatingSimulationId] = useState(null);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
   const [printPreviewMode, setPrintPreviewMode] = useState('current');
+  const [productSearchTerm, setProductSearchTerm] = useState('');
+  const [isProductDropdownOpen, setIsProductDropdownOpen] = useState(false);
   const printMenuRef = useRef(null);
   const extraCostNameInputRef = useRef(null);
+  const productSearchRef = useRef(null);
 
   useEffect(() => {
     function handleClickOutside(event) {
       if (printMenuRef.current && !printMenuRef.current.contains(event.target)) {
         setIsPrintMenuOpen(false);
+      }
+      if (productSearchRef.current && !productSearchRef.current.contains(event.target)) {
+        setIsProductDropdownOpen(false);
+        setProductSearchTerm(selectedProduct ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})` : '');
       }
     }
 
@@ -291,13 +301,19 @@ const SalesCalculator = () => {
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, []);
+  }, [selectedProduct]);
 
   useEffect(() => {
     if (showAddExtraCostForm && extraCostNameInputRef.current) {
       extraCostNameInputRef.current.focus();
     }
   }, [showAddExtraCostForm]);
+
+  useEffect(() => {
+    if (selectedProduct) {
+      setProductSearchTerm(`${selectedProduct.name} (SKU: ${selectedProduct.sku})`);
+    }
+  }, [selectedProduct]);
 
   useEffect(() => {
     fetchSimulations();
@@ -319,7 +335,13 @@ const SalesCalculator = () => {
     setExtraCostLoading(true);
     try {
       const response = await axios.get(`${apiBase}/api/simulations/extra-costs`);
-      setExtraCostLibrary(response.data);
+      const normalizedCosts = (Array.isArray(response.data) ? response.data : [])
+        .map((cost, index) => ({
+          ...cost,
+          sort_order: Number(cost?.sort_order) || index + 1
+        }))
+        .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0));
+      setExtraCostLibrary(normalizedCosts);
     } catch (error) {
       toast({ title: 'Erro', description: 'Falha ao buscar custos salvos.', variant: 'destructive' });
     } finally {
@@ -457,22 +479,55 @@ const SalesCalculator = () => {
     }
     setExtraCostSaving(true);
     try {
-      await axios.post(`${apiBase}/api/simulations/extra-costs`, {
-        name,
-        value: extraCostForm.value || 0
-      });
+      if (editingExtraCostId) {
+        await axios.put(`${apiBase}/api/simulations/extra-costs/${editingExtraCostId}`, {
+          name,
+          value: extraCostForm.value || 0,
+          sortOrder: extraCostLibrary.find((cost) => cost.id === editingExtraCostId)?.sort_order
+        });
+      } else {
+        await axios.post(`${apiBase}/api/simulations/extra-costs`, {
+          name,
+          value: extraCostForm.value || 0,
+          sortOrder: extraCostLibrary.length + 1
+        });
+      }
       setExtraCostForm({ name: '', value: 0 });
+      setEditingExtraCostId(null);
       await fetchExtraCosts();
-      toast({ title: 'Salvo', description: 'Custo adicional salvo.' });
+      toast({
+        title: 'Salvo',
+        description: editingExtraCostId ? 'Custo adicional atualizado.' : 'Custo adicional salvo.'
+      });
     } catch (error) {
       if (error.response?.status === 409) {
         toast({ title: 'Erro', description: 'Já existe um custo com esse nome.', variant: 'destructive' });
       } else {
-        toast({ title: 'Erro', description: 'Falha ao salvar custo.', variant: 'destructive' });
+        toast({
+          title: 'Erro',
+          description: editingExtraCostId ? 'Falha ao atualizar custo.' : 'Falha ao salvar custo.',
+          variant: 'destructive'
+        });
       }
     } finally {
       setExtraCostSaving(false);
     }
+  };
+
+  const handleEditExtraCost = (cost) => {
+    setEditingExtraCostId(cost.id);
+    setExtraCostForm({
+      name: cost.name || '',
+      value: Number(cost.value) || 0
+    });
+    setShowAddExtraCostForm(true);
+    setIsExtraCostTableOpen(true);
+  };
+
+  const handleCancelExtraCostEdit = () => {
+    setEditingExtraCostId(null);
+    setExtraCostForm({ name: '', value: 0 });
+    setShowAddExtraCostForm(false);
   };
 
   const handleDeleteExtraCost = (cost) => {
@@ -508,21 +563,36 @@ const SalesCalculator = () => {
     setIsSaveModalOpen(true);
   };
 
+  const buildSimulationPayload = () => ({
+    rates,
+    calcData,
+    regionalSimulations,
+    extraCosts,
+    activeTab,
+    cep,
+    selectedProductId: selectedProduct?.id || null,
+    selectedProductLabel: selectedProduct
+      ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})`
+      : ''
+  });
+
+  const buildCalcDataFromProduct = (product, fallbackCalcData = calcData) => ({
+    costPrice: parseFloat(product?.supplierPrice) || parseFloat(product?.supplier_price) || 0,
+    sellingPrice: parseFloat(product?.price) || 0,
+    weight: parseFloat(product?.weight) || 0,
+    width: parseFloat(product?.width) || 0,
+    height: parseFloat(product?.height) || 0,
+    depth: parseFloat(product?.depth) || 0,
+    category: product?.categoryName || product?.category_name || fallbackCalcData.category || ''
+  });
+
   const handleSaveSimulation = async () => {
     if (!simulationName.trim()) {
       toast({ title: 'Erro', description: 'Digite um nome para a simulação.', variant: 'destructive' });
       return;
     }
 
-    const dataToSave = {
-      rates,
-      calcData,
-      regionalSimulations,
-      extraCosts,
-      activeTab,
-      cep,
-      selectedProductId: selectedProduct?.id || null
-    };
+    const dataToSave = buildSimulationPayload();
 
     try {
       await axios.post(`${apiBase}/api/simulations`, {
@@ -535,6 +605,69 @@ const SalesCalculator = () => {
       fetchSimulations();
     } catch (error) {
       toast({ title: 'Erro', description: 'Falha ao salvar simulação.', variant: 'destructive' });
+    }
+  };
+
+  const handleUpdateSavedSimulation = async (sim) => {
+    setUpdatingSimulationId(sim.id);
+    try {
+      let nextCalcData = { ...calcData };
+      let nextProductLabel = selectedProduct
+        ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})`
+        : '';
+      let nextSelectedProductId = selectedProduct?.id || null;
+
+      if (selectedProduct?.id) {
+        const productResponse = await axios.get(`/api/products/${selectedProduct.id}`);
+        const freshProduct = productResponse.data;
+        nextCalcData = buildCalcDataFromProduct(freshProduct, calcData);
+        nextProductLabel = `${freshProduct.name} (SKU: ${freshProduct.sku})`;
+        nextSelectedProductId = freshProduct.id;
+        setSelectedProduct(freshProduct);
+        setCalcData(nextCalcData);
+        setProductSearchTerm(nextProductLabel);
+        setProducts((prev) => prev.map((product) => (
+          product.id === freshProduct.id ? { ...product, ...freshProduct } : product
+        )));
+      }
+
+      await axios.put(`${apiBase}/api/simulations/${sim.id}`, {
+        name: sim.name,
+        data: {
+          ...buildSimulationPayload(),
+          calcData: nextCalcData,
+          selectedProductId: nextSelectedProductId,
+          selectedProductLabel: nextProductLabel
+        }
+      });
+      await fetchSimulations();
+      toast({ title: 'Atualizado', description: `Simulação "${sim.name}" atualizada com os valores atuais.` });
+    } catch (error) {
+      toast({ title: 'Erro', description: 'Falha ao atualizar a simulação salva.', variant: 'destructive' });
+    } finally {
+      setUpdatingSimulationId(null);
+    }
+  };
+
+  const handleChangeExtraCostPosition = async (cost, nextPosition) => {
+    const nextSortOrder = Number(nextPosition);
+    if (!Number.isInteger(nextSortOrder) || nextSortOrder === Number(cost.sort_order)) {
+      return;
+    }
+
+    setExtraCostReorderingId(cost.id);
+    try {
+      await axios.put(`${apiBase}/api/simulations/extra-costs/${cost.id}`, {
+        name: cost.name,
+        value: Number(cost.value) || 0,
+        sortOrder: nextSortOrder
+      });
+      await fetchExtraCosts();
+      toast({ title: 'Ordem atualizada', description: `"${cost.name}" foi movido para a posição ${nextSortOrder}.` });
+    } catch (error) {
+      toast({ title: 'Erro', description: 'Falha ao atualizar a posição do custo.', variant: 'destructive' });
+    } finally {
+      setExtraCostReorderingId(null);
     }
   };
 
@@ -552,7 +685,15 @@ const SalesCalculator = () => {
       // If product was selected, try to find and re-select it
       if (data.selectedProductId) {
         const prod = products.find(p => p.id === data.selectedProductId);
-        if (prod) setSelectedProduct(prod);
+        if (prod) {
+          setSelectedProduct(prod);
+        } else if (data.selectedProductLabel) {
+          setSelectedProduct(null);
+          setProductSearchTerm(data.selectedProductLabel);
+        }
+      } else if (data.selectedProductLabel) {
+        setSelectedProduct(null);
+        setProductSearchTerm(data.selectedProductLabel);
       }
 
       toast({ title: 'Carregado', description: `Simulação "${sim.name}" carregada.` });
@@ -1027,6 +1168,8 @@ const SalesCalculator = () => {
 
   const selectProduct = (product) => {
     setSelectedProduct(product);
+    setProductSearchTerm(`${product.name} (SKU: ${product.sku})`);
+    setIsProductDropdownOpen(false);
     setCalcData({
       costPrice: parseFloat(product.supplierPrice) || 0,
       sellingPrice: parseFloat(product.price) || 0,
@@ -1039,10 +1182,24 @@ const SalesCalculator = () => {
   };
 
   const handleProductSearch = (e) => {
-    const term = e.target.value.toLowerCase();
-    // Logic handled by datalist or custom dropdown could go here
-    // For simplicity, using a select in render
+    setProductSearchTerm(e.target.value);
+    setIsProductDropdownOpen(true);
   };
+
+  const normalizedProductSearch = productSearchTerm
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+  const filteredProducts = products.filter((product) => {
+    if (!normalizedProductSearch) return true;
+    const searchableText = `${product.name || ''} ${product.sku || ''}`
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return searchableText.includes(normalizedProductSearch);
+  });
 
   const calculateShipping = async (cepOverride) => {
     const cepToUse = (typeof cepOverride === 'string') ? cepOverride : cep;
@@ -1081,6 +1238,8 @@ const SalesCalculator = () => {
 
   const handleReset = () => {
     setSelectedProduct(null);
+    setProductSearchTerm('');
+    setIsProductDropdownOpen(false);
     setCalcData({
       costPrice: 0,
       sellingPrice: 0,
@@ -1645,18 +1804,144 @@ const SalesCalculator = () => {
     };
 
     const volumeM3 = ((parseFloat(calcData.width) || 0) * (parseFloat(calcData.height) || 0) * (parseFloat(calcData.depth) || 0) / 1000000);
+    const chunkItems = (items, size) => {
+      const chunks = [];
+      for (let index = 0; index < items.length; index += size) {
+        chunks.push(items.slice(index, index + size));
+      }
+      return chunks;
+    };
+
+    const pageChunks = mode === 'all' ? chunkItems(dataToPrint, 4) : [dataToPrint];
+    const renderPlatformCard = (item) => `
+      <div class="card">
+        <h2>
+          ${item.platform === 'site' ? (settings?.siteName || 'Bela Amori') :
+            item.platform === 'mercadolivre' ? 'Mercado Livre' :
+            item.platform.charAt(0).toUpperCase() + item.platform.slice(1)}
+        </h2>
+
+        ${getPlatformDetails(item.platform)}
+
+        <div class="row"><span>Preço de Venda:</span> <span>R$ ${item.metrics.price.toFixed(2)}</span></div>
+        <div class="row"><span>Valor Unitário:</span> <span>R$ ${item.metrics.cost.toFixed(2)}</span></div>
+
+        <div class="section-title">Deduções</div>
+        <div class="row"><span>Impostos (${rates.tax.invoiceTax}%):</span> <span>- R$ ${item.metrics.invoiceTax.toFixed(2)}</span></div>
+        <div class="row"><span>Comissão (${getCommissionRate(item.platform)}):</span> <span>- R$ ${item.metrics.platformFee.toFixed(2)}</span></div>
+
+        ${item.metrics.shippingServiceFee > 0 ? `
+          <div class="row">
+            <span>${item.platform === 'tiktok' ? 'Taxa do Programa de Frete (6%)' : 'Taxa de Frete (Plataforma)'}:</span>
+            <span>- R$ ${item.metrics.shippingServiceFee.toFixed(2)}</span>
+          </div>
+        ` : ''}
+
+        ${item.metrics.sellingPlanFee > 0 ? `
+          <div class="row">
+            <span>Taxa do Plano (Individual):</span>
+            <span>- R$ ${item.metrics.sellingPlanFee.toFixed(2)}</span>
+          </div>
+        ` : ''}
+
+        <div class="row"><span>Taxas Fixas:</span> <span>- R$ ${item.metrics.fixedFee.toFixed(2)}</span></div>
+
+        ${!(item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm') ? `
+          <div class="row"><span>Frete:</span> <span>- R$ ${item.metrics.shippingCost.toFixed(2)}</span></div>
+        ` : ''}
+
+        ${item.metrics.totalFullCosts > 0 ? `<div class="row"><span>Custos Logísticos (Full):</span> <span>- R$ ${item.metrics.totalFullCosts.toFixed(2)}</span></div>` : ''}
+        ${extraCosts.length > 0 ? extraCosts.map(extra => `
+          <div class="row">
+            <span>${extra.name || 'Custo Extra'}:</span>
+            <span>- R$ ${(parseFloat(extra.value) || 0).toFixed(2)}</span>
+          </div>
+        `).join('') : ''}
+
+        ${!(item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm') ? `
+          <div class="row total">
+            <span>Lucro Líquido:</span>
+            <span class="${item.metrics.netProfit >= 0 ? 'profit' : 'loss'}">R$ ${item.metrics.netProfit.toFixed(2)}</span>
+          </div>
+          <div class="row">
+            <span>Margem de Lucro:</span>
+            <span>${item.metrics.margin.toFixed(2)}%</span>
+          </div>
+          <div class="row">
+            <span>ROI:</span>
+            <span>${item.metrics.roi.toFixed(2)}%</span>
+          </div>
+        ` : ''}
+
+        ${item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm' ? `
+          <div style="margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px; page-break-inside: avoid;">
+            <div style="font-weight: bold; margin-bottom: 5px; font-size: 11px; color: #4b5563; text-transform: uppercase;">Simulação Regional de Custos</div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 9px;">
+              <thead>
+                <tr style="background-color: #f9fafb;">
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">Região</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">Cidade</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">CEP</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Frete</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Venda</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Lucro</th>
+                  <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Margem</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${regionalSimulations.map(sim => {
+                   const freight = parseFloat(sim.freight) || 0;
+                   const price = parseFloat(calcData.sellingPrice) || 0;
+                   const cost = parseFloat(calcData.costPrice) || 0;
+                   const invoiceTax = (price * rates.tax.invoiceTax) / 100;
+
+                   let revenue = price;
+                   if (!rates.amazon.isFreeShipping) revenue += freight;
+
+                   let platformFee = (revenue * rates.amazon.referralFee) / 100;
+                   if (platformFee < rates.amazon.minReferralFee) platformFee = rates.amazon.minReferralFee;
+
+                   const sellingPlanFee = item.metrics.sellingPlanFee;
+                   const fixedFee = item.metrics.fixedFee;
+                   const otherCosts = item.metrics.totalExtraCosts + item.metrics.totalFullCosts;
+
+                   const totalDeductions = cost + invoiceTax + platformFee + sellingPlanFee + fixedFee + freight + otherCosts;
+                   const netProfit = revenue - totalDeductions;
+                   const margin = price > 0 ? (netProfit / price) * 100 : 0;
+
+                   return `
+                     <tr>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.region}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.city}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.cep}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">R$ ${freight.toFixed(2)}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">R$ ${price.toFixed(2)}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right; color: ${netProfit >= 0 ? '#16a34a' : '#dc2626'}; font-weight: bold;">R$ ${netProfit.toFixed(2)}</td>
+                       <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right; color: ${margin >= 0 ? '#16a34a' : '#dc2626'}; font-weight: bold;">${margin.toFixed(2)}%</td>
+                     </tr>
+                   `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+      </div>
+    `;
 
     const html = `
       <html>
         <head>
           <title></title>
           <style>
-            @page { margin: 0; }
-            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; color: #1f2937; transform-origin: 0 0; }
-            h1 { text-align: left; color: #111827; margin-bottom: 25px; font-size: 20px; text-transform: uppercase; letter-spacing: -0.5px; }
-            .subtitle { position: fixed; bottom: 0; left: 0; width: 100%; text-align: left; padding: 10px 20px; font-size: 12px; color: #9ca3af; background: white; }
+            @page { margin: 18mm 12mm 18mm 12mm; }
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; color: #111827; transform-origin: 0 0; font-size: 16px; line-height: 1.45; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+            .print-page { box-sizing: border-box; }
+            .print-page + .print-page { margin-top: 18px; }
+            .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 25px; }
+            h1 { text-align: left; color: #111827; margin: 0; font-size: 28px; font-weight: 800; text-transform: uppercase; letter-spacing: -0.5px; }
+            .subtitle { margin: 0; text-align: right; font-size: 14px; font-weight: 600; color: #6b7280; white-space: nowrap; }
             
-            .simulation-name { text-align: left; font-weight: bold; font-size: 16px; margin-bottom: 20px; color: #4b5563; padding: 5px 15px; background: #f3f4f6; border-radius: 20px; display: inline-block; }
+            .simulation-name { text-align: left; font-weight: 800; font-size: 20px; margin-bottom: 20px; color: #374151; padding: 6px 15px; background: #f3f4f6; border-radius: 20px; display: inline-block; }
             .header-wrapper { text-align: left; margin-bottom: 20px; }
 
             .product-info { 
@@ -1680,27 +1965,46 @@ const SalesCalculator = () => {
               background: white;
             }
             .product-details { text-align: left; }
-            .product-details h3 { margin: 0 0 4px 0; font-size: 18px; color: #111827; font-weight: 600; }
-            .product-details p { margin: 0; font-size: 14px; color: #6b7280; }
-            .product-details .specs { font-size: 12px; color: #9ca3af; margin-top: 4px; font-weight: 500; }
+            .product-details h3 { margin: 0 0 4px 0; font-size: 22px; color: #111827; font-weight: 700; }
+            .product-details p { margin: 0; font-size: 16px; color: #4b5563; font-weight: 500; }
+            .product-details .specs { font-size: 14px; color: #6b7280; margin-top: 4px; font-weight: 600; }
 
-            .container { display: flex; flex-direction: column; gap: 15px; padding-bottom: 40px; }
+            .container { display: flex; flex-direction: column; gap: 15px; padding-bottom: 0; }
             .container.grid-view { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; }
+            .print-page.grid-page { break-after: page; page-break-after: always; }
+            .print-page.grid-page:last-child { break-after: auto; page-break-after: auto; }
+            .print-page.grid-page .page-header { margin-bottom: 16px; }
+            .print-page.grid-page h1 { font-size: 24px; }
+            .print-page.grid-page .subtitle { font-size: 12px; }
+            .print-page.grid-page .header-wrapper { margin-bottom: 12px; }
+            .print-page.grid-page .simulation-name { font-size: 18px; margin-bottom: 12px; padding: 4px 12px; }
+            .print-page.grid-page .product-info { gap: 14px; margin: 6px 0 12px; padding: 12px; }
+            .print-page.grid-page .product-img { width: 68px; height: 68px; }
+            .print-page.grid-page .product-details h3 { font-size: 19px; }
+            .print-page.grid-page .product-details p { font-size: 14px; }
+            .print-page.grid-page .product-details .specs { font-size: 12px; }
+            .print-page.grid-page .container.grid-view { gap: 12px; align-content: start; }
             
             .card { border: 1px solid #e5e7eb; padding: 15px; border-radius: 8px; page-break-inside: avoid; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-            .card h2 { margin-top: 0; color: #7c3aed; font-size: 16px; border-bottom: 1px solid #f3f4f6; padding-bottom: 8px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+            .card h2 { margin-top: 0; color: #7c3aed; font-size: 20px; font-weight: 800; border-bottom: 1px solid #f3f4f6; padding-bottom: 8px; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+            .print-page.grid-page .card { padding: 12px; }
+            .print-page.grid-page .card h2 { font-size: 18px; margin-bottom: 8px; padding-bottom: 6px; }
             
-            .details-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 12px; background: #f9fafb; padding: 8px; border-radius: 6px; font-size: 11px; }
-            .details-grid .label { font-weight: 600; color: #6b7280; }
+            .details-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; background: #f9fafb; padding: 10px; border-radius: 6px; font-size: 14px; }
+            .details-grid .label { font-weight: 700; color: #4b5563; }
+            .print-page.grid-page .details-grid { gap: 4px; margin-bottom: 8px; padding: 8px; font-size: 12px; }
             
-            .row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; }
-            .row span:first-child { color: #4b5563; }
-            .row span:last-child { font-weight: 500; color: #111827; }
-            .row.total { font-weight: 700; font-size: 14px; border-top: 1px solid #f3f4f6; margin-top: 10px; padding-top: 10px; }
+            .row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 15px; }
+            .row span:first-child { color: #374151; font-weight: 600; }
+            .row span:last-child { font-weight: 700; color: #111827; }
+            .row.total { font-weight: 800; font-size: 18px; border-top: 1px solid #f3f4f6; margin-top: 10px; padding-top: 10px; }
+            .print-page.grid-page .row { margin-bottom: 5px; font-size: 13px; }
+            .print-page.grid-page .row.total { font-size: 15px; margin-top: 8px; padding-top: 8px; }
             
             .profit { color: #16a34a !important; }
             .loss { color: #dc2626 !important; }
-            .section-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #9ca3af; margin-top: 10px; margin-bottom: 4px; }
+            .section-title { font-size: 13px; font-weight: 800; text-transform: uppercase; color: #6b7280; margin-top: 12px; margin-bottom: 6px; }
+            .print-page.grid-page .section-title { font-size: 11px; margin-top: 8px; margin-bottom: 4px; }
 
             .dark-frame { background: #0f172a; color: #e2e8f0; }
             .dark-frame h1 { color: #f8fafc; }
@@ -1721,7 +2025,8 @@ const SalesCalculator = () => {
             
             @media print {
               body { padding: 0; color: #1f2937; background: #fff; transform: none !important; }
-              .subtitle { bottom: 0; left: 0; padding: 10px 0; background: white; color: #9ca3af; }
+              .print-page + .print-page { margin-top: 0; }
+              .subtitle { color: #6b7280; }
               .card { border: 1px solid #ddd; box-shadow: none; }
               .product-info { border: 1px solid #ddd; background: none; }
               .simulation-name { border: 1px solid #ddd; background: none; }
@@ -1733,145 +2038,39 @@ const SalesCalculator = () => {
             }
           </style>
         </head>
-        <body class="dark-frame">
-          <h1>Custo de vendas</h1>
-          
-          ${simulationName ? `<div class="header-wrapper"><span class="simulation-name">${simulationName}</span></div>` : ''}
-          
-          ${selectedProduct ? `
-            <div class="product-info">
-              ${(selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ? 
-                `<img src="${selectedProduct.image_url || (Array.isArray(selectedProduct.images) ? selectedProduct.images[0] : selectedProduct.images)}" alt="${selectedProduct.name}" class="product-img" />` : ''}
-              <div class="product-details">
-                <h3>${selectedProduct.name}</h3>
-                ${selectedProduct.sku ? `<p>SKU: ${selectedProduct.sku}</p>` : ''}
-                <p class="specs">
-                  Dim: ${(parseFloat(calcData.width) || 0)}x${(parseFloat(calcData.height) || 0)}x${(parseFloat(calcData.depth) || 0)} cm • 
-                  Peso: ${(parseFloat(calcData.weight) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3 })} kg • 
-                  Vol: ${volumeM3.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} m³
-                </p>
-              </div>
-            </div>
-          ` : ''}
-          
-          <div class="container ${mode === 'all' ? 'grid-view' : ''}">
-            ${dataToPrint.map(item => `
-              <div class="card">
-                <h2>
-                  ${item.platform === 'site' ? (settings?.siteName || 'Bela Amori') : 
-                    item.platform === 'mercadolivre' ? 'Mercado Livre' : 
-                    item.platform.charAt(0).toUpperCase() + item.platform.slice(1)}
-                </h2>
-                
-                ${getPlatformDetails(item.platform)}
-                
-                <div class="row"><span>Preço de Venda:</span> <span>R$ ${item.metrics.price.toFixed(2)}</span></div>
-                <div class="row"><span>Valor Unitário:</span> <span>R$ ${item.metrics.cost.toFixed(2)}</span></div>
-                
-                <div class="section-title">Deduções</div>
-                <div class="row"><span>Impostos (${rates.tax.invoiceTax}%):</span> <span>- R$ ${item.metrics.invoiceTax.toFixed(2)}</span></div>
-                <div class="row"><span>Comissão (${getCommissionRate(item.platform)}):</span> <span>- R$ ${item.metrics.platformFee.toFixed(2)}</span></div>
-                
-                ${item.metrics.shippingServiceFee > 0 ? `
-                  <div class="row">
-                    <span>${item.platform === 'tiktok' ? 'Taxa do Programa de Frete (6%)' : 'Taxa de Frete (Plataforma)'}:</span> 
-                    <span>- R$ ${item.metrics.shippingServiceFee.toFixed(2)}</span>
-                  </div>
-                ` : ''}
+        <body class="dark-frame ${mode === 'all' ? 'multi-page-mode' : ''}">
+          ${pageChunks.map((pageItems, pageIndex) => `
+            <section class="print-page ${mode === 'all' ? 'grid-page' : 'single-page'}">
+              ${pageIndex === 0 ? `
+                <div class="page-header">
+                  <h1>Custo de vendas</h1>
+                  <p class="subtitle">Gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}</p>
+                </div>
 
-                ${item.metrics.sellingPlanFee > 0 ? `
-                  <div class="row">
-                    <span>Taxa do Plano (Individual):</span> 
-                    <span>- R$ ${item.metrics.sellingPlanFee.toFixed(2)}</span>
-                  </div>
-                ` : ''}
+                ${simulationName ? `<div class="header-wrapper"><span class="simulation-name">${simulationName}</span></div>` : ''}
 
-                <div class="row"><span>Taxas Fixas:</span> <span>- R$ ${item.metrics.fixedFee.toFixed(2)}</span></div>
-                
-                ${!(item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm') ? `
-                  <div class="row"><span>Frete:</span> <span>- R$ ${item.metrics.shippingCost.toFixed(2)}</span></div>
-                ` : ''}
-                
-                ${item.metrics.totalFullCosts > 0 ? `<div class="row"><span>Custos Logísticos (Full):</span> <span>- R$ ${item.metrics.totalFullCosts.toFixed(2)}</span></div>` : ''}
-                ${extraCosts.length > 0 ? extraCosts.map(extra => `
-                  <div class="row">
-                    <span>${extra.name || 'Custo Extra'}:</span> 
-                    <span>- R$ ${(parseFloat(extra.value) || 0).toFixed(2)}</span>
-                  </div>
-                `).join('') : ''}
-                
-                ${!(item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm') ? `
-                  <div class="row total">
-                    <span>Lucro Líquido:</span> 
-                    <span class="${item.metrics.netProfit >= 0 ? 'profit' : 'loss'}">R$ ${item.metrics.netProfit.toFixed(2)}</span>
-                  </div>
-                  <div class="row">
-                    <span>Margem de Lucro:</span> 
-                    <span>${item.metrics.margin.toFixed(2)}%</span>
-                  </div>
-                  <div class="row">
-                    <span>ROI:</span> 
-                    <span>${item.metrics.roi.toFixed(2)}%</span>
+                ${selectedProduct ? `
+                  <div class="product-info">
+                    ${(selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ?
+                      `<img src="${selectedProduct.image_url || (Array.isArray(selectedProduct.images) ? selectedProduct.images[0] : selectedProduct.images)}" alt="${selectedProduct.name}" class="product-img" />` : ''}
+                    <div class="product-details">
+                      <h3>${selectedProduct.name}</h3>
+                      ${selectedProduct.sku ? `<p>SKU: ${selectedProduct.sku}</p>` : ''}
+                      <p class="specs">
+                        Dim: ${(parseFloat(calcData.width) || 0)}x${(parseFloat(calcData.height) || 0)}x${(parseFloat(calcData.depth) || 0)} cm •
+                        Peso: ${(parseFloat(calcData.weight) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3 })} kg •
+                        Vol: ${volumeM3.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })} m³
+                      </p>
+                    </div>
                   </div>
                 ` : ''}
-                
-                ${item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm' ? `
-                  <div style="margin-top: 15px; border-top: 1px solid #eee; padding-top: 10px; page-break-inside: avoid;">
-                    <div style="font-weight: bold; margin-bottom: 5px; font-size: 11px; color: #4b5563; text-transform: uppercase;">Simulação Regional de Custos</div>
-                    <table style="width: 100%; border-collapse: collapse; font-size: 9px;">
-                      <thead>
-                        <tr style="background-color: #f9fafb;">
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">Região</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">Cidade</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: left;">CEP</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Frete</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Venda</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Lucro</th>
-                          <th style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">Margem</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        ${regionalSimulations.map(sim => {
-                           const freight = parseFloat(sim.freight) || 0;
-                           const price = parseFloat(calcData.sellingPrice) || 0;
-                           const cost = parseFloat(calcData.costPrice) || 0;
-                           const invoiceTax = (price * rates.tax.invoiceTax) / 100;
-                           
-                           let revenue = price;
-                           if (!rates.amazon.isFreeShipping) revenue += freight;
-                           
-                           let platformFee = (revenue * rates.amazon.referralFee) / 100;
-                           if (platformFee < rates.amazon.minReferralFee) platformFee = rates.amazon.minReferralFee;
-                           
-                           const sellingPlanFee = item.metrics.sellingPlanFee; 
-                           const fixedFee = item.metrics.fixedFee;
-                           const otherCosts = item.metrics.totalExtraCosts + item.metrics.totalFullCosts;
-                           
-                           const totalDeductions = cost + invoiceTax + platformFee + sellingPlanFee + fixedFee + freight + otherCosts;
-                           const netProfit = revenue - totalDeductions;
-                           const margin = price > 0 ? (netProfit / price) * 100 : 0;
-                           
-                           return `
-                             <tr>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.region}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.city}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb;">${sim.cep}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">R$ ${freight.toFixed(2)}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right;">R$ ${price.toFixed(2)}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right; color: ${netProfit >= 0 ? '#16a34a' : '#dc2626'}; font-weight: bold;">R$ ${netProfit.toFixed(2)}</td>
-                               <td style="padding: 3px; border: 1px solid #e5e7eb; text-align: right; color: ${margin >= 0 ? '#16a34a' : '#dc2626'}; font-weight: bold;">${margin.toFixed(2)}%</td>
-                             </tr>
-                           `;
-                        }).join('')}
-                      </tbody>
-                    </table>
-                  </div>
-                ` : ''}
+              ` : ''}
+
+              <div class="container ${mode === 'all' ? 'grid-view' : ''}">
+                ${pageItems.map(renderPlatformCard).join('')}
               </div>
-            `).join('')}
-          </div>
-          
-          <p class="subtitle">Gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}</p>
+            </section>
+          `).join('')}
           
           ${autoPrint ? `
             <script>
@@ -2156,6 +2355,15 @@ const SalesCalculator = () => {
                             {new Date(sim.created_at).toLocaleDateString('pt-BR')} às {new Date(sim.created_at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}
                           </td>
                           <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => handleUpdateSavedSimulation(sim)}
+                              disabled={updatingSimulationId === sim.id}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg font-bold transition-all duration-200 text-xs shadow-md hover:shadow-lg hover:shadow-green-600/30 hover:-translate-y-0.5 hover:scale-105 active:scale-95 active:translate-y-0"
+                              title="Atualizar com os valores atuais"
+                            >
+                              <RefreshCw size={12} className={updatingSimulationId === sim.id ? 'animate-spin' : ''} />
+                              {updatingSimulationId === sim.id ? 'Atualizando' : 'Atualizar'}
+                            </button>
                             <button 
                               onClick={() => handleLoadSimulation(sim)}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-theme-primary text-white hover:bg-theme-primary/90 rounded-lg font-bold transition-all duration-200 text-xs shadow-md hover:shadow-lg hover:shadow-theme-primary/40 hover:-translate-y-0.5 hover:scale-105 active:scale-95 active:translate-y-0"
@@ -2195,19 +2403,50 @@ const SalesCalculator = () => {
                 
                 <div className="flex-1 flex flex-col justify-center">
                   <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1.5">Selecionar Produto Cadastrado</label>
-                  <select 
-                    className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-theme-primary outline-none text-sm dark:bg-gray-800 dark:text-gray-100"
-                    onChange={(e) => {
-                      const prod = products.find(p => p.id === parseInt(e.target.value));
-                      if (prod) selectProduct(prod);
-                    }}
-                    value={selectedProduct?.id || ''}
-                  >
-                    <option value="">Selecione um produto...</option>
-                    {products.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} (SKU: {p.sku})</option>
-                    ))}
-                  </select>
+                  <div ref={productSearchRef} className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                    <input
+                      type="text"
+                      value={productSearchTerm}
+                      onChange={handleProductSearch}
+                      onFocus={() => setIsProductDropdownOpen(true)}
+                      placeholder="Digite para buscar produto ou SKU..."
+                      className="w-full p-2 pl-9 pr-10 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-theme-primary outline-none text-sm dark:bg-gray-800 dark:text-gray-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsProductDropdownOpen((prev) => !prev)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                      aria-label="Mostrar produtos"
+                    >
+                      <ChevronDown className={`h-4 w-4 transition-transform ${isProductDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isProductDropdownOpen && (
+                      <div className="absolute z-30 mt-2 max-h-72 w-full overflow-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
+                        {filteredProducts.length === 0 ? (
+                          <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                            Nenhum produto encontrado.
+                          </div>
+                        ) : (
+                          filteredProducts.map((product) => (
+                            <button
+                              key={product.id}
+                              type="button"
+                              onClick={() => selectProduct(product)}
+                              className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
+                                selectedProduct?.id === product.id
+                                  ? 'bg-theme-primary/10 text-theme-primary dark:bg-theme-primary/20 dark:text-theme-primary'
+                                  : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'
+                              }`}
+                            >
+                              <span className="truncate">{product.name}</span>
+                              <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">{product.sku}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -2325,7 +2564,7 @@ const SalesCalculator = () => {
                   }}
                 >
                   <summary className="cursor-pointer list-none select-none px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 flex items-center justify-between">
-                    <span className="uppercase tracking-wide text-[11px]">Custos salvos</span>
+                    <span className="uppercase tracking-wide text-[11px]">CUSTOS DIVERSOS</span>
                     <div className="flex items-center gap-3">
                       {isExtraCostTableOpen && (
                         <button
@@ -2333,9 +2572,11 @@ const SalesCalculator = () => {
                           onClick={(event) => {
                             event.preventDefault();
                             event.stopPropagation();
+                            setEditingExtraCostId(null);
+                            setExtraCostForm({ name: '', value: 0 });
                             setShowAddExtraCostForm((prev) => !prev);
                           }}
-                          className="text-[11px] font-semibold text-theme-primary hover:text-theme-primary/80 hover:bg-theme-primary/10 rounded-md px-2.5 py-1 shadow-sm border border-theme-primary/20 dark:text-theme-primary/90 dark:hover:text-theme-primary dark:hover:bg-theme-primary/20 dark:border-theme-primary/30"
+                          className="text-[11px] font-semibold text-green-600 hover:text-green-700 hover:bg-green-50 rounded-md px-2.5 py-1 shadow-sm border border-green-200 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-900/20 dark:border-green-500/30"
                         >
                           Novo
                         </button>
@@ -2373,8 +2614,17 @@ const SalesCalculator = () => {
                           disabled={extraCostSaving}
                           className="md:w-32 bg-gradient-to-r from-theme-primary to-theme-primary/90 text-white shadow-sm hover:shadow-md hover:from-theme-primary/90 hover:to-theme-primary"
                         >
-                          {extraCostSaving ? 'Salvando' : 'Salvar'}
+                          {extraCostSaving ? 'Salvando' : editingExtraCostId ? 'Atualizar' : 'Salvar'}
                         </Button>
+                        {editingExtraCostId && (
+                          <button
+                            type="button"
+                            onClick={handleCancelExtraCostEdit}
+                            className="md:w-32 rounded-xl border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                          >
+                            Cancelar
+                          </button>
+                        )}
                       </form>
                     )}
                     {extraCostLoading && (
@@ -2385,22 +2635,23 @@ const SalesCalculator = () => {
                     )}
                     {!extraCostLoading && extraCostLibrary.length > 0 && (
                       <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
-                        <div className="grid grid-cols-[1fr_120px_120px] text-[11px] font-semibold uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 px-3 py-2">
+                        <div className="grid grid-cols-[1fr_88px_220px_56px] text-[11px] font-semibold uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 px-3 py-2">
                           <div>Nome</div>
-                          <div>Valor</div>
-                          <div className="text-right">Ação</div>
+                          <div className="text-center">Valor</div>
+                          <div className="text-center">Ação</div>
+                          <div className="text-center">Posição</div>
                         </div>
                         {extraCostLibrary.map((cost) => (
-                          <div key={cost.id} className="grid grid-cols-[1fr_120px_120px] items-center px-3 py-2 text-xs text-gray-700 dark:text-gray-200 border-b border-gray-100 dark:border-gray-800 last:border-b-0">
+                          <div key={cost.id} className="grid grid-cols-[1fr_88px_220px_56px] items-center px-3 py-2 text-xs text-gray-700 dark:text-gray-200 border-b border-gray-100 dark:border-gray-800 last:border-b-0">
                             <div className="truncate text-gray-800 dark:text-gray-100">{cost.name}</div>
-                            <div>{formatExtraCostValue(cost.value)}</div>
-                            <div className="text-right flex items-center justify-end gap-1">
+                            <div className="text-center">{formatExtraCostValue(cost.value)}</div>
+                            <div className="flex items-center justify-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleAddExtraCostToSimulation(cost)}
-                                className="px-2 py-1 text-[11px] font-semibold text-theme-primary hover:text-theme-primary/80 hover:bg-theme-primary/10 dark:text-theme-primary/90 dark:hover:text-theme-primary dark:hover:bg-theme-primary/20 rounded-md"
+                                onClick={() => handleEditExtraCost(cost)}
+                                className="px-2 py-1 text-[11px] font-semibold text-green-600 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-900/20 rounded-md"
                               >
-                                Adicionar
+                                Editar
                               </button>
                               <button
                                 type="button"
@@ -2409,6 +2660,27 @@ const SalesCalculator = () => {
                               >
                                 Excluir
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAddExtraCostToSimulation(cost)}
+                                className="px-2 py-1 text-[11px] font-semibold text-green-600 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-900/20 rounded-md"
+                              >
+                                Adicionar
+                              </button>
+                            </div>
+                            <div className="flex justify-center">
+                              <select
+                                value={cost.sort_order || 1}
+                                onChange={(event) => handleChangeExtraCostPosition(cost, event.target.value)}
+                                disabled={extraCostReorderingId === cost.id}
+                                className="w-[52px] rounded-md border border-gray-200 bg-white px-1.5 py-1 text-xs font-bold text-gray-700 focus:outline-none focus:ring-2 focus:ring-theme-primary disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                              >
+                                {Array.from({ length: extraCostLibrary.length }, (_, index) => (
+                                  <option key={index + 1} value={index + 1}>
+                                    {index + 1}
+                                  </option>
+                                ))}
+                              </select>
                             </div>
                           </div>
                         ))}

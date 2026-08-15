@@ -11,38 +11,85 @@ const {
 } = require('../middleware/adminAccess');
 let settingsColumnsReady = false;
 
-const STOREFRONT_SETTINGS_FIELDS = [
-  'siteName', 'contactEmail', 'headerLogo', 'headerBackground', 'navBackground', 'headerFrieze', 'footerLogo',
-  'footerBackground', 'footerTextColor', 'scrollbar', 'topBarItems', 'navItems', 'navHiddenIds', 'categoryShowcases',
-  'instagramIcon', 'tiktokIcon', 'youtubeIcon', 'shopeeIcon', 'mercadolivreIcon', 'amazonIcon', 'instagramUrl',
-  'tiktokUrl', 'youtubeUrl', 'shopeeUrl', 'mercadolivreUrl', 'amazonUrl', 'homeButtonsEffects', 'productCardStyle',
-  'homeLooseCardsEnabled', 'browserTabText', 'productAddButtonMode', 'searchBarStyle', 'headerStarsEffect',
-  'mainBackground', 'titlesStyle', 'themeColors', 'virtualTryOnSettings'
+const CATEGORY_SHOWCASE_SETTINGS_FIELDS = ['categoryShowcases'];
+const NAV_SETTINGS_FIELDS = [
+  'headerLogo', 'headerBackground', 'navBackground', 'headerFrieze', 'navItems', 'navHiddenIds', 'browserTabText'
 ];
-const INTEGRATIONS_SETTINGS_FIELDS = [
+const TOPBAR_SETTINGS_FIELDS = ['topBarItems'];
+const VISUAL_SETTINGS_FIELDS = [
+  'siteName', 'contactEmail', 'footerLogo', 'footerBackground', 'footerTextColor', 'scrollbar',
+  'instagramIcon', 'tiktokIcon', 'youtubeIcon', 'shopeeIcon', 'mercadolivreIcon', 'amazonIcon',
+  'instagramUrl', 'tiktokUrl', 'youtubeUrl', 'shopeeUrl', 'mercadolivreUrl', 'amazonUrl',
+  'homeButtonsEffects', 'productCardStyle', 'homeLooseCardsEnabled', 'productAddButtonMode',
+  'searchBarStyle', 'headerStarsEffect', 'mainBackground', 'titlesStyle', 'themeColors'
+];
+const VIRTUAL_TRY_ON_SETTINGS_FIELDS = ['virtualTryOnSettings'];
+const EMAIL_SETTINGS_FIELDS = [
   'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_secure', 'email_from',
   'newsletter_smtp_host', 'newsletter_smtp_port', 'newsletter_smtp_user', 'newsletter_smtp_pass', 'newsletter_smtp_secure', 'newsletter_email_from',
-  'orders_smtp_host', 'orders_smtp_port', 'orders_smtp_user', 'orders_smtp_pass', 'orders_smtp_secure', 'orders_email_from', 'orders_notification_email',
-  'googleOauthEnabled', 'googleClientId', 'googleSupportEmail', 'googleAllowedDomain'
+  'orders_smtp_host', 'orders_smtp_port', 'orders_smtp_user', 'orders_smtp_pass', 'orders_smtp_secure', 'orders_email_from', 'orders_notification_email'
 ];
+const OAUTH_GOOGLE_SETTINGS_FIELDS = ['googleOauthEnabled', 'googleClientId', 'googleSupportEmail', 'googleAllowedDomain'];
 const PAYMENT_SETTINGS_FIELDS = ['mp_public_key', 'mp_access_token'];
-const SECURITY_SETTINGS_FIELDS = [
+const MAINTENANCE_SETTINGS_FIELDS = [
   'maintenanceEnabled', 'maintenanceTitle', 'maintenanceMessage', 'maintenanceEstimatedEnd', 'maintenanceShowContact',
   'maintenanceContactEmail', 'maintenanceContactPhone', 'maintenanceCtaLabel', 'maintenanceCtaUrl',
   'maintenanceScheduleEnabled', 'maintenanceWindowStart', 'maintenanceWindowEnd', 'maintenanceIpWhitelist'
 ];
 const LEGAL_SETTINGS_FIELDS = ['privacyPolicyText', 'termsOfServiceText'];
+const SETTINGS_ROUTE_ACCESS_FUNCTIONS = [
+  'manage_settings_category_showcases',
+  'manage_settings_banners',
+  'manage_settings_search_trends',
+  'manage_settings_virtual_try_on',
+  'manage_settings_nav',
+  'manage_settings_topbar',
+  'manage_settings_visual',
+  'manage_settings_email',
+  'manage_settings_maintenance',
+  'manage_settings_oauth_google',
+  'manage_settings_security',
+  'manage_settings_olist',
+  'manage_settings_legal',
+  'manage_settings_customers',
+  'manage_settings_admin_users'
+];
 
 const SETTINGS_GROUPS = [
   {
-    name: 'storefront',
-    fields: STOREFRONT_SETTINGS_FIELDS,
-    allowed: (req) => hasFunctionPermission(req, 'manage_storefront_content')
+    name: 'category_showcases',
+    fields: CATEGORY_SHOWCASE_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_category_showcases')
   },
   {
-    name: 'integrations',
-    fields: INTEGRATIONS_SETTINGS_FIELDS,
-    allowed: (req) => hasFunctionPermission(req, 'manage_integrations')
+    name: 'nav',
+    fields: NAV_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_nav')
+  },
+  {
+    name: 'topbar',
+    fields: TOPBAR_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_topbar')
+  },
+  {
+    name: 'visual',
+    fields: VISUAL_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_visual')
+  },
+  {
+    name: 'virtual_try_on',
+    fields: VIRTUAL_TRY_ON_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_virtual_try_on')
+  },
+  {
+    name: 'email',
+    fields: EMAIL_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_email')
+  },
+  {
+    name: 'oauth_google',
+    fields: OAUTH_GOOGLE_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_oauth_google')
   },
   {
     name: 'payments',
@@ -50,14 +97,14 @@ const SETTINGS_GROUPS = [
     allowed: (req) => hasScreenPermission(req, 'payments')
   },
   {
-    name: 'security',
-    fields: SECURITY_SETTINGS_FIELDS,
-    allowed: (req) => hasFunctionPermission(req, 'manage_site_security')
+    name: 'maintenance',
+    fields: MAINTENANCE_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_maintenance')
   },
   {
     name: 'legal',
     fields: LEGAL_SETTINGS_FIELDS,
-    allowed: (req) => hasFunctionPermission(req, 'manage_legal_content')
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_legal')
   }
 ];
 
@@ -181,7 +228,7 @@ const pickAllowedSettingsFields = (req, payload) => {
     }
   }
 
-  if (Object.prototype.hasOwnProperty.call(payload, 'maintenanceActive') && hasFunctionPermission(req, 'manage_site_security')) {
+  if (Object.prototype.hasOwnProperty.call(payload, 'maintenanceActive') && hasFunctionPermission(req, 'manage_settings_maintenance')) {
     filtered.maintenanceActive = payload.maintenanceActive;
   }
 
@@ -323,7 +370,7 @@ const ensureSettingsColumns = async () => {
 const authenticateAdmin = ensureAdminContext;
 
 // POST test-email
-router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('manage_integrations'), async (req, res) => {
+router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('manage_settings_email'), async (req, res) => {
   const { 
     type = 'transactional', // 'transactional', 'newsletter', 'orders'
     smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
@@ -558,7 +605,7 @@ router.get(
   authenticateAdmin,
   requireAnyAdminPermission({
     screens: ['payments'],
-    functions: ['manage_storefront_content', 'manage_integrations', 'manage_site_security', 'manage_legal_content']
+    functions: SETTINGS_ROUTE_ACCESS_FUNCTIONS
   }),
   async (req, res) => {
   try {
@@ -683,7 +730,7 @@ router.get(
   }
 });
 
-router.get('/maintenance/my-ip', authenticateAdmin, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
+router.get('/maintenance/my-ip', authenticateAdmin, requireAdminFunctionPermission('manage_settings_maintenance'), async (req, res) => {
   try {
     const ipAddress = normalizeIpAddress(getRequestIpAddress(req));
     if (!ipAddress) {
@@ -702,7 +749,7 @@ router.put(
   authenticateAdmin,
   requireAnyAdminPermission({
     screens: ['payments'],
-    functions: ['manage_storefront_content', 'manage_integrations', 'manage_site_security', 'manage_legal_content']
+    functions: SETTINGS_ROUTE_ACCESS_FUNCTIONS
   }),
   async (req, res) => {
   const { 

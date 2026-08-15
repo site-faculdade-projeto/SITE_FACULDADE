@@ -306,7 +306,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_settings_banners'), async (req, res) => {
   const { id, title, duration, active, gradient, bgGradient, linkType, linkValue, order } = req.body;
   const bannerId = id || String(Date.now());
   const connection = await db.getConnection();
@@ -357,7 +357,7 @@ router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_store
   }
 });
 
-router.put('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.put('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_settings_banners'), async (req, res) => {
   const { id } = req.params;
   const { title, duration, active, gradient, bgGradient, linkType, linkValue, order } = req.body;
   const connection = await db.getConnection();
@@ -419,7 +419,7 @@ router.put('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_sto
   }
 });
 
-router.delete('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_storefront_content'), async (req, res) => {
+router.delete('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_settings_banners'), async (req, res) => {
   const { id } = req.params;
   const connection = await db.getConnection();
   try {

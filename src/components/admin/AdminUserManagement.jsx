@@ -8,7 +8,8 @@ import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/context/AuthContext';
 import {
   SCREEN_PERMISSIONS,
-  FUNCTION_PERMISSIONS,
+  GLOBAL_FUNCTION_PERMISSIONS,
+  SETTINGS_ITEM_PERMISSIONS,
   describeAdminAccess,
   normalizeAdminPermissions
 } from '@/lib/adminPermissions';
@@ -318,12 +319,31 @@ const AdminUserManagement = () => {
         <PermissionChecklist
           title="Funções autorizadas"
           icon={KeyRound}
-          items={FUNCTION_PERMISSIONS}
+          items={GLOBAL_FUNCTION_PERMISSIONS}
           selectedKeys={formData.permissions?.functions || []}
           onToggle={(key) => togglePermission('functions', key)}
-          onSelectAll={() => setPermissionList('functions', FUNCTION_PERMISSIONS.map((item) => item.key))}
-          onClear={() => setPermissionList('functions', [])}
-          emptyLabel="Nenhuma função disponível."
+          onSelectAll={() => setPermissionList('functions', Array.from(new Set([
+            ...(formData.permissions?.functions || []),
+            ...GLOBAL_FUNCTION_PERMISSIONS.map((item) => item.key)
+          ])))}
+          onClear={() => setPermissionList('functions', (formData.permissions?.functions || [])
+            .filter((key) => !GLOBAL_FUNCTION_PERMISSIONS.some((item) => item.key === key)))}
+          emptyLabel="Nenhuma função global disponível."
+        />
+
+        <PermissionChecklist
+          title="Itens de Configurações"
+          icon={Monitor}
+          items={SETTINGS_ITEM_PERMISSIONS}
+          selectedKeys={formData.permissions?.functions || []}
+          onToggle={(key) => togglePermission('functions', key)}
+          onSelectAll={() => setPermissionList('functions', Array.from(new Set([
+            ...(formData.permissions?.functions || []),
+            ...SETTINGS_ITEM_PERMISSIONS.map((item) => item.key)
+          ])))}
+          onClear={() => setPermissionList('functions', (formData.permissions?.functions || [])
+            .filter((key) => !SETTINGS_ITEM_PERMISSIONS.some((item) => item.key === key)))}
+          emptyLabel="Nenhum item interno de Configurações disponível."
         />
       </div>
     );

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -940,7 +940,7 @@ router.post('/admin/login/verify-2fa', authLimiter, [
   }
 });
 
-router.get('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
+router.get('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_settings_security'), async (req, res) => {
   try {
     await ensureAdminTwoFactorTables();
     const [rows] = await db.query(
@@ -968,7 +968,7 @@ router.get('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPe
   }
 });
 
-router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
+router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, requireAdminFunctionPermission('manage_settings_security'), async (req, res) => {
   const trustedIpId = Number(req.params.id);
   if (!Number.isInteger(trustedIpId) || trustedIpId <= 0) {
     return res.status(400).json({ success: false, message: 'Identificador inválido.' });
@@ -993,7 +993,7 @@ router.delete('/admin/trusted-ips/:id', authenticateAdminAccess, requireAdminFun
   }
 });
 
-router.delete('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_site_security'), async (req, res) => {
+router.delete('/admin/trusted-ips', authenticateAdminAccess, requireAdminFunctionPermission('manage_settings_security'), async (req, res) => {
   try {
     await ensureAdminTwoFactorTables();
     const [result] = await db.query(
