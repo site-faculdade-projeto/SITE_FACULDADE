@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -131,6 +131,70 @@ const defaultMercadoLivreCategories = [
   { name: "Outros", classic: 12, premium: 17 }
 ];
 
+const PLATFORM_PRICE_KEYS = ['site', 'shopee', 'mercadolivre', 'amazon', 'tiktok'];
+
+const buildPlatformSellingPrices = (basePrice = 0, existingPrices = {}, fallbackMode = 'site-only') =>
+  PLATFORM_PRICE_KEYS.reduce((accumulator, platformKey) => {
+    const candidate = existingPrices?.[platformKey];
+    const fallbackValue =
+      platformKey === 'site'
+        ? basePrice
+        : fallbackMode === 'all'
+          ? basePrice
+          : 0;
+
+    accumulator[platformKey] =
+      candidate !== undefined && candidate !== null && candidate !== ''
+        ? candidate
+        : fallbackValue;
+    return accumulator;
+  }, {});
+
+const DEFAULT_CALC_DATA = {
+  costPrice: 0,
+  sellingPrice: 0,
+  sellingPrices: buildPlatformSellingPrices(0),
+  weight: 0,
+  width: 0,
+  height: 0,
+  depth: 0,
+  category: ''
+};
+
+const normalizeCalcData = (rawCalcData = {}) => {
+  const mergedCalcData = { ...DEFAULT_CALC_DATA, ...(rawCalcData || {}) };
+  const legacySellingPrice = parseFloat(rawCalcData?.sellingPrice) || 0;
+  const sellingPrices = buildPlatformSellingPrices(legacySellingPrice, rawCalcData?.sellingPrices, 'site-only');
+
+  return {
+    ...mergedCalcData,
+    sellingPrice: sellingPrices.site,
+    sellingPrices
+  };
+};
+
+const normalizeProductSearchText = (value = '') =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\(\s*sku\s*:\s*/gi, ' ')
+    .replace(/[()]/g, ' ')
+    .replace(/[:]/g, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const createSimulationSignature = (payload = {}) => JSON.stringify({
+  rates: payload?.rates || {},
+  calcData: normalizeCalcData(payload?.calcData),
+  regionalSimulations: payload?.regionalSimulations || [],
+  extraCosts: payload?.extraCosts || [],
+  activeTab: payload?.activeTab || 'site',
+  cep: payload?.cep || '',
+  selectedProductId: payload?.selectedProductId || null,
+  selectedProductLabel: payload?.selectedProductLabel || ''
+});
+
 const SalesCalculator = () => {
   const { settings } = useData();
   const [searchParams] = useSearchParams();
@@ -223,15 +287,7 @@ const SalesCalculator = () => {
   const [mlCategoryEdits, setMlCategoryEdits] = useState({});
 
   // Product Data for Calculation
-  const [calcData, setCalcData] = useState({
-    costPrice: 0,
-    sellingPrice: 0,
-    weight: 0, // kg
-    width: 0, // cm
-    height: 0, // cm
-    depth: 0, // cm
-    category: ''
-  });
+  const [calcData, setCalcData] = useState(() => normalizeCalcData());
 
   const [activeTab, setActiveTab] = useState('site');
   const [cep, setCep] = useState('');
@@ -274,8 +330,11 @@ const SalesCalculator = () => {
   const [simulationName, setSimulationName] = useState('');
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [searchSimulation, setSearchSimulation] = useState('');
+  const [simulationSort, setSimulationSort] = useState({ column: 'date', direction: 'desc' });
   const [simulationToDelete, setSimulationToDelete] = useState(null);
   const [updatingSimulationId, setUpdatingSimulationId] = useState(null);
+  const [loadedSimulationId, setLoadedSimulationId] = useState(null);
+  const [loadedSimulationSignature, setLoadedSimulationSignature] = useState('');
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [printPreviewHtml, setPrintPreviewHtml] = useState('');
@@ -285,6 +344,52 @@ const SalesCalculator = () => {
   const printMenuRef = useRef(null);
   const extraCostNameInputRef = useRef(null);
   const productSearchRef = useRef(null);
+
+  const getPlatformSellingPrice = (platform = activeTab, sourceCalcData = calcData) => {
+    const platformPrice = sourceCalcData?.sellingPrices?.[platform];
+    if (platformPrice !== undefined && platformPrice !== null && platformPrice !== '') {
+      return parseFloat(platformPrice) || 0;
+    }
+    return parseFloat(sourceCalcData?.sellingPrice) || 0;
+  };
+
+  const setPlatformSellingPrice = (platform, value) => {
+    setCalcData((previousCalcData) => {
+      const currentSellingPrices = buildPlatformSellingPrices(
+        parseFloat(previousCalcData?.sellingPrice) || 0,
+        previousCalcData?.sellingPrices,
+        'site-only'
+      );
+      const nextSellingPrices = {
+        ...currentSellingPrices,
+        [platform]: value
+      };
+
+      return {
+        ...previousCalcData,
+        sellingPrice: nextSellingPrices.site,
+        sellingPrices: nextSellingPrices
+      };
+    });
+  };
+
+  const activePlatformSellingPrice = getPlatformSellingPrice(activeTab);
+  const amazonSellingPrice = getPlatformSellingPrice('amazon');
+  const mercadoLivreSellingPrice = getPlatformSellingPrice('mercadolivre');
+  const activePlatformLabel = {
+    site: settings?.siteName || 'Bela Amori',
+    shopee: 'Shopee',
+    mercadolivre: 'Mercado Livre',
+    amazon: 'Amazon',
+    tiktok: 'TikTok Shop'
+  }[activeTab] || activeTab;
+  const activePlatformLabelClassName = {
+    site: 'text-green-600 dark:text-green-400',
+    shopee: 'text-[#EE4D2D]',
+    mercadolivre: 'text-[#FFE600] dark:text-[#FFE600]',
+    amazon: 'text-[#232F3E] dark:text-[#FF9900]',
+    tiktok: 'text-black dark:text-[#00f2ea]'
+  }[activeTab] || 'text-gray-900 dark:text-gray-100';
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -576,15 +681,26 @@ const SalesCalculator = () => {
       : ''
   });
 
-  const buildCalcDataFromProduct = (product, fallbackCalcData = calcData) => ({
-    costPrice: parseFloat(product?.supplierPrice) || parseFloat(product?.supplier_price) || 0,
-    sellingPrice: parseFloat(product?.price) || 0,
-    weight: parseFloat(product?.weight) || 0,
-    width: parseFloat(product?.width) || 0,
-    height: parseFloat(product?.height) || 0,
-    depth: parseFloat(product?.depth) || 0,
-    category: product?.categoryName || product?.category_name || fallbackCalcData.category || ''
-  });
+  const buildCalcDataFromProduct = (product, fallbackCalcData = calcData) => {
+    const normalizedFallbackCalcData = normalizeCalcData(fallbackCalcData);
+    const productSellingPrice = parseFloat(product?.price) || 0;
+    const sellingPrices = buildPlatformSellingPrices(
+      productSellingPrice,
+      normalizedFallbackCalcData.sellingPrices,
+      'site-only'
+    );
+
+    return {
+      costPrice: parseFloat(product?.supplierPrice) || parseFloat(product?.supplier_price) || 0,
+      sellingPrice: sellingPrices.site,
+      sellingPrices,
+      weight: parseFloat(product?.weight) || 0,
+      width: parseFloat(product?.width) || 0,
+      height: parseFloat(product?.height) || 0,
+      depth: parseFloat(product?.depth) || 0,
+      category: product?.categoryName || product?.category_name || normalizedFallbackCalcData.category || ''
+    };
+  };
 
   const handleSaveSimulation = async () => {
     if (!simulationName.trim()) {
@@ -674,9 +790,19 @@ const SalesCalculator = () => {
   const handleLoadSimulation = (sim) => {
     try {
       const data = typeof sim.data === 'string' ? JSON.parse(sim.data) : sim.data;
+      const normalizedLoadedPayload = {
+        rates: data?.rates || {},
+        calcData: normalizeCalcData(data?.calcData),
+        regionalSimulations: data?.regionalSimulations || [],
+        extraCosts: data?.extraCosts || [],
+        activeTab: data?.activeTab || 'site',
+        cep: data?.cep || '',
+        selectedProductId: data?.selectedProductId || null,
+        selectedProductLabel: data?.selectedProductLabel || ''
+      };
       
       if (data.rates) setRates(data.rates);
-      if (data.calcData) setCalcData(data.calcData);
+      if (data.calcData) setCalcData(normalizeCalcData(data.calcData));
       if (data.regionalSimulations) setRegionalSimulations(data.regionalSimulations);
       if (data.extraCosts) setExtraCosts(data.extraCosts);
       if (data.activeTab) setActiveTab(data.activeTab);
@@ -697,7 +823,8 @@ const SalesCalculator = () => {
       }
 
       toast({ title: 'Carregado', description: `Simulação "${sim.name}" carregada.` });
-      setIsSimulationsTableOpen(false);
+      setLoadedSimulationId(sim.id);
+      setLoadedSimulationSignature(createSimulationSignature(normalizedLoadedPayload));
     } catch (error) {
       console.error('Error loading simulation:', error);
       toast({ title: 'Erro', description: 'Falha ao carregar dados da simulação.', variant: 'destructive' });
@@ -728,7 +855,7 @@ const SalesCalculator = () => {
   // Amazon DBA/FBA Calculation
   useEffect(() => {
     const { fulfillment, origin } = rates.amazon;
-    const price = parseFloat(calcData.sellingPrice) || 0;
+    const price = amazonSellingPrice;
     const weight = parseFloat(calcData.weight) || 0;
     let fee = 0;
 
@@ -799,7 +926,7 @@ const SalesCalculator = () => {
         amazon: { ...prev.amazon, shippingCost: fee }
       }));
     }
-  }, [calcData.sellingPrice, calcData.weight, rates.amazon.fulfillment, rates.amazon.origin]);
+  }, [amazonSellingPrice, calcData.weight, rates.amazon.fulfillment, rates.amazon.origin]);
 
   // Mercado Livre Shipping Tables (Co-participation)
   const shippingTables = {
@@ -1075,7 +1202,7 @@ const SalesCalculator = () => {
   // Auto-calculate Mercado Livre Fixed Fee AND Shipping Cost when price/weight changes
   useEffect(() => {
     if (activeTab === 'mercadolivre') {
-      const price = parseFloat(calcData.sellingPrice) || 0;
+      const price = mercadoLivreSellingPrice;
       const weight = parseFloat(calcData.weight) || 0;
       
       // 1. Calculate Fixed Fee
@@ -1142,7 +1269,7 @@ const SalesCalculator = () => {
         }
       }));
     }
-  }, [calcData.sellingPrice, calcData.weight, activeTab, rates.mercadolivre.listingType, rates.mercadolivre.category, rates.mercadolivre.freeShippingUnder79, rates.mercadolivre.reputationLevel, rates.mercadolivre.shippingMode]);
+  }, [mercadoLivreSellingPrice, calcData.weight, activeTab, rates.mercadolivre.listingType, rates.mercadolivre.category, rates.mercadolivre.freeShippingUnder79, rates.mercadolivre.reputationLevel, rates.mercadolivre.shippingMode]);
 
   useEffect(() => {
     if (productIdFromUrl && products.length > 0) {
@@ -1167,18 +1294,20 @@ const SalesCalculator = () => {
   };
 
   const selectProduct = (product) => {
+    const baseSellingPrice = parseFloat(product.price) || 0;
     setSelectedProduct(product);
     setProductSearchTerm(`${product.name} (SKU: ${product.sku})`);
     setIsProductDropdownOpen(false);
-    setCalcData({
+    setCalcData(normalizeCalcData({
       costPrice: parseFloat(product.supplierPrice) || 0,
-      sellingPrice: parseFloat(product.price) || 0,
+      sellingPrice: baseSellingPrice,
+      sellingPrices: buildPlatformSellingPrices(baseSellingPrice, {}, 'site-only'),
       weight: parseFloat(product.weight) || 0,
       width: parseFloat(product.width) || 0,
       height: parseFloat(product.height) || 0,
       depth: parseFloat(product.depth) || 0,
       category: product.categoryName || ''
-    });
+    }));
   };
 
   const handleProductSearch = (e) => {
@@ -1186,20 +1315,28 @@ const SalesCalculator = () => {
     setIsProductDropdownOpen(true);
   };
 
-  const normalizedProductSearch = productSearchTerm
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
+  const normalizedProductSearch = normalizeProductSearchText(productSearchTerm);
+  const normalizedSelectedProductLabel = selectedProduct
+    ? normalizeProductSearchText(`${selectedProduct.name || ''} (SKU: ${selectedProduct.sku || ''})`)
+    : '';
+  const shouldShowAllProductsInDropdown =
+    !!selectedProduct &&
+    normalizedProductSearch === normalizedSelectedProductLabel;
 
-  const filteredProducts = products.filter((product) => {
-    if (!normalizedProductSearch) return true;
-    const searchableText = `${product.name || ''} ${product.sku || ''}`
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    return searchableText.includes(normalizedProductSearch);
-  });
+  const filteredProducts = products
+    .filter((product) => {
+      if (!normalizedProductSearch || shouldShowAllProductsInDropdown) return true;
+      const searchableText = normalizeProductSearchText(
+        `${product.name || ''} ${product.sku || ''} ${product.name || ''} (SKU: ${product.sku || ''})`
+      );
+      return searchableText.includes(normalizedProductSearch);
+    })
+    .sort((firstProduct, secondProduct) => {
+      if (!shouldShowAllProductsInDropdown || !selectedProduct) return 0;
+      if (firstProduct.id === selectedProduct.id) return -1;
+      if (secondProduct.id === selectedProduct.id) return 1;
+      return 0;
+    });
 
   const calculateShipping = async (cepOverride) => {
     const cepToUse = (typeof cepOverride === 'string') ? cepOverride : cep;
@@ -1220,7 +1357,7 @@ const SalesCalculator = () => {
           width: calcData.width,
           height: calcData.height,
           depth: calcData.depth,
-          price: calcData.sellingPrice
+          price: activePlatformSellingPrice
         }]
       });
       
@@ -1240,15 +1377,9 @@ const SalesCalculator = () => {
     setSelectedProduct(null);
     setProductSearchTerm('');
     setIsProductDropdownOpen(false);
-    setCalcData({
-      costPrice: 0,
-      sellingPrice: 0,
-      weight: 0,
-      width: 0,
-      height: 0,
-      depth: 0,
-      category: ''
-    });
+    setLoadedSimulationId(null);
+    setLoadedSimulationSignature('');
+    setCalcData(normalizeCalcData());
     setCep('');
     setShippingOptions([]);
     setShippingDestinationState('');
@@ -1325,12 +1456,11 @@ const SalesCalculator = () => {
       }
     });
 
-    toast({ title: "Campos limpos", description: "Todos os dados foram resetados." });
   };
 
   // Calculation Logic
   const calculatePlatformMetrics = (targetPlatform = activeTab) => {
-    const price = parseFloat(calcData.sellingPrice) || 0;
+    const price = getPlatformSellingPrice(targetPlatform);
     const cost = parseFloat(calcData.costPrice) || 0;
     const invoiceTax = (price * rates.tax.invoiceTax) / 100;
     
@@ -1790,7 +1920,7 @@ const SalesCalculator = () => {
         case 'amazon': return `${rates.amazon.referralFee}%`;
         case 'mercadolivre': return rates.mercadolivre.listingType === 'premium' ? `${rates.mercadolivre.commissionPremium}%` : `${rates.mercadolivre.commissionClassic}%`;
         case 'shopee': 
-          const price = parseFloat(calcData.sellingPrice) || 0;
+          const price = getPlatformSellingPrice('shopee');
           const isKit = rates.shopee.isKit;
           const quantity = isKit ? (parseInt(rates.shopee.kitQuantity) || 1) : 1;
           const effectivePrice = price * quantity;
@@ -1891,7 +2021,7 @@ const SalesCalculator = () => {
               <tbody>
                 ${regionalSimulations.map(sim => {
                    const freight = parseFloat(sim.freight) || 0;
-                   const price = parseFloat(calcData.sellingPrice) || 0;
+                   const price = getPlatformSellingPrice('amazon');
                    const cost = parseFloat(calcData.costPrice) || 0;
                    const invoiceTax = (price * rates.tax.invoiceTax) / 100;
 
@@ -2217,6 +2347,38 @@ const SalesCalculator = () => {
   const getCostValueClass = (value) =>
     (Number(value) || 0) > 0 ? 'text-white text-base font-bold' : 'text-white/60 text-sm font-medium';
 
+  const handleSimulationSort = (column) => {
+    setSimulationSort((previousSort) => ({
+      column,
+      direction:
+        previousSort.column === column
+          ? previousSort.direction === 'asc' ? 'desc' : 'asc'
+          : column === 'date' ? 'desc' : 'asc'
+    }));
+  };
+
+  const filteredAndSortedSimulations = [...savedSimulations]
+    .filter((simulation) => simulation.name.toLowerCase().includes(searchSimulation.toLowerCase()))
+    .sort((firstSimulation, secondSimulation) => {
+      if (simulationSort.column === 'name') {
+        const comparison = (firstSimulation.name || '').localeCompare(secondSimulation.name || '', 'pt-BR', {
+          sensitivity: 'base'
+        });
+        return simulationSort.direction === 'asc' ? comparison : -comparison;
+      }
+
+      const firstDate = new Date(firstSimulation.created_at).getTime();
+      const secondDate = new Date(secondSimulation.created_at).getTime();
+      return simulationSort.direction === 'asc' ? firstDate - secondDate : secondDate - firstDate;
+    });
+  const loadedSimulationName =
+    savedSimulations.find((simulation) => Number(simulation.id) === Number(loadedSimulationId))?.name || '';
+  const currentSimulationSignature = createSimulationSignature(buildSimulationPayload());
+  const isLoadedSimulationActive =
+    !!loadedSimulationId &&
+    !!loadedSimulationSignature &&
+    currentSimulationSignature === loadedSimulationSignature;
+
   const results = calculateResults();
 
   return (
@@ -2286,6 +2448,12 @@ const SalesCalculator = () => {
               type="text" 
               value={simulationName}
               onChange={(e) => setSimulationName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSaveSimulation();
+                }
+              }}
               placeholder="Ex: Campanha Dia das Mães - Shopee"
               className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-800 dark:text-gray-100"
               autoFocus
@@ -2312,46 +2480,97 @@ const SalesCalculator = () => {
 
         {isSimulationsTableOpen && (
           <div className="mt-4 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden animate-in fade-in slide-in-from-top-2">
-            <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-4">
+            <div className="relative p-4 border-b border-gray-100 dark:border-gray-800 flex items-center gap-4">
               <h3 className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-gray-400 dark:text-gray-500" />
                 Histórico de Simulações
               </h3>
-              <div className="relative w-64">
+              <div className="absolute left-[260px] right-4 top-1/2 -translate-y-1/2">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500" />
                 <input 
                   type="text" 
                   placeholder="Buscar simulação..." 
                   value={searchSimulation}
                   onChange={(e) => setSearchSimulation(e.target.value)}
-                  className="w-full pl-9 pr-4 py-1.5 border border-gray-200 dark:border-gray-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-800 dark:text-gray-100"
+                  className="w-full pl-9 pr-10 py-1.5 border border-gray-200 dark:border-gray-700 rounded-lg text-sm outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-800 dark:text-gray-100"
                 />
+                {searchSimulation ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchSimulation('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                    aria-label="Limpar busca"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
               </div>
             </div>
             
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto ${filteredAndSortedSimulations.length > 4 ? 'max-h-[255px] overflow-y-auto' : ''}`}>
               <table className="w-full text-sm text-left">
                 <thead className="bg-gray-50 dark:bg-gray-950 text-gray-500 dark:text-gray-400 font-medium border-b border-gray-100 dark:border-gray-800">
                   <tr>
-                    <th className="px-4 py-3">Nome</th>
-                    <th className="px-4 py-3">Data</th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSimulationSort('name')}
+                        className="inline-flex items-center gap-2 font-medium hover:text-gray-700 dark:hover:text-gray-200"
+                      >
+                        Nome
+                        {simulationSort.column === 'name' ? (
+                          <span aria-hidden="true">
+                            {simulationSort.direction === 'asc' ? '↑' : '↓'}
+                          </span>
+                        ) : null}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleSimulationSort('date')}
+                        className="inline-flex items-center gap-2 font-medium hover:text-gray-700 dark:hover:text-gray-200"
+                      >
+                        Data
+                        {simulationSort.column === 'date' ? (
+                          <span aria-hidden="true">
+                            {simulationSort.direction === 'asc' ? '↑' : '↓'}
+                          </span>
+                        ) : null}
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-right">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {savedSimulations.filter(s => s.name.toLowerCase().includes(searchSimulation.toLowerCase())).length === 0 ? (
+                  {filteredAndSortedSimulations.length === 0 ? (
                     <tr>
                       <td colSpan="3" className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
                         Nenhuma simulação encontrada.
                       </td>
                     </tr>
                   ) : (
-                    savedSimulations
-                      .filter(s => s.name.toLowerCase().includes(searchSimulation.toLowerCase()))
-                      .map(sim => (
-                        <tr key={sim.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group">
-                          <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">{sim.name}</td>
-                          <td className="px-4 py-3 text-gray-500 dark:text-gray-400">
+                    filteredAndSortedSimulations.map(sim => (
+                        <tr
+                          key={sim.id}
+                          className={`transition-colors group ${
+                            isLoadedSimulationActive && loadedSimulationId === sim.id
+                              ? 'bg-green-50/70 dark:bg-green-900/10'
+                              : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+                          }`}
+                        >
+                          <td
+                            className={`px-4 py-3 font-medium cursor-pointer ${
+                              isLoadedSimulationActive && loadedSimulationId === sim.id
+                                ? 'text-green-700 dark:text-green-300 font-black'
+                                : 'text-gray-900 dark:text-gray-100'
+                            }`}
+                            onDoubleClick={() => handleLoadSimulation(sim)}
+                            title="Dê dois cliques para carregar"
+                          >
+                            {sim.name}
+                          </td>
+                          <td className="px-4 py-3 text-center text-gray-500 dark:text-gray-400">
                             {new Date(sim.created_at).toLocaleDateString('pt-BR')} às {new Date(sim.created_at).toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'})}
                           </td>
                           <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
@@ -2393,15 +2612,20 @@ const SalesCalculator = () => {
         <div className={`space-y-6 ${activeTab === 'amazon' && rates.amazon.fulfillment === 'fbm' ? '' : 'lg:col-span-3'}`}>
           
           {/* Product Selection */}
-          <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm">
-            <div className="flex gap-4">
-              <div className={`flex-1 flex flex-col ${selectedProduct && (selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ? 'min-h-40' : 'gap-4'}`}>
+          <div className="relative bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm">
+            <div className={`${selectedProduct && (selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ? 'sm:pr-48' : ''}`}>
+              <div className="flex flex-col gap-4">
                 <h3 className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                   <Package className="w-5 h-5 text-gray-400" />
                   Dados do Produto
                 </h3>
+                {isLoadedSimulationActive && loadedSimulationName ? (
+                  <div className="inline-flex w-fit items-center rounded-xl border border-green-200 bg-green-50 px-3 py-1.5 text-sm font-black text-green-700 shadow-sm dark:border-green-500/30 dark:bg-green-950/20 dark:text-green-300">
+                    {loadedSimulationName}
+                  </div>
+                ) : null}
                 
-                <div className="flex-1 flex flex-col justify-center">
+                <div>
                   <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1.5">Selecionar Produto Cadastrado</label>
                   <div ref={productSearchRef} className="relative">
                     <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
@@ -2411,16 +2635,28 @@ const SalesCalculator = () => {
                       onChange={handleProductSearch}
                       onFocus={() => setIsProductDropdownOpen(true)}
                       placeholder="Digite para buscar produto ou SKU..."
-                      className="w-full p-2 pl-9 pr-10 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-theme-primary outline-none text-sm dark:bg-gray-800 dark:text-gray-100"
+                      className="w-full p-2 pl-9 pr-16 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-theme-primary outline-none text-sm dark:bg-gray-800 dark:text-gray-100"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setIsProductDropdownOpen((prev) => !prev)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
-                      aria-label="Mostrar produtos"
-                    >
-                      <ChevronDown className={`h-4 w-4 transition-transform ${isProductDropdownOpen ? 'rotate-180' : ''}`} />
-                    </button>
+                    <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                      {productSearchTerm ? (
+                        <button
+                          type="button"
+                          onClick={handleReset}
+                          className="rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                          aria-label="Limpar busca"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setIsProductDropdownOpen((prev) => !prev)}
+                        className="rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                        aria-label="Mostrar produtos"
+                      >
+                        <ChevronDown className={`h-4 w-4 transition-transform ${isProductDropdownOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
                     {isProductDropdownOpen && (
                       <div className="absolute z-30 mt-2 max-h-72 w-full overflow-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
                         {filteredProducts.length === 0 ? (
@@ -2435,7 +2671,7 @@ const SalesCalculator = () => {
                               onClick={() => selectProduct(product)}
                               className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
                                 selectedProduct?.id === product.id
-                                  ? 'bg-theme-primary/10 text-theme-primary dark:bg-theme-primary/20 dark:text-theme-primary'
+                                  ? 'bg-green-50 text-green-600 border-l-2 border-green-500 dark:bg-green-900/20 dark:text-green-400 dark:border-green-400'
                                   : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'
                               }`}
                             >
@@ -2451,7 +2687,7 @@ const SalesCalculator = () => {
               </div>
 
               {selectedProduct && (selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) && (
-                <div className="w-40 h-40 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden flex-shrink-0 bg-white dark:bg-gray-800 shadow-sm group relative">
+                <div className="hidden sm:block absolute top-6 right-6 w-40 h-40 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800 shadow-sm group">
                   <img 
                     src={selectedProduct.image_url || selectedProduct.images[0]} 
                     alt={selectedProduct.name}
@@ -2461,25 +2697,19 @@ const SalesCalculator = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8">
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Preço de Venda (R$)</label>
-                <MoneyInput 
-                  value={calcData.sellingPrice}
-                  onChange={(val) => setCalcData({...calcData, sellingPrice: val})}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Valor Unitário</label>
+            <div className="grid grid-cols-1 gap-6 mt-6">
+              <div className="max-w-[220px]">
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Valor Unitário</label>
                 <MoneyInput 
                   value={calcData.costPrice}
                   onChange={(val) => setCalcData({...calcData, costPrice: val})}
                   placeholder="0,00"
+                  className="border-2 border-green-300 bg-green-50 px-4 py-3 text-center text-2xl font-black text-green-700 shadow-md dark:border-green-400/40 dark:bg-green-950/30 dark:text-green-300"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-10">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-6">
               <div>
                 <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Peso (kg)</label>
                 <WeightInput 
@@ -2518,7 +2748,7 @@ const SalesCalculator = () => {
               </div>
             </div>
 
-             <div className="mt-8">
+             <div className="mt-6">
                 <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Imposto (DAS/NF) %</label>
                 <DimensionInput 
                   value={rates.tax.invoiceTax}
@@ -2738,11 +2968,8 @@ const SalesCalculator = () => {
                     iconColor = '#000000';
                   }
                 } else if (tab.id === 'site') {
-                   // Default Site styles (Theme Primary)
-                   if (activeTab !== tab.id) {
-                     inactiveStyle = 'bg-theme-primary/5 text-theme-primary border border-theme-primary/20 hover:bg-theme-primary/10';
-                     // iconColor removed to inherit currentColor
-                   }
+                   activeStyle = 'bg-green-600 text-white shadow-md hover:bg-green-700';
+                   inactiveStyle = 'bg-green-50 text-green-600 border border-green-200 hover:bg-green-100 dark:bg-green-950/30 dark:text-green-400 dark:border-green-500/30 dark:hover:bg-green-900/30';
                 }
 
                 return (
@@ -2768,7 +2995,23 @@ const SalesCalculator = () => {
 
             {/* Platform Settings */}
             <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <h3 className="font-bold text-gray-900 dark:text-gray-100">Configurações da Plataforma: {activeTab.toUpperCase()}</h3>
+              <div className="flex w-full items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className={`text-3xl font-black tracking-tight ${activePlatformLabelClassName}`}>
+                    {activePlatformLabel}
+                  </p>
+                </div>
+                <div className="flex flex-col items-center justify-start gap-1">
+                  <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase whitespace-nowrap text-center">
+                    PREÇO DE VENDA
+                  </label>
+                  <MoneyInput
+                    value={activePlatformSellingPrice}
+                    onChange={(val) => setPlatformSellingPrice(activeTab, val)}
+                    className="w-[220px] flex-none border-2 border-green-300 bg-green-50 px-4 py-3 text-center text-2xl font-black text-green-700 shadow-md dark:border-green-400/40 dark:bg-green-950/30 dark:text-green-300"
+                  />
+                </div>
+              </div>
               
               {activeTab === 'site' && (
                  <div className="space-y-6">
@@ -2931,7 +3174,7 @@ const SalesCalculator = () => {
                                  <p className="text-[10px] text-gray-500 dark:text-gray-400">{option.deadline ?? option.days ?? '-'} dias úteis</p>
                                  </div>
                                </div>
-                               <span className="text-sm font-black text-theme-primary">
+                              <span className="text-sm font-black text-green-600 dark:text-green-400">
                                  {option.price === 0 ? 'Grátis' : option.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                </span>
                              </div>
@@ -2953,7 +3196,7 @@ const SalesCalculator = () => {
                          <span className="text-sm font-bold text-orange-900 dark:text-orange-200">Comissão Aplicada</span>
                          <span className="text-lg font-black text-orange-600">
                            {(() => {
-                             const price = parseFloat(calcData.sellingPrice) || 0;
+                            const price = getPlatformSellingPrice('shopee');
                              if (price <= 79.99) return '20%';
                              return '14%';
                            })()}
@@ -3067,7 +3310,7 @@ const SalesCalculator = () => {
                       <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1.5">Taxa Fixa (Calculada)</label>
                       <div className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-300 font-medium">
                         {(() => {
-                           const price = parseFloat(calcData.sellingPrice) || 0;
+                           const price = getPlatformSellingPrice('shopee');
                            const isKit = rates.shopee.isKit;
                            const quantity = isKit ? (parseInt(rates.shopee.kitQuantity) || 1) : 1;
                            const effectiveSellingPrice = price * quantity;
@@ -3310,7 +3553,7 @@ const SalesCalculator = () => {
                           </select>
                           <ChevronDown size={16} className="absolute right-3 top-3 text-gray-400 dark:text-gray-500 pointer-events-none" />
                         </div>
-                        {rates.mercadolivre.shippingMode === 'standard' && (parseFloat(calcData.sellingPrice) || 0) < 79 && (
+                        {rates.mercadolivre.shippingMode === 'standard' && mercadoLivreSellingPrice < 79 && (
                           <div className="mt-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-900/30 rounded-lg flex items-start gap-2 animate-in fade-in slide-in-from-top-1">
                             <AlertCircle className="w-4 h-4 text-yellow-600 flex-shrink-0 mt-0.5" />
                             <div className="text-xs text-yellow-800 dark:text-yellow-200">
@@ -3655,7 +3898,7 @@ const SalesCalculator = () => {
                           <tbody>
                             {(shippingTables[rates.mercadolivre.reputationLevel] || shippingTables.green_or_none).map((row, idx) => {
                               const weight = parseFloat(calcData.weight) || 0;
-                              const price = parseFloat(calcData.sellingPrice) || 0;
+                              const price = mercadoLivreSellingPrice;
                               
                               const activeRowIndex = (shippingTables[rates.mercadolivre.reputationLevel] || shippingTables.green_or_none).findIndex(r => weight <= r.max);
                              const isActiveRow = activeRowIndex === idx;
@@ -3701,20 +3944,20 @@ const SalesCalculator = () => {
 
                   {/* Always show shipping cost block, with optional toggle for < 79 */}
                   <div className={`p-4 rounded-xl border transition-colors ${
-                    calcData.sellingPrice >= 79 
+                    mercadoLivreSellingPrice >= 79
                       ? 'bg-yellow-50 border-yellow-100 dark:bg-yellow-900/20 dark:border-yellow-900/30' 
                       : rates.mercadolivre.freeShippingUnder79 
                         ? 'bg-theme-primary/5 border-theme-primary/20 dark:bg-theme-primary/10 dark:border-theme-primary/20' 
                         : 'bg-gray-50 border-gray-200 dark:bg-gray-900 dark:border-gray-800 opacity-75'
                   }`}>
                     <h4 className={`font-bold mb-2 text-xs uppercase flex items-center gap-2 ${
-                      calcData.sellingPrice >= 79 ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-300'
+                      mercadoLivreSellingPrice >= 79 ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-300'
                     }`}>
-                      <Truck className={`w-4 h-4 ${calcData.sellingPrice >= 79 ? 'text-yellow-600' : 'text-gray-400'}`} />
-                      {calcData.sellingPrice >= 79 ? 'Co-participação de Frete (Obrigatório > 79)' : 'Custo de Frete (Opcional < 79)'}
+                      <Truck className={`w-4 h-4 ${mercadoLivreSellingPrice >= 79 ? 'text-yellow-600' : 'text-gray-400'}`} />
+                      {mercadoLivreSellingPrice >= 79 ? 'Co-participação de Frete (Obrigatório > 79)' : 'Custo de Frete (Opcional < 79)'}
                     </h4>
                     
-                    {calcData.sellingPrice < 79 && (
+                    {mercadoLivreSellingPrice < 79 && (
                       <div className="flex items-center gap-2 mb-3">
                         <input 
                           type="checkbox" 
@@ -3730,7 +3973,7 @@ const SalesCalculator = () => {
                     )}
 
                     <p className="text-xs text-gray-600 dark:text-gray-300 mb-3">
-                      {calcData.sellingPrice >= 79 
+                      {mercadoLivreSellingPrice >= 79
                         ? 'O Mercado Livre cobra uma parte do frete do vendedor. O valor depende do peso e reputação.' 
                         : 'Para produtos abaixo de R$ 79, o frete é pago pelo comprador, a menos que você opte por oferecer frete grátis.'}
                     </p>
@@ -3738,7 +3981,7 @@ const SalesCalculator = () => {
                     <MoneyInput 
                       value={rates.mercadolivre.shippingCoParticipation}
                       onChange={(val) => setRates({...rates, mercadolivre: {...rates.mercadolivre, shippingCoParticipation: val}})}
-                      className={calcData.sellingPrice < 79 && !rates.mercadolivre.freeShippingUnder79 ? "text-gray-400" : ""}
+                      className={mercadoLivreSellingPrice < 79 && !rates.mercadolivre.freeShippingUnder79 ? "text-gray-400" : ""}
                     />
                   </div>
                 </div>
@@ -4010,7 +4253,7 @@ const SalesCalculator = () => {
                                       <span className="text-xs text-gray-600 dark:text-gray-300 text-right whitespace-nowrap">
                                         {(option.deadline ?? option.days ?? '-')}d
                                       </span>
-                                      <span className="text-sm font-black text-theme-primary text-right whitespace-nowrap">
+                                      <span className="text-sm font-black text-green-600 dark:text-green-400 text-right whitespace-nowrap">
                                         {(parseFloat(option.price) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                                       </span>
                                     </button>
@@ -4069,7 +4312,7 @@ const SalesCalculator = () => {
                             </div>
                             <div className="grid grid-cols-3 text-xs text-center border-b border-gray-100 dark:border-gray-800 mb-4 divide-x divide-gray-100 dark:divide-gray-800">
                               {amazonDBARates.lowPrice.map((tier, idx) => {
-                                const price = parseFloat(calcData.sellingPrice) || 0;
+                                const price = amazonSellingPrice;
                                 const prevMax = idx === 0 ? 0 : amazonDBARates.lowPrice[idx-1].maxPrice;
                                 const isActive = price < 79 && price <= tier.maxPrice && price > prevMax;
                                 
@@ -4102,7 +4345,7 @@ const SalesCalculator = () => {
                                <tbody>
                                  {amazonDBARates.standard.map((row, idx) => {
                                     const weight = parseFloat(calcData.weight) || 0;
-                                    const price = parseFloat(calcData.sellingPrice) || 0;
+                                    const price = amazonSellingPrice;
                                     const isStandard = price >= 79 && price < 200;
                                     
                                     // Logic to determine if this row is the active one for the current weight
@@ -4148,7 +4391,7 @@ const SalesCalculator = () => {
                                <tbody>
                                  {amazonDBARates.highValue.map((row, idx) => {
                                     const weight = parseFloat(calcData.weight) || 0;
-                                    const price = parseFloat(calcData.sellingPrice) || 0;
+                                    const price = amazonSellingPrice;
                                     const origin = rates.amazon.origin || 'sp_cap';
                                     const isHigh = price >= 200;
                                     
@@ -4231,7 +4474,7 @@ const SalesCalculator = () => {
                             </div>
                             <div className="grid grid-cols-3 text-xs text-center border-b border-gray-100 dark:border-gray-800 mb-4 divide-x divide-gray-100 dark:divide-gray-800">
                               {amazonFBARates.lowPrice.map((tier, idx) => {
-                                const price = parseFloat(calcData.sellingPrice) || 0;
+                                const price = amazonSellingPrice;
                                 const prevMax = idx === 0 ? 0 : amazonFBARates.lowPrice[idx-1].maxPrice;
                                 const isActive = price < 79 && price <= tier.maxPrice && price > prevMax;
                                 
@@ -4265,7 +4508,7 @@ const SalesCalculator = () => {
                                <tbody>
                                  {amazonFBARates.standard.map((row, idx) => {
                                     const weight = parseFloat(calcData.weight) || 0;
-                                    const price = parseFloat(calcData.sellingPrice) || 0;
+                                    const price = amazonSellingPrice;
                                     const isStandard = price >= 79;
                                     
                                     const prevRowMax = idx === 0 ? 0 : amazonFBARates.standard[idx-1].max;
@@ -4642,7 +4885,7 @@ const SalesCalculator = () => {
                           case 'amazon': return `${rates.amazon.referralFee}%`;
                           case 'mercadolivre': return rates.mercadolivre.listingType === 'premium' ? `${rates.mercadolivre.commissionPremium}%` : `${rates.mercadolivre.commissionClassic}%`;
                           case 'shopee': 
-                            const price = parseFloat(calcData.sellingPrice) || 0;
+                            const price = getPlatformSellingPrice('shopee');
                             const isKit = rates.shopee.isKit;
                             const quantity = isKit ? (parseInt(rates.shopee.kitQuantity) || 1) : 1;
                             const effectivePrice = price * quantity;
@@ -4769,7 +5012,7 @@ const SalesCalculator = () => {
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                   {regionalSimulations.map((sim, index) => {
                     const freight = parseFloat(sim.freight) || 0;
-                    const price = parseFloat(calcData.sellingPrice) || 0;
+                    const price = amazonSellingPrice;
                     const cost = parseFloat(calcData.costPrice) || 0;
                     const invoiceTax = (price * rates.tax.invoiceTax) / 100;
                     
