@@ -2075,6 +2075,13 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   };
 
+  const handleUpdateKitItemPrice = (index, price) => {
+    setFormData(prev => ({
+      ...prev,
+      kit_items: (prev.kit_items || []).map((item, i) => i === index ? { ...item, price: parseFloat(price) || 0 } : item)
+    }));
+  };
+
   const filteredKitProducts = (products || []).filter(p => {
     if (p.id === editingProduct?.id) return false;
     const matchesSearch = matchesSearchText(p.name, kitSearchTerm) || matchesSearchText(p.sku, kitSearchTerm);
@@ -7575,7 +7582,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             <tr>
                                                 <th className="p-3">Produto</th>
                                                 <th className="p-3 w-24">Qtd</th>
-                                                <th className="p-3">Preço Unit.</th>
+                                                <th className="p-3 w-40">Preço Unit.</th>
                                                 <th className="p-3">Subtotal</th>
                                                 <th className="p-3 text-right">Remover</th>
                                             </tr>
@@ -7601,8 +7608,13 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                             onChange={(e) => handleUpdateKitItemQty(index, e.target.value)}
                                                         />
                                                     </td>
-                                                    <td className="p-3 text-gray-900 dark:text-gray-100">
-                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.price || 0)}
+                                                    <td className="p-3">
+                                                        <MoneyInput
+                                                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                            value={item.price || 0}
+                                                            onChange={(val) => handleUpdateKitItemPrice(index, val)}
+                                                            placeholder="R$ 0,00"
+                                                        />
                                                     </td>
                                                     <td className="p-3 text-gray-900 dark:text-gray-100 font-bold">
                                                         {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((item.price || 0) * (item.quantity || 1))}
