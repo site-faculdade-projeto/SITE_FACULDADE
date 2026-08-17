@@ -13,7 +13,7 @@ import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
-import { matchesSearchText } from '@/lib/searchText';
+import { matchesSearchText, getSearchRelevanceScore } from '@/lib/searchText';
 import { getPaletteCaseTheme, normalizePaletteCaseStyle } from '@/utils/paletteCaseTheme';
 import { DEFAULT_PALETTE_LID_FONT_VALUE, getPaletteLidFontFamily, normalizePaletteLidFontValue, PALETTE_LID_FONT_OPTIONS } from '@/utils/paletteLidFonts';
 import { getPaletteLidAutoFontSize } from '@/utils/paletteLidTextSizing';
@@ -2075,12 +2075,24 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   };
 
-  const filteredKitProducts = (products || []).filter(p => {
-    if (p.id === editingProduct?.id) return false;
-    const matchesSearch = matchesSearchText(p.name, kitSearchTerm) || matchesSearchText(p.sku, kitSearchTerm);
-    const matchesCategory = kitSearchCategory === 'all' || String(p.categoryId) === kitSearchCategory;
-    return matchesSearch && matchesCategory;
-  });
+  const filteredKitProducts = React.useMemo(() => {
+    let result = (products || []).filter(p => {
+      if (p.id === editingProduct?.id) return false;
+      const matchesSearch = matchesSearchText(p.name, kitSearchTerm) || matchesSearchText(p.sku, kitSearchTerm);
+      const matchesCategory = kitSearchCategory === 'all' || String(p.categoryId) === kitSearchCategory;
+      return matchesSearch && matchesCategory;
+    });
+
+    if (kitSearchTerm) {
+      result.sort((a, b) => {
+        const scoreA = Math.min(getSearchRelevanceScore(a.name, kitSearchTerm), getSearchRelevanceScore(a.sku, kitSearchTerm));
+        const scoreB = Math.min(getSearchRelevanceScore(b.name, kitSearchTerm), getSearchRelevanceScore(b.sku, kitSearchTerm));
+        if (scoreA !== scoreB) return scoreA - scoreB;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+    }
+    return result;
+  }, [products, editingProduct, kitSearchTerm, kitSearchCategory]);
 
   const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.supplier_price || item.price || 0) * parseInt(item.quantity || 1)), 0);
 
@@ -2342,7 +2354,14 @@ const colorWithAlpha = (hexColor, alpha) => {
       return matchesSearch && matchesCategory;
     });
 
-    if (sortConfig.key) {
+    if (searchTerm && !sortConfig.key) {
+      result.sort((a, b) => {
+        const scoreA = Math.min(getSearchRelevanceScore(a.name, searchTerm), getSearchRelevanceScore(a.sku, searchTerm));
+        const scoreB = Math.min(getSearchRelevanceScore(b.name, searchTerm), getSearchRelevanceScore(b.sku, searchTerm));
+        if (scoreA !== scoreB) return scoreA - scoreB;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+    } else if (sortConfig.key) {
       result.sort((a, b) => {
         let aValue = a[sortConfig.key];
         let bValue = b[sortConfig.key];

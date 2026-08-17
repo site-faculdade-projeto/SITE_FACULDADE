@@ -128,3 +128,66 @@ export const matchesSearchText = (source, query, options) => {
     ))
   ));
 };
+
+export const getSearchRelevanceScore = (source, query, options) => {
+  const settings = normalizeSearchMatchingOptions(options);
+  const normalizedSource = normalizeSearchText(source, settings);
+  const normalizedQuery = normalizeSearchText(query, settings);
+
+  if (!normalizedQuery) return 0;
+  if (!normalizedSource) return 9999;
+
+  if (normalizedSource === normalizedQuery) return 1;
+  if (normalizedSource.startsWith(normalizedQuery)) return 2;
+
+  const sourceTokens = normalizedSource.split(' ').filter(Boolean);
+  const queryTokens = normalizedQuery.split(' ').filter(Boolean);
+  if (queryTokens.length === 1 && sourceTokens.includes(queryTokens[0])) return 3;
+
+  if (normalizedSource.includes(normalizedQuery)) return 4;
+
+  const compactSource = settings.ignoreWordSeparators ? normalizedSource.replace(COMPACT_SPACES_REGEX, '') : normalizedSource;
+  const compactQuery = settings.ignoreWordSeparators ? normalizedQuery.replace(COMPACT_SPACES_REGEX, '') : normalizedQuery;
+  
+  if (settings.ignoreWordSeparators && compactQuery && compactSource.includes(compactQuery)) return 5;
+
+  if (!settings.fuzzyEnabled) return 9999;
+  
+  if (queryTokens.length > 0) {
+      let allFuzzyMatch = true;
+      let totalDistance = 0;
+      
+      for (const queryToken of queryTokens) {
+          let tokenBestDistance = 9999;
+          const threshold = getFuzzyThreshold(queryToken, settings);
+          
+          for (const sourceToken of sourceTokens) {
+              if (sourceToken === queryToken) {
+                  tokenBestDistance = 0;
+                  break;
+              }
+              if (sourceToken.includes(queryToken)) {
+                  tokenBestDistance = 0.5;
+                  continue;
+              }
+              
+              const distance = getLevenshteinDistanceWithinLimit(sourceToken, queryToken, threshold);
+              if (distance <= threshold && distance < tokenBestDistance) {
+                  tokenBestDistance = distance;
+              }
+          }
+          
+          if (tokenBestDistance > threshold && tokenBestDistance !== 0.5) {
+              allFuzzyMatch = false;
+              break;
+          }
+          totalDistance += tokenBestDistance;
+      }
+      
+      if (allFuzzyMatch) {
+          return 10 + totalDistance;
+      }
+  }
+
+  return 9999;
+};
