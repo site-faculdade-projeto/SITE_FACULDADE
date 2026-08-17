@@ -12,6 +12,7 @@ import AdminDashboard from '@/pages/admin/Dashboard';
 import BannersManager from '@/pages/admin/Banners';
 import SettingsManager from '@/pages/admin/Settings';
 import ShippingRules from '@/pages/admin/ShippingRules';
+import ShippingPackages from '@/pages/admin/ShippingPackages';
 import CashbackRules from '@/pages/admin/CashbackRules';
 import CouponsManager from '@/pages/admin/Coupons';
 import ProductsManager from '@/pages/admin/Products';
@@ -152,6 +153,7 @@ const App = () => {
                 <Route path="cashback-rules" element={<RequireAdminPermission permissionKey="cashback_rules"><CashbackRules /></RequireAdminPermission>} />
                 <Route path="coupons" element={<RequireAdminPermission permissionKey="coupons"><CouponsManager /></RequireAdminPermission>} />
                 <Route path="shipping-rules" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingRules /></RequireAdminPermission>} />
+                <Route path="shipping-packages" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingPackages /></RequireAdminPermission>} />
                 <Route path="products" element={<RequireAdminPermission permissionKey="products"><ProductsManager /></RequireAdminPermission>} />
                 <Route path="suppliers" element={<RequireAdminPermission permissionKey="suppliers"><EntityCatalogManager entity="supplier" /></RequireAdminPermission>} />
                 <Route path="brands" element={<RequireAdminPermission permissionKey="brands"><EntityCatalogManager entity="brand" /></RequireAdminPermission>} />

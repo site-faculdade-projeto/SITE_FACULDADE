@@ -24,6 +24,7 @@ const MENU_ITEMS = [
   { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator', permissionKey: 'calculator' },
   { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders', permissionKey: 'orders' },
   { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules', permissionKey: 'shipping_rules' },
+  { icon: Package, label: 'Embalagens', path: '/entrar-99x-log/shipping-packages', permissionKey: 'shipping_rules' },
   { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings', permissionKey: 'settings' },
   { icon: CreditCard, label: 'Pagamentos', path: '/entrar-99x-log/payments', permissionKey: 'payments' },
   { icon: Ticket, label: 'Cupons', path: '/entrar-99x-log/coupons', permissionKey: 'coupons' },

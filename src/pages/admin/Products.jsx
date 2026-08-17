@@ -848,6 +848,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     origin: '',
     product_type: 'standard',
     shipping_category: 'normal',
+    packaging_type: 'envelope',
     fiscal_class: 'normal',
     supplier_price: '',
     box_value: '',
@@ -1697,7 +1698,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     const emptyData = {
       name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
         stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
-        weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', fiscal_class: 'normal',
+        weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', packaging_type: 'envelope', fiscal_class: 'normal',
         supplier_price: '',
         box_value: '',
         box_quantity: '',
@@ -1856,7 +1857,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       depth: product.depth || '',
       origin: product.origin || '',
       product_type: product.productType || 'standard',
-      shipping_category: product.shippingCategory || 'normal',
+      shipping_category: product.shippingCategory || product.shipping_category || 'normal',
+      packaging_type: product.packagingType || product.packaging_type || 'envelope',
       fiscal_class: product.fiscalClass || 'normal',
       supplier_price: product.supplierPrice || product.supplier_price || '',
       box_value: product.boxValue || product.box_value || '',
@@ -1999,6 +2001,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         origin: freshData.origin || product.origin || '',
         product_type: freshData.productType || product.productType || 'standard',
         shipping_category: freshData.shippingCategory || product.shippingCategory || 'normal',
+        packaging_type: freshData.packagingType || product.packagingType || freshData.packaging_type || product.packaging_type || 'envelope',
         fiscal_class: freshData.fiscalClass || product.fiscalClass || 'normal',
         supplier_price: freshData.supplierPrice || product.supplierPrice || '',
         box_value: freshData.boxValue || product.boxValue || freshData.box_value || product.box_value || '',
@@ -2243,6 +2246,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         height: formData.height ? parseFloat(formData.height) : null,
         depth: formData.depth ? parseFloat(formData.depth) : null,
         shipping_category: formData.shipping_category,
+        packaging_type: formData.packaging_type,
         fiscal_class: formData.fiscal_class,
         color_display_shape: formData.color_display_shape || 'round',
         color_display_svg_path: formData.color_display_svg_path?.trim() || '',
@@ -6872,6 +6876,18 @@ const colorWithAlpha = (hexColor, alpha) => {
                                         ))}
                                     </select>
                                 )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Tipo de Embalagem (Frete)</label>
+                                <select 
+                                    className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                    value={formData.packaging_type} 
+                                    onChange={e => setFormData({...formData, packaging_type: e.target.value})}
+                                >
+                                    <option value="envelope">Envelope</option>
+                                    <option value="caixa">Caixa</option>
+                                </select>
                             </div>
 
                             <div className="space-y-2">

@@ -432,3 +432,67 @@ router.post('/calculate', async (req, res) => {
 });
 
 module.exports = router;
+
+// --- SHIPPING PACKAGES CRUD ---
+
+// Get all packages
+router.get('/packages', async (req, res) => {
+    try {
+        const [rows] = await db.query('SELECT * FROM shipping_packages ORDER BY id ASC');
+        res.json(rows);
+    } catch (error) {
+        console.error('Error fetching shipping packages:', error);
+        res.status(500).json({ error: 'Erro ao buscar embalagens de envio' });
+    }
+});
+
+// Create new package
+router.post('/packages', async (req, res) => {
+    const { name, type, length, width, height, max_weight, package_weight, is_active } = req.body;
+    try {
+        const [result] = await db.query(
+            'INSERT INTO shipping_packages (name, type, length, width, height, max_weight, package_weight, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [name, type, length, width, height, max_weight, package_weight, is_active !== undefined ? is_active : true]
+        );
+        const [newPackage] = await db.query('SELECT * FROM shipping_packages WHERE id = ?', [result.insertId]);
+        res.status(201).json(newPackage[0]);
+    } catch (error) {
+        console.error('Error creating shipping package:', error);
+        res.status(500).json({ error: 'Erro ao criar embalagem de envio' });
+    }
+});
+
+// Update package
+router.put('/packages/:id', async (req, res) => {
+    const { id } = req.params;
+    const { name, type, length, width, height, max_weight, package_weight, is_active } = req.body;
+    try {
+        await db.query(
+            'UPDATE shipping_packages SET name = ?, type = ?, length = ?, width = ?, height = ?, max_weight = ?, package_weight = ?, is_active = ? WHERE id = ?',
+            [name, type, length, width, height, max_weight, package_weight, is_active, id]
+        );
+        const [updatedPackage] = await db.query('SELECT * FROM shipping_packages WHERE id = ?', [id]);
+        if (updatedPackage.length === 0) {
+            return res.status(404).json({ error: 'Embalagem não encontrada' });
+        }
+        res.json(updatedPackage[0]);
+    } catch (error) {
+        console.error('Error updating shipping package:', error);
+        res.status(500).json({ error: 'Erro ao atualizar embalagem de envio' });
+    }
+});
+
+// Delete package
+router.delete('/packages/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const [result] = await db.query('DELETE FROM shipping_packages WHERE id = ?', [id]);
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Embalagem não encontrada' });
+        }
+        res.json({ message: 'Embalagem removida com sucesso' });
+    } catch (error) {
+        console.error('Error deleting shipping package:', error);
+        res.status(500).json({ error: 'Erro ao remover embalagem de envio' });
+    }
+});
