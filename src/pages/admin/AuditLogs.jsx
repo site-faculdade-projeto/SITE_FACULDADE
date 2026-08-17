@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import { useToast } from '@/components/ui/use-toast';
+import { matchesSearchText } from '@/lib/searchText';
 
 const ACTION_I18N = {
   LOGIN_FAILED: {
@@ -169,23 +170,22 @@ const AuditLogs = () => {
     fetchLogs({ reset: true });
   }, [actionFilter]);
 
-  const normalizedSearch = searchTerm.trim().toLowerCase();
   const filteredLogs = useMemo(() => {
-    if (!normalizedSearch) return logs;
+    if (!searchTerm.trim()) return logs;
     return logs.filter(log => {
-      const action = String(log.action || '').toLowerCase();
+      const action = String(log.action || '');
       const details = (() => {
         try {
           if (!log.details) return '';
-          if (typeof log.details === 'string') return log.details.toLowerCase();
-          return JSON.stringify(log.details).toLowerCase();
+          if (typeof log.details === 'string') return log.details;
+          return JSON.stringify(log.details);
         } catch {
           return '';
         }
       })();
-      return action.includes(normalizedSearch) || details.includes(normalizedSearch);
+      return matchesSearchText(action, searchTerm) || matchesSearchText(details, searchTerm);
     });
-  }, [logs, normalizedSearch]);
+  }, [logs, searchTerm]);
 
   const formatDetails = (details) => {
     if (!details) return '-';

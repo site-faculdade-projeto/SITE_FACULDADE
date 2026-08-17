@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
 import { useToast } from '@/components/ui/use-toast';
+import { matchesSearchText } from '@/lib/searchText';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const AdminOrders = () => {
@@ -128,9 +129,9 @@ const AdminOrders = () => {
   };
 
   const filteredOrders = orders.filter(o => 
-    o.id.toString().includes(searchTerm) || 
-    o.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    o.transaction_id?.toLowerCase().includes(searchTerm.toLowerCase())
+    matchesSearchText(o.id.toString(), searchTerm) || 
+    matchesSearchText(o.email, searchTerm) ||
+    matchesSearchText(o.transaction_id, searchTerm)
   );
 
   return (

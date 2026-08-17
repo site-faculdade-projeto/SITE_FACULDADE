@@ -13,6 +13,7 @@ import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
 import PercentageInput from '@/components/ui/PercentageInput';
 import { useData } from '@/context/DataContext';
+import { matchesSearchText } from '@/lib/searchText';
 
 const amazonDBARates = {
   regions: [
@@ -2376,7 +2377,7 @@ const SalesCalculator = () => {
   };
 
   const filteredAndSortedSimulations = [...savedSimulations]
-    .filter((simulation) => simulation.name.toLowerCase().includes(searchSimulation.toLowerCase()))
+    .filter((simulation) => matchesSearchText(simulation.name, searchSimulation))
     .sort((firstSimulation, secondSimulation) => {
       if (simulationSort.column === 'name') {
         const comparison = (firstSimulation.name || '').localeCompare(secondSimulation.name || '', 'pt-BR', {

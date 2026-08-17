@@ -17,6 +17,7 @@ import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { useWishlist } from '@/context/WishlistContext';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
+import { matchesSearchText } from '@/lib/searchText';
 import ProductCard from './ProductCard';
 import VirtualTryOnModal from './VirtualTryOnModal';
 
@@ -1829,8 +1830,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
   const displayCode = getDisplayCode(productData.sku, productData.id);
 
   const filteredQuestions = questions.filter(q => 
-    q.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (q.answer && q.answer.toLowerCase().includes(searchTerm.toLowerCase()))
+    matchesSearchText(q.question, searchTerm) ||
+    (q.answer && matchesSearchText(q.answer, searchTerm))
   );
 
   const relatedProducts = React.useMemo(() => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '@/context/DataContext';
+import { matchesSearchText } from '@/lib/searchText';
 import { Plus, Trash2, Edit2, Move, Save, AlertTriangle, Upload, Loader2, Video, Image as ImageIcon, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
@@ -228,9 +229,9 @@ const BannersManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   }, [bannerProductBrandFilter, bannerProductCategoryFilter, bannerProductSearch, productOptions]);

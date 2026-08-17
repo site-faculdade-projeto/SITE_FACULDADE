@@ -12,6 +12,7 @@ import {
   Database, Cookie, Share2, UserCheck, Lock, Clock, Baby, Info, Building2, Store, CheckCircle2, UserCircle, Package, RefreshCcw, ShieldCheck, FileEdit, Gavel, ShoppingCart
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { matchesSearchText } from '@/lib/searchText';
 import CustomerManagement from '@/components/admin/CustomerManagement';
 import AdminUserManagement from '@/components/admin/AdminUserManagement';
 import CategoryManager from '@/components/admin/CategoryManager';
@@ -1356,7 +1357,7 @@ const SettingsManager = () => {
     [settings?.categoryShowcases]
   );
   const filteredTopBarTargetProducts = React.useMemo(() => {
-    const term = String(topBarTargetProductSearch || '').toLowerCase().trim();
+    const term = String(topBarTargetProductSearch || '').trim();
     const category = String(topBarTargetProductCategoryFilter || '');
     const brand = String(topBarTargetProductBrandFilter || '');
 
@@ -1364,9 +1365,9 @@ const SettingsManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   }, [productOptions, topBarTargetProductBrandFilter, topBarTargetProductCategoryFilter, topBarTargetProductSearch]);
@@ -1478,9 +1479,9 @@ const SettingsManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   };

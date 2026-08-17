@@ -9,6 +9,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useToast } from "@/components/ui/use-toast";
+import { matchesSearchText } from '@/lib/searchText';
 import { Button } from "@/components/ui/button";
 
 const QAManager = () => {
@@ -56,12 +57,11 @@ const QAManager = () => {
 
   const applyFilters = () => {
     return questions.filter(q => {
-      const term = searchTerm.toLowerCase();
       const matchesSearch =
-        (q.product_name && q.product_name.toLowerCase().includes(term)) ||
-        (q.question && q.question.toLowerCase().includes(term)) ||
-        (q.first_name && q.first_name.toLowerCase().includes(term)) ||
-        (q.last_name && q.last_name.toLowerCase().includes(term));
+        matchesSearchText(q.product_name, searchTerm) ||
+        matchesSearchText(q.question, searchTerm) ||
+        matchesSearchText(q.first_name, searchTerm) ||
+        matchesSearchText(q.last_name, searchTerm);
 
       const matchesStatus =
         statusFilter === 'ALL' || q.status === statusFilter;

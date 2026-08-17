@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { matchesSearchText } from '@/lib/searchText';
 
 const PRODUCT_SELECTION_ACCENT_STORAGE_KEY = 'admin-products-selection-accent-color';
 const DEFAULT_SELECTION_ACCENT_COLOR = '#6366F1';
@@ -304,7 +305,7 @@ const AdminEntityCatalogManager = ({ entity }) => {
   const [brandImageDisplaySizeDraft, setBrandImageDisplaySizeDraft] = useState(() => String(brandImageDisplaySize));
 
   const filteredItems = useMemo(
-    () => items.filter((item) => item.name.toLowerCase().includes(searchTerm.toLowerCase())),
+    () => items.filter((item) => matchesSearchText(item.name, searchTerm)),
     [items, searchTerm]
   );
 

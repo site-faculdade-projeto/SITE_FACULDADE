@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useToast } from "@/components/ui/use-toast";
 import { Button } from "@/components/ui/button";
+import { matchesSearchText } from '@/lib/searchText';
 
 const ReviewsManager = () => {
   const [reviews, setReviews] = useState([]);
@@ -84,9 +85,9 @@ const ReviewsManager = () => {
 
   const filteredReviews = reviews.filter(review => {
     const matchesSearch = 
-      review.product_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      review.first_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      review.comment.toLowerCase().includes(searchTerm.toLowerCase());
+      matchesSearchText(review.product_name, searchTerm) ||
+      matchesSearchText(review.first_name, searchTerm) ||
+      matchesSearchText(review.comment, searchTerm);
     
     const matchesStatus = statusFilter === 'ALL' || review.status === statusFilter;
     

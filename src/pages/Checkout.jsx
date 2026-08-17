@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { getCartItemProductImage } from '@/lib/cartItem';
+import { matchesSearchText } from '@/lib/searchText';
 import BackToTop from '@/components/BackToTop';
 import axios from 'axios';
 import { trackEvent } from '@/lib/analytics';
@@ -574,7 +575,7 @@ const Checkout = () => {
     calculateShipping(cep);
   };
   const handleSelectShipping = (option) => {
-    const isPickup = option.name.toLowerCase().includes('retirada');
+    const isPickup = matchesSearchText(option.name, 'retirada');
     if (!user?.address && !isPickup) {
       if (!addressForm.number.trim() || !addressForm.recipient.trim()) {
         toast({
@@ -746,7 +747,7 @@ const Checkout = () => {
                 <div className="p-6">
                   {selectedShipping ? (
                       <div className="space-y-4">
-                        {!selectedShipping.name.toLowerCase().includes('retirada') && (
+                        {!matchesSearchText(selectedShipping.name, 'retirada') && (
                           <div className="text-gray-600 text-sm space-y-1">
                              {user?.address || address?.street ? (
                                <>
@@ -773,7 +774,7 @@ const Checkout = () => {
 
                         <div className="flex items-end justify-between border-t border-gray-100 pt-4">
                            <div>
-                              {selectedShipping.name.toLowerCase().includes('retirada') ? (
+                              {matchesSearchText(selectedShipping.name, 'retirada') ? (
                                 <p className="text-sm font-bold text-gray-900">
                                   {selectedShipping.name}
                                 </p>
@@ -932,7 +933,7 @@ const Checkout = () => {
                                     <div>
                                         <p className="font-bold text-gray-800">{option.name}</p>
                                         <p className="text-sm text-gray-500">
-                                        {option.name.toLowerCase().includes('retirada') 
+                                        {matchesSearchText(option.name, 'retirada') 
                                           ? 'Retirada imediata'
                                           : (option.days 
                                               ? `Chega em até ${option.days} dias úteis`

@@ -4,6 +4,7 @@ import { BellRing, CheckCircle, Clock3, Mail, Search, Send, XCircle, Package } f
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { matchesSearchText } from '@/lib/searchText';
 
 const STATUS_OPTIONS = ['ALL', 'PENDING', 'NOTIFIED', 'CANCELED'];
 
@@ -85,13 +86,12 @@ const StockAlerts = () => {
   }, []);
 
   const filteredSubscriptions = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return subscriptions;
+    if (!searchTerm.trim()) return subscriptions;
     return subscriptions.filter((item) => (
-      String(item.email || '').toLowerCase().includes(term)
-      || String(item.phone || '').toLowerCase().includes(term)
-      || String(item.product_name_snapshot || '').toLowerCase().includes(term)
-      || String(item.color_name_snapshot || '').toLowerCase().includes(term)
+      matchesSearchText(String(item.email || ''), searchTerm)
+      || matchesSearchText(String(item.phone || ''), searchTerm)
+      || matchesSearchText(String(item.product_name_snapshot || ''), searchTerm)
+      || matchesSearchText(String(item.color_name_snapshot || ''), searchTerm)
     ));
   }, [searchTerm, subscriptions]);
 

@@ -13,6 +13,7 @@ import WeightInput from '@/components/ui/WeightInput';
 import DimensionInput from '@/components/ui/DimensionInput';
 import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
+import { matchesSearchText } from '@/lib/searchText';
 import { getPaletteCaseTheme, normalizePaletteCaseStyle } from '@/utils/paletteCaseTheme';
 import { DEFAULT_PALETTE_LID_FONT_VALUE, getPaletteLidFontFamily, normalizePaletteLidFontValue, PALETTE_LID_FONT_OPTIONS } from '@/utils/paletteLidFonts';
 import { getPaletteLidAutoFontSize } from '@/utils/paletteLidTextSizing';
@@ -925,8 +926,8 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   const currentSelectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(formData.supplier_id));
   const currentSelectedBrand = brands.find((brand) => String(brand.id) === String(formData.brand_id));
-  const filteredSuppliers = suppliers.filter((supplier) => supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase()));
-  const filteredBrands = brands.filter((brand) => brand.name.toLowerCase().includes(brandSearchTerm.toLowerCase()));
+  const filteredSuppliers = suppliers.filter((supplier) => matchesSearchText(supplier.name, supplierSearchTerm));
+  const filteredBrands = brands.filter((brand) => matchesSearchText(brand.name, brandSearchTerm));
   const selectionAccentStyles = {
     selectedSurface: {
       borderColor: colorWithAlpha(selectionAccentColor, 0.52),
@@ -2076,8 +2077,7 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const filteredKitProducts = (products || []).filter(p => {
     if (p.id === editingProduct?.id) return false;
-    const matchesSearch = (p.name || '').toLowerCase().includes(kitSearchTerm.toLowerCase()) || 
-                          (p.sku || '').toLowerCase().includes(kitSearchTerm.toLowerCase());
+    const matchesSearch = matchesSearchText(p.name, kitSearchTerm) || matchesSearchText(p.sku, kitSearchTerm);
     const matchesCategory = kitSearchCategory === 'all' || String(p.categoryId) === kitSearchCategory;
     return matchesSearch && matchesCategory;
   });
@@ -2335,8 +2335,7 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const filteredProducts = React.useMemo(() => {
     let result = products.filter(p => {
-      const matchesSearch = p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.sku?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = matchesSearchText(p.name, searchTerm) || matchesSearchText(p.sku, searchTerm);
 
       const matchesCategory = matchesCategoryFilter(p);
 
@@ -5759,7 +5758,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             {!formData.supplier_id && <Check className="w-4 h-4" style={selectionAccentStyles.accentText} />}
                                         </div>
 
-                                        {suppliers.filter((supplier) => supplier.name.toLowerCase().includes(supplierSearchTerm.toLowerCase())).map((supplier) => (
+                                        {suppliers.filter((supplier) => matchesSearchText(supplier.name, supplierSearchTerm)).map((supplier) => (
                                             <div
                                                 key={supplier.id}
                                                 className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${formData.supplier_id === String(supplier.id) ? 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/50' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
@@ -7489,7 +7488,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             </span>
                                             <span className="block text-[11px] text-gray-500 dark:text-gray-400">
                                                 {filteredKitProducts.length > 0
-                                                    ? `${Math.min(filteredKitProducts.length, 20)} ${Math.min(filteredKitProducts.length, 20) === 1 ? 'produto disponível' : 'produtos disponíveis'} na lista`
+                                                    ? `${filteredKitProducts.length} ${filteredKitProducts.length === 1 ? 'produto disponível' : 'produtos disponíveis'} na lista`
                                                     : 'Nenhum produto disponível com os filtros atuais'}
                                             </span>
                                         </span>
@@ -7533,7 +7532,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y dark:divide-gray-800">
-                                                    {filteredKitProducts.slice(0, 20).map(product => (
+                                                    {filteredKitProducts.map(product => (
                                                         <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                                             <td className="p-3 flex items-center gap-3">
                                                                 {product.image && (

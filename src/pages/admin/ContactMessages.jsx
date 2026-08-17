@@ -2,6 +2,7 @@
 import axios from 'axios';
 import { Mail, Search, Clock, CheckCircle, XCircle, AlertCircle, Phone } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
+import { matchesSearchText } from '@/lib/searchText';
 import { Button } from '@/components/ui/button';
 
 const ContactMessages = () => {
@@ -59,12 +60,11 @@ const ContactMessages = () => {
   };
 
   const filteredMessages = messages.filter((m) => {
-    const term = searchTerm.toLowerCase();
     return (
-      (m.name && m.name.toLowerCase().includes(term)) ||
-      (m.email && m.email.toLowerCase().includes(term)) ||
-      (m.subject && m.subject.toLowerCase().includes(term)) ||
-      (m.message && m.message.toLowerCase().includes(term))
+      matchesSearchText(m.name, searchTerm) ||
+      matchesSearchText(m.email, searchTerm) ||
+      matchesSearchText(m.subject, searchTerm) ||
+      matchesSearchText(m.message, searchTerm)
     );
   });
 

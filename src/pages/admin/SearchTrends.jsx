@@ -6,6 +6,7 @@ import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-are
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/context/AuthContext';
+import { matchesSearchText } from '@/lib/searchText';
 
 const SearchTrendsManager = () => {
   const [trends, setTrends] = useState([]);
@@ -150,7 +151,7 @@ const SearchTrendsManager = () => {
   };
 
   const filteredTrends = trends.filter(trend => 
-    trend.term.toLowerCase().includes(searchTerm.toLowerCase())
+    matchesSearchText(trend.term, searchTerm)
   );
 
   return (

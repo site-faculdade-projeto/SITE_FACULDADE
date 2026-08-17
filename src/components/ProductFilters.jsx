@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { Checkbox } from './ui/checkbox';
 import { Input } from './ui/input';
+import { matchesSearchText } from '@/lib/searchText';
 import { formatCurrency } from '@/lib/utils';
 
 const ProductFilters = ({ 
@@ -32,11 +33,11 @@ const ProductFilters = ({
   };
 
   const filteredCategories = categories.filter(c => 
-    c.label.toLowerCase().includes(searchTerms.category.toLowerCase())
+    matchesSearchText(c.label, searchTerms.category)
   );
 
   const filteredBrands = brands.filter(b => 
-    b.label.toLowerCase().includes(searchTerms.brand.toLowerCase())
+    matchesSearchText(b.label, searchTerms.brand)
   );
 
   const priceRanges = [

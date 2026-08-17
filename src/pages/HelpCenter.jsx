@@ -22,6 +22,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useData } from '@/context/DataContext';
 import { Toaster } from '@/components/ui/toaster';
+import { matchesSearchText } from '@/lib/searchText';
 
 const HelpCenter = () => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -138,8 +139,8 @@ const HelpCenter = () => {
   ];
 
   const filteredFaqs = faqs.filter(faq => {
-    const matchesSearch = faq.question.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          faq.answer.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = matchesSearchText(faq.question, searchTerm) || 
+                          matchesSearchText(faq.answer, searchTerm);
     const matchesCategory = activeCategory === 'all' || faq.category === activeCategory;
     return matchesSearch && matchesCategory;
   });

@@ -27,7 +27,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useToast } from "@/components/ui/use-toast";
+import { useToast } from './ui/use-toast';
+import { matchesSearchText } from '@/lib/searchText';
 import { motion, AnimatePresence } from 'framer-motion';
 import ReviewModal from './ReviewModal';
 
@@ -267,10 +268,9 @@ const OrdersManager = () => {
         if (activeTab === 'canceled' && !['canceled', 'cancelled', 'cancel_approved', 'rejected', 'refunded'].includes(order.status)) return false;
         // Search Filter
         if (searchTerm) {
-            const searchLower = searchTerm.toLowerCase();
-            const idMatch = order.id.toString().includes(searchLower);
-            const transactionIdMatch = order.transaction_id && order.transaction_id.toString().toLowerCase().includes(searchLower);
-            const itemMatch = order.items?.some(item => item.name.toLowerCase().includes(searchLower));
+            const idMatch = matchesSearchText(order.id.toString(), searchTerm);
+            const transactionIdMatch = matchesSearchText(order.transaction_id, searchTerm);
+            const itemMatch = order.items?.some(item => matchesSearchText(item.name, searchTerm));
             return idMatch || transactionIdMatch || itemMatch;
         }
         return true;

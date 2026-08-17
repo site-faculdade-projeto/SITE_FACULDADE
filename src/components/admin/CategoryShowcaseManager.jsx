@@ -726,9 +726,9 @@ const CategoryShowcaseManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   };
@@ -767,9 +767,9 @@ const CategoryShowcaseManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   };
@@ -786,9 +786,9 @@ const CategoryShowcaseManager = () => {
       const matchesCategory = !category || product.category === category;
       const matchesBrand = !brand || product.brand === brand;
       const matchesTerm = !term
-        || product.name.toLowerCase().includes(term)
-        || product.sku.toLowerCase().includes(term)
-        || product.brand.toLowerCase().includes(term);
+        || matchesSearchText(product.name, term)
+        || matchesSearchText(product.sku, term)
+        || matchesSearchText(product.brand, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   };
