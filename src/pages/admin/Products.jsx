@@ -2053,7 +2053,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           product_id: product.id,
           name: product.name,
           sku: product.sku,
-          price: product.price,
+          supplier_price: product.supplierPrice ?? product.supplier_price ?? 0,
           quantity: 1,
           image: product.image || (product.images && product.images[0] ? (typeof product.images[0] === 'string' ? product.images[0] : product.images[0].url) : '')
         }
@@ -2075,13 +2075,6 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   };
 
-  const handleUpdateKitItemPrice = (index, price) => {
-    setFormData(prev => ({
-      ...prev,
-      kit_items: (prev.kit_items || []).map((item, i) => i === index ? { ...item, price: parseFloat(price) || 0 } : item)
-    }));
-  };
-
   const filteredKitProducts = (products || []).filter(p => {
     if (p.id === editingProduct?.id) return false;
     const matchesSearch = matchesSearchText(p.name, kitSearchTerm) || matchesSearchText(p.sku, kitSearchTerm);
@@ -2089,7 +2082,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     return matchesSearch && matchesCategory;
   });
 
-  const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.price || 0) * parseInt(item.quantity || 1)), 0);
+  const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.supplier_price || item.price || 0) * parseInt(item.quantity || 1)), 0);
 
   const handleDuplicateProduct = () => {
     // Deep copy current form data but clear unique identifiers
@@ -7534,7 +7527,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                     <tr>
                                                         <th className="p-3">Produto</th>
                                                         <th className="p-3">SKU</th>
-                                                        <th className="p-3">Preço</th>
+                                                        <th className="p-3">Custo Unit.</th>
                                                         <th className="p-3 text-right">Ação</th>
                                                     </tr>
                                                 </thead>
@@ -7549,7 +7542,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                             </td>
                                                             <td className="p-3 text-gray-500 dark:text-gray-400">{product.sku}</td>
                                                             <td className="p-3 text-gray-900 dark:text-gray-100">
-                                                                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(product.price || 0)}
+                                                                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(product.supplierPrice ?? product.supplier_price ?? 0)}
                                                             </td>
                                                             <td className="p-3 text-right">
                                                                 <Button
@@ -7582,7 +7575,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             <tr>
                                                 <th className="p-3">Produto</th>
                                                 <th className="p-3 w-24">Qtd</th>
-                                                <th className="p-3 w-40">Preço Unit.</th>
+                                                <th className="p-3">Custo Unit.</th>
                                                 <th className="p-3">Subtotal</th>
                                                 <th className="p-3 text-right">Remover</th>
                                             </tr>
@@ -7608,16 +7601,11 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                             onChange={(e) => handleUpdateKitItemQty(index, e.target.value)}
                                                         />
                                                     </td>
-                                                    <td className="p-3">
-                                                        <MoneyInput
-                                                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                                            value={item.price || 0}
-                                                            onChange={(val) => handleUpdateKitItemPrice(index, val)}
-                                                            placeholder="R$ 0,00"
-                                                        />
+                                                    <td className="p-3 text-gray-900 dark:text-gray-100">
+                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.supplier_price || item.price || 0)}
                                                     </td>
                                                     <td className="p-3 text-gray-900 dark:text-gray-100 font-bold">
-                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((item.price || 0) * (item.quantity || 1))}
+                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((item.supplier_price || item.price || 0) * (item.quantity || 1))}
                                                     </td>
                                                     <td className="p-3 text-right">
                                                         <Button
