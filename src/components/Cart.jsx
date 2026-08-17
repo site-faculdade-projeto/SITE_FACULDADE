@@ -11,7 +11,7 @@ import { getCartItemProductImage } from '@/lib/cartItem';
 const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { settings } = useData();
+  const { settings, shippingRules } = useData();
   const cartClearButtonLabel = String(settings?.homeButtonsEffects?.cartClearButtonLabel || 'Limpar carrinho').trim() || 'Limpar carrinho';
   const cartEmptyIconUrl = String(settings?.homeButtonsEffects?.cartEmptyIconUrl || '').trim();
   const cartEmptyTitle = String(settings?.homeButtonsEffects?.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
@@ -297,6 +297,30 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
             </div>
 
             {items.length > 0 && <div className="border-t border-gray-200 bg-gray-50 px-5 py-4">
+                {shippingRules?.freeShipping?.enabled && shippingRules.freeShipping.threshold > 0 && (
+                  <div className="mb-4 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+                    {subtotal >= shippingRules.freeShipping.threshold ? (
+                      <div className="flex items-center gap-2 text-green-600 font-bold">
+                        <span className="text-xl">🎉</span>
+                        <span>Você ganhou frete grátis!</span>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-center gap-2 text-gray-800 font-bold mb-2">
+                          <span className="text-lg">🔥</span>
+                          <span>Faltam {formatCurrency(shippingRules.freeShipping.threshold - subtotal)} para FRETE GRÁTIS!</span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-2">
+                          <div 
+                            className="bg-green-500 h-2 rounded-full transition-all duration-500"
+                            style={{ width: `${Math.min(100, (subtotal / shippingRules.freeShipping.threshold) * 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                
                 <div className="space-y-3 mb-4">
                   <div className="flex justify-between items-center">
                     <span className="text-gray-800 font-bold text-lg">Subtotal</span>
@@ -309,11 +333,14 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                 </Button>
 
                 <Button variant="outline" onClick={onClearCart} className="w-full border-2 border-gray-300 text-gray-600 hover:bg-gray-100 font-bold rounded-full">{cartClearButtonLabel}</Button>
-                <div className="mt-4 bg-primary-50 p-3 rounded-xl border border-primary/20">
-                  <p className="text-[11px] text-primary text-center font-medium leading-tight">
-                    O valor do frete e possíveis descontos serão aplicados na próxima etapa.
-                  </p>
-                </div>
+                
+                {(!shippingRules?.freeShipping?.enabled || shippingRules.freeShipping.threshold <= 0 || subtotal < shippingRules.freeShipping.threshold) && (
+                  <div className="mt-4 bg-primary-50 p-3 rounded-xl border border-primary/20">
+                    <p className="text-[11px] text-primary text-center font-medium leading-tight">
+                      O valor do frete e possíveis descontos serão aplicados na próxima etapa.
+                    </p>
+                  </div>
+                )}
               </div>}
           </motion.div>
         </>}

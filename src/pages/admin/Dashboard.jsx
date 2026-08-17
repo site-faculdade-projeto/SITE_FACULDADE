@@ -1,4 +1,4 @@
-﻿﻿import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useData } from '@/context/DataContext';
 import { useAuth } from '@/context/AuthContext';
@@ -173,21 +173,21 @@ const AdminDashboard = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
           <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Banners Ativos</h3>
-          <p className="text-4xl font-black text-theme-primary-foreground">
+          <p className="text-4xl font-black text-gray-900 dark:text-gray-100">
             {banners.filter(b => b.active).length}
           </p>
         </div>
         
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
           <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Produtos Cadastrados</h3>
-          <p className="text-4xl font-black text-theme-primary-foreground">
+          <p className="text-4xl font-black text-gray-900 dark:text-gray-100">
             {products.length}
           </p>
         </div>
         
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
           <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Pedidos</h3>
-          <p className="text-4xl font-black text-theme-primary-foreground">{ordersCount}</p>
+          <p className="text-4xl font-black text-gray-900 dark:text-gray-100">{ordersCount}</p>
         </div>
       </div>
     </div>

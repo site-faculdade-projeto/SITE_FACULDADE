@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -758,11 +758,27 @@ const SalesCalculator = () => {
       });
       await fetchSimulations();
       toast({ title: 'Atualizado', description: `Simulação "${sim.name}" atualizada com os valores atuais.` });
+      setLoadedSimulationId(sim.id);
+      setLoadedSimulationSignature(createSimulationSignature({
+        ...buildSimulationPayload(),
+        calcData: nextCalcData,
+        selectedProductId: nextSelectedProductId,
+        selectedProductLabel: nextProductLabel
+      }));
     } catch (error) {
       toast({ title: 'Erro', description: 'Falha ao atualizar a simulação salva.', variant: 'destructive' });
     } finally {
       setUpdatingSimulationId(null);
     }
+  };
+
+  const handleSaveLoadedSimulation = async () => {
+    const loadedSimulation = savedSimulations.find((simulation) => Number(simulation.id) === Number(loadedSimulationId));
+    if (!loadedSimulation) {
+      toast({ title: 'Erro', description: 'Nenhuma simulação carregada para salvar.', variant: 'destructive' });
+      return;
+    }
+    await handleUpdateSavedSimulation(loadedSimulation);
   };
 
   const handleChangeExtraCostPosition = async (cost, nextPosition) => {
@@ -1295,6 +1311,8 @@ const SalesCalculator = () => {
 
   const selectProduct = (product) => {
     const baseSellingPrice = parseFloat(product.price) || 0;
+    setLoadedSimulationId(null);
+    setLoadedSimulationSignature('');
     setSelectedProduct(product);
     setProductSearchTerm(`${product.name} (SKU: ${product.sku})`);
     setIsProductDropdownOpen(false);
@@ -2373,11 +2391,7 @@ const SalesCalculator = () => {
     });
   const loadedSimulationName =
     savedSimulations.find((simulation) => Number(simulation.id) === Number(loadedSimulationId))?.name || '';
-  const currentSimulationSignature = createSimulationSignature(buildSimulationPayload());
-  const isLoadedSimulationActive =
-    !!loadedSimulationId &&
-    !!loadedSimulationSignature &&
-    currentSimulationSignature === loadedSimulationSignature;
+  const isLoadedSimulationActive = !!loadedSimulationId;
 
   const results = calculateResults();
 
@@ -2389,7 +2403,6 @@ const SalesCalculator = () => {
             <Calculator className="w-6 h-6 text-theme-primary" />
             Calculo de Vendas
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">Simule custos e lucros em diferentes marketplaces</p>
         </div>
         <div className="flex flex-wrap gap-2 w-full md:w-auto md:justify-end">
           <Button 
@@ -2620,8 +2633,19 @@ const SalesCalculator = () => {
                   Dados do Produto
                 </h3>
                 {isLoadedSimulationActive && loadedSimulationName ? (
-                  <div className="inline-flex w-fit items-center rounded-xl border border-green-200 bg-green-50 px-3 py-1.5 text-sm font-black text-green-700 shadow-sm dark:border-green-500/30 dark:bg-green-950/20 dark:text-green-300">
-                    {loadedSimulationName}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex w-fit items-center rounded-xl border border-green-200 bg-green-50 px-3 py-1.5 text-sm font-black text-green-700 shadow-sm dark:border-green-500/30 dark:bg-green-950/20 dark:text-green-300">
+                      {loadedSimulationName}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveLoadedSimulation}
+                      disabled={updatingSimulationId === loadedSimulationId}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-green-600 dark:hover:bg-green-500"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Salvar
+                    </button>
                   </div>
                 ) : null}
                 
@@ -3077,7 +3101,7 @@ const SalesCalculator = () => {
                    {/* Shipping Simulator */}
                   <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-xl border border-gray-100 dark:border-gray-800">
                     <h4 className="font-bold text-gray-800 dark:text-gray-100 mb-3 flex items-center gap-2">
-                       <Truck className="w-4 h-4 text-theme-primary" />
+                       <Truck className={`w-4 h-4 ${activePlatformLabelClassName}`} />
                        Simulação de Frete
                      </h4>
                      
@@ -3868,7 +3892,7 @@ const SalesCalculator = () => {
                       className="flex justify-between items-center cursor-pointer select-none group"
                     >
                       <h4 className="font-bold text-gray-800 dark:text-gray-100 text-xs uppercase flex items-center gap-2">
-                         <Truck className="w-4 h-4 text-theme-primary" />
+                         <Truck className={`w-4 h-4 ${activePlatformLabelClassName}`} />
                          Tabela de Fretes (Co-participação)
                        </h4>
                        <div className="flex items-center gap-2">

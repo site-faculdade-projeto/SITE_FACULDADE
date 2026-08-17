@@ -107,7 +107,7 @@ const AdminLayout = () => {
       >
         <div className={`p-6 flex-shrink-0 flex justify-between items-center dark:border-gray-800 ${LAYOUT_CONFIG.headerBorder}`}>
           <div className="flex flex-col items-start gap-2">
-            <h1 className="text-xl font-black text-theme-primary-foreground truncate">
+            <h1 className="text-xl font-black text-gray-900 dark:text-gray-100 truncate">
               Painel Admin
             </h1>
             <button
@@ -141,12 +141,11 @@ const AdminLayout = () => {
                 to={item.path}
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all whitespace-nowrap group ${
                   isActive 
-                    ? 'bg-theme-primary text-theme-primary-foreground font-bold shadow-lg shadow-theme-primary/20 translate-x-2 dark:shadow-theme-primary/30' 
-                    : 'text-gray-600 hover:bg-theme-primary/10 hover:text-theme-sidebar-hover-text dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
+                    ? 'bg-theme-primary text-white font-bold shadow-lg shadow-theme-primary/20 translate-x-2 dark:shadow-theme-primary/30'
+                    : 'border border-input bg-background text-gray-900 hover:bg-accent hover:text-accent-foreground dark:border-transparent dark:bg-transparent dark:text-gray-200 dark:hover:bg-theme-primary/20 dark:hover:text-gray-100'
                 }`}
-                style={!isActive ? { backgroundColor: 'var(--color-sidebar-inactive-bg, transparent)' } : undefined}
               >
-                <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-sidebar-hover-text dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
+                <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-gray-500 group-hover:text-accent-foreground dark:text-gray-500 dark:group-hover:text-gray-100'}`} />
                 {item.label}
               </Link>
             );
@@ -157,9 +156,9 @@ const AdminLayout = () => {
           <div className="flex gap-2">
             <Link
               to="/"
-              className="flex items-center justify-center gap-2 px-4 py-3 w-full rounded-xl text-gray-700 hover:bg-gray-50 transition-all font-medium whitespace-nowrap dark:text-gray-200 dark:hover:bg-gray-800"
+              className="flex items-center justify-center gap-2 px-4 py-3 w-full rounded-xl border border-input bg-background text-gray-900 hover:bg-accent hover:text-accent-foreground transition-all font-medium whitespace-nowrap dark:border-transparent dark:bg-transparent dark:text-gray-200 dark:hover:bg-gray-800 dark:hover:text-gray-100"
             >
-              <Home className="w-5 h-5 flex-shrink-0" />
+              <Home className="w-5 h-5 flex-shrink-0 text-gray-500 dark:text-current" />
               Site
             </Link>
             <button

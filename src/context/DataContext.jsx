@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -9,11 +9,13 @@ const DataContext = createContext({
   products: [],
   banners: [],
   cashbackRules: [],
+  shippingRules: null,
   criticalServiceDown: false,
   isBootstrapping: true,
   fetchSettings: () => {},
   fetchProducts: () => {},
   fetchCashbackRules: () => {},
+  fetchShippingRules: () => {},
   addBanner: () => {},
   updateBanner: () => {},
   deleteBanner: () => {},
@@ -110,6 +112,7 @@ export const DataProvider = ({ children }) => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [cashbackRules, setCashbackRules] = useState([]);
+  const [shippingRules, setShippingRules] = useState(null);
   const [settings, setSettings] = useState({});
   const [criticalServiceDown, setCriticalServiceDown] = useState(false);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
@@ -197,6 +200,21 @@ export const DataProvider = ({ children }) => {
     }
   };
 
+  const fetchShippingRules = async () => {
+    try {
+      const response = await axios.get('/api/shipping/public-settings');
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de frete retornou HTML em vez de JSON.');
+      }
+      if (response.data?.success) {
+        setShippingRules(response.data.data);
+      }
+    } catch (error) {
+      flagCriticalServiceDown(error);
+      console.error('Erro ao buscar regras de frete:', error);
+    }
+  };
+
   const fetchCategories = React.useCallback(async () => {
     try {
       const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
@@ -223,6 +241,7 @@ export const DataProvider = ({ children }) => {
         fetchSettings(),
         fetchProducts(),
         fetchCashbackRules(),
+        fetchShippingRules(),
         fetchCategories()
       ]);
       setIsBootstrapping(false);
@@ -323,11 +342,13 @@ export const DataProvider = ({ children }) => {
       fetchSettings,
       fetchProducts,
       fetchCashbackRules,
+      fetchShippingRules,
       fetchCategories,
       banners, 
       products,
       categories,
       cashbackRules,
+      shippingRules,
       settings,
       criticalServiceDown,
       isBootstrapping,

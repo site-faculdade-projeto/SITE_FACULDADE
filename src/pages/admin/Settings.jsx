@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
@@ -10671,11 +10671,10 @@ const SettingsManager = () => {
                             className={`flex-none lg:w-full flex items-center gap-2 lg:gap-3 px-3 lg:px-4 py-2.5 lg:py-3 rounded-xl lg:rounded-2xl transition-all duration-300 group ${
                                 isActive 
                                     ? 'bg-theme-primary text-theme-primary-foreground shadow-md lg:shadow-lg shadow-theme-primary/20 lg:translate-x-2 dark:shadow-theme-primary/30' 
-                                    : 'text-gray-600 hover:bg-theme-primary/10 hover:text-theme-sidebar-hover-text dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
+                                    : 'border border-input bg-background text-gray-900 hover:bg-accent hover:text-accent-foreground dark:border-transparent dark:bg-transparent dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
                             }`}
-                            style={!isActive ? { backgroundColor: 'var(--color-sidebar-inactive-bg, transparent)' } : undefined}
                         >
-                            <Icon className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-sidebar-hover-text dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
+                            <Icon className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-500 group-hover:text-accent-foreground dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
                             <span className="font-bold text-sm text-left whitespace-nowrap">{section.label}</span>
                             <ChevronRight className={`hidden lg:block w-4 h-4 ml-auto transition-transform ${isActive ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`} />
                         </button>

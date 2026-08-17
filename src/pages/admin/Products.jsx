@@ -789,6 +789,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [expandedColorSections, setExpandedColorSections] = useState({});
   const [expandedPaletteSections, setExpandedPaletteSections] = useState({});
   const [isColorStockTableExpanded, setIsColorStockTableExpanded] = useState(false);
+  const [isKitProductsExpanded, setIsKitProductsExpanded] = useState(true);
   const [isSupplierSectionExpanded, setIsSupplierSectionExpanded] = useState(false);
   const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
   const [expandedContentSectionEditors, setExpandedContentSectionEditors] = useState({});
@@ -859,8 +860,12 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_target: 'auto',
         virtual_try_on_custom_calibration: false,
         virtual_try_on_calibration: {},
-        is_active: false
+        is_active: false,
+        kit_items: []
   });
+
+  const [kitSearchTerm, setKitSearchTerm] = useState('');
+  const [kitSearchCategory, setKitSearchCategory] = useState('all');
   const usesColorInventory = hasMeaningfulColors(formData.colors);
   const palettePreviewRows = Math.max(1, Math.min(6, Number(formData.palette_preview_rows) || 2));
   const palettePreviewColumns = Math.max(1, Math.min(6, Number(formData.palette_preview_columns) || 5));
@@ -1720,7 +1725,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       palette_colors: [],
         virtual_try_on_enabled: false,
         virtual_try_on_target: 'auto',
-        is_active: false
+        is_active: false,
+        kit_items: []
       };
     setFormData(emptyData);
     setInitialFormData(emptyData);
@@ -1880,7 +1886,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       virtual_try_on_target: product.virtualTryOnTarget || 'auto',
       virtual_try_on_custom_calibration: product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false,
       virtual_try_on_calibration: (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
-      is_active: product.isActive !== undefined ? product.isActive : true
+      is_active: product.isActive !== undefined ? product.isActive : true,
+      kit_items: Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])
     };
 
     const initialColorDisplayDefaults = {
@@ -2001,7 +2008,8 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_custom_calibration: freshData.virtualTryOnCustomCalibration !== undefined ? !!freshData.virtualTryOnCustomCalibration : (product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false),
         virtual_try_on_calibration: (typeof freshData.virtualTryOnCalibration === 'string' ? JSON.parse(freshData.virtualTryOnCalibration || '{}') : freshData.virtualTryOnCalibration) || (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
         is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true),
-        show_palette_color_names: freshData.show_palette_color_names !== undefined ? freshData.show_palette_color_names : (product.show_palette_color_names !== undefined ? product.show_palette_color_names : true)
+        show_palette_color_names: freshData.show_palette_color_names !== undefined ? freshData.show_palette_color_names : (product.show_palette_color_names !== undefined ? product.show_palette_color_names : true),
+        kit_items: Array.isArray(freshData.kit_items) ? freshData.kit_items : (typeof freshData.kit_items === 'string' ? JSON.parse(freshData.kit_items || '[]') : (Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])))
       };
 
       setFormData(mergedData);
@@ -2027,6 +2035,51 @@ const colorWithAlpha = (hexColor, alpha) => {
       }
     }
   };
+
+  const handleAddKitItem = (product) => {
+    if (formData.kit_items.find(item => item.product_id === product.id)) {
+      toast({ title: "Aviso", description: "Produto já está no kit.", variant: "default" });
+      return;
+    }
+    setFormData(prev => ({
+      ...prev,
+      kit_items: [
+        ...(prev.kit_items || []),
+        {
+          product_id: product.id,
+          name: product.name,
+          sku: product.sku,
+          price: product.price,
+          quantity: 1,
+          image: product.image || (product.images && product.images[0] ? (typeof product.images[0] === 'string' ? product.images[0] : product.images[0].url) : '')
+        }
+      ]
+    }));
+  };
+
+  const handleRemoveKitItem = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      kit_items: (prev.kit_items || []).filter((_, i) => i !== index)
+    }));
+  };
+
+  const handleUpdateKitItemQty = (index, qty) => {
+    setFormData(prev => ({
+      ...prev,
+      kit_items: (prev.kit_items || []).map((item, i) => i === index ? { ...item, quantity: Math.max(1, parseInt(qty) || 1) } : item)
+    }));
+  };
+
+  const filteredKitProducts = (products || []).filter(p => {
+    if (p.id === editingProduct?.id) return false;
+    const matchesSearch = (p.name || '').toLowerCase().includes(kitSearchTerm.toLowerCase()) || 
+                          (p.sku || '').toLowerCase().includes(kitSearchTerm.toLowerCase());
+    const matchesCategory = kitSearchCategory === 'all' || String(p.categoryId) === kitSearchCategory;
+    return matchesSearch && matchesCategory;
+  });
+
+  const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.price || 0) * parseInt(item.quantity || 1)), 0);
 
   const handleDuplicateProduct = () => {
     // Deep copy current form data but clear unique identifiers
@@ -2126,6 +2179,7 @@ const colorWithAlpha = (hexColor, alpha) => {
             ? null
             : (formData.low_stock_alert_threshold === '' ? null : parseInt(formData.low_stock_alert_threshold)),
         category_id: parseInt(formData.category_id),
+        kit_items: formData.kit_items || [],
         images: formData.images
           .map((img) => ({
             url: img.url?.trim() || '',
@@ -5090,6 +5144,20 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </button>
                         <button 
                             type="button"
+                            onClick={() => setActiveTab('kits')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'kits' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`w-5 h-5 shrink-0 ${activeTab === 'kits' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`}>
+                                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                            </svg>
+                            <span className={`${activeTab === 'kits' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Kits
+                            </span>
+                        </button>
+                        <button 
+                            type="button"
                             onClick={() => setActiveTab('palette')}
                             className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'palette' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
                         >
@@ -7385,6 +7453,180 @@ const colorWithAlpha = (hexColor, alpha) => {
                                   </div>
                                 </div>
                              </div>
+                        </div>
+
+                        {/* Tab: Kits */}
+                        <div className={activeTab === 'kits' ? 'block space-y-8' : 'hidden'}>
+                            <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
+                                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-2">Composição do Kit</h3>
+                                <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Busque e adicione produtos para compor este kit.</p>
+                                
+                                <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col mb-8">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsKitProductsExpanded((prev) => !prev)}
+                                        className="w-full grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-base font-bold text-gray-800 dark:text-gray-100">
+                                                Produtos para adicionar
+                                            </span>
+                                            <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                                                {filteredKitProducts.length > 0
+                                                    ? `${Math.min(filteredKitProducts.length, 20)} ${Math.min(filteredKitProducts.length, 20) === 1 ? 'produto disponível' : 'produtos disponíveis'} na lista`
+                                                    : 'Nenhum produto disponível com os filtros atuais'}
+                                            </span>
+                                        </span>
+                                        <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isKitProductsExpanded ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    <div className={isKitProductsExpanded ? 'block mt-4' : 'hidden'}>
+                                        <div className="flex gap-4 mb-6">
+                                            <div className="flex-1 relative">
+                                                <Search className="w-5 h-5 absolute left-3 top-2.5 text-gray-400" />
+                                                <input
+                                                    type="text"
+                                                    placeholder="Buscar por nome ou SKU..."
+                                                    className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                                    value={kitSearchTerm}
+                                                    onChange={e => setKitSearchTerm(e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="w-64">
+                                                <select
+                                                    className="w-full py-2 px-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                    value={kitSearchCategory}
+                                                    onChange={e => setKitSearchCategory(e.target.value)}
+                                                >
+                                                    <option value="all">Todas as categorias</option>
+                                                    {(categories || []).map(cat => (
+                                                        <option key={cat.id} value={String(cat.id)}>{cat.name}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div className="border rounded-xl overflow-hidden bg-white dark:bg-gray-900 dark:border-gray-800 max-h-96 overflow-y-auto">
+                                            <table className="w-full text-left text-sm">
+                                                <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold sticky top-0">
+                                                    <tr>
+                                                        <th className="p-3">Produto</th>
+                                                        <th className="p-3">SKU</th>
+                                                        <th className="p-3">Preço</th>
+                                                        <th className="p-3 text-right">Ação</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y dark:divide-gray-800">
+                                                    {filteredKitProducts.slice(0, 20).map(product => (
+                                                        <tr key={product.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                                                            <td className="p-3 flex items-center gap-3">
+                                                                {product.image && (
+                                                                    <img src={product.image} alt={product.name} className="w-8 h-8 rounded object-cover" />
+                                                                )}
+                                                                <span className="font-medium text-gray-900 dark:text-gray-100">{product.name}</span>
+                                                            </td>
+                                                            <td className="p-3 text-gray-500 dark:text-gray-400">{product.sku}</td>
+                                                            <td className="p-3 text-gray-900 dark:text-gray-100">
+                                                                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(product.price || 0)}
+                                                            </td>
+                                                            <td className="p-3 text-right">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() => handleAddKitItem(product)}
+                                                                    className="h-8"
+                                                                >
+                                                                    <Plus className="w-4 h-4 mr-1" /> Adicionar
+                                                                </Button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {filteredKitProducts.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan="4" className="p-4 text-center text-gray-500">Nenhum produto encontrado</td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-4">Produtos no Kit</h3>
+                                <div className="border rounded-xl overflow-hidden bg-white dark:bg-gray-900 dark:border-gray-800 max-h-[490px] overflow-y-auto custom-scrollbar">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold sticky top-0 z-10">
+                                            <tr>
+                                                <th className="p-3">Produto</th>
+                                                <th className="p-3 w-24">Qtd</th>
+                                                <th className="p-3">Preço Unit.</th>
+                                                <th className="p-3">Subtotal</th>
+                                                <th className="p-3 text-right">Remover</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y dark:divide-gray-800">
+                                            {(formData.kit_items || []).map((item, index) => (
+                                                <tr key={index}>
+                                                    <td className="p-3 flex items-center gap-3">
+                                                        {item.image && (
+                                                            <img src={item.image} alt={item.name} className="w-8 h-8 rounded object-cover" />
+                                                        )}
+                                                        <div>
+                                                            <p className="font-medium text-gray-900 dark:text-gray-100">{item.name}</p>
+                                                            <p className="text-xs text-gray-500">{item.sku}</p>
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-3">
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            className="w-16 border rounded p-1 text-center focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                            value={item.quantity}
+                                                            onChange={(e) => handleUpdateKitItemQty(index, e.target.value)}
+                                                        />
+                                                    </td>
+                                                    <td className="p-3 text-gray-900 dark:text-gray-100">
+                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(item.price || 0)}
+                                                    </td>
+                                                    <td className="p-3 text-gray-900 dark:text-gray-100 font-bold">
+                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format((item.price || 0) * (item.quantity || 1))}
+                                                    </td>
+                                                    <td className="p-3 text-right">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                                            onClick={() => handleRemoveKitItem(index)}
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </Button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {(!formData.kit_items || formData.kit_items.length === 0) && (
+                                                <tr>
+                                                    <td colSpan="5" className="p-8 text-center text-gray-500">
+                                                        Adicione produtos ao kit usando a busca acima
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                        {(formData.kit_items && formData.kit_items.length > 0) && (
+                                            <tfoot className="bg-gray-50 dark:bg-gray-800 sticky bottom-0 z-10 shadow-[0_-1px_3px_rgba(0,0,0,0.1)]">
+                                                <tr>
+                                                    <td colSpan="3" className="p-3 text-right font-bold text-gray-600 dark:text-gray-300">Valor Total dos Produtos:</td>
+                                                    <td className="p-3 font-black text-green-700 dark:text-green-300 text-lg">
+                                                        {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(totalKitValue)}
+                                                    </td>
+                                                    <td></td>
+                                                </tr>
+                                            </tfoot>
+                                        )}
+                                    </table>
+                                </div>
+                            </div>
                         </div>
 
                         {/* Tab: Palette */}

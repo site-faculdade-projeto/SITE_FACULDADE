@@ -67,6 +67,30 @@ const authenticateAdmin = (req, res, next) => {
   });
 };
 
+// GET Public Shipping Settings
+router.get('/public-settings', async (req, res) => {
+  try {
+    const [settingsRows] = await db.query('SELECT free_shipping_enabled, free_shipping_threshold FROM shipping_settings LIMIT 1');
+    const settings = settingsRows[0] || {
+      free_shipping_enabled: false,
+      free_shipping_threshold: 0
+    };
+
+    res.json({
+      success: true,
+      data: {
+        freeShipping: {
+          enabled: Boolean(settings.free_shipping_enabled),
+          threshold: parseFloat(settings.free_shipping_threshold)
+        }
+      }
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar configurações de frete.' });
+  }
+});
+
 // GET All Rules & Settings
 router.get('/', authenticateAdmin, requireAdminScreenPermission('shipping_rules'), async (req, res) => {
   try {
