@@ -294,8 +294,21 @@ const hasMeaningfulColors = (colors) => (
 
 const ensureProductDisplaySupport = async () => {
   const displayColumns = [
+    ['weight', 'DECIMAL(10,3) NULL'],
+    ['width', 'DECIMAL(10,2) NULL'],
+    ['height', 'DECIMAL(10,2) NULL'],
+    ['depth', 'DECIMAL(10,2) NULL'],
+    ['origin', 'VARCHAR(100) NULL'],
+    ['product_type', "VARCHAR(50) DEFAULT 'standard'"],
+    ['shipping_category', "VARCHAR(50) DEFAULT 'normal'"],
+    ['packaging_type', "VARCHAR(50) DEFAULT 'envelope'"],
+    ['fiscal_class', 'VARCHAR(255) NULL'],
+    ['supplier_price', 'DECIMAL(10,2) NULL'],
+    ['box_value', 'DECIMAL(10,2) NULL'],
+    ['box_quantity', 'INT NULL'],
     ['description_style', 'TEXT NULL'],
     ['content_sections', 'TEXT NULL'],
+    ['kit_items', 'LONGTEXT NULL'],
     ['virtual_try_on_enabled', 'BOOLEAN DEFAULT true'],
     ['virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'"],
     ['virtual_try_on_custom_calibration', 'BOOLEAN DEFAULT false'],
@@ -2214,7 +2227,7 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
-  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();

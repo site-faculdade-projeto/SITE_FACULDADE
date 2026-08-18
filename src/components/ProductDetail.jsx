@@ -41,6 +41,66 @@ const formatStockAlertPhoneInput = (value) => {
   return `${digits.slice(0, 2)} ${digits.slice(2, 7)}-${digits.slice(7)}`;
 };
 
+const parsePositivePhysicalMeasure = (value) => {
+  const numeric = Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+};
+
+const formatPhysicalMeasure = (value, suffix = '') => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '';
+  const formatted = new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }).format(numeric);
+  return suffix ? `${formatted} ${suffix}` : formatted;
+};
+
+const buildProductSpecsWithPhysicalData = (specs, {
+  productWeight,
+  productHeight,
+  productWidth,
+  productDepth
+} = {}) => {
+  const specsList = Array.isArray(specs)
+    ? specs
+      .filter((spec) => String(spec?.label || spec?.name || '').trim() && String(spec?.value || '').trim())
+      .map((spec) => ({ ...spec }))
+    : [];
+  const labels = specsList.map((spec) => String(spec?.label || spec?.name || '').trim().toLowerCase());
+  const hasWeight = labels.some((label) => label === 'peso' || label.includes('peso do produto'));
+  const hasDimensions = labels.some((label) => label.includes('dimens'));
+  const hasVolume = labels.some((label) => label.includes('volume'));
+  const weight = parsePositivePhysicalMeasure(productWeight);
+  const height = parsePositivePhysicalMeasure(productHeight);
+  const width = parsePositivePhysicalMeasure(productWidth);
+  const depth = parsePositivePhysicalMeasure(productDepth);
+  const hasAllDimensions = [height, width, depth].every((value) => value !== null);
+
+  if (weight !== null && !hasWeight) {
+    specsList.push({
+      label: 'Peso do Produto',
+      value: `${formatPhysicalMeasure(weight)} kg`
+    });
+  }
+
+  if (hasAllDimensions && !hasDimensions) {
+    specsList.push({
+      label: 'Dimensões do Produto (AxLxP)',
+      value: `${formatPhysicalMeasure(height)} x ${formatPhysicalMeasure(width)} x ${formatPhysicalMeasure(depth)} cm`
+    });
+  }
+
+  if (hasAllDimensions && !hasVolume) {
+    specsList.push({
+      label: 'Volume do Produto',
+      value: `${formatPhysicalMeasure(height * width * depth)} cm³`
+    });
+  }
+
+  return specsList;
+};
+
 const createProductDetailContentSectionId = () => `section-${Math.random().toString(36).slice(2, 10)}`;
 
 const getDefaultProductDetailContentSections = ({ showDescription = true, showDetails = true, showCopyImage = true } = {}) => ([
@@ -1544,52 +1604,27 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     }
   };
 
-  // Parse specs from productData.specs and add automatic info (weight/dimensions)
+  // Parse specs from productData.specs and add automatic product dimensions/volume
   const productSpecs = React.useMemo(() => {
-    let specsList = [];
-    
-    // 1. Get manual specs
+    let manualSpecs = [];
     if (productData.specs) {
         try {
             if (typeof productData.specs === 'string') {
-                specsList = JSON.parse(productData.specs);
+                manualSpecs = JSON.parse(productData.specs);
             } else if (Array.isArray(productData.specs)) {
-                // Create a copy to avoid mutating state
-                specsList = [...productData.specs];
+                manualSpecs = [...productData.specs];
             }
         } catch (e) {
             console.error("Erro ao processar especificações do produto:", e);
         }
     }
-
-    // 2. Add Weight if available and not present
-    if (productData.weight) {
-        const hasWeight = specsList.some(s => s.label && s.label.toLowerCase() === 'peso');
-        if (!hasWeight) {
-            specsList.push({ 
-                label: 'Peso', 
-                value: `${productData.weight} kg` 
-            });
-        }
-    }
-
-    // 3. Add Dimensions if available and not present
-    // Check if any dimension exists to avoid showing "0 x 0 x 0 cm" if all are missing/zero
-    if (productData.height || productData.width || productData.depth) {
-        const hasDimensions = specsList.some(s => s.label && s.label.toLowerCase().includes('dimensões'));
-        if (!hasDimensions) {
-            const h = productData.height || 0;
-            const w = productData.width || 0;
-            const d = productData.depth || 0;
-            specsList.push({ 
-                label: 'Dimensões (AxLxC)', 
-                value: `${h} x ${w} x ${d} cm` 
-            });
-        }
-    }
-
-    return specsList;
-  }, [productData.specs, productData.weight, productData.height, productData.width, productData.depth]);
+    return buildProductSpecsWithPhysicalData(manualSpecs, {
+      productWeight: productData.productWeight ?? productData.product_weight,
+      productHeight: productData.productHeight ?? productData.product_height,
+      productWidth: productData.productWidth ?? productData.product_width,
+      productDepth: productData.productDepth ?? productData.product_depth
+    });
+  }, [productData.specs, productData.productWeight, productData.productHeight, productData.productWidth, productData.productDepth, productData.product_weight, productData.product_height, productData.product_width, productData.product_depth]);
   const productContentSections = React.useMemo(() => getRenderableProductDetailContentSections({
     sections: productData.contentSections || productData.content_sections,
     description: productData.description,

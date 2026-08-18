@@ -213,6 +213,62 @@ const getMeaningfulProductSpecs = (specs) => (
     : []
 );
 
+const parsePositivePhysicalMeasure = (value) => {
+  const numeric = Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : null;
+};
+
+const formatPhysicalMeasure = (value, suffix = '') => {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '';
+  const formatted = new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  }).format(numeric);
+  return suffix ? `${formatted} ${suffix}` : formatted;
+};
+
+const buildProductSpecsWithPhysicalData = (specs, {
+  productWeight,
+  productHeight,
+  productWidth,
+  productDepth
+} = {}) => {
+  const specsList = getMeaningfulProductSpecs(specs).map((spec) => ({ ...spec }));
+  const labels = specsList.map((spec) => String(spec?.label || '').trim().toLowerCase());
+  const hasWeight = labels.some((label) => label === 'peso' || label.includes('peso do produto'));
+  const hasDimensions = labels.some((label) => label.includes('dimens'));
+  const hasVolume = labels.some((label) => label.includes('volume'));
+  const weight = parsePositivePhysicalMeasure(productWeight);
+  const height = parsePositivePhysicalMeasure(productHeight);
+  const width = parsePositivePhysicalMeasure(productWidth);
+  const depth = parsePositivePhysicalMeasure(productDepth);
+  const hasAllDimensions = [height, width, depth].every((value) => value !== null);
+
+  if (weight !== null && !hasWeight) {
+    specsList.push({
+      label: 'Peso do Produto',
+      value: `${formatPhysicalMeasure(weight)} kg`
+    });
+  }
+
+  if (hasAllDimensions && !hasDimensions) {
+    specsList.push({
+      label: 'Dimensões do Produto (AxLxP)',
+      value: `${formatPhysicalMeasure(height)} x ${formatPhysicalMeasure(width)} x ${formatPhysicalMeasure(depth)} cm`
+    });
+  }
+
+  if (hasAllDimensions && !hasVolume) {
+    specsList.push({
+      label: 'Volume do Produto',
+      value: `${formatPhysicalMeasure(height * width * depth)} cm³`
+    });
+  }
+
+  return specsList;
+};
+
 const getRenderableProductContentSections = ({
   sections,
   description,
@@ -790,7 +846,7 @@ const colorWithAlpha = (hexColor, alpha) => {
   const [expandedColorSections, setExpandedColorSections] = useState({});
   const [expandedPaletteSections, setExpandedPaletteSections] = useState({});
   const [isColorStockTableExpanded, setIsColorStockTableExpanded] = useState(false);
-  const [isKitProductsExpanded, setIsKitProductsExpanded] = useState(true);
+  const [isKitProductsExpanded, setIsKitProductsExpanded] = useState(false);
   const [isSupplierSectionExpanded, setIsSupplierSectionExpanded] = useState(false);
   const [isBrandSectionExpanded, setIsBrandSectionExpanded] = useState(false);
   const [expandedContentSectionEditors, setExpandedContentSectionEditors] = useState({});
@@ -846,6 +902,10 @@ const colorWithAlpha = (hexColor, alpha) => {
     width: '',
     height: '',
     depth: '',
+    product_weight: '',
+    product_width: '',
+    product_height: '',
+    product_depth: '',
     origin: '',
     product_type: 'standard',
     shipping_category: 'normal',
@@ -1439,7 +1499,12 @@ const colorWithAlpha = (hexColor, alpha) => {
   const previewContentSections = React.useMemo(() => getRenderableProductContentSections({
     sections: formData.content_sections,
     description: formData.description,
-    specs: formData.specs,
+    specs: buildProductSpecsWithPhysicalData(formData.specs, {
+      productWeight: formData.product_weight,
+      productHeight: formData.product_height,
+      productWidth: formData.product_width,
+      productDepth: formData.product_depth
+    }),
     copyImagePath: formData.copy_image_path,
     showDescription: formData.show_description,
     showDetails: formData.show_details,
@@ -1448,11 +1513,24 @@ const colorWithAlpha = (hexColor, alpha) => {
     formData.content_sections,
     formData.description,
     formData.specs,
+    formData.product_weight,
+    formData.product_height,
+    formData.product_width,
+    formData.product_depth,
     formData.copy_image_path,
     formData.show_description,
     formData.show_details,
     formData.show_copy_image
   ]);
+  const productDimensionVolumeLabel = React.useMemo(() => {
+    const height = parsePositivePhysicalMeasure(formData.product_height);
+    const width = parsePositivePhysicalMeasure(formData.product_width);
+    const depth = parsePositivePhysicalMeasure(formData.product_depth);
+    if (![height, width, depth].every((value) => value !== null)) {
+      return 'Preencha altura, largura e profundidade para calcular automaticamente.';
+    }
+    return `${formatPhysicalMeasure(height * width * depth)} cm³`;
+  }, [formData.product_height, formData.product_width, formData.product_depth]);
 
   useEffect(() => {
     setProductDescriptionFontSizeDraft(String(productDescriptionTextStyle.fontSize));
@@ -1671,6 +1749,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setExpandedPaletteSections({});
     setExpandedContentSectionEditors({});
     setIsColorStockTableExpanded(false);
+    setIsKitProductsExpanded(false);
     setIsSupplierSectionExpanded(false);
     setIsBrandSectionExpanded(false);
     setIsSectionsSidebarCollapsed(false);
@@ -1736,6 +1815,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     setExpandedColorSections({});
     setExpandedPaletteSections({});
     setIsColorStockTableExpanded(false);
+    setIsKitProductsExpanded(false);
     setIsSupplierSectionExpanded(false);
     setIsBrandSectionExpanded(false);
     setIsSectionsSidebarCollapsed(false);
@@ -1809,6 +1889,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setExpandedPaletteSections({});
       setExpandedContentSectionEditors({});
       setIsColorStockTableExpanded(false);
+      setIsKitProductsExpanded(false);
       setIsSupplierSectionExpanded(false);
       setIsBrandSectionExpanded(false);
       setIsSectionsSidebarCollapsed(false);
@@ -1856,6 +1937,10 @@ const colorWithAlpha = (hexColor, alpha) => {
       width: product.width || '',
       height: product.height || '',
       depth: product.depth || '',
+      product_weight: product.productWeight || product.product_weight || '',
+      product_width: product.productWidth || product.product_width || '',
+      product_height: product.productHeight || product.product_height || '',
+      product_depth: product.productDepth || product.product_depth || '',
       origin: product.origin || '',
       product_type: product.productType || 'standard',
       shipping_category: product.shippingCategory || product.shipping_category || 'normal',
@@ -1999,6 +2084,10 @@ const colorWithAlpha = (hexColor, alpha) => {
         width: freshData.width || product.width || '',
         height: freshData.height || product.height || '',
         depth: freshData.depth || product.depth || '',
+        product_weight: freshData.productWeight || product.productWeight || freshData.product_weight || product.product_weight || '',
+        product_width: freshData.productWidth || product.productWidth || freshData.product_width || product.product_width || '',
+        product_height: freshData.productHeight || product.productHeight || freshData.product_height || product.product_height || '',
+        product_depth: freshData.productDepth || product.productDepth || freshData.product_depth || product.product_depth || '',
         origin: freshData.origin || product.origin || '',
         product_type: freshData.productType || product.productType || 'standard',
         shipping_category: freshData.shippingCategory || product.shippingCategory || 'normal',
@@ -2075,6 +2164,27 @@ const colorWithAlpha = (hexColor, alpha) => {
     }));
   };
 
+  const getProductSearchScore = React.useCallback((product, query) => {
+    const nameScore = getSearchRelevanceScore(product?.name, query);
+    const skuScore = getSearchRelevanceScore(product?.sku, query);
+    return {
+      best: Math.min(nameScore, skuScore),
+      name: nameScore,
+      sku: skuScore
+    };
+  }, []);
+
+  const compareProductsBySearchRelevance = React.useCallback((firstProduct, secondProduct, query) => {
+    const firstScore = getProductSearchScore(firstProduct, query);
+    const secondScore = getProductSearchScore(secondProduct, query);
+
+    if (firstScore.best !== secondScore.best) return firstScore.best - secondScore.best;
+    if (firstScore.name !== secondScore.name) return firstScore.name - secondScore.name;
+    if (firstScore.sku !== secondScore.sku) return firstScore.sku - secondScore.sku;
+
+    return (firstProduct?.name || '').localeCompare(secondProduct?.name || '', 'pt-BR', { sensitivity: 'base' });
+  }, [getProductSearchScore]);
+
   const filteredKitProducts = React.useMemo(() => {
     let result = (products || []).filter(p => {
       if (p.id === editingProduct?.id) return false;
@@ -2084,15 +2194,10 @@ const colorWithAlpha = (hexColor, alpha) => {
     });
 
     if (kitSearchTerm) {
-      result.sort((a, b) => {
-        const scoreA = Math.min(getSearchRelevanceScore(a.name, kitSearchTerm), getSearchRelevanceScore(a.sku, kitSearchTerm));
-        const scoreB = Math.min(getSearchRelevanceScore(b.name, kitSearchTerm), getSearchRelevanceScore(b.sku, kitSearchTerm));
-        if (scoreA !== scoreB) return scoreA - scoreB;
-        return (a.name || '').localeCompare(b.name || '');
-      });
+      result.sort((a, b) => compareProductsBySearchRelevance(a, b, kitSearchTerm));
     }
     return result;
-  }, [products, editingProduct, kitSearchTerm, kitSearchCategory]);
+  }, [products, editingProduct, kitSearchTerm, kitSearchCategory, compareProductsBySearchRelevance]);
 
   const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.supplier_price || item.price || 0) * parseInt(item.quantity || 1)), 0);
 
@@ -2257,6 +2362,10 @@ const colorWithAlpha = (hexColor, alpha) => {
         width: formData.width ? parseFloat(formData.width) : null,
         height: formData.height ? parseFloat(formData.height) : null,
         depth: formData.depth ? parseFloat(formData.depth) : null,
+        product_weight: formData.product_weight ? parseFloat(formData.product_weight) : null,
+        product_width: formData.product_width ? parseFloat(formData.product_width) : null,
+        product_height: formData.product_height ? parseFloat(formData.product_height) : null,
+        product_depth: formData.product_depth ? parseFloat(formData.product_depth) : null,
         shipping_category: formData.shipping_category,
         packaging_type: formData.packaging_type,
         fiscal_class: formData.fiscal_class,
@@ -2309,7 +2418,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         const emptyData = {
           name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
           stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
-          weight: '', width: '', height: '', depth: '', origin: '', product_type: '',
+          weight: '', width: '', height: '', depth: '', product_weight: '', product_width: '', product_height: '', product_depth: '', origin: '', product_type: '',
           shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
           color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_name: '', palette_case_style: 'classic', palette_lid_text_size: '22', palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE, palette_lid_text_color: '#8f9197', palette_lid_trim_enabled: false, palette_lid_trim_color: '#d28a6c', palette_lid_trim_width: 4, palette_colors_gap: 20, palette_padding: 24, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
         };
@@ -2354,12 +2463,67 @@ const colorWithAlpha = (hexColor, alpha) => {
       return matchesSearch && matchesCategory;
     });
 
-    if (searchTerm && !sortConfig.key) {
+    if (searchTerm) {
       result.sort((a, b) => {
-        const scoreA = Math.min(getSearchRelevanceScore(a.name, searchTerm), getSearchRelevanceScore(a.sku, searchTerm));
-        const scoreB = Math.min(getSearchRelevanceScore(b.name, searchTerm), getSearchRelevanceScore(b.sku, searchTerm));
-        if (scoreA !== scoreB) return scoreA - scoreB;
-        return (a.name || '').localeCompare(b.name || '');
+        const relevanceComparison = compareProductsBySearchRelevance(a, b, searchTerm);
+        if (relevanceComparison !== 0) {
+          return relevanceComparison;
+        }
+
+        if (!sortConfig.key) {
+          return 0;
+        }
+
+        let aValue = a[sortConfig.key];
+        let bValue = b[sortConfig.key];
+
+        if (sortConfig.key === 'supplierPrice' || sortConfig.key === 'supplier_price') {
+            aValue = a.supplierPrice ?? a.supplier_price ?? 0;
+            bValue = b.supplierPrice ?? b.supplier_price ?? 0;
+        } else if (sortConfig.key === 'boxValue' || sortConfig.key === 'box_value') {
+            aValue = a.boxValue ?? a.box_value ?? 0;
+            bValue = b.boxValue ?? b.box_value ?? 0;
+        } else if (sortConfig.key === 'boxQuantity' || sortConfig.key === 'box_quantity') {
+            aValue = a.boxQuantity ?? a.box_quantity ?? 0;
+            bValue = b.boxQuantity ?? b.box_quantity ?? 0;
+        } else if (sortConfig.key === 'promotionalPrice') {
+            aValue = a.promotionalPrice ?? 0;
+            bValue = b.promotionalPrice ?? 0;
+        } else if (sortConfig.key === 'price') {
+            aValue = a.price ?? 0;
+            bValue = b.price ?? 0;
+        } else if (sortConfig.key === 'stock') {
+            aValue = Number(a.stock) ?? 0;
+            bValue = Number(b.stock) ?? 0;
+        } else if (sortConfig.key === 'brandName') {
+            aValue = a.brand ?? '';
+            bValue = b.brand ?? '';
+        } else if (sortConfig.key === 'categoryName') {
+            aValue = a.categoryName ?? '';
+            bValue = b.categoryName ?? '';
+        } else if (sortConfig.key === 'name') {
+            aValue = a.name ?? '';
+            bValue = b.name ?? '';
+        }
+
+        if (aValue === null || aValue === undefined) aValue = '';
+        if (bValue === null || bValue === undefined) bValue = '';
+
+        if (typeof aValue === 'string' && typeof bValue === 'string') {
+            const cmp = aValue.localeCompare(bValue, 'pt-BR', { sensitivity: 'base' });
+            if (cmp !== 0) {
+                return sortConfig.direction === 'asc' ? cmp : -cmp;
+            }
+            return 0;
+        }
+
+        if (aValue < bValue) {
+          return sortConfig.direction === 'asc' ? -1 : 1;
+        }
+        if (aValue > bValue) {
+          return sortConfig.direction === 'asc' ? 1 : -1;
+        }
+        return 0;
       });
     } else if (sortConfig.key) {
       result.sort((a, b) => {
@@ -2417,7 +2581,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
 
     return result;
-  }, [products, searchTerm, selectedCategory, sortConfig, categoryFilterOptions]);
+  }, [products, searchTerm, selectedCategory, sortConfig, categoryFilterOptions, compareProductsBySearchRelevance]);
   const selectedBrandPreviewProducts = React.useMemo(() => {
     if (!selectedBrandPreview) return [];
     const selectedProductIds = new Set(selectedProducts.map((id) => String(id)));
@@ -5164,6 +5328,16 @@ const colorWithAlpha = (hexColor, alpha) => {
                               Expedição & Frete
                             </span>
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('product_dimensions')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'product_dimensions' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <Package className={`w-5 h-5 shrink-0 ${activeTab === 'product_dimensions' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
+                            <span className={`${activeTab === 'product_dimensions' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Dimensões do Produto
+                            </span>
+                        </button>
                         <button 
                             type="button"
                             onClick={() => setActiveTab('kits')}
@@ -6723,7 +6897,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         <div className={activeTab === 'shipping' ? 'block space-y-8' : 'hidden'}>
                             <div className="grid grid-cols-2 gap-6">
                                 <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso (kg)</label>
+                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso do pacote (kg)</label>
                                     <div className="relative">
                                         <WeightInput 
                                             className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
@@ -6795,7 +6969,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões (cm)</label>
+                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do pacote para frete (cm)</label>
                                 <div className="grid grid-cols-3 gap-4">
                                     <div className="space-y-1">
                                         <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
@@ -7138,6 +7312,9 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                  <Plus className="w-4 h-4 mr-2" /> Adicionar
                                                </Button>
                                              </div>
+                                             <p className="text-xs text-gray-500 dark:text-gray-400">
+                                               As dimensões e o volume do produto sem embalagem são preenchidos automaticamente pela aba "Dimensões do Produto".
+                                             </p>
                                              <div className="space-y-2 rounded-xl border bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-950">
                                                {formData.specs && formData.specs.map((spec, index) => (
                                                  <div key={`${section.id}-spec-${index}`} className="flex gap-2">
@@ -7487,6 +7664,81 @@ const colorWithAlpha = (hexColor, alpha) => {
                                   </div>
                                 </div>
                              </div>
+                        </div>
+
+                        {/* Tab: Product Dimensions */}
+                        <div className={activeTab === 'product_dimensions' ? 'block space-y-8' : 'hidden'}>
+                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-6 dark:border-gray-800 dark:bg-gray-950">
+                                <div className="mb-6">
+                                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Dimensões do produto sem embalagem</h3>
+                                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                                        Preencha as medidas reais do item sem caixa. Esses dados são usados automaticamente nas Especificações Técnicas visíveis para o cliente no site.
+                                    </p>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso do produto (kg)</label>
+                                    <div className="relative">
+                                        <WeightInput
+                                            className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            value={formData.product_weight}
+                                            onChange={val => setFormData({...formData, product_weight: val})}
+                                            placeholder="0,000"
+                                        />
+                                        <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do produto (cm)</label>
+                                    <div className="grid grid-cols-3 gap-4">
+                                        <div className="space-y-1">
+                                            <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
+                                            <div className="relative">
+                                                <DimensionInput
+                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                    value={formData.product_height}
+                                                    onChange={val => setFormData({...formData, product_height: val})}
+                                                    placeholder="0,0"
+                                                />
+                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
+                                            <div className="relative">
+                                                <DimensionInput
+                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                    value={formData.product_width}
+                                                    onChange={val => setFormData({...formData, product_width: val})}
+                                                    placeholder="0,0"
+                                                />
+                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
+                                            <div className="relative">
+                                                <DimensionInput
+                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                    value={formData.product_depth}
+                                                    onChange={val => setFormData({...formData, product_depth: val})}
+                                                    placeholder="0,0"
+                                                />
+                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Volume calculado automaticamente</p>
+                                    <p className="mt-2 text-lg font-black text-indigo-700 dark:text-indigo-200">{productDimensionVolumeLabel}</p>
+                                    <p className="mt-2 text-xs text-indigo-700/80 dark:text-indigo-300/80">
+                                        Quando altura, largura e profundidade estiverem preenchidas, o sistema adiciona automaticamente as linhas de dimensões e volume nas especificações técnicas do site.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
 
                         {/* Tab: Kits */}
