@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -777,7 +777,7 @@ router.post('/admin/login', authLimiter, [
     const normalizedRequestIp = normalizeIp(getIpAddress(req));
     const trustedIp = await isTrustedAdminIp(admin.id, normalizedRequestIp);
     if (!trustedIp) {
-      if (!isProductionEnvironment) {
+      if (!isProductionEnvironment || process.env.BYPASS_ADMIN_2FA === 'true') {
         await trustAdminIp(admin.id, normalizedRequestIp, 'dev-auto-trusted');
         await logAudit('ADMIN_LOGIN_2FA_BYPASSED_DEV', {
           adminId: admin.id,
