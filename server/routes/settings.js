@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -12,6 +12,8 @@ const {
 const { sanitizeLegalSectionsPayload, sanitizeLegalSettingsPayload } = require('../services/legalContentSanitizer');
 const cache = require('../cache');
 let settingsColumnsReady = false;
+const SETTINGS_PUBLIC_CACHE_KEY = 'settings_public';
+const MAINTENANCE_CACHE_KEY = 'maintenance_config';
 
 const CATEGORY_SHOWCASE_SETTINGS_FIELDS = ['categoryShowcases'];
 const NAV_SETTINGS_FIELDS = [
@@ -462,9 +464,9 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
 // GET public settings (for frontend checkout/layout)
 router.get('/public', async (req, res) => {
   try {
-    const cachedSettings = cache.get('settings_public');
+    const cachedSettings = cache.get(SETTINGS_PUBLIC_CACHE_KEY);
     if (cachedSettings) {
-      return res.json(cachedSettings);
+      return res.json(buildPublicSettingsResponse(cachedSettings, req));
     }
     
     await ensureSettingsColumns();
@@ -539,15 +541,10 @@ router.get('/public', async (req, res) => {
 `);
 if (rows.length > 0) {
   const settings = rows[0];
-  const requestIp = normalizeIpAddress(getRequestIpAddress(req));
-  const whitelistEntries = parseIpWhitelist(settings.__maintenanceIpWhitelist);
-  const maintenanceBypass = whitelistEntries.some((entry) => ipMatchesWhitelistEntry(requestIp, entry));
   settings.googleOauthEnabled = Boolean(Number(settings.googleOauthEnabled ?? 1));
   settings.maintenanceEnabled = Boolean(Number(settings.maintenanceEnabled ?? 0));
   settings.maintenanceShowContact = Boolean(Number(settings.maintenanceShowContact ?? 1));
   settings.maintenanceScheduleEnabled = Boolean(Number(settings.maintenanceScheduleEnabled ?? 0));
-  settings.maintenanceActive = computeMaintenanceActive(settings);
-  settings.maintenanceBypass = maintenanceBypass;
   settings.topBarItems = parseJsonField(settings.topBarItems, []);
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
@@ -574,10 +571,8 @@ if (rows.length > 0) {
   settings.mainBackground = parseJsonField(settings.mainBackground, null);
   settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
   settings.themeColors = parseJsonField(settings.themeColors, null);
-  const sanitizedSettings = sanitizeLegalSettingsPayload(settings);
-    delete sanitizedSettings.__maintenanceIpWhitelist;
-    cache.set('settings_public', sanitizedSettings);
-    res.json(sanitizedSettings);
+    cache.set(SETTINGS_PUBLIC_CACHE_KEY, settings);
+    res.json(buildPublicSettingsResponse(settings, req));
   } else {
     res.json({});
   }
@@ -625,6 +620,17 @@ const parseMixedField = (value) => {
   } catch {
     return value;
   }
+};
+
+const buildPublicSettingsResponse = (cachedSettings, req) => {
+  const settings = { ...(cachedSettings || {}) };
+  const requestIp = normalizeIpAddress(getRequestIpAddress(req));
+  const whitelistEntries = parseIpWhitelist(settings.__maintenanceIpWhitelist);
+  settings.maintenanceBypass = whitelistEntries.some((entry) => ipMatchesWhitelistEntry(requestIp, entry));
+  settings.maintenanceActive = computeMaintenanceActive(settings);
+  const sanitizedSettings = sanitizeLegalSettingsPayload(settings);
+  delete sanitizedSettings.__maintenanceIpWhitelist;
+  return sanitizedSettings;
 };
 
 // GET settings (admin only - should add middleware ideally)
@@ -1116,7 +1122,8 @@ router.put(
       );
     }
     
-    cache.del('settings_public');
+    cache.del(SETTINGS_PUBLIC_CACHE_KEY);
+    cache.del(MAINTENANCE_CACHE_KEY);
     
     res.json({ message: 'Configurações atualizadas com sucesso.' });
   } catch (error) {

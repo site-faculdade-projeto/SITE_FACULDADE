@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -6,6 +6,7 @@ const dotenv = require('dotenv');
 const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('./database');
+const cache = require('./cache');
 const { verifyAdminJwtSync } = require('./jwt');
 const { enqueueEvent, enqueuePerformanceMetric } = require('./services/eventService');
 const {
@@ -120,30 +121,28 @@ const isUnknownColumnError = (error) => {
   return code === 'ER_BAD_FIELD_ERROR' || msg.includes('unknown column');
 };
 
-let maintenanceConfigCache = {
-  loadedAt: 0,
-  config: {
-    maintenanceEnabled: false,
-    maintenanceScheduleEnabled: false,
-    maintenanceWindowStart: null,
-    maintenanceWindowEnd: null,
-    maintenanceIpWhitelist: null,
-    maintenanceTitle: null,
-    maintenanceMessage: null,
-    maintenanceEstimatedEnd: null,
-    maintenanceShowContact: true,
-    maintenanceContactEmail: null,
-    maintenanceContactPhone: null,
-    maintenanceCtaLabel: null,
-    maintenanceCtaUrl: null
-  }
-};
-const MAINTENANCE_CACHE_TTL_MS = 15000;
+const MAINTENANCE_CACHE_KEY = 'maintenance_config';
+const MAINTENANCE_CACHE_TTL_SECONDS = 15;
+const DEFAULT_MAINTENANCE_CONFIG = Object.freeze({
+  maintenanceEnabled: false,
+  maintenanceScheduleEnabled: false,
+  maintenanceWindowStart: null,
+  maintenanceWindowEnd: null,
+  maintenanceIpWhitelist: null,
+  maintenanceTitle: null,
+  maintenanceMessage: null,
+  maintenanceEstimatedEnd: null,
+  maintenanceShowContact: true,
+  maintenanceContactEmail: null,
+  maintenanceContactPhone: null,
+  maintenanceCtaLabel: null,
+  maintenanceCtaUrl: null
+});
 
 const loadMaintenanceConfig = async () => {
-  const now = Date.now();
-  if ((now - maintenanceConfigCache.loadedAt) < MAINTENANCE_CACHE_TTL_MS) {
-    return maintenanceConfigCache.config;
+  const cachedConfig = cache.get(MAINTENANCE_CACHE_KEY);
+  if (cachedConfig) {
+    return cachedConfig;
   }
   try {
     const [rows] = await db.query(`
@@ -165,48 +164,30 @@ const loadMaintenanceConfig = async () => {
       LIMIT 1
     `);
     const row = rows[0] || {};
-    maintenanceConfigCache = {
-      loadedAt: now,
-      config: {
-        maintenanceEnabled: Boolean(Number(row.maintenanceEnabled ?? 0)),
-        maintenanceScheduleEnabled: Boolean(Number(row.maintenanceScheduleEnabled ?? 0)),
-        maintenanceWindowStart: row.maintenanceWindowStart || null,
-        maintenanceWindowEnd: row.maintenanceWindowEnd || null,
-        maintenanceIpWhitelist: row.maintenanceIpWhitelist || null,
-        maintenanceTitle: row.maintenanceTitle || null,
-        maintenanceMessage: row.maintenanceMessage || null,
-        maintenanceEstimatedEnd: row.maintenanceEstimatedEnd || null,
-        maintenanceShowContact: Boolean(Number(row.maintenanceShowContact ?? 1)),
-        maintenanceContactEmail: row.maintenanceContactEmail || null,
-        maintenanceContactPhone: row.maintenanceContactPhone || null,
-        maintenanceCtaLabel: row.maintenanceCtaLabel || null,
-        maintenanceCtaUrl: row.maintenanceCtaUrl || null
-      }
+    const maintenanceConfig = {
+      maintenanceEnabled: Boolean(Number(row.maintenanceEnabled ?? 0)),
+      maintenanceScheduleEnabled: Boolean(Number(row.maintenanceScheduleEnabled ?? 0)),
+      maintenanceWindowStart: row.maintenanceWindowStart || null,
+      maintenanceWindowEnd: row.maintenanceWindowEnd || null,
+      maintenanceIpWhitelist: row.maintenanceIpWhitelist || null,
+      maintenanceTitle: row.maintenanceTitle || null,
+      maintenanceMessage: row.maintenanceMessage || null,
+      maintenanceEstimatedEnd: row.maintenanceEstimatedEnd || null,
+      maintenanceShowContact: Boolean(Number(row.maintenanceShowContact ?? 1)),
+      maintenanceContactEmail: row.maintenanceContactEmail || null,
+      maintenanceContactPhone: row.maintenanceContactPhone || null,
+      maintenanceCtaLabel: row.maintenanceCtaLabel || null,
+      maintenanceCtaUrl: row.maintenanceCtaUrl || null
     };
-    return maintenanceConfigCache.config;
+    cache.set(MAINTENANCE_CACHE_KEY, maintenanceConfig, MAINTENANCE_CACHE_TTL_SECONDS);
+    return maintenanceConfig;
   } catch (error) {
     if (!isUnknownColumnError(error)) {
       console.error('Erro ao carregar configuração de manutenção:', error);
     }
-    maintenanceConfigCache = {
-      loadedAt: now,
-      config: {
-        maintenanceEnabled: false,
-        maintenanceScheduleEnabled: false,
-        maintenanceWindowStart: null,
-        maintenanceWindowEnd: null,
-        maintenanceIpWhitelist: null,
-        maintenanceTitle: null,
-        maintenanceMessage: null,
-        maintenanceEstimatedEnd: null,
-        maintenanceShowContact: true,
-        maintenanceContactEmail: null,
-        maintenanceContactPhone: null,
-        maintenanceCtaLabel: null,
-        maintenanceCtaUrl: null
-      }
-    };
-    return maintenanceConfigCache.config;
+    const fallbackConfig = { ...DEFAULT_MAINTENANCE_CONFIG };
+    cache.set(MAINTENANCE_CACHE_KEY, fallbackConfig, MAINTENANCE_CACHE_TTL_SECONDS);
+    return fallbackConfig;
   }
 };
 
