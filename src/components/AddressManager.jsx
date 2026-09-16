@@ -1,6 +1,7 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { MapPin, Loader, ChevronLeft, Home } from 'lucide-react';
+import { getApiBaseUrl } from '@/lib/mediaUrl';
 
 const AddressManager = () => {
   const [addresses, setAddresses] = useState([]);
@@ -23,10 +24,10 @@ const AddressManager = () => {
     recipient: ''
   });
 
-  const api = axios.create({
-    baseURL: '/api',
-    withCredentials: true
-  });
+const api = axios.create({
+  baseURL: `${getApiBaseUrl()}/api`,
+  withCredentials: true
+});
 
   // Add auth token to requests
   api.interceptors.request.use(config => {

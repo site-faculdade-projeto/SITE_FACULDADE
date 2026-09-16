@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from './mediaUrl';
+
 const SESSION_KEY = 'BelaAmoriAnalyticsSessionId';
 const CSRF_STORAGE_KEY = 'Bela AmoriCsrfToken';
 
@@ -26,7 +28,8 @@ const ensureCsrfToken = async () => {
   if (existing) return existing;
 
   try {
-    const response = await fetch('/api/auth/csrf', {
+    const apiBase = getApiBaseUrl();
+    const response = await fetch(`${apiBase}/api/auth/csrf`, {
       method: 'GET',
       credentials: 'include'
     });
@@ -43,7 +46,8 @@ const ensureCsrfToken = async () => {
 };
 
 const postEvent = async (payload) => {
-  const endpoint = '/api/analytics/events';
+  const apiBase = getApiBaseUrl();
+const endpoint = `${apiBase}/api/analytics/events`;
   const token = window.localStorage.getItem('Bela AmoriToken') || window.localStorage.getItem('BelaAmoriToken');
   const csrfToken = await ensureCsrfToken();
   const headers = {

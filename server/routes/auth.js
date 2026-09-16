@@ -157,6 +157,13 @@ const authLimiter = rateLimit({
 });
 const csrfCookieName = 'belaAmoriCsrf';
 const csrfCookieMaxAge = 2 * 60 * 60 * 1000;
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: 'none',
+  maxAge: csrfCookieMaxAge
+};
 const captchaChallenges = new Map();
 const loginAttempts = new Map();
 const loginAttemptWindowMs = 15 * 60 * 1000;
@@ -359,10 +366,7 @@ const sendAdminTwoFactorCode = async ({ admin, requestId, ipAddress, userAgent }
 router.get('/csrf', (req, res) => {
   const csrfToken = crypto.randomBytes(32).toString('hex');
   res.cookie(csrfCookieName, csrfToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: csrfCookieMaxAge,
+    ...cookieOptions,
     path: '/'
   });
   res.json({ csrfToken });

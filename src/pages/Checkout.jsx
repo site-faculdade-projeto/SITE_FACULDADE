@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -389,7 +389,8 @@ const Checkout = () => {
     return new Promise((resolve, reject) => {
       const csrfToken = sessionStorage.getItem('Bela AmoriCsrfToken');
       const userToken = localStorage.getItem('Bela AmoriToken');
-      fetch("/api/payment/process", {
+      const apiBase = getApiBaseUrl();
+      fetch(`${apiBase}/api/payment/process`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
