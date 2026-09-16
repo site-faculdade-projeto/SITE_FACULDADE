@@ -6,7 +6,9 @@ const WeightInput = ({ value, onChange, className, placeholder, disabled }) => {
   // Formats a number to Brazilian weight string (3 decimals)
   const formatWeight = (val) => {
     if (val === '' || val === undefined || val === null) return '';
-    return val.toLocaleString('pt-BR', {
+    const num = Number(val);
+    if (isNaN(num)) return val;
+    return num.toLocaleString('pt-BR', {
       minimumFractionDigits: 3,
       maximumFractionDigits: 3,
     });

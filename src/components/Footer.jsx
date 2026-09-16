@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -56,6 +56,8 @@ const Footer = ({ onSelectCategory }) => {
   // Background Logic
   const footerBackground = settings?.footerBackground || { type: 'gradient', solid: '#111827', gradientFrom: '#111827', gradientTo: '#581c87' };
   const footerBackgroundType = footerBackground.type || 'gradient';
+  const showFooterPayments = footerBackground.showFooterPayments !== false;
+  const footerAlignment = footerBackground.footerAlignment || 'left';
   const footerTextColor = settings?.footerTextColor || '#ffffff';
   
   const footerStyle = footerBackgroundType === 'image'
@@ -88,7 +90,7 @@ const Footer = ({ onSelectCategory }) => {
   };
 
   // 1. Configured items
-  const configuredItems = navItems.map(item => {
+  const allConfiguredItems = navItems.map(item => {
     const rawId = String(item.id || '').trim();
     const normalizedIdValue = normalizeId(rawId);
     const matchedCategory = normalizedIdValue ? categoryByKey.get(normalizedIdValue) || null : null;
@@ -100,10 +102,14 @@ const Footer = ({ onSelectCategory }) => {
     return {
       label: formatLabel(labelValue),
       id: normalizedId,
+      enabled: item.enabled !== false,
       _matchedCategory: matchedCategory || null
     };
-  }).filter((item) => {
+  });
+
+  const configuredItems = allConfiguredItems.filter((item) => {
     if (hiddenIds.has(normalizeId(item.id))) return false;
+    if (item.enabled === false) return false;
     if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
     return true;
   }).map(({ _matchedCategory, ...item }) => item);
@@ -113,7 +119,7 @@ const Footer = ({ onSelectCategory }) => {
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
       
-      return !configuredItems.some(item => {
+      return !allConfiguredItems.some(item => {
         const itemId = normalizeId(item.id);
         return itemId === catSlug || itemId === catId;
       }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
@@ -123,21 +129,7 @@ const Footer = ({ onSelectCategory }) => {
   }));
 
   // 3. Merge
-  let shopLinks = dedupeFooterLinks([...configuredItems, ...missingCategories]);
-
-  // Fallback
-  if (shopLinks.length === 0) {
-      shopLinks = [
-        { label: 'Brinquedos', id: 'toys' },
-        { label: 'Brinquedos Educativos', id: 'educational' },
-        { label: 'Instrumentos Musicais', id: 'music' },
-        { label: 'Jogos e Desafios', id: 'games' },
-        { label: 'Móveis e Decoração', id: 'furniture' },
-        { label: 'Promoções', id: 'promo' },
-        { label: 'Carrinhos', id: 'cars' },
-        { label: 'Por Idade', id: 'age' }
-      ];
-  }
+  const shopLinks = dedupeFooterLinks([...configuredItems, ...missingCategories]);
 
   const footerLinks = {
     'Loja': shopLinks,
@@ -148,6 +140,7 @@ const Footer = ({ onSelectCategory }) => {
       { label: 'Fale Conosco', url: '/fale-conosco' }
     ],
   };
+  const visibleFooterSections = Object.entries(footerLinks).filter(([, links]) => Array.isArray(links) && links.length > 0);
 
   const handleLinkClick = (e, link) => {
     if (link.id) {
@@ -184,6 +177,7 @@ const Footer = ({ onSelectCategory }) => {
       }, 
       color: 'bg-gradient-to-tr from-[#f09433] via-[#bc1888] to-[#cc2366]', 
       label: 'Instagram', 
+      enabled: settings?.instagramIconEnabled !== false,
       url: resolveExternalUrl(settings?.instagramUrl, 'https://www.instagram.com/Bela Amorishop/')
     },
     { 
@@ -205,6 +199,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-black', 
       label: 'TikTok', 
+      enabled: settings?.tiktokIconEnabled !== false,
       url: resolveExternalUrl(settings?.tiktokUrl, 'https://www.tiktok.com/@Bela Amorishop')
     },
     { 
@@ -222,6 +217,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white', 
       label: 'Youtube', 
+      enabled: settings?.youtubeIconEnabled !== false,
       url: resolveExternalUrl(settings?.youtubeUrl, 'https://www.youtube.com/@Bela AmoriShop')
     },
     {
@@ -237,6 +233,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white',
       label: 'Shopee',
+      enabled: settings?.shopeeIconEnabled !== false,
       url: resolveExternalUrl(settings?.shopeeUrl, 'https://shopee.com.br/Bela Amori3')
     },
     {
@@ -252,6 +249,7 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-transparent',
       label: 'Mercado Livre',
+      enabled: settings?.mercadolivreIconEnabled !== false,
       url: resolveExternalUrl(settings?.mercadolivreUrl, 'https://lista.mercadolivre.com.br/_CustId_12345678')
     },
     {
@@ -262,6 +260,8 @@ const Footer = ({ onSelectCategory }) => {
               src={resolveMediaUrl(settings.amazonIcon)}
               alt="Amazon"
               className="w-full h-full object-cover"
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
             />
           );
         }
@@ -269,9 +269,14 @@ const Footer = ({ onSelectCategory }) => {
       },
       color: 'bg-white',
       label: 'Amazon',
+      enabled: settings?.amazonIconEnabled !== false,
       url: resolveExternalUrl(settings?.amazonUrl, 'https://www.amazon.com.br/s?me=YOUR_SELLER_ID')
     },
-  ];
+  ].filter((social) => social.enabled !== false);
+
+  const hasLogoOrSocial = Boolean(footerLogoSrc) || socialLinks.length > 0;
+  const alignClass = footerAlignment === 'center' ? 'text-center' : footerAlignment === 'right' ? 'text-right' : 'text-left';
+  const flexJustifyClass = footerAlignment === 'center' ? 'justify-center' : footerAlignment === 'right' ? 'justify-end' : 'justify-start';
 
   return (
     <footer 
@@ -279,70 +284,71 @@ const Footer = ({ onSelectCategory }) => {
       style={footerStyle}
     >
       <div className="max-w-7xl mx-auto px-4">
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 mb-12">
-          <div className="lg:col-span-2">
-            <div className="flex items-center gap-2 mb-12">
-              <Link 
-                to="/" 
-                className="group relative inline-block cursor-pointer transition-transform duration-300 hover:scale-105"
-                onClick={() => {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              >
-                {footerLogoSrc ? (
-                  <img
-                    src={footerLogoSrc}
-                    alt={settings?.siteName || 'Bela Amori'}
-                    className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                    }}
-                  />
-                ) : null}
-              </Link>
-            </div>
-            <div className="flex flex-wrap gap-4 mb-6">
-              {socialLinks.map((social) => {
-                if (social.variant === 'button') {
+        <div className={`grid md:grid-cols-2 ${hasLogoOrSocial ? 'lg:grid-cols-5' : 'lg:grid-cols-2'} gap-8 mb-12`}>
+          {hasLogoOrSocial && (
+            <div className="lg:col-span-2">
+              <div className={`flex items-center gap-2 mb-12 ${flexJustifyClass}`}>
+                <Link 
+                  to="/" 
+                  className="group relative inline-block cursor-pointer transition-transform duration-300 hover:scale-105"
+                  onClick={() => {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  {footerLogoSrc ? (
+                    <img
+                      src={footerLogoSrc}
+                      alt={settings?.siteName || 'Bela Amori'}
+                      className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ) : null}
+                </Link>
+              </div>
+              <div className={`flex flex-wrap gap-4 mb-6 ${flexJustifyClass}`}>
+                {socialLinks.map((social) => {
+                  if (social.variant === 'button') {
+                    return (
+                      <motion.a
+                        key={social.label}
+                        href={social.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.98 }}
+                        className="h-10 px-4 bg-theme-accent text-theme-primary-dark rounded-full flex items-center gap-3 shadow-lg hover:shadow-xl transition-all duration-300 font-black"
+                        aria-label={social.label}
+                      >
+                        <img src={social.logoUrl} alt={social.label} className="h-5 w-auto" />
+                        <span className="text-sm leading-none">{social.label}</span>
+                      </motion.a>
+                    );
+                  }
+
+                  const Icon = social.icon;
                   return (
                     <motion.a
                       key={social.label}
-                      href={social.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.98 }}
-                      className="h-10 px-4 bg-theme-accent text-theme-primary-dark rounded-full flex items-center gap-3 shadow-lg hover:shadow-xl transition-all duration-300 font-black"
+                      href={social.url || `#${social.label.toLowerCase()}`}
+                      target={social.url ? "_blank" : "_self"}
+                      rel={social.url ? "noopener noreferrer" : ""}
+                      whileHover={{ scale: 1.1, rotate: 5 }}
+                      whileTap={{ scale: 0.95 }}
+                      className={`w-12 h-12 ${social.color} rounded-xl flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden`}
                       aria-label={social.label}
                     >
-                      <img src={social.logoUrl} alt={social.label} className="h-5 w-auto" />
-                      <span className="text-sm leading-none">{social.label}</span>
+                      <Icon className="w-6 h-6 text-white" />
                     </motion.a>
                   );
-                }
-
-                const Icon = social.icon;
-                return (
-                  <motion.a
-                    key={social.label}
-                    href={social.url || `#${social.label.toLowerCase()}`}
-                    target={social.url ? "_blank" : "_self"}
-                    rel={social.url ? "noopener noreferrer" : ""}
-                    whileHover={{ scale: 1.1, rotate: 5 }}
-                    whileTap={{ scale: 0.95 }}
-                    className={`w-12 h-12 ${social.color} rounded-xl flex items-center justify-center shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden`}
-                    aria-label={social.label}
-                  >
-                    <Icon className="w-6 h-6 text-white" />
-                  </motion.a>
-                );
-              })}
+                })}
+              </div>
             </div>
+          )}
 
-          </div>
-
-          {Object.entries(footerLinks).map(([category, links]) => (
-            <div key={category}>
+          {visibleFooterSections.map(([category, links]) => (
+            <div key={category} className={alignClass}>
               <h3 className="font-black text-lg mb-4" style={{ color: footerTextColor }}>{category}</h3>
               <ul className="space-y-2">
                 {links.map((link, index) => {
@@ -390,26 +396,28 @@ const Footer = ({ onSelectCategory }) => {
 
         <div className="border-t pt-8 mb-8" style={{ borderColor: `${footerTextColor}33` }}>
           <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="flex flex-col gap-4">
-              <h4 className="font-bold text-lg" style={{ color: footerTextColor }}>Pagamentos disponíveis</h4>
-              <div className="flex flex-wrap gap-4">
-                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
-                  <CreditCard className="w-8 h-8 text-gray-200" />
-                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Cartão de Crédito</span>
-                </div>
-                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
-                  <Barcode className="w-8 h-8 text-orange-400" />
-                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Boleto Bancário</span>
-                </div>
-                <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
-                  <div className="relative">
-                    <QrCode className="w-8 h-8 text-green-400" />
-                    <div className="absolute -bottom-1 -right-1 bg-green-500 rounded-full w-3 h-3"></div>
+            {showFooterPayments && (
+              <div className="flex flex-col gap-4">
+                <h4 className="font-bold text-lg" style={{ color: footerTextColor }}>Pagamentos disponíveis</h4>
+                <div className="flex flex-wrap gap-4">
+                  <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                    <CreditCard className="w-8 h-8 text-gray-200" />
+                    <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Cartão de Crédito</span>
                   </div>
-                  <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Pix</span>
+                  <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                    <Barcode className="w-8 h-8 text-orange-400" />
+                    <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Boleto Bancário</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 p-3 bg-white/5 rounded-xl border border-white/10 hover:border-theme-primary/50 transition-colors w-24">
+                    <div className="relative">
+                      <QrCode className="w-8 h-8 text-green-400" />
+                      <div className="absolute -bottom-1 -right-1 bg-green-500 rounded-full w-3 h-3"></div>
+                    </div>
+                    <span className="text-[10px] font-bold text-center leading-tight text-gray-400 uppercase">Pix</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="flex flex-wrap gap-6 text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
               <Link to="/privacidade" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Política de Privacidade</Link>

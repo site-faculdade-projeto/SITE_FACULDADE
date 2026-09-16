@@ -16,15 +16,17 @@ import {
   Gift,
   Headphones,
   Search,
+  FileText,
   User,
   ShoppingCart
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
+import { getCustomPagePath, getVisibleCustomNavPages } from '@/lib/customPages';
 
 const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
-  const { settings, categories } = useData();
+  const { settings, categories, customPages } = useData();
   const normalizeId = (value) => String(value || '').toLowerCase().trim();
   const normalizeCategoryKey = (value) => normalizeId(value)
     .normalize('NFD')
@@ -66,7 +68,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   }, [isOpen]);
 
   // 1. Process configured items from settings
-  const configuredItems = (settings?.navItems || []).map(item => {
+  const allConfiguredItems = (settings?.navItems || []).map(item => {
     const iconValue = item.icon ? item.icon.trim() : '';
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
@@ -86,12 +88,15 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
         IconComponent = iconMap[iconValue] || Blocks;
     }
 
-    return { ...item, id: normalizedId, label: labelValue, icon: iconValue, isUrl, IconComponent, _matchedCategory: matchedCategory || null };
-  }).filter(item => {
+    return { ...item, id: normalizedId, label: labelValue, icon: iconValue, enabled: item.enabled !== false, isUrl, IconComponent, _matchedCategory: matchedCategory || null };
+  });
+
+  const configuredItems = allConfiguredItems.filter(item => {
     const itemIdKey = normalizeId(item.id);
     const itemIdLooseKey = normalizeCategoryKey(item.id);
     const itemLabelLooseKey = normalizeCategoryKey(item.label);
     if (restrictedCategoryIds.has(itemIdKey) || restrictedCategoryIds.has(itemIdLooseKey) || restrictedCategoryIds.has(itemLabelLooseKey)) return false;
+    if (item.enabled === false) return false;
     if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
     return !hiddenIds.has(normalizeId(item.id));
   }).map(({ _matchedCategory, ...item }) => item);
@@ -108,7 +113,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
       
-      return !configuredItems.some(item => {
+      return !allConfiguredItems.some(item => {
         const itemId = normalizeId(item.id);
         return itemId === catSlug || itemId === catId;
       }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
@@ -120,8 +125,18 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
       IconComponent: iconMapReference[cat.slug] || iconMapReference.default
   }));
 
+  const customNavPages = getVisibleCustomNavPages(customPages).map((page) => ({
+    label: page.navLabel || page.title,
+    id: `custom-page-${page.slug}`,
+    icon: page.navIcon || '',
+    isUrl: Boolean(page.navIcon),
+    IconComponent: page.navIcon ? null : FileText,
+    kind: 'custom_page',
+    path: getCustomPagePath(page.slug)
+  }));
+
   // 3. Merge configured items with discovered public categories
-  let navigationItems = [...configuredItems, ...missingCategories];
+  let navigationItems = [...configuredItems, ...missingCategories, ...customNavPages];
 
   return (
     <AnimatePresence>
@@ -170,7 +185,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
                 <button
                   key={item.id}
                   onClick={() => {
-                    onSelectCategory(item.id);
+                    onSelectCategory(item);
                     onClose();
                   }}
                   className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 active:bg-primary-50 group transition-all duration-200"

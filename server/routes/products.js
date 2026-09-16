@@ -69,9 +69,11 @@ const countPathReferences = async (storedPath) => {
       (SELECT COUNT(*) FROM product_color_options WHERE image_path = ?) +
       (SELECT COUNT(*) FROM product_color_options WHERE linked_image_path = ?) +
       (SELECT COUNT(*) FROM product_color_options WHERE thumb_path = ?) +
-      (SELECT COUNT(*) FROM product_color_options WHERE display_svg_path = ?)
+      (SELECT COUNT(*) FROM product_color_options WHERE display_svg_path = ?) +
+      (SELECT COUNT(*) FROM product_color_options WHERE JSON_SEARCH(media_image_paths, 'one', ?) IS NOT NULL) +
+      (SELECT COUNT(*) FROM product_color_options WHERE JSON_SEARCH(media_video_urls, 'one', ?) IS NOT NULL)
     ) AS total`,
-    [urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath]
+    [urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath, urlPath]
   );
   return Number(result?.total || 0);
 };
@@ -83,7 +85,7 @@ const hasTable = async (tableName) => {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
     [tableName]
   );
-  return rows[0].count > 0;
+  return Number(rows?.[0]?.count || 0) > 0;
 };
 
 const hasColumn = async (tableName, columnName) => {
@@ -93,7 +95,7 @@ const hasColumn = async (tableName, columnName) => {
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
     [tableName, columnName]
   );
-  return rows[0].count > 0;
+  return Number(rows?.[0]?.count || 0) > 0;
 };
 
 const getColumnMetadata = async (tableName, columnName) => {
@@ -203,6 +205,35 @@ const normalizeProductVideos = (videos) => (
     : []
 );
 
+const normalizeStringArray = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => String(entry || '').trim())
+      .filter(Boolean);
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((entry) => String(entry || '').trim())
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+};
+
+const serializeStringArray = (value) => {
+  const normalized = normalizeStringArray(value);
+  return normalized.length > 0 ? JSON.stringify(normalized) : null;
+};
+
 const parseContentSections = (value) => {
   if (!value) return null;
   if (Array.isArray(value)) return value;
@@ -310,9 +341,11 @@ const ensureProductDisplaySupport = async () => {
     ['supplier_price', 'DECIMAL(10,2) NULL'],
     ['box_value', 'DECIMAL(10,2) NULL'],
     ['box_quantity', 'INT NULL'],
+    ['observations', 'TEXT NULL'],
     ['description_style', 'TEXT NULL'],
     ['content_sections', 'TEXT NULL'],
     ['kit_items', 'LONGTEXT NULL'],
+    ['saved_kits', 'LONGTEXT NULL'],
     ['virtual_try_on_enabled', 'BOOLEAN DEFAULT true'],
     ['virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'"],
     ['virtual_try_on_custom_calibration', 'BOOLEAN DEFAULT false'],
@@ -347,6 +380,11 @@ const ensureProductDisplaySupport = async () => {
     ['low_stock_alert_threshold', 'INT NULL DEFAULT NULL'],
     ['bling_product_id', 'BIGINT NULL'],
     ['olist_product_id', 'BIGINT NULL'],
+    ['supplier_price', 'DECIMAL(10,2) NULL'],
+    ['product_weight', 'DECIMAL(10,3) NULL'],
+    ['product_width', 'DECIMAL(10,2) NULL'],
+    ['product_height', 'DECIMAL(10,2) NULL'],
+    ['product_depth', 'DECIMAL(10,2) NULL'],
     ['display_shape', "VARCHAR(20) DEFAULT 'round'"],
     ['display_svg_path', 'VARCHAR(255) NULL'],
     ['image_fit', "VARCHAR(20) DEFAULT 'cover'"],
@@ -354,7 +392,9 @@ const ensureProductDisplaySupport = async () => {
     ['texture_remove_lighting_enabled', 'BOOLEAN DEFAULT false'],
     ['texture_uniform_brightness_enabled', 'BOOLEAN DEFAULT false'],
     ['texture_opacity', 'INT DEFAULT 100'],
-    ['texture_intensity', 'INT DEFAULT 100']
+    ['texture_intensity', 'INT DEFAULT 100'],
+    ['media_image_paths', 'JSON NULL'],
+    ['media_video_urls', 'JSON NULL']
   ];
 
   for (const [columnName, definition] of displayColumns) {
@@ -577,7 +617,9 @@ const PRODUCT_ASSET_REFERENCE_SPECS = [
   { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'image_path' },
   { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'linked_image_path' },
   { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'thumb_path' },
-  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'display_svg_path' }
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'display_svg_path' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'media_image_paths', valueType: 'json_array' },
+  { table: 'product_color_options', idColumn: 'id', productIdColumn: 'product_id', field: 'media_video_urls', valueType: 'json_array' }
 ];
 const listProductAssetReferences = async (connection) => {
   const references = [];
@@ -590,6 +632,24 @@ const listProductAssetReferences = async (connection) => {
     );
 
     rows.forEach((row) => {
+      if (spec.valueType === 'json_array') {
+        const arrayValue = normalizeStringArray(row.stored_path);
+        arrayValue.forEach((storedPath, arrayIndex) => {
+          const urlPath = getUrlPath(storedPath);
+          if (!urlPath || !urlPath.startsWith('/uploads/products/')) return;
+          references.push({
+            ...spec,
+            rowId: Number(row.row_id),
+            productId: Number(row.product_id),
+            storedPath,
+            urlPath,
+            arrayIndex,
+            arrayValue
+          });
+        });
+        return;
+      }
+
       const urlPath = getUrlPath(row.stored_path);
       if (!urlPath || !urlPath.startsWith('/uploads/products/')) return;
       references.push({
@@ -607,6 +667,26 @@ const listProductAssetReferences = async (connection) => {
 const updateProductAssetReference = async (connection, reference, nextPath) => {
   if (!reference?.table || !reference?.field || !reference?.rowId) {
     throw new Error('Referencia de asset invalida para atualizacao.');
+  }
+
+  if (reference.valueType === 'json_array') {
+    const currentValues = Array.isArray(reference.arrayValue)
+      ? [...reference.arrayValue]
+      : [];
+    const arrayIndex = Number(reference.arrayIndex);
+    if (!Number.isInteger(arrayIndex) || arrayIndex < 0 || arrayIndex >= currentValues.length) {
+      throw new Error('Referencia de asset JSON invalida para atualizacao.');
+    }
+
+    currentValues[arrayIndex] = nextPath;
+    await connection.query(
+      `UPDATE ${reference.table} SET ${reference.field} = ? WHERE ${reference.idColumn} = ?`,
+      [serializeStringArray(currentValues), reference.rowId]
+    );
+    reference.arrayValue = currentValues;
+    reference.storedPath = nextPath;
+    reference.urlPath = getUrlPath(nextPath);
+    return;
   }
 
   await connection.query(
@@ -1080,6 +1160,10 @@ router.get('/', async (req, res) => {
           linkedImagePath: color.linked_image_path || '',
           thumbPath: color.thumb_path || '',
           altText: color.alt_text || '',
+          mediaImagePaths: normalizeStringArray(color.media_image_paths),
+          media_image_paths: normalizeStringArray(color.media_image_paths),
+          mediaVideoUrls: normalizeStringArray(color.media_video_urls),
+          media_video_urls: normalizeStringArray(color.media_video_urls),
           displayShape: color.display_shape || 'round',
           displaySvgPath: color.display_svg_path || '',
           imageFit: color.image_fit || 'cover',
@@ -1157,6 +1241,7 @@ router.get('/', async (req, res) => {
       stock: p.stock,
       lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(p.low_stock_alert_threshold),
       sku: p.sku,
+      observations: p.observations || '',
       image: p.main_image || '',
       imageThumb: p.main_image_thumb || '',
       imageAlt: p.main_image_alt || '',
@@ -1187,6 +1272,8 @@ router.get('/', async (req, res) => {
       origin: p.origin,
       productType: p.product_type,
       shippingCategory: p.shipping_category,
+      packagingType: p.packaging_type,
+      packaging_type: p.packaging_type,
       fiscalClass: p.fiscal_class,
       supplierPrice: p.supplier_price ? parseFloat(p.supplier_price) : null,
       boxValue: p.box_value ? parseFloat(p.box_value) : null,
@@ -1431,6 +1518,7 @@ router.put('/brands/:id', authenticateAdmin, requireAdminScreenPermission('brand
   }
   try {
     await ensureBrandImageSupport();
+    await ensureProductDisplaySupport();
     const [brands] = await db.query('SELECT id, image_path FROM brands WHERE id = ?', [id]);
     if (brands.length === 0) {
       return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
@@ -1460,6 +1548,7 @@ router.delete('/brands/:id', authenticateAdmin, requireAdminScreenPermission('br
   const { id } = req.params;
   try {
     await ensureBrandImageSupport();
+    await ensureProductDisplaySupport();
     const [brands] = await db.query('SELECT id, image_path FROM brands WHERE id = ?', [id]);
     if (brands.length === 0) {
       return res.status(404).json({ success: false, message: 'Marca não encontrada.' });
@@ -1824,11 +1913,12 @@ router.post('/cleanup-orphan-asset-references', authenticateAdmin, requireAdminS
     }
 
     const [colorRows] = await connection.query(
-      'SELECT id, product_id, image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options'
+      'SELECT id, product_id, image_path, linked_image_path, thumb_path, display_svg_path, media_image_paths, media_video_urls FROM product_color_options'
     );
 
     for (const row of colorRows) {
       const updates = [];
+      const values = [];
 
       if (isManagedLocalProductAsset(row.image_path)) {
         scannedLocalPaths += 1;
@@ -1866,8 +1956,40 @@ router.post('/cleanup-orphan-asset-references', authenticateAdmin, requireAdminS
         }
       }
 
+      const originalMediaImagePaths = normalizeStringArray(row.media_image_paths);
+      for (const mediaPath of originalMediaImagePaths) {
+        if (!isManagedLocalProductAsset(mediaPath)) continue;
+        scannedLocalPaths += 1;
+        if (!existenceCache.has(mediaPath)) {
+          const exists = await doesManagedLocalProductAssetExist(mediaPath, existenceCache);
+          existenceCache.set(mediaPath, exists);
+        }
+      }
+      const finalMediaImagePaths = originalMediaImagePaths.filter((mediaPath) => !isManagedLocalProductAsset(mediaPath) || existenceCache.get(mediaPath));
+      if (finalMediaImagePaths.length !== originalMediaImagePaths.length) {
+        updates.push('media_image_paths = ?');
+        values.push(serializeStringArray(finalMediaImagePaths));
+        clearedColorFields += (originalMediaImagePaths.length - finalMediaImagePaths.length);
+      }
+
+      const originalMediaVideoUrls = normalizeStringArray(row.media_video_urls);
+      for (const videoUrl of originalMediaVideoUrls) {
+        if (!isManagedLocalProductAsset(videoUrl)) continue;
+        scannedLocalPaths += 1;
+        if (!existenceCache.has(videoUrl)) {
+          const exists = await doesManagedLocalProductAssetExist(videoUrl, existenceCache);
+          existenceCache.set(videoUrl, exists);
+        }
+      }
+      const cleanedMediaVideoUrls = originalMediaVideoUrls.filter((videoUrl) => !isManagedLocalProductAsset(videoUrl) || existenceCache.get(videoUrl));
+      if (cleanedMediaVideoUrls.length !== originalMediaVideoUrls.length) {
+        updates.push('media_video_urls = ?');
+        values.push(serializeStringArray(cleanedMediaVideoUrls));
+        clearedColorFields += (originalMediaVideoUrls.length - cleanedMediaVideoUrls.length);
+      }
+
       if (updates.length > 0) {
-        await connection.query(`UPDATE product_color_options SET ${updates.join(', ')} WHERE id = ?`, [row.id]);
+        await connection.query(`UPDATE product_color_options SET ${updates.join(', ')} WHERE id = ?`, [...values, row.id]);
         affectedProductIds.add(Number(row.product_id));
       }
     }
@@ -1942,6 +2064,7 @@ router.get('/:id', async (req, res) => {
       stock: product.stock,
       lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(product.low_stock_alert_threshold),
       sku: product.sku,
+      observations: product.observations || '',
       description: product.description,
       descriptionStyle: parseDescriptionStyle(product.description_style),
       description_style: parseDescriptionStyle(product.description_style),
@@ -1970,6 +2093,7 @@ router.get('/:id', async (req, res) => {
       palette_preview_columns: product.palette_preview_columns || 5,
       palette_colors: typeof product.palette_colors === 'string' ? JSON.parse(product.palette_colors || '[]') : (product.palette_colors || []),
       kit_items: typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : (product.kit_items || []),
+      saved_kits: typeof product.saved_kits === 'string' ? JSON.parse(product.saved_kits || '[]') : (product.saved_kits || []),
       specs: product.specs || null,
       rating_avg: product.rating_avg || 0,
       rating_count: product.rating_count || 0,
@@ -1988,6 +2112,8 @@ router.get('/:id', async (req, res) => {
       origin: product.origin,
       productType: product.product_type,
       shippingCategory: product.shipping_category,
+      packagingType: product.packaging_type,
+      packaging_type: product.packaging_type,
       fiscalClass: product.fiscal_class,
       supplierPrice: product.supplier_price ? parseFloat(product.supplier_price) : null,
       boxValue: product.box_value ? parseFloat(product.box_value) : null,
@@ -2016,6 +2142,8 @@ router.get('/:id', async (req, res) => {
         colorHex: c.color_hex || '',
         price: c.price ? parseFloat(c.price) : null,
         promotionalPrice: c.promotional_price ? parseFloat(c.promotional_price) : null,
+        supplierPrice: c.supplier_price !== null && c.supplier_price !== undefined ? parseFloat(c.supplier_price) : null,
+        supplier_price: c.supplier_price !== null && c.supplier_price !== undefined ? parseFloat(c.supplier_price) : null,
         stock: normalizeNonNegativeInteger(c.stock, 0),
         lowStockAlertThreshold: normalizeOptionalNonNegativeInteger(c.low_stock_alert_threshold),
         sku: c.sku || '',
@@ -2025,6 +2153,10 @@ router.get('/:id', async (req, res) => {
         linkedImagePath: c.linked_image_path || '',
         thumbPath: c.thumb_path || '',
         altText: c.alt_text || '',
+        mediaImagePaths: normalizeStringArray(c.media_image_paths),
+        media_image_paths: normalizeStringArray(c.media_image_paths),
+        mediaVideoUrls: normalizeStringArray(c.media_video_urls),
+        media_video_urls: normalizeStringArray(c.media_video_urls),
         displayShape: c.display_shape || product.color_display_shape || 'round',
         displaySvgPath: c.display_svg_path || product.color_display_svg_path || '',
         imageFit: c.image_fit || product.color_image_fit || 'cover',
@@ -2035,7 +2167,20 @@ router.get('/:id', async (req, res) => {
         textureIntensity: Math.max(0, Math.min(100, Number(c.texture_intensity) || 100)),
         sortOrder: c.sort_order,
         isTextOnly: !!c.is_text_only,
-        isActive: !!c.is_active
+        isActive: !!c.is_active,
+        productWeight: c.product_weight ? parseFloat(c.product_weight) : '',
+        productWidth: c.product_width ? parseFloat(c.product_width) : '',
+        productHeight: c.product_height ? parseFloat(c.product_height) : '',
+        productDepth: c.product_depth ? parseFloat(c.product_depth) : '',
+        product_weight: c.product_weight ? parseFloat(c.product_weight) : '',
+        product_width: c.product_width ? parseFloat(c.product_width) : '',
+        product_height: c.product_height ? parseFloat(c.product_height) : '',
+        product_depth: c.product_depth ? parseFloat(c.product_depth) : '',
+        packaging_type: c.packaging_type || 'envelope',
+        weight: c.weight ? parseFloat(c.weight) : '',
+        width: c.width ? parseFloat(c.width) : '',
+        height: c.height ? parseFloat(c.height) : '',
+        depth: c.depth ? parseFloat(c.depth) : ''
       })),
       videos: videos.map((v) => ({
         videoUrl: v.video_url || '',
@@ -2060,9 +2205,9 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
-  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target,
+  const { name, brand_id, supplier_id, category_id, description, observations, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target,
     virtual_try_on_custom_calibration, virtual_try_on_calibration,
-    copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items, duplicateSourceProductId, duplicateAssetPaths } = req.body;
+    copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items, saved_kits, duplicateSourceProductId, duplicateAssetPaths } = req.body;
   const slug = name.toLowerCase().replace(/ /g, '-').replace(/[^\w-]+/g, '') + '-' + Date.now();
 
   const connection = await db.getConnection();
@@ -2085,12 +2230,15 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
       finalSku = 'TEMP-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
     }
 
+    const normalizedObservations = typeof observations === 'string'
+      ? observations.trim() || null
+      : null;
     const insertColumns = supplierSupport
-      ? 'category_id, brand_id, supplier_id, name, slug, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items'
-      : 'category_id, brand_id, name, slug, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items';
+      ? 'category_id, brand_id, supplier_id, name, slug, description, observations, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items, saved_kits'
+      : 'category_id, brand_id, name, slug, description, observations, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items, saved_kits';
     const insertValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null]
-      : [category_id, brand_id || null, name, slug, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null];
+      ? [category_id, brand_id || null, supplier_id || null, name, slug, description, normalizedObservations, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, saved_kits ? JSON.stringify(saved_kits) : null]
+      : [category_id, brand_id || null, name, slug, description, normalizedObservations, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active !== undefined ? is_active : false, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, saved_kits ? JSON.stringify(saved_kits) : null];
     const insertPlaceholders = insertValues.map(() => '?').join(', ');
 
     const [result] = await connection.query(
@@ -2139,7 +2287,17 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
           imagePath: await duplicateLocalProductAsset(color.imagePath || color.image_path || '', productId, cloneMap, eligiblePathsSet),
           linkedImagePath: await duplicateLocalProductAsset(color.linkedImagePath || color.linked_image_path || '', productId, cloneMap, eligiblePathsSet),
           thumbPath: await duplicateLocalProductAsset(color.thumbPath || color.thumb_path || '', productId, cloneMap, eligiblePathsSet),
-          displaySvgPath: await duplicateLocalProductAsset(color.displaySvgPath || color.display_svg_path || '', productId, cloneMap, eligiblePathsSet)
+          displaySvgPath: await duplicateLocalProductAsset(color.displaySvgPath || color.display_svg_path || '', productId, cloneMap, eligiblePathsSet),
+          mediaImagePaths: await Promise.all(
+            normalizeStringArray(color.mediaImagePaths || color.media_image_paths).map((mediaPath) =>
+              duplicateLocalProductAsset(mediaPath, productId, cloneMap, eligiblePathsSet)
+            )
+          ),
+          mediaVideoUrls: await Promise.all(
+            normalizeStringArray(color.mediaVideoUrls || color.media_video_urls).map((videoUrl) =>
+              duplicateLocalProductAsset(videoUrl, productId, cloneMap, eligiblePathsSet)
+            )
+          )
         })))
       : (colors || []);
     const preparedCopyImagePath = shouldDuplicateAssets
@@ -2205,6 +2363,8 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
         c.linkedImagePath || c.linked_image_path || null,
         c.thumbPath || c.thumb_path || null,
         c.altText || c.alt_text || null,
+        serializeStringArray(c.mediaImagePaths || c.media_image_paths),
+        serializeStringArray(c.mediaVideoUrls || c.media_video_urls),
         c.displayShape || c.display_shape || color_display_shape || 'round',
         c.displaySvgPath || c.display_svg_path || preparedColorDisplaySvgPath || null,
         c.imageFit || c.image_fit || color_image_fit || 'cover',
@@ -2215,10 +2375,22 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
         Math.max(0, Math.min(100, Number(c.textureIntensity ?? c.texture_intensity) || 100)),
         c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
         c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
-        c.isActive !== undefined ? !!c.isActive : !!c.is_active
+        c.isActive !== undefined ? !!c.isActive : !!c.is_active,
+        c.supplierPrice !== undefined && c.supplierPrice !== null && c.supplierPrice !== ''
+          ? parseFloat(c.supplierPrice)
+          : (c.supplier_price !== undefined && c.supplier_price !== null && c.supplier_price !== '' ? parseFloat(c.supplier_price) : null),
+        c.product_weight ? parseFloat(c.product_weight) : null,
+        c.product_width ? parseFloat(c.product_width) : null,
+        c.product_height ? parseFloat(c.product_height) : null,
+        c.product_depth ? parseFloat(c.product_depth) : null,
+        c.packaging_type || 'envelope',
+        c.weight ? parseFloat(c.weight) : null,
+        c.width ? parseFloat(c.width) : null,
+        c.height ? parseFloat(c.height) : null,
+        c.depth ? parseFloat(c.depth) : null
       ]);
       await connection.query(
-        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
+        'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, media_image_paths, media_video_urls, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active, supplier_price, product_weight, product_width, product_height, product_depth, packaging_type, weight, width, height, depth) VALUES ?',
         [colorValues]
       );
     }
@@ -2247,7 +2419,7 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('products'), pr
 
 // UPDATE Product (Admin)
 router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), async (req, res) => {
-  const { name, brand_id, supplier_id, category_id, description, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items } = req.body;
+  const { name, brand_id, supplier_id, category_id, description, observations, description_style, content_sections, price, promotional_price, stock, low_stock_alert_threshold, sku, images, videos, colors, specs, weight, width, height, depth, product_weight, product_width, product_height, product_depth, origin, product_type, shipping_category, packaging_type, fiscal_class, supplier_price, box_value, box_quantity, is_active, color_display_shape, color_display_svg_path, color_image_fit, card_color_swatch_size, virtual_try_on_enabled, virtual_try_on_target, virtual_try_on_custom_calibration, virtual_try_on_calibration, copy_image_path, show_description, show_details, show_copy_image, palette_name, palette_case_style, palette_lid_text_size, palette_lid_text_font, palette_lid_text_color, palette_lid_trim_enabled, palette_lid_trim_color, palette_lid_trim_width, palette_colors_gap, palette_padding, show_palette_color_names, palette_preview_rows, palette_preview_columns, palette_colors, kit_items, saved_kits } = req.body;
   const productId = req.params.id;
 
   const connection = await db.getConnection();
@@ -2264,7 +2436,7 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
       [productId]
     );
     const [existingColors] = await connection.query(
-      'SELECT image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
+      'SELECT image_path, linked_image_path, thumb_path, display_svg_path, media_image_paths, media_video_urls FROM product_color_options WHERE product_id = ?',
       [productId]
     );
     const [existingVideos] = await connection.query(
@@ -2281,6 +2453,8 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
       if (color.linked_image_path) existingPaths.add(color.linked_image_path);
       if (color.thumb_path) existingPaths.add(color.thumb_path);
       if (color.display_svg_path) existingPaths.add(color.display_svg_path);
+      normalizeStringArray(color.media_image_paths).forEach((mediaPath) => existingPaths.add(mediaPath));
+      normalizeStringArray(color.media_video_urls).forEach((videoUrl) => existingPaths.add(videoUrl));
     });
     existingVideos.forEach((video) => {
       if (video.video_url) existingPaths.add(video.video_url);
@@ -2300,6 +2474,9 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
     let finalSku = sku;
     const serializedDescriptionStyle = serializeDescriptionStyle(description_style);
     const serializedContentSections = serializeContentSections(content_sections);
+    const normalizedObservations = typeof observations === 'string'
+      ? observations.trim() || null
+      : null;
     const normalizedVideos = normalizeProductVideos(videos);
     if (!finalSku) {
         finalSku = `BBM-${productId.toString().padStart(6, '0')}`;
@@ -2308,14 +2485,14 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
     // Update Product Info
     const updateSql = supplierSupport
       ? `UPDATE products 
-         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, product_weight = ?, product_width = ?, product_height = ?, product_depth = ?, origin = ?, product_type = ?, shipping_category = ?, packaging_type = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, virtual_try_on_custom_calibration = ?, virtual_try_on_calibration = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?, palette_name = ?, palette_case_style = ?, palette_lid_text_size = ?, palette_lid_text_font = ?, palette_lid_text_color = ?, palette_lid_trim_enabled = ?, palette_lid_trim_color = ?, palette_lid_trim_width = ?, palette_colors_gap = ?, palette_padding = ?, show_palette_color_names = ?, palette_preview_rows = ?, palette_preview_columns = ?, palette_colors = ?, kit_items = ?
+         SET category_id = ?, brand_id = ?, supplier_id = ?, name = ?, description = ?, observations = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, product_weight = ?, product_width = ?, product_height = ?, product_depth = ?, origin = ?, product_type = ?, shipping_category = ?, packaging_type = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, virtual_try_on_custom_calibration = ?, virtual_try_on_calibration = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?, palette_name = ?, palette_case_style = ?, palette_lid_text_size = ?, palette_lid_text_font = ?, palette_lid_text_color = ?, palette_lid_trim_enabled = ?, palette_lid_trim_color = ?, palette_lid_trim_width = ?, palette_colors_gap = ?, palette_padding = ?, show_palette_color_names = ?, palette_preview_rows = ?, palette_preview_columns = ?, palette_colors = ?, kit_items = ?, saved_kits = ?
          WHERE id = ?`
       : `UPDATE products 
-         SET category_id = ?, brand_id = ?, name = ?, description = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, product_weight = ?, product_width = ?, product_height = ?, product_depth = ?, origin = ?, product_type = ?, shipping_category = ?, packaging_type = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, virtual_try_on_custom_calibration = ?, virtual_try_on_calibration = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?, palette_name = ?, palette_case_style = ?, palette_lid_text_size = ?, palette_lid_text_font = ?, palette_lid_text_color = ?, palette_lid_trim_enabled = ?, palette_lid_trim_color = ?, palette_lid_trim_width = ?, palette_colors_gap = ?, palette_padding = ?, show_palette_color_names = ?, palette_preview_rows = ?, palette_preview_columns = ?, palette_colors = ?, kit_items = ?
+         SET category_id = ?, brand_id = ?, name = ?, description = ?, observations = ?, description_style = ?, content_sections = ?, price = ?, promotional_price = ?, stock = ?, low_stock_alert_threshold = ?, sku = ?, specs = ?, weight = ?, width = ?, height = ?, depth = ?, product_weight = ?, product_width = ?, product_height = ?, product_depth = ?, origin = ?, product_type = ?, shipping_category = ?, packaging_type = ?, fiscal_class = ?, supplier_price = ?, box_value = ?, box_quantity = ?, is_active = ?, color_display_shape = ?, color_display_svg_path = ?, color_image_fit = ?, card_color_swatch_size = ?, virtual_try_on_enabled = ?, virtual_try_on_target = ?, virtual_try_on_custom_calibration = ?, virtual_try_on_calibration = ?, copy_image_path = ?, show_description = ?, show_details = ?, show_copy_image = ?, palette_name = ?, palette_case_style = ?, palette_lid_text_size = ?, palette_lid_text_font = ?, palette_lid_text_color = ?, palette_lid_trim_enabled = ?, palette_lid_trim_color = ?, palette_lid_trim_width = ?, palette_colors_gap = ?, palette_padding = ?, show_palette_color_names = ?, palette_preview_rows = ?, palette_preview_columns = ?, palette_colors = ?, kit_items = ?, saved_kits = ?
          WHERE id = ?`;
     const updateValues = supplierSupport
-      ? [category_id, brand_id || null, supplier_id || null, name, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, productId]
-      : [category_id, brand_id || null, name, description, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, productId];
+      ? [category_id, brand_id || null, supplier_id || null, name, description, normalizedObservations, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, saved_kits ? JSON.stringify(saved_kits) : null, productId]
+      : [category_id, brand_id || null, name, description, normalizedObservations, serializedDescriptionStyle, serializedContentSections, price, promotional_price || null, usesColorInventory ? 0 : normalizedProductStock, normalizedLowStockAlertThreshold, finalSku, specs ? JSON.stringify(specs) : null, weight, width, height, depth, product_weight || null, product_width || null, product_height || null, product_depth || null, origin, product_type, shipping_category, packaging_type || 'envelope', fiscal_class, supplier_price || null, box_value || null, box_quantity || null, is_active, color_display_shape || 'round', color_display_svg_path || null, color_image_fit || 'cover', Math.max(18, Math.min(60, Number(card_color_swatch_size) || 32)), virtual_try_on_enabled !== undefined ? !!virtual_try_on_enabled : true, virtual_try_on_target || 'auto', virtual_try_on_custom_calibration ? 1 : 0, virtual_try_on_calibration ? JSON.stringify(virtual_try_on_calibration) : null, copy_image_path || null, show_description !== undefined ? !!show_description : true, show_details !== undefined ? !!show_details : true, show_copy_image !== undefined ? !!show_copy_image : true, String(palette_name || '').trim() || null, ['acrylic', 'glass'].includes(String(palette_case_style || '').trim().toLowerCase()) ? String(palette_case_style || '').trim().toLowerCase() : 'classic', String(palette_lid_text_size || 'lg').trim(), String(palette_lid_text_font || 'sans').trim(), palette_lid_text_color ? String(palette_lid_text_color).trim() : null, palette_lid_trim_enabled !== undefined ? !!palette_lid_trim_enabled : false, palette_lid_trim_color ? String(palette_lid_trim_color).trim() : null, Math.max(1, Math.min(12, Number(palette_lid_trim_width) || 4)), Math.max(0, Math.min(100, Number(palette_colors_gap) || 20)), Math.max(0, Math.min(100, Number(palette_padding) !== undefined && !isNaN(Number(palette_padding)) ? Number(palette_padding) : 24)), show_palette_color_names !== undefined ? !!show_palette_color_names : true, Math.max(1, Math.min(6, Number(palette_preview_rows) || 2)), Math.max(1, Math.min(6, Number(palette_preview_columns) || 5)), palette_colors ? JSON.stringify(palette_colors) : null, kit_items ? JSON.stringify(kit_items) : null, saved_kits ? JSON.stringify(saved_kits) : null, productId];
     await connection.query(updateSql, updateValues);
 
     // Update Images
@@ -2378,6 +2555,8 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
           c.linkedImagePath || c.linked_image_path || null,
           c.thumbPath || c.thumb_path || null,
           c.altText || c.alt_text || null,
+          serializeStringArray(c.mediaImagePaths || c.media_image_paths),
+          serializeStringArray(c.mediaVideoUrls || c.media_video_urls),
           c.displayShape || c.display_shape || color_display_shape || 'round',
           c.displaySvgPath || c.display_svg_path || color_display_svg_path || null,
           c.imageFit || c.image_fit || color_image_fit || 'cover',
@@ -2388,10 +2567,22 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
           Math.max(0, Math.min(100, Number(c.textureIntensity ?? c.texture_intensity) || 100)),
           c.sortOrder !== undefined && c.sortOrder !== null ? parseInt(c.sortOrder) : index,
           c.isTextOnly !== undefined ? !!c.isTextOnly : !!c.is_text_only,
-          c.isActive !== undefined ? !!c.isActive : !!c.is_active
+          c.isActive !== undefined ? !!c.isActive : !!c.is_active,
+          c.supplierPrice !== undefined && c.supplierPrice !== null && c.supplierPrice !== ''
+            ? parseFloat(c.supplierPrice)
+            : (c.supplier_price !== undefined && c.supplier_price !== null && c.supplier_price !== '' ? parseFloat(c.supplier_price) : null),
+          c.product_weight ? parseFloat(c.product_weight) : null,
+          c.product_width ? parseFloat(c.product_width) : null,
+          c.product_height ? parseFloat(c.product_height) : null,
+          c.product_depth ? parseFloat(c.product_depth) : null,
+          c.packaging_type || 'envelope',
+          c.weight ? parseFloat(c.weight) : null,
+          c.width ? parseFloat(c.width) : null,
+          c.height ? parseFloat(c.height) : null,
+          c.depth ? parseFloat(c.depth) : null
         ]);
         await connection.query(
-          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active) VALUES ?',
+          'INSERT INTO product_color_options (product_id, name, color_hex, price, promotional_price, stock, low_stock_alert_threshold, sku, bling_product_id, olist_product_id, image_path, linked_image_path, thumb_path, alt_text, media_image_paths, media_video_urls, display_shape, display_svg_path, image_fit, texture_preprocess_enabled, texture_remove_lighting_enabled, texture_uniform_brightness_enabled, texture_opacity, texture_intensity, sort_order, is_text_only, is_active, supplier_price, product_weight, product_width, product_height, product_depth, packaging_type, weight, width, height, depth) VALUES ?',
           [colorValues]
         );
       }
@@ -2431,6 +2622,8 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
           if (linkedImagePath) incomingPaths.add(linkedImagePath);
           if (thumbPath) incomingPaths.add(thumbPath);
           if (displaySvgPath) incomingPaths.add(displaySvgPath);
+          normalizeStringArray(color.mediaImagePaths || color.media_image_paths).forEach((mediaPath) => incomingPaths.add(mediaPath));
+          normalizeStringArray(color.mediaVideoUrls || color.media_video_urls).forEach((videoUrl) => incomingPaths.add(videoUrl));
         });
       }
       const removedPaths = [...existingPaths].filter((p) => !incomingPaths.has(p));
@@ -2471,7 +2664,7 @@ router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('products'
       [req.params.id]
     );
     const [colors] = await db.query(
-      'SELECT image_path, linked_image_path, thumb_path, display_svg_path FROM product_color_options WHERE product_id = ?',
+      'SELECT image_path, linked_image_path, thumb_path, display_svg_path, media_image_paths, media_video_urls FROM product_color_options WHERE product_id = ?',
       [req.params.id]
     );
     await db.query('DELETE FROM products WHERE id = ?', [req.params.id]);
@@ -2486,6 +2679,8 @@ router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('products'
       if (color.linked_image_path) pathsToDelete.add(color.linked_image_path);
       if (color.thumb_path) pathsToDelete.add(color.thumb_path);
       if (color.display_svg_path) pathsToDelete.add(color.display_svg_path);
+      normalizeStringArray(color.media_image_paths).forEach((mediaPath) => pathsToDelete.add(mediaPath));
+      normalizeStringArray(color.media_video_urls).forEach((videoUrl) => pathsToDelete.add(videoUrl));
     });
     if (product?.copy_image_path) {
       pathsToDelete.add(product.copy_image_path);

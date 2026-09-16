@@ -7,6 +7,7 @@ export const SCREEN_PERMISSIONS = [
   { key: 'calculator', label: 'Cálculo de Vendas', description: 'Acessar a calculadora de vendas.' },
   { key: 'orders', label: 'Pedidos', description: 'Visualizar e gerenciar pedidos.' },
   { key: 'shipping_rules', label: 'Regras de Frete', description: 'Configurar regras de frete.' },
+  { key: 'shipping_packages', label: 'Embalagens', description: 'Gerenciar embalagens de frete.' },
   { key: 'settings', label: 'Configurações', description: 'Acessar a tela de configurações do site.' },
   { key: 'payments', label: 'Pagamentos', description: 'Gerenciar pagamentos.' },
   { key: 'coupons', label: 'Cupons', description: 'Gerenciar cupons.' },
@@ -16,6 +17,7 @@ export const SCREEN_PERMISSIONS = [
   { key: 'contact_messages', label: 'Fale Conosco', description: 'Visualizar mensagens de contato.' },
   { key: 'stock_alerts', label: 'Avisos de Estoque', description: 'Gerenciar avisos de estoque.' },
   { key: 'newsletter', label: 'Newsletter', description: 'Gerenciar newsletter.' },
+  { key: 'custom_pages', label: 'Páginas', description: 'Criar e editar páginas livres do site.' },
   { key: 'audit_logs', label: 'Auditoria', description: 'Visualizar logs de auditoria.' },
   { key: 'observability', label: 'Observabilidade', description: 'Visualizar métricas e observabilidade.' }
 ];

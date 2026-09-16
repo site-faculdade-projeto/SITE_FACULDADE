@@ -7,6 +7,7 @@ const SCREEN_PERMISSIONS = [
   'calculator',
   'orders',
   'shipping_rules',
+  'shipping_packages',
   'settings',
   'payments',
   'coupons',
@@ -17,7 +18,8 @@ const SCREEN_PERMISSIONS = [
   'stock_alerts',
   'newsletter',
   'audit_logs',
-  'observability'
+  'observability',
+  'custom_pages'
 ];
 
 const LEGACY_FUNCTION_PERMISSION_GROUPS = {

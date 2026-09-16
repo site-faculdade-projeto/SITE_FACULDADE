@@ -24,6 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { useData } from '@/context/DataContext';
 import { defaultPrivacySections } from '@/lib/legalDefaults';
+import { renderLegalContentWithPlaceholders } from '@/lib/legalHtml';
 
 const ICONS = {
   Shield, Database, Cookie, Share2, UserCheck, Lock, Mail, Clock, Baby, FileText,
@@ -76,11 +77,10 @@ const PrivacyPage = () => {
 
   const sections = useMemo(() => parseSections(), [settings?.privacyPolicyText]);
   const renderSectionContent = (content) => {
-    const siteName = settings?.siteName || 'Bela Amori';
-    const contactEmail = settings?.contactEmail || 'contato@belaamori.com.br';
-    return String(content || '')
-      .replace(/Bela Amori/g, siteName)
-      .replace(/contato@belaamori\.com\.br/gi, contactEmail);
+    return renderLegalContentWithPlaceholders(content, {
+      siteName: settings?.siteName,
+      contactEmail: settings?.contactEmail
+    });
   };
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Truck, CreditCard, Wallet, Ticket, ShoppingBag, MessageSquare, Calculator, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Activity, Tag, BellRing, BadgePercent } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminPermission } from '@/lib/adminPermissions';
+import AdminChatWidget from '@/components/admin/AdminChatWidget';
 
 // Configuration for Admin Layout Customization
 const LAYOUT_CONFIG = {
@@ -24,7 +25,7 @@ const MENU_ITEMS = [
   { icon: Calculator, label: 'Calculo de Vendas', path: '/entrar-99x-log/calculator', permissionKey: 'calculator' },
   { icon: ShoppingBag, label: 'Pedidos', path: '/entrar-99x-log/orders', permissionKey: 'orders' },
   { icon: Truck, label: 'Regras de Frete', path: '/entrar-99x-log/shipping-rules', permissionKey: 'shipping_rules' },
-  { icon: Package, label: 'Embalagens', path: '/entrar-99x-log/shipping-packages', permissionKey: 'shipping_rules' },
+  { icon: Package, label: 'Embalagens', path: '/entrar-99x-log/shipping-packages', permissionKey: 'shipping_packages' },
   { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings', permissionKey: 'settings' },
   { icon: CreditCard, label: 'Pagamentos', path: '/entrar-99x-log/payments', permissionKey: 'payments' },
   { icon: Ticket, label: 'Cupons', path: '/entrar-99x-log/coupons', permissionKey: 'coupons' },
@@ -34,6 +35,7 @@ const MENU_ITEMS = [
   { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages', permissionKey: 'contact_messages' },
   { icon: BellRing, label: 'Avisos de Estoque', path: '/entrar-99x-log/stock-alerts', permissionKey: 'stock_alerts' },
   { icon: Mail, label: 'Newsletter', path: '/entrar-99x-log/newsletter', permissionKey: 'newsletter' },
+  { icon: FileText, label: 'Páginas', path: '/entrar-99x-log/custom-pages', permissionKey: 'custom_pages' },
   { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs', permissionKey: 'audit_logs' },
   { icon: Activity, label: 'Observabilidade', path: '/entrar-99x-log/observability', permissionKey: 'observability' },
 ];
@@ -206,6 +208,8 @@ const AdminLayout = () => {
         >
           <ArrowUp className="h-6 w-6" />
         </button>
+
+        <AdminChatWidget />
       </main>
     </div>
   );

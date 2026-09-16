@@ -917,6 +917,7 @@ const SettingsManager = () => {
     gradientFrom: '#dc2626',
     gradientTo: '#f97316',
     image: '',
+    showDepartmentsButton: true,
     iconSize: 40,
     textSize: 11,
     textColor: '#ffffff',
@@ -944,7 +945,9 @@ const SettingsManager = () => {
     solid: '#111827',
     gradientFrom: '#111827',
     gradientTo: '#581c87',
-    image: ''
+    image: '',
+    showFooterPayments: true,
+    footerAlignment: 'center'
   });
   const getDefaultHomeButtonsEffects = () => ({
     variant: 'classic',
@@ -980,7 +983,10 @@ const SettingsManager = () => {
     'borderColor',
     'glowColor',
     'disableBorder',
-    'intensity'
+    'intensity',
+    'headerButtonsColor',
+    'showCartButton',
+    'showUserMenuOptions'
   ];
   const HOME_BUTTONS_EFFECTS_VISUAL_KEYS = [
     'transparentHeaderOverCarousel',
@@ -1002,7 +1008,9 @@ const SettingsManager = () => {
     'cartEmptyMessage',
     'cartEmptyCtaLabel',
     'cartEmptyIconUrl',
-    'heroCarouselDesktopBelowTopBar'
+    'heroCarouselDesktopBelowTopBar',
+    'showCartButton',
+    'showUserMenuOptions'
   ];
   const mergeHomeButtonsEffectsSection = (baseValue, nextValue, allowedKeys) => {
     const base = {
@@ -1585,6 +1593,8 @@ const SettingsManager = () => {
         gradientFrom: value.gradientFrom || '#dc2626',
         gradientTo: value.gradientTo || '#f97316',
         image: value.image || '',
+        showNavBar: value.showNavBar !== false,
+        showDepartmentsButton: value.showDepartmentsButton !== false,
         iconSize: Math.max(20, Math.min(64, Number(value.iconSize) || 40)),
         textSize: Math.max(9, Math.min(24, Number(value.textSize) || 11)),
         textColor: value.textColor || '#ffffff',
@@ -1689,7 +1699,7 @@ const SettingsManager = () => {
         ? item.label.trim()
         : (matchedCategory ? matchedCategory.name.toUpperCase() : item.label);
 
-      return { ...item, id: normalizedId, label: labelValue };
+      return { ...item, id: normalizedId, label: labelValue, enabled: item.enabled !== false };
     }).filter((item) => !hiddenIds.has(normalizeId(item.id)));
 
     const existingIds = new Set(normalizedItems.map((item) => normalizeId(item.id)));
@@ -1702,7 +1712,8 @@ const SettingsManager = () => {
       .map((cat) => ({
         icon: '',
         label: cat.name.toUpperCase(),
-        id: cat.slug
+        id: cat.slug,
+        enabled: true
       }));
 
     return normalizeNavItemsOrder([...normalizedItems, ...missingItems]);
@@ -1782,13 +1793,19 @@ const SettingsManager = () => {
         youtubeIcon: settings.youtubeIcon || '',
         shopeeIcon: settings.shopeeIcon || '',
         mercadolivreIcon: settings.mercadolivreIcon || '',
-    amazonIcon: settings.amazonIcon || '',
-    instagramUrl: settings.instagramUrl || '',
-    tiktokUrl: settings.tiktokUrl || '',
-    youtubeUrl: settings.youtubeUrl || '',
-    shopeeUrl: settings.shopeeUrl || '',
-    mercadolivreUrl: settings.mercadolivreUrl || '',
-    amazonUrl: settings.amazonUrl || '',
+        amazonIcon: settings.amazonIcon || '',
+        instagramUrl: settings.instagramUrl || '',
+        tiktokUrl: settings.tiktokUrl || '',
+        youtubeUrl: settings.youtubeUrl || '',
+        shopeeUrl: settings.shopeeUrl || '',
+        mercadolivreUrl: settings.mercadolivreUrl || '',
+        amazonUrl: settings.amazonUrl || '',
+        instagramIconEnabled: toBooleanSetting(settings.instagramIconEnabled, true),
+        tiktokIconEnabled: toBooleanSetting(settings.tiktokIconEnabled, true),
+        youtubeIconEnabled: toBooleanSetting(settings.youtubeIconEnabled, true),
+        shopeeIconEnabled: toBooleanSetting(settings.shopeeIconEnabled, true),
+        mercadolivreIconEnabled: toBooleanSetting(settings.mercadolivreIconEnabled, true),
+        amazonIconEnabled: toBooleanSetting(settings.amazonIconEnabled, true),
         topBarItems: topBarConfig.items,
         topBarEnabled: topBarConfig.enabled,
         topBarBackground: topBarConfig.background || getDefaultTopBarBackground(),
@@ -1820,7 +1837,7 @@ const SettingsManager = () => {
       ...formData,
       navItems: normalizeNavItemsOrder([
         ...formData.navItems,
-        { icon: '', label: '', id: `nav-${Date.now()}`, order: formData.navItems.length + 1 }
+        { icon: '', label: '', id: `nav-${Date.now()}`, order: formData.navItems.length + 1, enabled: true }
       ])
     });
   };
@@ -2840,7 +2857,13 @@ const SettingsManager = () => {
       youtubeUrl: formData.youtubeUrl,
       shopeeUrl: formData.shopeeUrl,
       mercadolivreUrl: formData.mercadolivreUrl,
-      amazonUrl: formData.amazonUrl
+      amazonUrl: formData.amazonUrl,
+      instagramIconEnabled: toBooleanSetting(formData.instagramIconEnabled, true),
+      tiktokIconEnabled: toBooleanSetting(formData.tiktokIconEnabled, true),
+      youtubeIconEnabled: toBooleanSetting(formData.youtubeIconEnabled, true),
+      shopeeIconEnabled: toBooleanSetting(formData.shopeeIconEnabled, true),
+      mercadolivreIconEnabled: toBooleanSetting(formData.mercadolivreIconEnabled, true),
+      amazonIconEnabled: toBooleanSetting(formData.amazonIconEnabled, true)
     };
     await updateSettings(nextSettings);
     // await cleanupVisualFiles(nextSettings); // Desabilitado para evitar remoção acidental de arquivos que ainda podem estar em uso ou referenciados de outra forma
@@ -4447,9 +4470,37 @@ const SettingsManager = () => {
                 const navTextColor = normalizedBg.textColor || '#ffffff';
                 const navTextHoverColor = normalizedBg.textHoverColor || '#fde68a';
                 const navContentMode = ['both', 'text_only', 'icon_only'].includes(normalizedBg.contentMode) ? normalizedBg.contentMode : 'both';
+                const showNavBar = normalizedBg.showNavBar !== false;
+                const showDepartmentsButton = normalizedBg.showDepartmentsButton !== false;
 
                 return (
                   <div className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
+                      <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Exibir barra de navegação</label>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="sr-only peer"
+                          checked={showNavBar}
+                          onChange={(e) => updateNavBackground({ showNavBar: e.target.checked })}
+                        />
+                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/30 dark:peer-focus:ring-theme-primary/50 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-theme-primary"></div>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 pb-3 border-b border-gray-100 dark:border-gray-800">
+                      <label className="text-sm font-semibold text-gray-700 dark:text-gray-200 sm:w-72">Exibir botão "Todos os Departamentos"</label>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="sr-only peer"
+                          checked={showDepartmentsButton}
+                          onChange={(e) => updateNavBackground({ showDepartmentsButton: e.target.checked })}
+                        />
+                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/30 dark:peer-focus:ring-theme-primary/50 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-theme-primary"></div>
+                      </label>
+                    </div>
+
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                       <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Fundo da Barra de Navegação</label>
                       <select
@@ -4918,6 +4969,18 @@ const SettingsManager = () => {
                                       <option key={num} value={num}>{num}</option>
                                   ))}
                               </select>
+                          </div>
+                          <div className="w-28">
+                              <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Exibir</label>
+                              <label className="flex h-[42px] items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200">
+                                  <input
+                                      type="checkbox"
+                                      checked={item.enabled !== false}
+                                      onChange={(e) => handleNavItemChange(index, 'enabled', e.target.checked)}
+                                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                                  />
+                                  Visível
+                              </label>
                           </div>
                           <div className="pt-6">
                               <Button 
@@ -7596,6 +7659,33 @@ const SettingsManager = () => {
                       <span className="text-sm text-gray-500">{formData.footerTextColor || '#ffffff'}</span>
                     </div>
                   </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2 dark:text-gray-200">Alinhamento dos Componentes</label>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <select
+                        value={formData.footerBackground?.footerAlignment || 'left'}
+                        onChange={(e) => updateFooterBackground({ footerAlignment: e.target.value })}
+                        className="w-full sm:w-64 p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                      >
+                        <option value="left">Esquerda</option>
+                        <option value="center">Centro</option>
+                        <option value="right">Direita</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                      <input
+                        type="checkbox"
+                        checked={formData.footerBackground?.showFooterPayments !== false}
+                        onChange={(e) => updateFooterBackground({ showFooterPayments: e.target.checked })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir pagamentos disponíveis no rodapé
+                    </label>
+                  </div>
                 </div>
               </div>
               ) : null}
@@ -7614,15 +7704,26 @@ const SettingsManager = () => {
               {isVisualBlockExpanded('visual-social-icons') ? (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
                 {[
-                  { key: 'instagramIcon', urlKey: 'instagramUrl', label: 'Instagram' },
-                  { key: 'tiktokIcon', urlKey: 'tiktokUrl', label: 'TikTok' },
-                  { key: 'youtubeIcon', urlKey: 'youtubeUrl', label: 'YouTube' },
-                  { key: 'shopeeIcon', urlKey: 'shopeeUrl', label: 'Shopee' },
-                  { key: 'mercadolivreIcon', urlKey: 'mercadolivreUrl', label: 'Mercado Livre' },
-                  { key: 'amazonIcon', urlKey: 'amazonUrl', label: 'Amazon' }
-                ].map(({ key, urlKey, label }) => (
+                  { key: 'instagramIcon', urlKey: 'instagramUrl', label: 'Instagram', enabledKey: 'instagramIconEnabled' },
+                  { key: 'tiktokIcon', urlKey: 'tiktokUrl', label: 'TikTok', enabledKey: 'tiktokIconEnabled' },
+                  { key: 'youtubeIcon', urlKey: 'youtubeUrl', label: 'YouTube', enabledKey: 'youtubeIconEnabled' },
+                  { key: 'shopeeIcon', urlKey: 'shopeeUrl', label: 'Shopee', enabledKey: 'shopeeIconEnabled' },
+                  { key: 'mercadolivreIcon', urlKey: 'mercadolivreUrl', label: 'Mercado Livre', enabledKey: 'mercadolivreIconEnabled' },
+                  { key: 'amazonIcon', urlKey: 'amazonUrl', label: 'Amazon', enabledKey: 'amazonIconEnabled' }
+                ].map(({ key, urlKey, label, enabledKey }) => (
                   <div key={key}>
-                    <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">{label}</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{label}</label>
+                      <label className="inline-flex items-center gap-2 text-xs text-gray-500 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={toBooleanSetting(formData[enabledKey], true)}
+                          onChange={(e) => setFormData(prev => ({ ...prev, [enabledKey]: e.target.checked }))}
+                          className="h-3.5 w-3.5 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                        />
+                        Exibir
+                      </label>
+                    </div>
                     <div className="flex items-center gap-3">
                       <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${visualUploading[key] ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30 dark:hover:from-theme-primary-dark/30 dark:hover:to-gray-900'}`}>
                         <Upload className="w-3.5 h-3.5" />
@@ -8252,6 +8353,20 @@ const SettingsManager = () => {
               ) : null}
               <div className="rounded-lg border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800 space-y-3">
                 <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300">Botão do Carrinho (Header)</label>
+                
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 pb-2 border-b border-gray-100 dark:border-gray-800">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Exibir botão de carrinho</label>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={homeButtonsEffects.showCartButton !== false}
+                      onChange={(e) => updateHomeButtonsEffects({ showCartButton: e.target.checked })}
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/30 dark:peer-focus:ring-theme-primary/50 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-theme-primary"></div>
+                  </label>
+                </div>
+
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Texto do botão carrinho</label>
                   <input
@@ -8262,6 +8377,20 @@ const SettingsManager = () => {
                     placeholder="Ex: Minha Sacola"
                   />
                 </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 pb-2 border-b border-gray-100 dark:border-gray-800">
+                  <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Exibir opções "Meus Pedidos" e "Favoritos" no menu Entrar</label>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={homeButtonsEffects.showUserMenuOptions !== false}
+                      onChange={(e) => updateHomeButtonsEffects({ showUserMenuOptions: e.target.checked })}
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-theme-primary/30 dark:peer-focus:ring-theme-primary/50 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-theme-primary"></div>
+                  </label>
+                </div>
+
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Exibição do botão carrinho</label>
                   <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">

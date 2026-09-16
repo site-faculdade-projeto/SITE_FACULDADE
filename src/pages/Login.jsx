@@ -305,6 +305,8 @@ const Login = () => {
                       alt={loginLogoAlt}
                       className="h-24 sm:h-28 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
                       loading="eager"
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
                     />
                     <AnimatePresence>
                       {isLogoHovered && headerStarsEffect.logoSparklesEnabled && (

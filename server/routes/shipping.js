@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
-const { requireAdminScreenPermission } = require('../middleware/adminAccess');
+const { requireAdminScreenPermission, requireAnyAdminPermission } = require('../middleware/adminAccess');
 const melhorEnvioService = require('../services/melhorEnvio');
 const jwt = require('jsonwebtoken');
 
@@ -239,12 +239,28 @@ router.post('/calculate', async (req, res) => {
   if (items && Array.isArray(items)) {
     items.forEach(item => {
       const quantity = item.quantity || 1;
-      const weight = item.weight ? parseFloat(item.weight) : 1.0; 
-      const width = item.width ? parseFloat(item.width) : 10;
-      const height = item.height ? parseFloat(item.height) : 10;
-      const depth = item.depth ? parseFloat(item.depth) : 10;
+      
+      const variation = item.selectedColor || item.color || null;
+      
+      const itemWeight = variation && variation.weight !== undefined && variation.weight !== null && variation.weight !== '' ? variation.weight : item.weight;
+      const itemWidth = variation && variation.width !== undefined && variation.width !== null && variation.width !== '' ? variation.width : item.width;
+      const itemHeight = variation && variation.height !== undefined && variation.height !== null && variation.height !== '' ? variation.height : item.height;
+      const itemDepth = variation && variation.depth !== undefined && variation.depth !== null && variation.depth !== '' ? variation.depth : item.depth;
+      const itemPrice = variation && variation.price !== undefined && variation.price !== null && variation.price !== '' ? variation.price : item.price;
+      
+      // Update the item so that external services like Melhor Envio use the variation's properties
+      item.weight = itemWeight;
+      item.width = itemWidth;
+      item.height = itemHeight;
+      item.depth = itemDepth;
+      item.price = itemPrice;
+
+      const weight = itemWeight ? parseFloat(itemWeight) : 1.0; 
+      const width = itemWidth ? parseFloat(itemWidth) : 10;
+      const height = itemHeight ? parseFloat(itemHeight) : 10;
+      const depth = itemDepth ? parseFloat(itemDepth) : 10;
       const volume = width * height * depth;
-      const price = item.price ? parseFloat(item.price) : 0;
+      const price = itemPrice ? parseFloat(itemPrice) : 0;
 
       totalWeight += weight * quantity;
       totalVolume += volume * quantity;
@@ -435,8 +451,13 @@ module.exports = router;
 
 // --- SHIPPING PACKAGES CRUD ---
 
+const requireShippingPackagesAccess = requireAnyAdminPermission({
+    screens: ['shipping_packages', 'shipping_rules'],
+    message: 'Você não possui permissão para acessar as embalagens.'
+});
+
 // Get all packages
-router.get('/packages', async (req, res) => {
+router.get('/packages', authenticateAdmin, requireShippingPackagesAccess, async (req, res) => {
     try {
         const [rows] = await db.query('SELECT * FROM shipping_packages ORDER BY id ASC');
         res.json(rows);
@@ -447,12 +468,12 @@ router.get('/packages', async (req, res) => {
 });
 
 // Create new package
-router.post('/packages', async (req, res) => {
-    const { name, type, length, width, height, max_weight, package_weight, is_active } = req.body;
+router.post('/packages', authenticateAdmin, requireShippingPackagesAccess, async (req, res) => {
+    const { name, type, length, width, height, max_weight, package_weight, is_active, image_path } = req.body;
     try {
         const [result] = await db.query(
-            'INSERT INTO shipping_packages (name, type, length, width, height, max_weight, package_weight, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            [name, type, length, width, height, max_weight, package_weight, is_active !== undefined ? is_active : true]
+            'INSERT INTO shipping_packages (name, type, length, width, height, max_weight, package_weight, is_active, image_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [name, type, length, width, height, max_weight, package_weight, is_active !== undefined ? is_active : true, image_path || null]
         );
         const [newPackage] = await db.query('SELECT * FROM shipping_packages WHERE id = ?', [result.insertId]);
         res.status(201).json(newPackage[0]);
@@ -463,13 +484,13 @@ router.post('/packages', async (req, res) => {
 });
 
 // Update package
-router.put('/packages/:id', async (req, res) => {
+router.put('/packages/:id', authenticateAdmin, requireShippingPackagesAccess, async (req, res) => {
     const { id } = req.params;
-    const { name, type, length, width, height, max_weight, package_weight, is_active } = req.body;
+    const { name, type, length, width, height, max_weight, package_weight, is_active, image_path } = req.body;
     try {
         await db.query(
-            'UPDATE shipping_packages SET name = ?, type = ?, length = ?, width = ?, height = ?, max_weight = ?, package_weight = ?, is_active = ? WHERE id = ?',
-            [name, type, length, width, height, max_weight, package_weight, is_active, id]
+            'UPDATE shipping_packages SET name = ?, type = ?, length = ?, width = ?, height = ?, max_weight = ?, package_weight = ?, is_active = ?, image_path = ? WHERE id = ?',
+            [name, type, length, width, height, max_weight, package_weight, is_active, image_path || null, id]
         );
         const [updatedPackage] = await db.query('SELECT * FROM shipping_packages WHERE id = ?', [id]);
         if (updatedPackage.length === 0) {
@@ -483,7 +504,7 @@ router.put('/packages/:id', async (req, res) => {
 });
 
 // Delete package
-router.delete('/packages/:id', async (req, res) => {
+router.delete('/packages/:id', authenticateAdmin, requireShippingPackagesAccess, async (req, res) => {
     const { id } = req.params;
     try {
         const [result] = await db.query('DELETE FROM shipping_packages WHERE id = ?', [id]);

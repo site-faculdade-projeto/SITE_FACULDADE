@@ -992,6 +992,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
           className="object-contain"
           style={iconStyle}
           loading="lazy"
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
         />
       );
     }
@@ -1909,6 +1911,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                       alt={showcase.bannerAlt || 'Banner da vitrine'}
                       className={`h-full transition-transform duration-300 ${shouldFillBannerFrame ? 'w-full object-fill' : 'w-auto max-w-full mx-auto object-contain'}`}
                       loading="lazy"
+                      draggable={false}
+                      onDragStart={(e) => e.preventDefault()}
                     />
                   </button>
                 ) : (
@@ -2068,6 +2072,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   ? { height: '100%', maxHeight: 'none' }
                   : { height: `${bannerHeight}px`, maxHeight: `${bannerHeight}px` }}
                 loading="lazy"
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
               />
             </button>
             {hasBannerImage && bannerCaption ? (
@@ -2102,6 +2108,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
             className="block w-full h-auto object-contain transition-transform"
             style={{ maxWidth: '100%' }}
             loading="lazy"
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
           />
         </button>
       ) : null}

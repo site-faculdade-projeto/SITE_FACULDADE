@@ -33,7 +33,72 @@ const LIP_GLOSS_PLACEMENT_OPTIONS = [
 
 const clampColorTextureOpacity = (value) => clampPercentValue(value);
 const clampColorTextureIntensity = (value) => clampPercentValue(value);
+const DEFAULT_PRODUCT_ORIGIN = 'loja_fisica';
 const createProductContentSectionId = () => `section-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const createSavedKitId = () => `kit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const normalizeKitItemsSnapshot = (items) => (
+  Array.isArray(items)
+    ? items
+      .map((item) => {
+        const unitCostRaw = item?.supplier_price ?? item?.supplierPrice ?? item?.price ?? 0;
+        const parsedUnitCost = Number.parseFloat(unitCostRaw);
+
+        return {
+          ...item,
+          product_id: item?.product_id ?? item?.productId ?? null,
+          name: String(item?.name || '').trim(),
+          sku: String(item?.sku || '').trim(),
+          quantity: Math.max(1, Number.parseInt(item?.quantity, 10) || 1),
+          supplier_price: Number.isFinite(parsedUnitCost) ? parsedUnitCost : 0,
+          image: typeof item?.image === 'string' ? item.image : ''
+        };
+      })
+      .filter((item) => item.product_id && item.name)
+    : []
+);
+const cloneKitItemsSnapshot = (items) => normalizeKitItemsSnapshot(items).map((item) => ({ ...item }));
+const normalizeSavedKits = (savedKits) => (
+  Array.isArray(savedKits)
+    ? savedKits
+      .map((kit, index) => {
+        const normalizedName = String(kit?.name || '').trim();
+        const normalizedItems = normalizeKitItemsSnapshot(kit?.items);
+        const normalizedImage = String(kit?.image || kit?.image_path || '').trim();
+
+        if (!normalizedName || normalizedItems.length === 0) {
+          return null;
+        }
+
+        return {
+          id: String(kit?.id || `kit-${index}-${Date.now().toString(36)}`),
+          name: normalizedName,
+          image: normalizedImage,
+          items: normalizedItems,
+          updated_at: kit?.updated_at || new Date().toISOString()
+        };
+      })
+      .filter(Boolean)
+    : []
+);
+const getProductKitImageSnapshot = (product) => {
+  if (!product) return '';
+  if (typeof product.image === 'string' && product.image.trim()) return product.image.trim();
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    const firstImage = product.images[0];
+    if (typeof firstImage === 'string' && firstImage.trim()) return firstImage.trim();
+    if (typeof firstImage?.url === 'string' && firstImage.url.trim()) return firstImage.url.trim();
+    if (typeof firstImage?.image_path === 'string' && firstImage.image_path.trim()) return firstImage.image_path.trim();
+    if (typeof firstImage?.thumb === 'string' && firstImage.thumb.trim()) return firstImage.thumb.trim();
+    if (typeof firstImage?.thumb_path === 'string' && firstImage.thumb_path.trim()) return firstImage.thumb_path.trim();
+  }
+  return '';
+};
+const getSavedKitDisplayImage = (savedKit) => {
+  if (!savedKit) return '';
+  if (typeof savedKit.image === 'string' && savedKit.image.trim()) return savedKit.image.trim();
+  const firstItem = Array.isArray(savedKit.items) ? savedKit.items.find((item) => typeof item?.image === 'string' && item.image.trim()) : null;
+  return firstItem?.image?.trim() || '';
+};
 const escapePrintHtml = (value) => String(value || '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -228,6 +293,12 @@ const formatPhysicalMeasure = (value, suffix = '') => {
   return suffix ? `${formatted} ${suffix}` : formatted;
 };
 
+const formatWeightInGramsLabel = (value) => {
+  const numeric = Number(String(value ?? '').replace(',', '.'));
+  if (!Number.isFinite(numeric) || numeric < 0) return '';
+  return formatPhysicalMeasure(numeric * 1000, 'g');
+};
+
 const buildProductSpecsWithPhysicalData = (specs, {
   productWeight,
   productHeight,
@@ -373,6 +444,30 @@ const normalizeProductVideos = (videos) => (
     : []
 );
 
+const normalizeStringArray = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map((entry) => String(entry || '').trim())
+      .filter(Boolean);
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((entry) => String(entry || '').trim())
+        .filter(Boolean);
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+};
+
 const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor percentual' }) => {
   const sliderRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -449,13 +544,22 @@ const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor
   );
 };
 
+const getAdminRequestConfig = () => {
+  if (typeof window === 'undefined') return {};
+  const adminToken = window.sessionStorage.getItem('Bela AmoriAdminToken');
+  return adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
+};
+
 const AdminProducts = () => {
   const { categories, settings, fetchProducts: refreshContextProducts } = useData();
   const [products, setProducts] = useState([]);
+  const [shippingPackages, setShippingPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [selectedShippingVariationId, setSelectedShippingVariationId] = useState('default');
+  const [selectedShippingPackageIdState, setSelectedShippingPackageIdState] = useState('');
   const [previewVideoUrl, setPreviewVideoUrl] = useState(null);
   const [confirmDeleteVideoIndex, setConfirmDeleteVideoIndex] = useState(null);
   const [activeTab, setActiveTab] = useState('general');
@@ -515,7 +619,7 @@ const AdminProducts = () => {
   });
 
   const resolveImageUrl = (url) => {
-    if (!url) return '';
+    if (!url || typeof url !== 'string') return '';
     if (url.startsWith('data:')) return url;
     const normalizedUrl = url.replace(/^https?:\/\/(localhost|127\.0\.0\.1):5000/, apiBase);
     if (normalizedUrl !== url) return normalizedUrl;
@@ -682,9 +786,16 @@ const colorWithAlpha = (hexColor, alpha) => {
     return colors.map((color) => {
       const explicitLinkedPath = color.linkedImagePath || color.linked_image_path || '';
       const fallbackLinkedPath = color.imagePath || color.image_path || color.thumbPath || color.thumb_path || '';
+      const normalizedMediaImagePaths = normalizeStringArray(
+        color.mediaImagePaths || color.media_image_paths || (explicitLinkedPath ? [explicitLinkedPath] : [])
+      );
+      const normalizedMediaVideoUrls = normalizeStringArray(
+        color.mediaVideoUrls || color.media_video_urls
+      );
       const matchedImage = images.find((image) =>
         [image.url, image.thumb].filter(Boolean).includes(explicitLinkedPath) ||
-        [image.url, image.thumb].filter(Boolean).includes(fallbackLinkedPath)
+        [image.url, image.thumb].filter(Boolean).includes(fallbackLinkedPath) ||
+        [image.url, image.thumb].filter(Boolean).includes(normalizedMediaImagePaths[0] || '')
       );
 
       return {
@@ -707,7 +818,11 @@ const colorWithAlpha = (hexColor, alpha) => {
           : (color.texture_uniform_brightness_enabled !== undefined ? !!color.texture_uniform_brightness_enabled : !!color.texture_preprocess_enabled),
         textureOpacity: clampColorTextureOpacity(color.textureOpacity ?? color.texture_opacity ?? 100),
         textureIntensity: clampColorTextureIntensity(color.textureIntensity ?? color.texture_intensity ?? 100),
-        linkedImagePath: explicitLinkedPath || matchedImage?.url || matchedImage?.thumb || '',
+        mediaImagePaths: normalizedMediaImagePaths,
+        media_image_paths: normalizedMediaImagePaths,
+        mediaVideoUrls: normalizedMediaVideoUrls,
+        media_video_urls: normalizedMediaVideoUrls,
+        linkedImagePath: explicitLinkedPath || normalizedMediaImagePaths[0] || matchedImage?.url || matchedImage?.thumb || '',
         linkedImageEditorId: matchedImage?.editorId || null
       };
     });
@@ -744,11 +859,13 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const syncColorsForImageChange = (previousImage, nextImage, colors = []) => {
     return colors.map((color) => {
+      const currentMediaImagePaths = normalizeStringArray(color.mediaImagePaths || color.media_image_paths);
       const isLinkedColor =
         color.linkedImageEditorId === previousImage?.editorId ||
-        [previousImage?.url, previousImage?.thumb].filter(Boolean).includes(color.linkedImagePath);
-
-      if (!isLinkedColor) return color;
+        [previousImage?.url, previousImage?.thumb].filter(Boolean).includes(color.linkedImagePath) ||
+        currentMediaImagePaths.some((pathValue) =>
+          [previousImage?.url, previousImage?.thumb].filter(Boolean).includes(pathValue)
+        );
 
       const mirrorsImagePath =
         color.imagePath &&
@@ -756,11 +873,29 @@ const colorWithAlpha = (hexColor, alpha) => {
       const mirrorsThumbPath =
         color.thumbPath &&
         (color.thumbPath === previousImage?.thumb || color.thumbPath === previousImage?.url);
+      const nextMediaImagePaths = currentMediaImagePaths.map((pathValue) => (
+        [previousImage?.url, previousImage?.thumb].filter(Boolean).includes(pathValue)
+          ? (nextImage?.url || nextImage?.thumb || pathValue)
+          : pathValue
+      ));
+      const mediaAssignmentsChanged =
+        nextMediaImagePaths.length !== currentMediaImagePaths.length
+        || nextMediaImagePaths.some((pathValue, pathIndex) => pathValue !== currentMediaImagePaths[pathIndex]);
+      const nextPrimaryImagePath = nextMediaImagePaths[0] || (isLinkedColor ? (nextImage?.url || nextImage?.thumb || '') : (color.linkedImagePath || ''));
+      const primaryImagePointsToUpdatedImage = [nextImage?.url, nextImage?.thumb].filter(Boolean).includes(nextPrimaryImagePath);
+
+      if (!isLinkedColor && !mirrorsImagePath && !mirrorsThumbPath && !mediaAssignmentsChanged) {
+        return color;
+      }
 
       return {
         ...color,
-        linkedImagePath: nextImage?.url || nextImage?.thumb || color.linkedImagePath || '',
-        linkedImageEditorId: previousImage?.editorId || color.linkedImageEditorId || null,
+        mediaImagePaths: nextMediaImagePaths,
+        media_image_paths: nextMediaImagePaths,
+        linkedImagePath: nextPrimaryImagePath,
+        linkedImageEditorId: nextPrimaryImagePath
+          ? (primaryImagePointsToUpdatedImage ? (nextImage?.editorId || color.linkedImageEditorId || null) : (color.linkedImageEditorId || null))
+          : null,
         imagePath: mirrorsImagePath ? (nextImage?.url || nextImage?.thumb || color.imagePath || '') : color.imagePath,
         thumbPath: mirrorsThumbPath ? (nextImage?.thumb || nextImage?.url || color.thumbPath || '') : color.thumbPath
       };
@@ -800,6 +935,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       pushPath(color?.thumb_path);
       pushPath(color?.displaySvgPath);
       pushPath(color?.display_svg_path);
+      normalizeStringArray(color?.mediaImagePaths || color?.media_image_paths).forEach(pushPath);
+      normalizeStringArray(color?.mediaVideoUrls || color?.media_video_urls).forEach(pushPath);
     });
 
     pushPath(productData?.copy_image_path);
@@ -906,7 +1043,7 @@ const colorWithAlpha = (hexColor, alpha) => {
     product_width: '',
     product_height: '',
     product_depth: '',
-    origin: '',
+    origin: DEFAULT_PRODUCT_ORIGIN,
     product_type: 'standard',
     shipping_category: 'normal',
     packaging_type: 'envelope',
@@ -923,11 +1060,17 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_custom_calibration: false,
         virtual_try_on_calibration: {},
         is_active: false,
-        kit_items: []
+        kit_items: [],
+        saved_kits: []
   });
 
   const [kitSearchTerm, setKitSearchTerm] = useState('');
   const [kitSearchCategory, setKitSearchCategory] = useState('all');
+  const [kitPresetName, setKitPresetName] = useState('');
+  const [kitPresetImage, setKitPresetImage] = useState('');
+  const [selectedSavedKitId, setSelectedSavedKitId] = useState('');
+  const [confirmDeleteSavedKit, setConfirmDeleteSavedKit] = useState(null);
+
   const usesColorInventory = hasMeaningfulColors(formData.colors);
   const palettePreviewRows = Math.max(1, Math.min(6, Number(formData.palette_preview_rows) || 2));
   const palettePreviewColumns = Math.max(1, Math.min(6, Number(formData.palette_preview_columns) || 5));
@@ -952,6 +1095,48 @@ const colorWithAlpha = (hexColor, alpha) => {
     const paletteLidTrimWidth = Math.max(1, Math.min(12, Number(formData.palette_lid_trim_width) || 4));
     const currentColorsGap = formData.palette_colors_gap !== undefined ? formData.palette_colors_gap : 20;
     const currentPalettePadding = formData.palette_padding !== undefined ? formData.palette_padding : 24;
+  const productMapById = React.useMemo(
+    () => new Map((products || []).map((product) => [String(product.id), product])),
+    [products]
+  );
+  const syncKitItemsWithCurrentProducts = React.useCallback((items) => (
+    normalizeKitItemsSnapshot(items).map((item) => {
+      const currentProduct = productMapById.get(String(item.product_id));
+      if (!currentProduct) return { ...item };
+
+      const currentSupplierPriceRaw = currentProduct.supplierPrice ?? currentProduct.supplier_price ?? item.supplier_price ?? item.price ?? 0;
+      const parsedCurrentSupplierPrice = Number.parseFloat(currentSupplierPriceRaw);
+
+      return {
+        ...item,
+        name: String(currentProduct.name || item.name || '').trim(),
+        sku: String(currentProduct.sku || item.sku || '').trim(),
+        supplier_price: Number.isFinite(parsedCurrentSupplierPrice) ? parsedCurrentSupplierPrice : (item.supplier_price || 0),
+        image: getProductKitImageSnapshot(currentProduct) || item.image || ''
+      };
+    }).filter((item) => item.product_id && item.name)
+  ), [productMapById]);
+  const syncSavedKitsWithCurrentProducts = React.useCallback((kits) => (
+    normalizeSavedKits(kits).map((kit) => ({
+      ...kit,
+      items: syncKitItemsWithCurrentProducts(kit.items)
+    })).filter((kit) => kit.items.length > 0)
+  ), [syncKitItemsWithCurrentProducts]);
+  const savedKits = React.useMemo(() => syncSavedKitsWithCurrentProducts(formData.saved_kits), [formData.saved_kits, syncSavedKitsWithCurrentProducts]);
+  const selectedSavedKit = React.useMemo(
+    () => savedKits.find((kit) => String(kit.id) === String(selectedSavedKitId)) || null,
+    [savedKits, selectedSavedKitId]
+  );
+  const selectedSavedKitPreviewImage = React.useMemo(
+    () => String(kitPresetImage || '').trim(),
+    [kitPresetImage]
+  );
+  React.useEffect(() => {
+    if (selectedSavedKitId && !savedKits.some((kit) => String(kit.id) === String(selectedSavedKitId))) {
+      setSelectedSavedKitId('');
+      setKitPresetImage('');
+    }
+  }, [savedKits, selectedSavedKitId]);
 
   const paletteCaseMaxWidth = Math.min(800, Math.max(320, (effectivePaletteColumns * 84) + (Math.max(0, effectivePaletteColumns - 1) * currentColorsGap) + (currentPalettePadding * 2)));
   const paletteLidResolvedTextSizeInline = getPaletteLidAutoFontSize({
@@ -1523,14 +1708,24 @@ const colorWithAlpha = (hexColor, alpha) => {
     formData.show_copy_image
   ]);
   const productDimensionVolumeLabel = React.useMemo(() => {
-    const height = parsePositivePhysicalMeasure(formData.product_height);
-    const width = parsePositivePhysicalMeasure(formData.product_width);
-    const depth = parsePositivePhysicalMeasure(formData.product_depth);
+    const selectedVariation = (formData.colors || []).find(
+      (color) => (color.editorId || color.id || color.name) === selectedShippingVariationId
+    );
+    const source = selectedVariation && selectedShippingVariationId !== 'default'
+      ? {
+          product_height: selectedVariation.product_height,
+          product_width: selectedVariation.product_width,
+          product_depth: selectedVariation.product_depth
+        }
+      : formData;
+    const height = parsePositivePhysicalMeasure(source.product_height);
+    const width = parsePositivePhysicalMeasure(source.product_width);
+    const depth = parsePositivePhysicalMeasure(source.product_depth);
     if (![height, width, depth].every((value) => value !== null)) {
       return 'Preencha altura, largura e profundidade para calcular automaticamente.';
     }
     return `${formatPhysicalMeasure(height * width * depth)} cm³`;
-  }, [formData.product_height, formData.product_width, formData.product_depth]);
+  }, [formData, selectedShippingVariationId]);
 
   useEffect(() => {
     setProductDescriptionFontSizeDraft(String(productDescriptionTextStyle.fontSize));
@@ -1759,6 +1954,10 @@ const colorWithAlpha = (hexColor, alpha) => {
     setEditingColorLowStockValue('');
     setEditableColorFields({});
     setEditableProductFields({});
+    setSelectedShippingVariationId('default');
+    setKitPresetName('');
+    setKitPresetImage('');
+    setSelectedSavedKitId('');
   };
 
   const handleCloseModal = async () => {
@@ -1775,10 +1974,11 @@ const colorWithAlpha = (hexColor, alpha) => {
       setDuplicateAssetPaths([]);
       setBoxValue('');
       setBoxQuantity('');
+      setSelectedShippingVariationId('default');
     const emptyData = {
       name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-        stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
-        weight: '', width: '', height: '', depth: '', origin: '', product_type: 'standard', shipping_category: 'normal', packaging_type: 'envelope', fiscal_class: 'normal',
+        stock: '', low_stock_alert_threshold: '', sku: '', observations: '', description: '', description_style: null, images: [], videos: [], colors: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
+        weight: '', width: '', height: '', depth: '', origin: DEFAULT_PRODUCT_ORIGIN, product_type: 'standard', shipping_category: 'normal', packaging_type: 'envelope', fiscal_class: 'normal',
         supplier_price: '',
         box_value: '',
         box_quantity: '',
@@ -1807,10 +2007,14 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_enabled: false,
         virtual_try_on_target: 'auto',
         is_active: false,
-        kit_items: []
+        kit_items: [],
+        saved_kits: []
       };
     setFormData(emptyData);
     setInitialFormData(emptyData);
+    setKitPresetName('');
+    setKitPresetImage('');
+    setSelectedSavedKitId('');
     setExpandedImageIndex(null);
     setExpandedColorSections({});
     setExpandedPaletteSections({});
@@ -1833,6 +2037,7 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   useEffect(() => {
     fetchProducts();
+    fetchShippingPackages();
     fetchBrands();
     fetchSuppliers();
     if (typeof fetchCategories === 'function') {
@@ -1842,12 +2047,22 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const fetchProducts = async () => {
     try {
-      const response = await axios.get('/api/products?show_all=true');
+      const response = await axios.get('/api/products?show_all=true', getAdminRequestConfig());
       setProducts(response.data);
     } catch (error) {
       toast({ title: "Erro", description: "Falha ao carregar produtos.", variant: "destructive" });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchShippingPackages = async () => {
+    try {
+      const response = await axios.get('/api/shipping/packages', getAdminRequestConfig());
+      setShippingPackages(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      toast({ title: "Erro", description: "Falha ao carregar embalagens cadastradas.", variant: "destructive" });
+      setShippingPackages([]);
     }
   };
 
@@ -1880,6 +2095,507 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
   };
 
+  const hasVariations = formData.colors && formData.colors.length > 0;
+  const isEditingVariationShipping = selectedShippingVariationId !== 'default' && hasVariations;
+  const currentVariationIndex = isEditingVariationShipping 
+    ? formData.colors.findIndex(c => (c.editorId || c.id || c.name) === selectedShippingVariationId) 
+    : -1;
+  const currentVariation = currentVariationIndex >= 0 ? formData.colors[currentVariationIndex] : null;
+
+  const currentShippingData = isEditingVariationShipping && currentVariation ? {
+    ...formData,
+    packaging_type: currentVariation.packaging_type !== undefined ? currentVariation.packaging_type : formData.packaging_type,
+    weight: currentVariation.weight !== undefined ? currentVariation.weight : '',
+    width: currentVariation.width !== undefined ? currentVariation.width : '',
+    height: currentVariation.height !== undefined ? currentVariation.height : '',
+    depth: currentVariation.depth !== undefined ? currentVariation.depth : '',
+    product_weight: currentVariation.product_weight !== undefined ? currentVariation.product_weight : ''
+  } : formData;
+
+  const currentProductDimensionsData = isEditingVariationShipping && currentVariation ? {
+    ...formData,
+    product_weight: currentVariation.product_weight !== undefined ? currentVariation.product_weight : formData.product_weight,
+    product_width: currentVariation.product_width !== undefined ? currentVariation.product_width : formData.product_width,
+    product_height: currentVariation.product_height !== undefined ? currentVariation.product_height : formData.product_height,
+    product_depth: currentVariation.product_depth !== undefined ? currentVariation.product_depth : formData.product_depth
+  } : formData;
+  const packageWeightInGramsLabel = formatWeightInGramsLabel(currentShippingData.weight);
+  const productWeightInGramsLabel = formatWeightInGramsLabel(currentProductDimensionsData.product_weight);
+
+  const handleShippingFieldChange = (field, value) => {
+    if (isEditingVariationShipping && currentVariationIndex >= 0) {
+      const newColors = [...formData.colors];
+      newColors[currentVariationIndex] = {
+        ...newColors[currentVariationIndex],
+        [field]: value
+      };
+      setFormData({ ...formData, colors: newColors });
+    } else {
+      setFormData({ ...formData, [field]: value });
+    }
+  };
+
+  const handleProductDimensionFieldChange = (field, value) => {
+    if (isEditingVariationShipping && currentVariationIndex >= 0) {
+      const newColors = [...formData.colors];
+      newColors[currentVariationIndex] = {
+        ...newColors[currentVariationIndex],
+        [field]: value
+      };
+      setFormData({ ...formData, colors: newColors });
+    } else {
+      setFormData({ ...formData, [field]: value });
+    }
+  };
+
+  const normalizeShippingPackageType = (typeStr) => String(typeStr || '').trim().toLowerCase();
+  const isEnvelopeShippingPackageType = (typeStr) => normalizeShippingPackageType(typeStr) === 'envelope';
+
+  const findMatchingShippingPackage = (packages, data) => {
+    return packages.find(pkg => {
+      const typeMatches = !pkg.type || !data.packaging_type || normalizeShippingPackageType(pkg.type) === normalizeShippingPackageType(data.packaging_type);
+      const isEnvelope = isEnvelopeShippingPackageType(pkg.type);
+      
+      const compareDims = (a, b) => {
+        if (a === undefined || a === null || a === '') return true; // If package doesn't specify, it matches
+        if (b === undefined || b === null || b === '') return false; // If package specifies but data doesn't, no match
+        return Math.abs(Number(a) - Number(b)) < 0.01;
+      };
+
+      const widthMatches = compareDims(pkg.width, data.width);
+      const heightMatches = compareDims(pkg.height, data.height);
+      const depthMatches = isEnvelope || compareDims(pkg.length, data.depth);
+
+      return typeMatches && widthMatches && heightMatches && depthMatches;
+    });
+  };
+
+  const availableShippingPackages = React.useMemo(() => (
+    (shippingPackages || [])
+      .filter((pkg) => !normalizeShippingPackageType(currentShippingData.packaging_type) || normalizeShippingPackageType(pkg?.type) === normalizeShippingPackageType(currentShippingData.packaging_type))
+      .sort((firstPkg, secondPkg) => String(firstPkg?.name || '').localeCompare(String(secondPkg?.name || ''), 'pt-BR', { sensitivity: 'base' }))
+  ), [shippingPackages, currentShippingData.packaging_type]);
+
+  const selectedShippingPackageId = React.useMemo(() => {
+    const selectedPackageFromState = availableShippingPackages.find((pkg) => String(pkg.id) === String(selectedShippingPackageIdState));
+    if (selectedPackageFromState && findMatchingShippingPackage([selectedPackageFromState], currentShippingData)) {
+      return String(selectedPackageFromState.id);
+    }
+
+    const matchedPackage = findMatchingShippingPackage(availableShippingPackages, currentShippingData);
+    return matchedPackage ? String(matchedPackage.id) : '';
+  }, [
+    availableShippingPackages,
+    currentShippingData.depth,
+    currentShippingData.height,
+    currentShippingData.width,
+    currentShippingData.packaging_type,
+    selectedShippingPackageIdState
+  ]);
+
+  const selectedShippingPackageData = React.useMemo(() => (
+    (shippingPackages || []).find((pkg) => String(pkg.id) === String(selectedShippingPackageId)) || null
+  ), [shippingPackages, selectedShippingPackageId]);
+
+  const handleApplyShippingPackage = (packageId) => {
+    if (!String(packageId || '').trim()) {
+      setSelectedShippingPackageIdState('');
+      return;
+    }
+
+    const selectedPackage = (shippingPackages || []).find((pkg) => String(pkg.id) === String(packageId));
+    if (!selectedPackage) return;
+
+    setSelectedShippingPackageIdState(String(selectedPackage.id));
+
+    if (isEditingVariationShipping && currentVariationIndex >= 0) {
+      setFormData((prev) => {
+        const newColors = [...prev.colors];
+        const color = newColors[currentVariationIndex];
+        const normalizedPackageType = normalizeShippingPackageType(selectedPackage.type) || color.packaging_type;
+
+        newColors[currentVariationIndex] = {
+          ...color,
+          packaging_type: normalizedPackageType,
+          height: selectedPackage.height !== undefined && selectedPackage.height !== null ? String(selectedPackage.height) : color.height,
+          width: selectedPackage.width !== undefined && selectedPackage.width !== null ? String(selectedPackage.width) : color.width,
+          depth: !isEnvelopeShippingPackageType(normalizedPackageType) && selectedPackage.length !== undefined && selectedPackage.length !== null
+            ? String(selectedPackage.length)
+            : color.depth
+        };
+        return { ...prev, colors: newColors };
+      });
+    } else {
+      setFormData((prev) => {
+        const normalizedPackageType = normalizeShippingPackageType(selectedPackage.type) || prev.packaging_type;
+        return {
+          ...prev,
+          packaging_type: normalizedPackageType,
+          height: selectedPackage.height !== undefined && selectedPackage.height !== null ? String(selectedPackage.height) : prev.height,
+          width: selectedPackage.width !== undefined && selectedPackage.width !== null ? String(selectedPackage.width) : prev.width,
+          depth: !isEnvelopeShippingPackageType(normalizedPackageType) && selectedPackage.length !== undefined && selectedPackage.length !== null
+            ? String(selectedPackage.length)
+            : prev.depth
+        };
+      });
+    }
+  };
+
+
+  const renderShippingFormFields = () => (
+    <>
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                            <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Tipo de Produto</label>
+                                            {!isAddingProductType ? (
+                                                <div className="flex gap-2">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={handleDeleteProductType}
+                                                        className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                                        title="Excluir selecionado"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </Button>
+                                                    <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingProductType(true)} className="h-7 text-xs">
+                                                        <Plus className="w-3 h-3 mr-1" /> Novo
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <div className="flex gap-2">
+                                                    <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingProductType(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
+                                                        Cancelar
+                                                    </Button>
+                                                    <Button type="button" size="sm" onClick={confirmAddProductType} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
+                                                        Salvar
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {isAddingProductType ? (
+                                            <input
+                                                type="text"
+                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                placeholder="Nome do novo tipo..."
+                                                value={newProductTypeName}
+                                                onChange={(e) => setNewProductTypeName(e.target.value)}
+                                                autoFocus
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        confirmAddProductType();
+                                                    }
+                                                }}
+                                            />
+                                        ) : (
+                                            <select
+                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                value={currentShippingData.product_type}
+                                                onChange={e => handleShippingFieldChange('product_type', e.target.value)}
+                                            >
+                                                {productTypes.map(type => (
+                                                    <option key={type.id} value={type.id}>{type.label}</option>
+                                                ))}
+                                            </select>
+                                        )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <div className="relative flex items-center justify-end">
+                                        <label className="absolute left-1/2 -translate-x-1/2 text-sm font-bold text-center text-gray-700 dark:text-gray-300">Origem</label>
+                                        {!isAddingOrigin ? (
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={handleDeleteOrigin}
+                                                    className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                                    title="Excluir selecionado"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </Button>
+                                                <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingOrigin(true)} className="h-7 text-xs">
+                                                    <Plus className="w-3 h-3 mr-1" /> Nova
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex gap-2">
+                                                <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingOrigin(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
+                                                    Cancelar
+                                                </Button>
+                                                <Button type="button" size="sm" onClick={confirmAddOrigin} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
+                                                    Salvar
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {isAddingOrigin ? (
+                                        <input
+                                            type="text"
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            placeholder="Nome da nova origem..."
+                                            value={newOriginName}
+                                            onChange={(e) => setNewOriginName(e.target.value)}
+                                            autoFocus
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    confirmAddOrigin();
+                                                }
+                                            }}
+                                        />
+                                    ) : (
+                                        <select
+                                            className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            value={currentShippingData.origin}
+                                            onChange={e => handleShippingFieldChange('origin', e.target.value)}
+                                        >
+                                            <option value="">Selecione...</option>
+                                            {origins.map(origin => (
+                                                <option key={origin.id} value={origin.id}>{origin.label}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="space-y-2 rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Usar embalagem cadastrada</label>
+                                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_9rem] md:items-start">
+                                    <div className="space-y-2 min-w-0">
+                                        <div className="space-y-1">
+                                            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">Tipo de Embalagem (Frete)</label>
+                                            <select
+                                                className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                value={currentShippingData.packaging_type}
+                                                onChange={e => handleShippingFieldChange('packaging_type', e.target.value)}
+                                            >
+                                                <option value="envelope">Envelope</option>
+                                                <option value="caixa">Caixa</option>
+                                            </select>
+                                        </div>
+                                        <select
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            value={selectedShippingPackageId}
+                                            onChange={(e) => handleApplyShippingPackage(e.target.value)}
+                                        >
+                                            <option value="">Selecione uma embalagem...</option>
+                                            {availableShippingPackages.map((pkg) => (
+                                                <option key={pkg.id} value={String(pkg.id)}>
+                                                    {pkg.name} | {String(pkg.type || '').toLowerCase()} | {pkg.length} x {pkg.width} x {pkg.height} cm | Tara {pkg.package_weight} kg | Capacidade {pkg.max_weight} kg
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    {selectedShippingPackageData?.image_path ? (
+                                        <div>
+                                            <div className="w-full aspect-square rounded-xl border border-indigo-200 bg-white overflow-hidden flex items-center justify-center shadow-sm dark:border-indigo-800 dark:bg-gray-900">
+                                                <img
+                                                    src={resolveImageUrl(selectedShippingPackageData.image_path)}
+                                                    alt={selectedShippingPackageData.name || 'Embalagem'}
+                                                    className="w-full h-full object-contain"
+                                                />
+                                            </div>
+                                        </div>
+                                    ) : null}
+                                </div>
+                                <p className="text-xs text-indigo-700/80 dark:text-indigo-300/80">
+                                    Ao selecionar uma embalagem, o sistema preenche automaticamente o tipo, as dimensões do pacote e o peso do pacote. Se o peso do produto sem embalagem estiver preenchido, o peso do pacote recebe produto + tara da embalagem.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso e dimensões do Pacote</label>
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-xs text-gray-500 dark:text-gray-400">
+                                                Peso
+                                            </label>
+                                            {packageWeightInGramsLabel ? (
+                                                <label className="text-[11px] font-bold text-green-700 dark:text-green-300 whitespace-nowrap">
+                                                    {packageWeightInGramsLabel}
+                                                </label>
+                                            ) : null}
+                                        </div>
+                                        <div className="relative">
+                                            <WeightInput
+                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                value={currentShippingData.weight}
+                                                onChange={val => handleShippingFieldChange('weight', val)}
+                                                placeholder="0,000"
+                                            />
+                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
+                                        <div className="relative">
+                                            <DimensionInput 
+                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                                value={currentShippingData.depth}
+                                                onChange={val => handleShippingFieldChange('depth', val)}
+                                                placeholder="0,0" 
+                                            />
+                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
+                                        <div className="relative">
+                                            <DimensionInput 
+                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                                value={currentShippingData.width} 
+                                                onChange={val => handleShippingFieldChange('width', val)} 
+                                                placeholder="0,0" 
+                                            />
+                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
+                                        <div className="relative">
+                                            <DimensionInput 
+                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
+                                                value={currentShippingData.height}
+                                                onChange={val => handleShippingFieldChange('height', val)}
+                                                placeholder="0,0" 
+                                            />
+                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Categoria de Frete</label>
+                                        {!isAddingCategory ? (
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={handleDeleteShippingCategory}
+                                                    className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                                    title="Excluir selecionado"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </Button>
+                                                <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingCategory(true)} className="h-7 text-xs">
+                                                    <Plus className="w-3 h-3 mr-1" /> Nova
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex gap-2">
+                                                <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingCategory(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
+                                                    Cancelar
+                                                </Button>
+                                                <Button type="button" size="sm" onClick={confirmAddCategory} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
+                                                    Salvar
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {isAddingCategory ? (
+                                        <input
+                                            type="text"
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            placeholder="Nome da nova categoria..."
+                                            value={newCategoryName}
+                                            onChange={(e) => setNewCategoryName(e.target.value)}
+                                            autoFocus
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    confirmAddCategory();
+                                                }
+                                            }}
+                                        />
+                                    ) : (
+                                        <select
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            value={currentShippingData.shipping_category}
+                                            onChange={e => handleShippingFieldChange('shipping_category', e.target.value)}
+                                        >
+                                            {shippingCategories.map(cat => (
+                                                <option key={cat.id} value={cat.id}>{cat.label}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+
+                                <div className="space-y-2">
+                                    <div className="relative flex items-center justify-end">
+                                        <label className="absolute left-1/2 -translate-x-1/2 text-sm font-bold text-center text-gray-700 dark:text-gray-300">Classe Fiscal</label>
+                                        {!isAddingFiscalClass ? (
+                                            <div className="flex gap-2">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={handleDeleteFiscalClass}
+                                                    className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                                    title="Excluir selecionado"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </Button>
+                                                <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingFiscalClass(true)} className="h-7 text-xs">
+                                                    <Plus className="w-3 h-3 mr-1" /> Nova
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <div className="flex gap-2">
+                                                <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingFiscalClass(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
+                                                    Cancelar
+                                                </Button>
+                                                <Button type="button" size="sm" onClick={confirmAddFiscalClass} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
+                                                    Salvar
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {isAddingFiscalClass ? (
+                                        <input
+                                            type="text"
+                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            placeholder="Nome da nova classe fiscal..."
+                                            value={newFiscalClassName}
+                                            onChange={(e) => setNewFiscalClassName(e.target.value)}
+                                            autoFocus
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    confirmAddFiscalClass();
+                                                }
+                                            }}
+                                        />
+                                    ) : (
+                                        <select
+                                            className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                            value={currentShippingData.fiscal_class}
+                                            onChange={e => handleShippingFieldChange('fiscal_class', e.target.value)}
+                                        >
+                                            {fiscalClasses.map(fc => (
+                                                <option key={fc.id} value={fc.id}>{fc.label}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+                            </div>
+
+    </>
+  );
+
   const handleEdit = async (product) => {
       setEditingProduct(product);
       setDuplicateSourceProductId(null);
@@ -1899,6 +2615,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       setEditingColorLowStockValue('');
       setEditableColorFields({});
       setEditableProductFields({});
+      setSelectedShippingVariationId('default');
       setBoxValue('');
       setBoxQuantity('');
       let parsedInitialSpecs = [{ label: '', value: '' }];
@@ -1921,6 +2638,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         stock: product.stock || 0,
         low_stock_alert_threshold: sanitizeStockInput(product.lowStockAlertThreshold ?? product.low_stock_alert_threshold),
         sku: product.sku || '',
+        observations: product.observations || '',
         description: product.description || '',
         description_style: product.descriptionStyle || product.description_style || null,
         images: normalizeImages((product.images && product.images.length > 0) ? product.images : (product.image ? [product.image] : [])),
@@ -1941,7 +2659,7 @@ const colorWithAlpha = (hexColor, alpha) => {
       product_width: product.productWidth || product.product_width || '',
       product_height: product.productHeight || product.product_height || '',
       product_depth: product.productDepth || product.product_depth || '',
-      origin: product.origin || '',
+      origin: product.origin || DEFAULT_PRODUCT_ORIGIN,
       product_type: product.productType || 'standard',
       shipping_category: product.shippingCategory || product.shipping_category || 'normal',
       packaging_type: product.packagingType || product.packaging_type || 'envelope',
@@ -1975,7 +2693,8 @@ const colorWithAlpha = (hexColor, alpha) => {
       virtual_try_on_custom_calibration: product.virtualTryOnCustomCalibration !== undefined ? !!product.virtualTryOnCustomCalibration : false,
       virtual_try_on_calibration: (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
       is_active: product.isActive !== undefined ? product.isActive : true,
-      kit_items: Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])
+      kit_items: syncKitItemsWithCurrentProducts(Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])),
+      saved_kits: syncSavedKitsWithCurrentProducts(Array.isArray(product.saved_kits) ? product.saved_kits : (typeof product.saved_kits === 'string' ? JSON.parse(product.saved_kits || '[]') : []))
     };
 
     const initialColorDisplayDefaults = {
@@ -1988,6 +2707,9 @@ const colorWithAlpha = (hexColor, alpha) => {
 
     setFormData(initialData);
     setInitialFormData(initialData);
+    setKitPresetName('');
+    setKitPresetImage('');
+    setSelectedSavedKitId('');
 
     setActiveTab('general');
     setConfirmDeleteProduct(false);
@@ -1996,7 +2718,7 @@ const colorWithAlpha = (hexColor, alpha) => {
 
     // Fetch fresh details from API to ensure we have all images correctly
     try {
-      const response = await axios.get(`/api/products/${product.id}?show_all=true&t=${Date.now()}`);
+      const response = await axios.get(`/api/products/${product.id}?show_all=true&t=${Date.now()}`, getAdminRequestConfig());
       const freshData = response.data;
       
       let imagesToUse = [];
@@ -2038,6 +2760,7 @@ const colorWithAlpha = (hexColor, alpha) => {
               ?? product.low_stock_alert_threshold
               ?? initialData.low_stock_alert_threshold
           ),
+          observations: freshData.observations || product.observations || initialData.observations || '',
           description: freshData.description || '',
           description_style: freshData.descriptionStyle || freshData.description_style || product.descriptionStyle || product.description_style || initialData.description_style || null,
           images: normalizedImages,
@@ -2088,7 +2811,7 @@ const colorWithAlpha = (hexColor, alpha) => {
         product_width: freshData.productWidth || product.productWidth || freshData.product_width || product.product_width || '',
         product_height: freshData.productHeight || product.productHeight || freshData.product_height || product.product_height || '',
         product_depth: freshData.productDepth || product.productDepth || freshData.product_depth || product.product_depth || '',
-        origin: freshData.origin || product.origin || '',
+        origin: freshData.origin || product.origin || DEFAULT_PRODUCT_ORIGIN,
         product_type: freshData.productType || product.productType || 'standard',
         shipping_category: freshData.shippingCategory || product.shippingCategory || 'normal',
         packaging_type: freshData.packagingType || product.packagingType || freshData.packaging_type || product.packaging_type || 'envelope',
@@ -2102,11 +2825,23 @@ const colorWithAlpha = (hexColor, alpha) => {
         virtual_try_on_calibration: (typeof freshData.virtualTryOnCalibration === 'string' ? JSON.parse(freshData.virtualTryOnCalibration || '{}') : freshData.virtualTryOnCalibration) || (typeof product.virtualTryOnCalibration === 'string' ? JSON.parse(product.virtualTryOnCalibration || '{}') : product.virtualTryOnCalibration) || {},
         is_active: freshData.isActive !== undefined ? freshData.isActive : (product.isActive !== undefined ? product.isActive : true),
         show_palette_color_names: freshData.show_palette_color_names !== undefined ? freshData.show_palette_color_names : (product.show_palette_color_names !== undefined ? product.show_palette_color_names : true),
-        kit_items: Array.isArray(freshData.kit_items) ? freshData.kit_items : (typeof freshData.kit_items === 'string' ? JSON.parse(freshData.kit_items || '[]') : (Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])))
+        kit_items: syncKitItemsWithCurrentProducts(Array.isArray(freshData.kit_items) ? freshData.kit_items : (typeof freshData.kit_items === 'string' ? JSON.parse(freshData.kit_items || '[]') : (Array.isArray(product.kit_items) ? product.kit_items : (typeof product.kit_items === 'string' ? JSON.parse(product.kit_items || '[]') : [])))),
+        saved_kits: syncSavedKitsWithCurrentProducts(
+          Array.isArray(freshData.saved_kits)
+            ? freshData.saved_kits
+            : (typeof freshData.saved_kits === 'string'
+              ? JSON.parse(freshData.saved_kits || '[]')
+              : (Array.isArray(product.saved_kits)
+                ? product.saved_kits
+                : (typeof product.saved_kits === 'string' ? JSON.parse(product.saved_kits || '[]') : [])))
+        )
       };
 
       setFormData(mergedData);
       setInitialFormData(mergedData);
+      setKitPresetName('');
+      setKitPresetImage('');
+      setSelectedSavedKitId('');
     } catch (error) {
       console.error("Erro ao buscar detalhes do produto:", error);
       toast({
@@ -2134,18 +2869,20 @@ const colorWithAlpha = (hexColor, alpha) => {
       toast({ title: "Aviso", description: "Produto já está no kit.", variant: "default" });
       return;
     }
+    const nextItem = syncKitItemsWithCurrentProducts([{
+      product_id: product.id,
+      name: product.name,
+      sku: product.sku,
+      supplier_price: product.supplierPrice ?? product.supplier_price ?? 0,
+      quantity: 1,
+      image: getProductKitImageSnapshot(product)
+    }])[0];
+
     setFormData(prev => ({
       ...prev,
       kit_items: [
         ...(prev.kit_items || []),
-        {
-          product_id: product.id,
-          name: product.name,
-          sku: product.sku,
-          supplier_price: product.supplierPrice ?? product.supplier_price ?? 0,
-          quantity: 1,
-          image: product.image || (product.images && product.images[0] ? (typeof product.images[0] === 'string' ? product.images[0] : product.images[0].url) : '')
-        }
+        nextItem
       ]
     }));
   };
@@ -2201,6 +2938,111 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const totalKitValue = (formData.kit_items || []).reduce((acc, item) => acc + (parseFloat(item.supplier_price || item.price || 0) * parseInt(item.quantity || 1)), 0);
 
+  const handleLoadSavedKit = (savedKit) => {
+    if (!savedKit) return;
+
+    const normalizedItems = cloneKitItemsSnapshot(syncKitItemsWithCurrentProducts(savedKit.items));
+    setFormData((prev) => ({
+      ...prev,
+      kit_items: normalizedItems
+    }));
+    setSelectedSavedKitId(String(savedKit.id));
+    setKitPresetName(savedKit.name || '');
+    setKitPresetImage(getSavedKitDisplayImage(savedKit) || '');
+    toast({
+      title: "Kit carregado",
+      description: `Os itens do kit "${savedKit.name}" foram carregados na tabela.`
+    });
+  };
+
+  const buildFormDataWithSavedKit = () => {
+    const normalizedName = String(kitPresetName || '').trim();
+    if (!normalizedName) {
+      toast({ title: "Nome obrigatório", description: "Informe um nome para salvar este kit.", variant: "destructive" });
+      return null;
+    }
+
+    const normalizedItems = cloneKitItemsSnapshot(syncKitItemsWithCurrentProducts(formData.kit_items));
+    if (normalizedItems.length === 0) {
+      toast({ title: "Kit vazio", description: "Adicione ao menos um item antes de salvar o kit.", variant: "destructive" });
+      return null;
+    }
+
+    const existingKits = syncSavedKitsWithCurrentProducts(formData.saved_kits);
+    const existingIndex = existingKits.findIndex(
+      (kit) => String(kit.name || '').localeCompare(normalizedName, 'pt-BR', { sensitivity: 'base' }) === 0
+    );
+    const normalizedKitImage = String(kitPresetImage || '').trim();
+    const nextSavedKit = {
+      id: existingIndex >= 0 ? existingKits[existingIndex].id : createSavedKitId(),
+      name: normalizedName,
+      image: normalizedKitImage,
+      items: cloneKitItemsSnapshot(normalizedItems),
+      updated_at: new Date().toISOString()
+    };
+    const nextSavedKits = existingKits.filter((_, index) => index !== existingIndex);
+    nextSavedKits.unshift(nextSavedKit);
+
+    return {
+      nextFormData: {
+        ...formData,
+        kit_items: cloneKitItemsSnapshot(normalizedItems),
+        saved_kits: nextSavedKits
+      },
+      savedKit: nextSavedKit,
+      wasUpdate: existingIndex >= 0
+    };
+  };
+
+  const handleSaveNamedKit = async () => {
+    const preparedKitData = buildFormDataWithSavedKit();
+    if (!preparedKitData) return;
+
+    const { nextFormData, savedKit, wasUpdate } = preparedKitData;
+    setFormData(nextFormData);
+    setSelectedSavedKitId(String(savedKit.id));
+    setKitPresetName(savedKit.name);
+    setKitPresetImage(savedKit.image || '');
+
+    await handleSubmit(undefined, {
+      closeAfterSave: false,
+      formDataOverride: nextFormData,
+      successDescription: wasUpdate ? 'Kit atualizado com sucesso!' : 'Kit salvo com sucesso!'
+    });
+  };
+
+  const handleDeleteSavedKit = (savedKitId) => {
+    const savedKit = savedKits.find((kit) => String(kit.id) === String(savedKitId));
+    if (!savedKit) return;
+    setConfirmDeleteSavedKit(savedKit);
+  };
+
+  const handleConfirmDeleteSavedKit = async () => {
+    if (!confirmDeleteSavedKit?.id) return;
+
+    const savedKitId = confirmDeleteSavedKit.id;
+
+    const nextSavedKits = savedKits.filter((kit) => String(kit.id) !== String(savedKitId));
+    const nextFormData = {
+      ...formData,
+      saved_kits: nextSavedKits
+    };
+
+    setFormData(nextFormData);
+    if (String(selectedSavedKitId) === String(savedKitId)) {
+      setSelectedSavedKitId('');
+      setKitPresetName('');
+      setKitPresetImage('');
+    }
+    setConfirmDeleteSavedKit(null);
+
+    await handleSubmit(undefined, {
+      closeAfterSave: false,
+      formDataOverride: nextFormData,
+      successDescription: 'Kit removido com sucesso!'
+    });
+  };
+
   const handleDuplicateProduct = () => {
     // Deep copy current form data but clear unique identifiers
     const duplicatedData = {
@@ -2231,6 +3073,9 @@ const colorWithAlpha = (hexColor, alpha) => {
     setDuplicateSourceProductId(editingProduct?.id || null);
     setDuplicateAssetPaths(collectProductAssetPaths(formData));
     setFormData(duplicatedData);
+    setKitPresetName('');
+    setKitPresetImage('');
+    setSelectedSavedKitId('');
     
     // Switch to general tab to focus on name
     setActiveTab('general');
@@ -2255,59 +3100,65 @@ const colorWithAlpha = (hexColor, alpha) => {
 
   const handleSubmit = async (e, options = {}) => {
     e?.preventDefault?.();
-    const { closeAfterSave = false } = options;
-    const meaningfulColors = (formData.colors || []).filter((color) => String(color?.name || '').trim());
+    const {
+      closeAfterSave = false,
+      formDataOverride = null,
+      successDescription = null
+    } = options;
+    const sourceFormData = formDataOverride || formData;
+    const meaningfulColors = (sourceFormData.colors || []).filter((color) => String(color?.name || '').trim());
     const isUsingColorInventory = meaningfulColors.length > 0;
 
-    // Validação Manual
-    if (!formData.name || !formData.price || !formData.category_id) {
-        toast({ title: "Campos Obrigatórios", description: "Por favor, preencha todos os campos obrigatórios na aba Geral.", variant: "destructive" });
-        setActiveTab('general');
-        return;
+    if (!sourceFormData.name || !sourceFormData.price || !sourceFormData.category_id) {
+      toast({ title: "Campos Obrigatórios", description: "Por favor, preencha todos os campos obrigatórios na aba Geral.", variant: "destructive" });
+      setActiveTab('general');
+      return false;
     }
 
-    if (!isUsingColorInventory && formData.stock === '') {
+    if (!isUsingColorInventory && sourceFormData.stock === '') {
       toast({ title: "Estoque Obrigatório", description: "Preencha o estoque geral ou cadastre estoque nas cores.", variant: "destructive" });
       setActiveTab('general');
-      return;
+      return false;
     }
 
     if (isUsingColorInventory) {
       const colorWithoutStock = meaningfulColors.find((color) => color.stock === '');
       if (colorWithoutStock) {
         toast({ title: "Estoque por Cor Obrigatório", description: "Cada cor cadastrada precisa ter um estoque informado.", variant: "destructive" });
-        setActiveTab('media');
-        return;
+        setActiveTab('variations');
+        return false;
       }
     }
 
     try {
       const payload = {
-        ...formData,
-        description_style: formData.description_style
-          ? normalizeProductDescriptionTextStyle(formData.description_style, getGlobalProductDescriptionTextStyle())
+        ...sourceFormData,
+        description_style: sourceFormData.description_style
+          ? normalizeProductDescriptionTextStyle(sourceFormData.description_style, getGlobalProductDescriptionTextStyle())
           : null,
-        brand_id: formData.brand_id ? parseInt(formData.brand_id) : null,
-        supplier_id: formData.supplier_id ? parseInt(formData.supplier_id) : null,
-        price: parseFloat(formData.price),
-        promotional_price: formData.promotional_price ? parseFloat(formData.promotional_price) : null,
-        supplier_price: formData.supplier_price ? parseFloat(formData.supplier_price) : null,
-        box_value: formData.box_value ? parseFloat(formData.box_value) : null,
-        box_quantity: formData.box_quantity ? parseInt(formData.box_quantity) : null,
-        stock: isUsingColorInventory ? 0 : parseInt(formData.stock),
-          low_stock_alert_threshold: isUsingColorInventory
-            ? null
-            : (formData.low_stock_alert_threshold === '' ? null : parseInt(formData.low_stock_alert_threshold)),
-        category_id: parseInt(formData.category_id),
-        kit_items: formData.kit_items || [],
-        images: formData.images
+        brand_id: sourceFormData.brand_id ? parseInt(sourceFormData.brand_id) : null,
+        supplier_id: sourceFormData.supplier_id ? parseInt(sourceFormData.supplier_id) : null,
+        price: parseFloat(sourceFormData.price),
+        promotional_price: sourceFormData.promotional_price ? parseFloat(sourceFormData.promotional_price) : null,
+        supplier_price: sourceFormData.supplier_price ? parseFloat(sourceFormData.supplier_price) : null,
+        box_value: sourceFormData.box_value ? parseFloat(sourceFormData.box_value) : null,
+        box_quantity: sourceFormData.box_quantity ? parseInt(sourceFormData.box_quantity) : null,
+        stock: isUsingColorInventory ? 0 : parseInt(sourceFormData.stock),
+        low_stock_alert_threshold: isUsingColorInventory
+          ? null
+          : (sourceFormData.low_stock_alert_threshold === '' ? null : parseInt(sourceFormData.low_stock_alert_threshold)),
+        category_id: parseInt(sourceFormData.category_id),
+        observations: String(sourceFormData.observations || '').trim(),
+        kit_items: syncKitItemsWithCurrentProducts(sourceFormData.kit_items),
+        saved_kits: syncSavedKitsWithCurrentProducts(sourceFormData.saved_kits),
+        images: sourceFormData.images
           .map((img) => ({
             url: img.url?.trim() || '',
             thumb: img.thumb?.trim() || '',
             alt: img.alt?.trim() || ''
           }))
-          .filter(img => img.url || img.thumb), // Allow if url OR thumb exists
-        videos: normalizeProductVideos(formData.videos)
+          .filter((img) => img.url || img.thumb),
+        videos: normalizeProductVideos(sourceFormData.videos)
           .filter((video) => String(video.videoUrl || '').trim() !== '')
           .map((video) => ({
             id: String(video.id || createProductVideoId()),
@@ -2315,14 +3166,27 @@ const colorWithAlpha = (hexColor, alpha) => {
             floatingPreviewEnabled: !!video.floatingPreviewEnabled,
             previewDurationSeconds: Math.max(1, Math.min(30, Number(video.previewDurationSeconds) || 5))
           })),
-        colors: formData.colors.map((c, index) => {
-          const linkedImage = formData.images.find((img) => img.editorId === c.linkedImageEditorId)
-            || formData.images.find((img) => [img.url, img.thumb].filter(Boolean).includes(c.linkedImagePath));
+        colors: sourceFormData.colors.map((c, index) => {
+          const availableImagePaths = sourceFormData.images
+            .map((img) => String(img.url || img.image_path || img.thumb || img.thumb_path || '').trim())
+            .filter(Boolean);
+          const availableVideoUrls = normalizeProductVideos(sourceFormData.videos)
+            .map((video) => String(video.videoUrl || video.video_url || '').trim())
+            .filter(Boolean);
+          const normalizedMediaImagePaths = normalizeStringArray(c.mediaImagePaths || c.media_image_paths)
+            .filter((mediaPath) => availableImagePaths.includes(mediaPath));
+          const normalizedMediaVideoUrls = normalizeStringArray(c.mediaVideoUrls || c.media_video_urls)
+            .filter((videoUrl) => availableVideoUrls.includes(videoUrl));
+          const primaryImagePath = normalizedMediaImagePaths[0] || c.linkedImagePath || '';
+          const linkedImage = sourceFormData.images.find((img) => [img.url, img.thumb].filter(Boolean).includes(primaryImagePath));
 
           return {
             ...c,
-            linkedImagePath: linkedImage?.url || linkedImage?.thumb || c.linkedImagePath || '',
+            mediaImagePaths: normalizedMediaImagePaths,
+            mediaVideoUrls: normalizedMediaVideoUrls,
+            linkedImagePath: linkedImage?.url || linkedImage?.thumb || primaryImagePath,
             sortOrder: index,
+            supplierPrice: c.supplierPrice !== '' && c.supplierPrice !== null && c.supplierPrice !== undefined ? parseFloat(c.supplierPrice) : null,
             price: c.price ? parseFloat(c.price) : null,
             promotionalPrice: c.promotionalPrice ? parseFloat(c.promotionalPrice) : null,
             stock: c.stock === '' ? 0 : parseInt(c.stock),
@@ -2344,11 +3208,11 @@ const colorWithAlpha = (hexColor, alpha) => {
             textureIntensity: clampColorTextureIntensity(c.textureIntensity ?? c.texture_intensity ?? 100),
           };
         }),
-        specs: getMeaningfulProductSpecs(formData.specs),
-        content_sections: normalizeProductContentSections(formData.content_sections, {
-          showDescription: formData.show_description,
-          showDetails: formData.show_details,
-          showCopyImage: formData.show_copy_image
+        specs: getMeaningfulProductSpecs(sourceFormData.specs),
+        content_sections: normalizeProductContentSections(sourceFormData.content_sections, {
+          showDescription: sourceFormData.show_description,
+          showDetails: sourceFormData.show_details,
+          showCopyImage: sourceFormData.show_copy_image
         }).map((section, index) => ({
           id: String(section.id || createProductContentSectionId()),
           type: section.type,
@@ -2358,39 +3222,39 @@ const colorWithAlpha = (hexColor, alpha) => {
           sortOrder: index + 1,
           content: section.type === 'custom_text' ? String(section.content || '') : ''
         })),
-        weight: formData.weight ? parseFloat(formData.weight) : null,
-        width: formData.width ? parseFloat(formData.width) : null,
-        height: formData.height ? parseFloat(formData.height) : null,
-        depth: formData.depth ? parseFloat(formData.depth) : null,
-        product_weight: formData.product_weight ? parseFloat(formData.product_weight) : null,
-        product_width: formData.product_width ? parseFloat(formData.product_width) : null,
-        product_height: formData.product_height ? parseFloat(formData.product_height) : null,
-        product_depth: formData.product_depth ? parseFloat(formData.product_depth) : null,
-        shipping_category: formData.shipping_category,
-        packaging_type: formData.packaging_type,
-        fiscal_class: formData.fiscal_class,
-        color_display_shape: formData.color_display_shape || 'round',
-        color_display_svg_path: formData.color_display_svg_path?.trim() || '',
-        color_image_fit: formData.color_image_fit || 'cover',
-        palette_name: String(formData.palette_name || '').trim(),
-        palette_case_style: normalizePaletteCaseStyle(formData.palette_case_style),
-        palette_lid_text_size: String(formData.palette_lid_text_size || '22').trim(),
-        palette_lid_text_font: normalizePaletteLidFontValue(formData.palette_lid_text_font),
-        palette_lid_text_color: String(formData.palette_lid_text_color || '#8f9197').trim(),
-        palette_lid_trim_enabled: !!formData.palette_lid_trim_enabled,
-        palette_lid_trim_color: String(formData.palette_lid_trim_color || '#d28a6c').trim(),
-        palette_lid_trim_width: Math.max(1, Math.min(12, Number(formData.palette_lid_trim_width) || 4)),
-        palette_colors_gap: Math.max(0, Math.min(100, Number(formData.palette_colors_gap) || 20)),
-        palette_padding: Math.max(0, Math.min(100, Number(formData.palette_padding) || 24)),
-        palette_preview_rows: palettePreviewRows,
-        palette_preview_columns: palettePreviewColumns,
-        card_color_swatch_size: clampCardColorSwatchSize(formData.card_color_swatch_size),
-        virtual_try_on_enabled: !!formData.virtual_try_on_enabled,
-        virtual_try_on_target: formData.virtual_try_on_target || 'auto',
-        virtual_try_on_custom_calibration: !!formData.virtual_try_on_custom_calibration,
-        virtual_try_on_calibration: formData.virtual_try_on_calibration || {},
-        palette_colors: formData.palette_colors,
-        show_palette_color_names: formData.show_palette_color_names !== false
+        weight: sourceFormData.weight ? parseFloat(sourceFormData.weight) : null,
+        width: sourceFormData.width ? parseFloat(sourceFormData.width) : null,
+        height: sourceFormData.height ? parseFloat(sourceFormData.height) : null,
+        depth: sourceFormData.depth ? parseFloat(sourceFormData.depth) : null,
+        product_weight: sourceFormData.product_weight ? parseFloat(sourceFormData.product_weight) : null,
+        product_width: sourceFormData.product_width ? parseFloat(sourceFormData.product_width) : null,
+        product_height: sourceFormData.product_height ? parseFloat(sourceFormData.product_height) : null,
+        product_depth: sourceFormData.product_depth ? parseFloat(sourceFormData.product_depth) : null,
+        shipping_category: sourceFormData.shipping_category,
+        packaging_type: sourceFormData.packaging_type,
+        fiscal_class: sourceFormData.fiscal_class,
+        color_display_shape: sourceFormData.color_display_shape || 'round',
+        color_display_svg_path: sourceFormData.color_display_svg_path?.trim() || '',
+        color_image_fit: sourceFormData.color_image_fit || 'cover',
+        palette_name: String(sourceFormData.palette_name || '').trim(),
+        palette_case_style: normalizePaletteCaseStyle(sourceFormData.palette_case_style),
+        palette_lid_text_size: String(sourceFormData.palette_lid_text_size || '22').trim(),
+        palette_lid_text_font: normalizePaletteLidFontValue(sourceFormData.palette_lid_text_font),
+        palette_lid_text_color: String(sourceFormData.palette_lid_text_color || '#8f9197').trim(),
+        palette_lid_trim_enabled: !!sourceFormData.palette_lid_trim_enabled,
+        palette_lid_trim_color: String(sourceFormData.palette_lid_trim_color || '#d28a6c').trim(),
+        palette_lid_trim_width: Math.max(1, Math.min(12, Number(sourceFormData.palette_lid_trim_width) || 4)),
+        palette_colors_gap: Math.max(0, Math.min(100, Number(sourceFormData.palette_colors_gap) || 20)),
+        palette_padding: Math.max(0, Math.min(100, Number(sourceFormData.palette_padding) || 24)),
+        palette_preview_rows: Math.max(1, Math.min(6, Number(sourceFormData.palette_preview_rows) || 2)),
+        palette_preview_columns: Math.max(1, Math.min(6, Number(sourceFormData.palette_preview_columns) || 5)),
+        card_color_swatch_size: clampCardColorSwatchSize(sourceFormData.card_color_swatch_size),
+        virtual_try_on_enabled: !!sourceFormData.virtual_try_on_enabled,
+        virtual_try_on_target: sourceFormData.virtual_try_on_target || 'auto',
+        virtual_try_on_custom_calibration: !!sourceFormData.virtual_try_on_custom_calibration,
+        virtual_try_on_calibration: sourceFormData.virtual_try_on_calibration || {},
+        palette_colors: sourceFormData.palette_colors,
+        show_palette_color_names: sourceFormData.show_palette_color_names !== false
       };
 
       if (!editingProduct && duplicateSourceProductId) {
@@ -2400,33 +3264,45 @@ const colorWithAlpha = (hexColor, alpha) => {
 
       if (editingProduct) {
         await axios.put(`/api/products/${editingProduct.id}`, payload);
-        toast({ title: "Sucesso", description: "Produto atualizado!" });
+        setFormData(sourceFormData);
+        setInitialFormData(sourceFormData);
+        toast({ title: "Sucesso", description: successDescription || "Produto atualizado!" });
         await refreshAllProducts();
-        setInitialFormData(formData);
         setShouldRefreshTableOnClose(true);
         if (closeAfterSave) {
           await closeProductModal();
         }
       } else {
-        await axios.post('/api/products', payload);
-        toast({ title: "Sucesso", description: "Produto criado!" });
-        await closeProductModal();
-        setBoxValue('');
-        setBoxQuantity('');
+        const response = await axios.post('/api/products', payload);
+        const createdProductId = response?.data?.id;
+        setFormData(sourceFormData);
+        setInitialFormData(sourceFormData);
+        setEditingProduct(createdProductId ? { id: createdProductId, name: sourceFormData.name } : null);
+        setShouldRefreshTableOnClose(true);
         setDuplicateSourceProductId(null);
         setDuplicateAssetPaths([]);
-        const emptyData = {
-          name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '', 
-          stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
-          weight: '', width: '', height: '', depth: '', product_weight: '', product_width: '', product_height: '', product_depth: '', origin: '', product_type: '',
-          shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
-          color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_name: '', palette_case_style: 'classic', palette_lid_text_size: '22', palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE, palette_lid_text_color: '#8f9197', palette_lid_trim_enabled: false, palette_lid_trim_color: '#d28a6c', palette_lid_trim_width: 4, palette_colors_gap: 20, palette_padding: 24, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true
-        };
-        setFormData(emptyData);
+        setBoxValue('');
+        setBoxQuantity('');
+        toast({ title: "Sucesso", description: successDescription || "Produto criado!" });
         await refreshAllProducts();
+
+        if (closeAfterSave) {
+          await closeProductModal();
+          const emptyData = {
+            name: '', brand_id: '', supplier_id: '', price: '', promotional_price: '', category_id: '',
+            stock: '', low_stock_alert_threshold: '', sku: '', description: '', description_style: null, images: [], videos: [], specs: [{ label: '', value: '' }], content_sections: getDefaultProductContentSections(),
+            weight: '', width: '', height: '', depth: '', product_weight: '', product_width: '', product_height: '', product_depth: '', origin: DEFAULT_PRODUCT_ORIGIN, product_type: '',
+            shipping_category: '', fiscal_class: '', supplier_price: '', box_value: '', box_quantity: '',
+            color_display_shape: 'round', color_display_svg_path: '', color_image_fit: 'cover', colors: [], card_color_swatch_size: 40, palette_name: '', palette_case_style: 'classic', palette_lid_text_size: '22', palette_lid_text_font: DEFAULT_PALETTE_LID_FONT_VALUE, palette_lid_text_color: '#8f9197', palette_lid_trim_enabled: false, palette_lid_trim_color: '#d28a6c', palette_lid_trim_width: 4, palette_colors_gap: 20, palette_padding: 24, palette_preview_rows: 2, palette_preview_columns: 5, copy_image_path: '', show_description: true, show_details: true, show_copy_image: true, show_palette_color_names: true, palette_colors: [], virtual_try_on_enabled: false, virtual_try_on_target: 'auto', virtual_try_on_custom_calibration: false, virtual_try_on_calibration: {}, is_active: true, kit_items: [], saved_kits: []
+          };
+          setFormData(emptyData);
+        }
       }
+
+      return true;
     } catch (error) {
       toast({ title: "Erro", description: error.response?.data?.message || "Erro ao salvar.", variant: "destructive" });
+      return false;
     }
   };
 
@@ -2941,9 +3817,8 @@ const colorWithAlpha = (hexColor, alpha) => {
     });
   };
 
-  const addColor = (imageIndex = 0) => {
+  const addColor = () => {
     setFormData((prev) => {
-      const linkedImage = prev.images[imageIndex];
       return {
         ...prev,
         card_color_swatch_size: prev.colors.length === 0
@@ -2953,6 +3828,7 @@ const colorWithAlpha = (hexColor, alpha) => {
           {
             name: '',
             colorHex: '', // Starts empty instead of #000000
+            supplierPrice: '',
             price: '',
             promotionalPrice: '',
             stock: '',
@@ -2970,8 +3846,10 @@ const colorWithAlpha = (hexColor, alpha) => {
             textureUniformBrightnessEnabled: false,
             textureOpacity: 100,
             textureIntensity: 100,
-            linkedImagePath: linkedImage?.url || linkedImage?.thumb || '',
-            linkedImageEditorId: linkedImage?.editorId || null,
+            mediaImagePaths: [],
+            mediaVideoUrls: [],
+            linkedImagePath: '',
+            linkedImageEditorId: null,
             isTextOnly: false,
             isActive: true
           },
@@ -3129,11 +4007,22 @@ const colorWithAlpha = (hexColor, alpha) => {
   const removeImage = (index) => {
     const removedImage = formData.images[index];
     const newImages = formData.images.filter((_, i) => i !== index);
-    const newColors = formData.colors.filter((color) => {
-      const isLinkedColor =
-        color.linkedImageEditorId === removedImage?.editorId ||
-        [removedImage?.url, removedImage?.thumb].filter(Boolean).includes(color.linkedImagePath);
-      return !isLinkedColor;
+    const removedImagePaths = [removedImage?.url, removedImage?.thumb].filter(Boolean);
+    const newColors = formData.colors.map((color) => {
+      const nextMediaImagePaths = normalizeStringArray(color.mediaImagePaths || color.media_image_paths)
+        .filter((mediaPath) => !removedImagePaths.includes(mediaPath));
+      const nextPrimaryImagePath = nextMediaImagePaths[0] || '';
+      const nextPrimaryImage = newImages.find((image) => [image?.url, image?.thumb].filter(Boolean).includes(nextPrimaryImagePath));
+
+      return {
+        ...color,
+        mediaImagePaths: nextMediaImagePaths,
+        media_image_paths: nextMediaImagePaths,
+        linkedImagePath: removedImagePaths.includes(color.linkedImagePath) ? nextPrimaryImagePath : color.linkedImagePath,
+        linkedImageEditorId: removedImagePaths.includes(color.linkedImagePath)
+          ? (nextPrimaryImage?.editorId || null)
+          : color.linkedImageEditorId
+      };
     });
     setFormData({ ...formData, images: newImages, colors: newColors });
     setConfirmDeleteImageIndex(null);
@@ -3346,6 +4235,96 @@ const colorWithAlpha = (hexColor, alpha) => {
     }
   };
 
+  const handleKitPresetImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const category = categories.find((cat) => cat.id === Number(formData.category_id));
+    const categorySlug = category?.slug || slugify(category?.name || 'sem-categoria');
+    const productSlug = slugify(formData.name || 'produto');
+    const kitSlug = slugify(kitPresetName || 'kit');
+
+    const formUpload = new FormData();
+    formUpload.append('image', file);
+    formUpload.append('category_slug', categorySlug);
+    formUpload.append('product_slug', `${productSlug}-${kitSlug}`);
+    formUpload.append('product_name', kitPresetName || `${formData.name || 'produto'} kit`);
+    formUpload.append('variant', 'kit');
+
+    setUploadingImage(true);
+    try {
+      const response = await axios.post('/api/upload/products', formUpload, {
+        headers: {
+          'Content-Type': 'multipart/form-data'
+        }
+      });
+
+      if (response.data.success) {
+        const uploadedImageUrl = response.data.imageUrl || '';
+        setKitPresetImage(uploadedImageUrl);
+
+        const normalizedName = String(kitPresetName || '').trim();
+        const existingKits = syncSavedKitsWithCurrentProducts(formData.saved_kits);
+        const selectedExistingKit = selectedSavedKitId
+          ? existingKits.find((kit) => String(kit.id) === String(selectedSavedKitId))
+          : null;
+        const matchingKitByName = normalizedName
+          ? existingKits.find((kit) => String(kit.name || '').localeCompare(normalizedName, 'pt-BR', { sensitivity: 'base' }) === 0)
+          : null;
+
+        const shouldPersistSelectedKit = selectedExistingKit
+          && (!normalizedName || String(selectedExistingKit.name || '').localeCompare(normalizedName, 'pt-BR', { sensitivity: 'base' }) === 0);
+        const targetKit = shouldPersistSelectedKit ? selectedExistingKit : matchingKitByName;
+
+        if (!targetKit) {
+          toast({
+            title: "Imagem do kit enviada com sucesso!",
+            description: normalizedName
+              ? 'Agora clique em "Salvar pelo nome" para gravar essa imagem no kit.'
+              : 'Informe um nome e clique em "Salvar pelo nome" para gravar essa imagem no kit.'
+          });
+          return;
+        }
+
+        const nextSavedKit = {
+          ...targetKit,
+          image: uploadedImageUrl,
+          updated_at: new Date().toISOString()
+        };
+        const nextSavedKits = existingKits.map((kit) => (
+          String(kit.id) === String(nextSavedKit.id) ? nextSavedKit : kit
+        ));
+        const nextFormData = {
+          ...formData,
+          saved_kits: nextSavedKits
+        };
+
+        setFormData(nextFormData);
+        setSelectedSavedKitId(String(nextSavedKit.id));
+        setKitPresetName(nextSavedKit.name || normalizedName);
+
+        const persisted = await handleSubmit(undefined, {
+          closeAfterSave: false,
+          formDataOverride: nextFormData,
+          successDescription: 'Imagem do kit atualizada com sucesso!'
+        });
+
+        if (!persisted) {
+          toast({
+            title: "Imagem carregada no rascunho",
+            description: 'A imagem foi escolhida, mas a gravação automática não concluiu. Clique em "Salvar pelo nome".',
+            variant: "destructive"
+          });
+        }
+      }
+    } catch (error) {
+      toast({ title: "Erro ao enviar imagem do kit", variant: "destructive" });
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
   const addVideo = () => {
     setFormData({ ...formData, videos: [...normalizeProductVideos(formData.videos), { id: createProductVideoId(), videoUrl: '', floatingPreviewEnabled: false, previewDurationSeconds: 5 }] });
     setExpandedVideoIndex(formData.videos.length);
@@ -3399,14 +4378,34 @@ const colorWithAlpha = (hexColor, alpha) => {
   };
 
   const updateVideo = (index, updates) => {
-    const newVideos = normalizeProductVideos(formData.videos).map((video, currentIndex) => {
+    const normalizedVideos = normalizeProductVideos(formData.videos);
+    const previousVideo = normalizedVideos[index];
+    const newVideos = normalizedVideos.map((video, currentIndex) => {
       if (currentIndex !== index) return video;
       return {
         ...video,
         ...(typeof updates === 'function' ? updates(video) : updates)
       };
     });
-    setFormData({ ...formData, videos: newVideos });
+    const nextVideo = newVideos[index];
+    const previousVideoUrl = String(previousVideo?.videoUrl || previousVideo?.video_url || '').trim();
+    const nextVideoUrl = String(nextVideo?.videoUrl || nextVideo?.video_url || '').trim();
+
+    const nextColors = previousVideoUrl && previousVideoUrl !== nextVideoUrl
+      ? (formData.colors || []).map((color) => {
+          const nextMediaVideoUrls = normalizeStringArray(color.mediaVideoUrls || color.media_video_urls).map((videoUrl) => (
+            videoUrl === previousVideoUrl ? nextVideoUrl : videoUrl
+          )).filter(Boolean);
+
+          return {
+            ...color,
+            mediaVideoUrls: nextMediaVideoUrls,
+            media_video_urls: nextMediaVideoUrls
+          };
+        })
+      : formData.colors;
+
+    setFormData({ ...formData, videos: newVideos, colors: nextColors });
   };
 
   const updateVideoUrl = (index, value) => {
@@ -3427,8 +4426,19 @@ const colorWithAlpha = (hexColor, alpha) => {
   };
 
   const removeVideo = (index) => {
-    const newVideos = normalizeProductVideos(formData.videos).filter((_, i) => i !== index);
-    setFormData({ ...formData, videos: newVideos });
+    const normalizedVideos = normalizeProductVideos(formData.videos);
+    const removedVideoUrl = String(normalizedVideos[index]?.videoUrl || normalizedVideos[index]?.video_url || '').trim();
+    const newVideos = normalizedVideos.filter((_, i) => i !== index);
+    const newColors = (formData.colors || []).map((color) => {
+      const nextMediaVideoUrls = normalizeStringArray(color.mediaVideoUrls || color.media_video_urls)
+        .filter((videoUrl) => videoUrl !== removedVideoUrl);
+      return {
+        ...color,
+        mediaVideoUrls: nextMediaVideoUrls,
+        media_video_urls: nextMediaVideoUrls
+      };
+    });
+    setFormData({ ...formData, videos: newVideos, colors: newColors });
     setConfirmDeleteVideoIndex(null);
     if (expandedVideoIndex === index) {
       setExpandedVideoIndex(null);
@@ -3624,24 +4634,148 @@ const colorWithAlpha = (hexColor, alpha) => {
     );
   };
 
-  const renderColorsSectionForImage = (image, imageIndex) => {
-    const linkedColors = getColorsForImage(image);
+  const getImageReferencePath = (image) => String(image?.url || image?.image_path || image?.thumb || image?.thumb_path || '').trim();
+  const getVideoReferencePath = (video) => String(video?.videoUrl || video?.video_url || video?.url || '').trim();
+  const getColorMediaImagePaths = (color) => normalizeStringArray(color?.mediaImagePaths || color?.media_image_paths || (color?.linkedImagePath ? [color.linkedImagePath] : []));
+  const getColorMediaVideoUrls = (color) => normalizeStringArray(color?.mediaVideoUrls || color?.media_video_urls);
+  const getVariationMediaItems = () => ([
+    ...(formData.images || [])
+      .map((img, idx) => ({
+        type: 'image',
+        key: `image-${img.editorId || idx}`,
+        refPath: getImageReferencePath(img),
+        previewPath: img.thumb || img.url || '',
+        title: `Imagem ${idx + 1}${idx === 0 ? ' (Principal)' : ''}`,
+        subtitle: img.alt || img.url || 'Sem descrição definida'
+      }))
+      .filter((item) => item.refPath),
+    ...normalizeProductVideos(formData.videos)
+      .map((video, idx) => ({
+        type: 'video',
+        key: `video-${video.id || idx}`,
+        refPath: getVideoReferencePath(video),
+        previewPath: '',
+        title: `Vídeo ${idx + 1}`,
+        subtitle: video.videoUrl || 'Sem URL definida',
+        floatingPreviewEnabled: !!video.floatingPreviewEnabled
+      }))
+      .filter((item) => item.refPath)
+  ]);
+  const toggleColorMediaSelection = (index, mediaItem) => {
+    setFormData((prev) => {
+      const nextColors = [...prev.colors];
+      const currentColor = nextColors[index] || {};
+      const currentImagePaths = getColorMediaImagePaths(currentColor);
+      const currentVideoUrls = getColorMediaVideoUrls(currentColor);
+
+      if (mediaItem.type === 'image') {
+        const nextImagePaths = currentImagePaths.includes(mediaItem.refPath)
+          ? currentImagePaths.filter((pathValue) => pathValue !== mediaItem.refPath)
+          : [...currentImagePaths, mediaItem.refPath];
+        const primaryImagePath = nextImagePaths[0] || '';
+        const linkedImage = (prev.images || []).find((image) => [image?.url, image?.thumb].filter(Boolean).includes(primaryImagePath));
+
+        nextColors[index] = {
+          ...currentColor,
+          mediaImagePaths: nextImagePaths,
+          media_image_paths: nextImagePaths,
+          linkedImagePath: primaryImagePath,
+          linkedImageEditorId: linkedImage?.editorId || null
+        };
+      } else {
+        const nextVideoUrls = currentVideoUrls.includes(mediaItem.refPath)
+          ? currentVideoUrls.filter((pathValue) => pathValue !== mediaItem.refPath)
+          : [...currentVideoUrls, mediaItem.refPath];
+
+        nextColors[index] = {
+          ...currentColor,
+          mediaVideoUrls: nextVideoUrls,
+          media_video_urls: nextVideoUrls
+        };
+      }
+
+      return { ...prev, colors: nextColors };
+    });
+  };
+
+  const toggleAllColorMediaSelection = (index, isAllSelected) => {
+    setFormData((prev) => {
+      const nextColors = [...prev.colors];
+      const currentColor = nextColors[index] || {};
+      const variationMediaItems = [
+        ...(prev.images || [])
+          .map((img) => ({
+            type: 'image',
+            refPath: String(img?.url || img?.image_path || img?.thumb || img?.thumb_path || '').trim(),
+            editorId: img?.editorId || null
+          }))
+          .filter((item) => item.refPath),
+        ...(prev.videos || [])
+          .map((video) => ({
+            type: 'video',
+            refPath: String(video?.videoUrl || video?.video_url || video?.url || '').trim()
+          }))
+          .filter((item) => item.refPath)
+      ];
+
+      if (isAllSelected) {
+        nextColors[index] = {
+          ...currentColor,
+          mediaImagePaths: [],
+          media_image_paths: [],
+          mediaVideoUrls: [],
+          media_video_urls: [],
+          linkedImagePath: '',
+          linkedImageEditorId: null
+        };
+      } else {
+        const allImagePaths = variationMediaItems.filter(item => item.type === 'image').map(item => item.refPath);
+        const allVideoUrls = variationMediaItems.filter(item => item.type === 'video').map(item => item.refPath);
+        const primaryImagePath = allImagePaths[0] || '';
+        const linkedImage = variationMediaItems.find(item => item.type === 'image' && item.refPath === primaryImagePath);
+
+        nextColors[index] = {
+          ...currentColor,
+          mediaImagePaths: allImagePaths,
+          media_image_paths: allImagePaths,
+          mediaVideoUrls: allVideoUrls,
+          media_video_urls: allVideoUrls,
+          linkedImagePath: primaryImagePath,
+          linkedImageEditorId: linkedImage?.editorId || null
+        };
+      }
+
+      return { ...prev, colors: nextColors };
+    });
+  };
+
+  const renderColorsSectionForImage = (image, imageIndex, options = {}) => {
+    const linkedColors = options.linkedColors ?? getColorsForImage(image);
+    const variationMediaItems = getVariationMediaItems();
+    const sectionTitle = options.title || 'Cores e Variações';
+    const sectionSubtitle = options.subtitle ?? `Imagem ${imageIndex + 1}`;
+    const showCardSizeSettings = options.showCardSizeSettings ?? imageIndex === 0;
+    const handleAddColor = options.onAddColor || (() => addColor());
 
     return (
       <div className="bg-gray-50 p-6 rounded-xl border border-gray-100 dark:bg-gray-950 dark:border-gray-800">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 mb-6">
           <div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Cores e Variações</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Adicione as opções de cores vinculadas a esta imagem</p>
+            <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">{sectionTitle}</h3>
+            {sectionSubtitle ? (
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {sectionSubtitle}
+              </p>
+            ) : null}
           </div>
           <div className="flex gap-4 items-center">
-            <Button type="button" onClick={() => addColor(imageIndex)} className="btn-primary">
-              <Plus className="w-4 h-4 mr-2" /> Adicionar Cor
+            <Button type="button" onClick={handleAddColor} className="btn-primary">
+              <Plus className="w-4 h-4 mr-2" /> Adicionar Variação
             </Button>
           </div>
         </div>
 
-        {imageIndex === 0 ? (
+        {showCardSizeSettings ? (
           <div className="mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
             <label className="text-sm font-semibold text-gray-700 dark:text-gray-300 sm:w-72">Tamanho das cores no card (px)</label>
             <div className="w-full sm:w-72 flex items-center gap-2">
@@ -3695,7 +4829,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                       [sectionKey]: !(prev[sectionKey] ?? false)
                     }))
                   }
-                  className="w-full grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition"
+                  className="w-full grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-3 px-4 py-3 text-left rounded-lg border transition"
                   style={selectionAccentStyles.selectedSurfaceStrong}
                 >
                   <span className="min-w-0 flex items-center gap-3">
@@ -3719,6 +4853,14 @@ const colorWithAlpha = (hexColor, alpha) => {
                   </span>
                   <span className="flex min-w-[72px] flex-col items-center justify-center px-2 text-center">
                     <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                      Mídias
+                    </span>
+                    <span className="text-2xl font-extrabold leading-none" style={selectionAccentStyles.accentText}>
+                      {getColorMediaImagePaths(color).length + getColorMediaVideoUrls(color).length}
+                    </span>
+                  </span>
+                  <span className="flex min-w-[72px] flex-col items-center justify-center px-2 text-center border-l border-gray-200/50 dark:border-gray-800/50">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                       Estoque
                     </span>
                     <span className="text-2xl font-extrabold leading-none" style={selectionAccentStyles.accentText}>
@@ -3735,16 +4877,25 @@ const colorWithAlpha = (hexColor, alpha) => {
                           <label className="text-xs font-bold text-gray-500 uppercase">Descrição da opção</label>
                           <input
                             type="text"
-                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            className="w-full border-2 border-gray-200 dark:border-gray-700 rounded-xl p-3 text-base font-bold text-gray-900 focus:border-theme-primary focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:text-gray-100 transition-all"
                             placeholder="Ex: Vermelho Intenso"
                             value={color.name}
                             onChange={(e) => updateColorField(index, 'name', e.target.value)}
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs font-bold text-gray-500 uppercase">Preço (Opcional)</label>
+                          <label className="text-xs font-bold text-gray-500 uppercase">Valor Unitário</label>
                           <MoneyInput
-                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                            className="w-full border-2 border-green-200 bg-green-50/60 rounded-lg p-2.5 text-2xl font-black text-green-700 text-center focus:ring-2 focus:ring-theme-primary outline-none dark:bg-green-950/20 dark:border-green-800 dark:text-green-300"
+                            value={color.supplierPrice || color.supplier_price || ''}
+                            onChange={(val) => updateColorField(index, 'supplierPrice', val)}
+                            placeholder="R$ 0,00"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-bold text-gray-500 uppercase">Preço de Venda</label>
+                          <MoneyInput
+                            className="w-full border-2 border-indigo-200 bg-indigo-50/60 rounded-lg p-2.5 text-2xl font-black text-indigo-700 text-center focus:ring-2 focus:ring-theme-primary outline-none dark:bg-indigo-950/20 dark:border-indigo-800 dark:text-indigo-300"
                             value={color.price || ''}
                             onChange={(val) => updateColorField(index, 'price', val)}
                             placeholder="R$ 0,00"
@@ -3873,9 +5024,102 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </div>
                       </div>
                     </div>
+                    <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
+                      <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <label className="block text-sm font-bold text-gray-900 dark:text-gray-100 uppercase">Mídias exibidas no site para esta variação</label>
+                          <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                            Selecione quais fotos e vídeos da aba Mídia serão carregados na galeria quando esta variação for clicada.
+                          </p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="text-[11px] font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
+                            {getColorMediaImagePaths(color).length + getColorMediaVideoUrls(color).length} selecionados
+                          </span>
+                          {variationMediaItems.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const selectedMediaCount = getColorMediaImagePaths(color).length + getColorMediaVideoUrls(color).length;
+                                const isAllSelected = selectedMediaCount === variationMediaItems.length && variationMediaItems.length > 0;
+                                toggleAllColorMediaSelection(index, isAllSelected);
+                              }}
+                              className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-3 py-1 text-sm font-black uppercase tracking-wide text-green-700 shadow-sm dark:border-green-500/30 dark:bg-green-900/20 dark:text-green-300 transition-all hover:bg-green-100 dark:hover:bg-green-900/40"
+                            >
+                              {(getColorMediaImagePaths(color).length + getColorMediaVideoUrls(color).length) === variationMediaItems.length && variationMediaItems.length > 0
+                                ? 'Desmarcar Todas'
+                                : 'Selecionar Todas'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {variationMediaItems.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                          {variationMediaItems.map((mediaItem) => {
+                            const isSelected = mediaItem.type === 'image'
+                              ? getColorMediaImagePaths(color).includes(mediaItem.refPath)
+                              : getColorMediaVideoUrls(color).includes(mediaItem.refPath);
+
+                            return (
+                              <button
+                                key={`${sectionKey}-${mediaItem.key}`}
+                                type="button"
+                                onClick={() => toggleColorMediaSelection(index, mediaItem)}
+                                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-all ${
+                                  isSelected
+                                    ? 'border-theme-primary bg-theme-primary/5 shadow-sm'
+                                    : 'border-gray-200 bg-gray-50 hover:border-theme-primary/40 hover:bg-theme-primary/5 dark:border-gray-800 dark:bg-gray-900/60'
+                                }`}
+                              >
+                                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
+                                  {mediaItem.type === 'image' && mediaItem.previewPath ? (
+                                    <img
+                                      src={resolveImageUrl(mediaItem.previewPath)}
+                                      alt={mediaItem.title}
+                                      className="h-full w-full object-cover"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-gray-400 dark:text-gray-500">
+                                      <Video className="h-5 w-5" />
+                                      <span className="text-[10px] font-bold uppercase">Vídeo</span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-bold text-gray-800 dark:text-gray-100">{mediaItem.title}</span>
+                                    {mediaItem.type === 'video' && mediaItem.floatingPreviewEnabled ? (
+                                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+                                        Preview flutuante
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">{mediaItem.subtitle}</p>
+                                </div>
+                                <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                                  isSelected
+                                    ? 'border-theme-primary bg-theme-primary text-white'
+                                    : 'border-gray-300 text-transparent dark:border-gray-700'
+                                }`}>
+                                  <Check className="h-3.5 w-3.5" />
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center dark:border-gray-800 dark:bg-gray-900/40">
+                          <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                            Adicione imagens ou vídeos na aba Mídia para poder vinculá-los a esta variação.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-stretch">
                       <div className="flex h-full flex-col space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-                        <label className="text-xs font-bold text-gray-500 uppercase">Estoque da cor</label>
+                        <label className="text-xs font-bold text-gray-500 uppercase">Estoque da variação</label>
                         <input
                           type="number"
                           min="0"
@@ -3920,7 +5164,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </div>
                       </div>
                       <div className="flex h-full flex-col space-y-2 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950">
-                        <label className="text-xs font-bold text-gray-500 uppercase">SKU da cor</label>
+                        <label className="text-xs font-bold text-gray-500 uppercase">SKU da variação</label>
                         <input
                           type="text"
                           readOnly={!skuEditable}
@@ -3945,7 +5189,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-500 uppercase">Bling ID da cor</label>
+                            <label className="text-xs font-bold text-gray-500 uppercase">Bling ID da variação</label>
                             <input
                               type="number"
                               min="1"
@@ -3960,7 +5204,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                             />
                           </div>
                           <div className="space-y-2">
-                            <label className="text-xs font-bold text-gray-500 uppercase">Olist ID da cor</label>
+                            <label className="text-xs font-bold text-gray-500 uppercase">Olist ID da variação</label>
                             <input
                               type="number"
                               min="1"
@@ -3979,7 +5223,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                     </div>
                     <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-4">
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da cor</label>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da variação</label>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -4018,7 +5262,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                       </div>
 
                       <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da cor</label>
+                        <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da variação</label>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
@@ -4871,10 +6115,21 @@ const colorWithAlpha = (hexColor, alpha) => {
           <input
             type="text"
             placeholder="Buscar por nome ou SKU..."
-            className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+            className="w-full pl-10 pr-10 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800/70 dark:hover:text-gray-200"
+              aria-label="Limpar busca"
+              title="Limpar"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
         <div className="w-full sm:w-64">
           <select
@@ -5262,9 +6517,23 @@ const colorWithAlpha = (hexColor, alpha) => {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
           <div className="bg-white dark:bg-gray-900 w-full h-full flex flex-col shadow-2xl">
             {/* Header */}
-            <div className="p-6 border-b flex justify-between items-center shrink-0 bg-white dark:bg-gray-900 z-10 dark:border-gray-800">
-              <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100">{editingProduct ? 'Editar Produto' : 'Novo Produto'}</h2>
-              <button onClick={() => { handleCloseModal(); }}><X className="w-6 h-6 text-gray-500 dark:text-gray-400" /></button>
+            <div className="sticky top-0 z-20 shrink-0 border-b bg-white px-6 py-4 dark:border-gray-800 dark:bg-gray-900 min-h-[7.5rem] flex flex-col justify-center">
+              <div className="relative flex items-center justify-between gap-4">
+                <h2 className="relative z-10 text-2xl md:text-3xl font-bold text-gray-800 dark:text-gray-100">{editingProduct ? 'Editar Produto' : 'Novo Produto'}</h2>
+                <div className="pointer-events-none absolute left-1/2 top-1/2 w-full max-w-[min(62vw,720px)] -translate-x-1/2 -translate-y-1/2 px-16 flex items-center justify-center gap-4">
+                  {formData.images?.[0]?.url && (
+                    <img 
+                      src={resolveImageUrl(formData.images[0].url)} 
+                      alt="Principal" 
+                      className="h-28 w-28 object-contain shrink-0 shadow-sm border border-gray-100 dark:border-gray-800 bg-white"
+                    />
+                  )}
+                  <div className="truncate rounded-full bg-green-50 px-5 py-2 text-center text-lg font-extrabold tracking-wide text-green-800 shadow-sm shadow-green-100 dark:bg-green-900/30 dark:text-green-100 dark:shadow-none md:text-3xl">
+                    {formData.name?.trim() || 'Novo produto sem nome'}
+                  </div>
+                </div>
+                <button className="relative z-10" onClick={() => { handleCloseModal(); }}><X className="w-6 h-6 text-gray-500 dark:text-gray-400" /></button>
+              </div>
             </div>
             
             <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
@@ -5300,12 +6569,38 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </button>
                         <button 
                             type="button"
+                            onClick={() => setActiveTab('observations')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'observations' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`w-5 h-5 shrink-0 ${activeTab === 'observations' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`}>
+                                <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10" />
+                                <path d="M17 3h4v4" />
+                                <path d="M21 3 12 12" />
+                                <path d="M7 14h4" />
+                                <path d="M7 18h8" />
+                            </svg>
+                            <span className={`${activeTab === 'observations' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Observações
+                            </span>
+                        </button>
+                        <button
+                            type="button"
                             onClick={() => setActiveTab('media')}
                             className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'media' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
                         >
                             <Image className={`w-5 h-5 shrink-0 ${activeTab === 'media' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
                             <span className={`${activeTab === 'media' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
                               Mídia (Fotos/Vídeos)
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('variations')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'variations' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
+                        >
+                            <Layers className={`w-5 h-5 shrink-0 ${activeTab === 'variations' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
+                            <span className={`${activeTab === 'variations' ? 'text-theme-primary-foreground' : 'group-hover:text-theme-primary-foreground dark:group-hover:text-theme-primary-foreground/80'} transition-colors`}>
+                              Variações
                             </span>
                         </button>
                         <button 
@@ -5320,7 +6615,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </button>
                         <button 
                             type="button"
-                            onClick={() => setActiveTab('shipping')}
+                            onClick={() => { setActiveTab('shipping'); setSelectedShippingVariationId('default'); }}
                             className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'shipping' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
                         >
                             <Truck className={`w-5 h-5 shrink-0 ${activeTab === 'shipping' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
@@ -5330,7 +6625,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('product_dimensions')}
+                            onClick={() => { setActiveTab('product_dimensions'); setSelectedShippingVariationId('default'); }}
                             className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl transition-all duration-300 group text-sm font-bold text-left ${activeTab === 'product_dimensions' ? 'bg-theme-primary text-theme-primary-foreground shadow-lg shadow-theme-primary/20 md:translate-x-2' : 'text-gray-600 hover:bg-theme-primary/10 dark:text-gray-300 dark:hover:bg-theme-primary/20'}`}
                         >
                             <Package className={`w-5 h-5 shrink-0 ${activeTab === 'product_dimensions' ? 'text-theme-primary-foreground' : 'text-gray-400 group-hover:text-theme-primary-foreground dark:text-gray-500 dark:group-hover:text-theme-primary-foreground/80'}`} />
@@ -5466,9 +6761,9 @@ const colorWithAlpha = (hexColor, alpha) => {
                                             value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Ex: Boneca de Pano" />
                                     </div>
                                     <div className="space-y-2">
-                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">SKU (Código)</label>
+                                        <label className="block text-center text-sm font-bold text-gray-700 dark:text-gray-300">SKU (Código)</label>
                                     <div className="flex gap-2">
-                                        <input type="text" className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none placeholder:text-gray-400 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500" 
+                                        <input type="text" className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none placeholder:text-gray-400 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
                                             value={formData.sku} onChange={e => updateProductSku(e.target.value)} placeholder="Deixe vazio para gerar automaticamente" />
                                         
                                         {confirmSkuGen ? (
@@ -5542,14 +6837,12 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 title="Gerar SKU aleatório"
                                                 className="px-3"
                                             >
-                                                <RefreshCw className="w-4 h-4 text-theme-primary" />
+                                                <RefreshCw className="w-4 h-4" style={{ color: selectionAccentColor }} />
                                             </Button>
                                         )}
                                     </div>
                                 </div>
                             </div>
-
-
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="space-y-2">
@@ -5562,9 +6855,9 @@ const colorWithAlpha = (hexColor, alpha) => {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Preço Promocional</label>
+                                      <label className="block text-center text-sm font-bold text-gray-700 dark:text-gray-300">Preço Promocional</label>
                                       <MoneyInput
-                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                                           value={formData.promotional_price}
                                           onChange={val => setFormData({...formData, promotional_price: val})}
                                           placeholder="R$ 0,00"
@@ -5573,14 +6866,14 @@ const colorWithAlpha = (hexColor, alpha) => {
                                   <div className="space-y-2">
                                       <div className="grid grid-cols-2 items-end gap-3">
                                         <div className="space-y-2">
-                                          <label className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                          <label className="block text-center text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                                             Estoque
                                           </label>
                                           <input 
                                             type="number"
                                             readOnly={!editableProductFields.stock || usesColorInventory}
                                             title={getProductFieldEditTitle(Boolean(editableProductFields.stock), usesColorInventory)}
-                                            className={getProtectedProductInputClassName(Boolean(editableProductFields.stock), usesColorInventory)}
+                                            className={`${getProtectedProductInputClassName(Boolean(editableProductFields.stock), usesColorInventory)} text-center`}
                                             value={formData.stock}
                                             onChange={e => setFormData({...formData, stock: sanitizeStockInput(e.target.value)})}
                                             onDoubleClick={(event) => unlockProductField(event, 'stock', usesColorInventory)}
@@ -5595,14 +6888,14 @@ const colorWithAlpha = (hexColor, alpha) => {
                                           />
                                         </div>
                                         <div className="space-y-2">
-                                          <label className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                          <label className="block text-center text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                                             Estoque baixo
                                           </label>
                                           <input
                                             type="number"
                                             readOnly={!editableProductFields.low_stock_alert_threshold || usesColorInventory}
                                             title={getProductFieldEditTitle(Boolean(editableProductFields.low_stock_alert_threshold), usesColorInventory)}
-                                            className={getProtectedProductInputClassName(Boolean(editableProductFields.low_stock_alert_threshold), usesColorInventory)}
+                                            className={`${getProtectedProductInputClassName(Boolean(editableProductFields.low_stock_alert_threshold), usesColorInventory)} text-center`}
                                             value={formData.low_stock_alert_threshold}
                                             onChange={e => setFormData({...formData, low_stock_alert_threshold: sanitizeStockInput(e.target.value)})}
                                             onDoubleClick={(event) => unlockProductField(event, 'low_stock_alert_threshold', usesColorInventory)}
@@ -5640,10 +6933,10 @@ const colorWithAlpha = (hexColor, alpha) => {
                                       />
                                   </div>
                                   <div className="space-y-2">
-                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Quantidade do Box</label>
+                                      <label className="block text-center text-sm font-bold text-gray-700 dark:text-gray-300">Quantidade do Box</label>
                                       <input
                                           type="number"
-                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                                           value={formData.box_quantity}
                                           onChange={e => {
                                               const qty = parseFloat(e.target.value);
@@ -5660,12 +6953,12 @@ const colorWithAlpha = (hexColor, alpha) => {
                                       />
                                   </div>
                                   <div className="space-y-2">
-                                      <label className="text-sm font-bold text-gray-700 dark:text-gray-300 flex items-center gap-2">
+                                      <label className="flex items-center justify-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-300">
                                         Valor Unitário
                                         <span className="text-[10px] bg-yellow-200 text-yellow-800 px-1.5 py-0.5 rounded border border-yellow-300 dark:bg-yellow-800 dark:text-yellow-200 dark:border-yellow-700">Admin</span>
                                       </label>
                                       <MoneyInput
-                                          className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                          className="w-full border rounded-lg p-2.5 text-center focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
                                           value={formData.supplier_price}
                                           onChange={val => setFormData({...formData, supplier_price: val})}
                                           placeholder="R$ 0,00"
@@ -6534,6 +7827,22 @@ const colorWithAlpha = (hexColor, alpha) => {
                             </div>
                         </div>
 
+                        <div className={activeTab === 'observations' ? 'block space-y-8' : 'hidden'}>
+                            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-950">
+                                <div className="space-y-2">
+                                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Observações</h3>
+                                </div>
+                                <div className="mt-6 space-y-2">
+                                    <textarea
+                                        className="min-h-[220px] w-full resize-y border rounded-lg p-3 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                                        value={formData.observations || ''}
+                                        onChange={(e) => setFormData({ ...formData, observations: e.target.value })}
+                                        placeholder="Digite observações internas sobre o produto..."
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
                         {/* Tab: Media */}
                         <div className={activeTab === 'media' ? 'block space-y-8' : 'hidden'}>
                             {/* Images Section */}
@@ -6735,7 +8044,6 @@ const colorWithAlpha = (hexColor, alpha) => {
                                           </div>
                                         </div>
                                       </details>
-                                      {renderColorsSectionForImage(img, index)}
                                     </div>
                                     </div>
                                   </div>
@@ -6893,315 +8201,86 @@ const colorWithAlpha = (hexColor, alpha) => {
                             </div>
                         </div>
 
-                        {/* Tab: Shipping */}
-                        <div className={activeTab === 'shipping' ? 'block space-y-8' : 'hidden'}>
-                            <div className="grid grid-cols-2 gap-6">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso do pacote (kg)</label>
-                                    <div className="relative">
-                                        <WeightInput 
-                                            className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                            value={formData.weight} 
-                                            onChange={val => setFormData({...formData, weight: val})} 
-                                            placeholder="0,000" 
-                                        />
-                                        <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
-                                    </div>
-                                </div>
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center">
-                                         <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Tipo de Produto</label>
-                                         {!isAddingProductType ? (
-                                             <div className="flex gap-2">
-                                            <Button 
-                                                type="button" 
-                                                size="sm" 
-                                                variant="ghost" 
-                                                onClick={handleDeleteProductType} 
-                                                className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                                title="Excluir selecionado"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingProductType(true)} className="h-7 text-xs">
-                                                <Plus className="w-3 h-3 mr-1" /> Novo
-                                            </Button>
-                                             </div>
-                                         ) : (
-                                            <div className="flex gap-2">
-                                                <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingProductType(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
-                                                    Cancelar
-                                                </Button>
-                                                <Button type="button" size="sm" onClick={confirmAddProductType} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
-                                                    Salvar
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {isAddingProductType ? (
-                                        <input 
-                                            type="text" 
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                            placeholder="Nome do novo tipo..."
-                                            value={newProductTypeName}
-                                            onChange={(e) => setNewProductTypeName(e.target.value)}
-                                            autoFocus
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    confirmAddProductType();
-                                                }
-                                            }}
-                                        />
-                                    ) : (
-                                        <select 
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                            value={formData.product_type} 
-                                            onChange={e => setFormData({...formData, product_type: e.target.value})}
-                                        >
-                                            {productTypes.map(type => (
-                                                <option key={type.id} value={type.id}>{type.label}</option>
-                                            ))}
-                                        </select>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do pacote para frete (cm)</label>
-                                <div className="grid grid-cols-3 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
-                                        <div className="relative">
-                                            <DimensionInput 
-                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                                value={formData.height} 
-                                                onChange={val => setFormData({...formData, height: val})} 
-                                                placeholder="0,0" 
-                                            />
-                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
-                                        <div className="relative">
-                                            <DimensionInput 
-                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                                value={formData.width} 
-                                                onChange={val => setFormData({...formData, width: val})} 
-                                                placeholder="0,0" 
-                                            />
-                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
-                                        <div className="relative">
-                                            <DimensionInput 
-                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100" 
-                                                value={formData.depth} 
-                                                onChange={val => setFormData({...formData, depth: val})} 
-                                                placeholder="0,0" 
-                                            />
-                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Origem</label>
-                                    {!isAddingOrigin ? (
-                                        <div className="flex gap-2">
-                                            <Button 
-                                                type="button" 
-                                                size="sm" 
-                                                variant="ghost" 
-                                                onClick={handleDeleteOrigin} 
-                                                className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                                title="Excluir selecionado"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingOrigin(true)} className="h-7 text-xs">
-                                                <Plus className="w-3 h-3 mr-1" /> Nova
-                                            </Button>
-                                        </div>
-                                    ) : (
-                                        <div className="flex gap-2">
-                                            <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingOrigin(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
-                                                Cancelar
-                                            </Button>
-                                            <Button type="button" size="sm" onClick={confirmAddOrigin} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
-                                                Salvar
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                    {isAddingOrigin ? (
-                                    <input 
-                                        type="text" 
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        placeholder="Nome da nova origem..."
-                                        value={newOriginName}
-                                        onChange={(e) => setNewOriginName(e.target.value)}
-                                        autoFocus
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                confirmAddOrigin();
-                                            }
-                                        }}
-                                    />
-                                ) : (
-                                    <select 
-                                            className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        value={formData.origin} 
-                                        onChange={e => setFormData({...formData, origin: e.target.value})}
-                                    >
-                                        <option value="">Selecione...</option>
-                                        {origins.map(origin => (
-                                            <option key={origin.id} value={origin.id}>{origin.label}</option>
-                                        ))}
-                                    </select>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Tipo de Embalagem (Frete)</label>
-                                <select 
-                                    className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                    value={formData.packaging_type} 
-                                    onChange={e => setFormData({...formData, packaging_type: e.target.value})}
-                                >
-                                    <option value="envelope">Envelope</option>
-                                    <option value="caixa">Caixa</option>
-                                </select>
-                            </div>
-
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Categoria de Frete</label>
-                                    {!isAddingCategory ? (
-                                        <div className="flex gap-2">
-                                            <Button 
-                                                type="button" 
-                                                size="sm" 
-                                                variant="ghost" 
-                                                onClick={handleDeleteShippingCategory} 
-                                                className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                                title="Excluir selecionado"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingCategory(true)} className="h-7 text-xs">
-                                                <Plus className="w-3 h-3 mr-1" /> Nova
-                                            </Button>
-                                        </div>
-                                    ) : (
-                                        <div className="flex gap-2">
-                                            <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingCategory(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
-                                                Cancelar
-                                            </Button>
-                                            <Button type="button" size="sm" onClick={confirmAddCategory} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
-                                                Salvar
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                                
-                                {isAddingCategory ? (
-                                    <input 
-                                        type="text" 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        placeholder="Nome da nova categoria..."
-                                        value={newCategoryName}
-                                        onChange={(e) => setNewCategoryName(e.target.value)}
-                                        autoFocus
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                confirmAddCategory();
-                                            }
-                                        }}
-                                    />
-                                ) : (
-                                    <select 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        value={formData.shipping_category} 
-                                        onChange={e => setFormData({...formData, shipping_category: e.target.value})}
-                                    >
-                                        {shippingCategories.map(cat => (
-                                            <option key={cat.id} value={cat.id}>{cat.label}</option>
-                                        ))}
-                                    </select>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Classe Fiscal</label>
-                                    {!isAddingFiscalClass ? (
-                                        <div className="flex gap-2">
-                                            <Button 
-                                                type="button" 
-                                                size="sm" 
-                                                variant="ghost" 
-                                                onClick={handleDeleteFiscalClass} 
-                                                className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                                title="Excluir selecionado"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </Button>
-                                            <Button type="button" size="sm" variant="outline" onClick={() => setIsAddingFiscalClass(true)} className="h-7 text-xs">
-                                                <Plus className="w-3 h-3 mr-1" /> Nova
-                                            </Button>
-                                        </div>
-                                    ) : (
-                                        <div className="flex gap-2">
-                                            <Button type="button" size="sm" variant="ghost" onClick={() => setIsAddingFiscalClass(false)} className="h-7 text-xs text-red-500 hover:text-red-700 hover:bg-red-50">
-                                                Cancelar
-                                            </Button>
-                                            <Button type="button" size="sm" onClick={confirmAddFiscalClass} className="h-7 text-xs bg-theme-primary hover:bg-theme-primary/90 text-white">
-                                                Salvar
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                                
-                                {isAddingFiscalClass ? (
-                                    <input 
-                                        type="text" 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none animate-in fade-in zoom-in-95 duration-200 dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        placeholder="Nome da nova classe fiscal..."
-                                        value={newFiscalClassName}
-                                        onChange={(e) => setNewFiscalClassName(e.target.value)}
-                                        autoFocus
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                confirmAddFiscalClass();
-                                            }
-                                        }}
-                                    />
-                                ) : (
-                                    <select 
-                                        className="w-full border rounded-lg p-2.5 focus:ring-2 focus:ring-theme-primary outline-none bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                        value={formData.fiscal_class} 
-                                        onChange={e => setFormData({...formData, fiscal_class: e.target.value})}
-                                    >
-                                        {fiscalClasses.map(fc => (
-                                            <option key={fc.id} value={fc.id}>{fc.label}</option>
-                                        ))}
-                                    </select>
-                                )}
-                            </div>
+                        <div className={activeTab === 'variations' ? 'block space-y-8' : 'hidden'}>
+                            {renderColorsSectionForImage(
+                                { editorId: 'variations-root', url: '', thumb: '' },
+                                0,
+                                {
+                                    linkedColors: (formData.colors || []).map((color, index) => ({ color, index })),
+                                    title: 'Variações do Produto',
+                                    onAddColor: () => addColor(),
+                                    showCardSizeSettings: true
+                                }
+                            )}
                         </div>
 
-                            {/* Tab: Details */}
+                        {/* Tab: Shipping */}
+                        
+                        <div className={activeTab === 'shipping' ? 'block' : 'hidden'}>
+                            {hasVariations ? (
+                                <div className="flex flex-col xl:flex-row gap-6 items-stretch">
+                                    <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col xl:w-72 shrink-0">
+                                        <label className="text-sm font-bold mb-4">Variações</label>
+                                        <div className="space-y-2 overflow-y-auto max-h-[calc(100vh-300px)] custom-scrollbar pr-2">
+                                            <div 
+                                                onClick={() => setSelectedShippingVariationId('default')}
+                                                className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${selectedShippingVariationId === 'default' ? 'shadow-sm' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                style={selectedShippingVariationId === 'default' ? { borderColor: 'rgba(104, 193, 31, 0.52)', backgroundColor: 'rgba(104, 193, 31, 0.14)' } : {}}
+                                            >
+                                                <span className={`text-sm font-medium ${selectedShippingVariationId === 'default' ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>Padrão do Produto</span>
+                                                {selectedShippingVariationId === 'default' && <Check className="w-4 h-4" style={{ color: 'rgb(104, 193, 31)' }} />}
+                                            </div>
+                                            {formData.colors.map(color => {
+                                                const vId = color.editorId || color.id || color.name;
+                                                const isSelected = selectedShippingVariationId === vId;
+                                                const rawOptionImagePath = color.imagePath || color.image_path || '';
+                                                const linkedGalleryPaths = [
+                                                    color.linkedImagePath,
+                                                    color.linked_image_path,
+                                                    color.thumbPath,
+                                                    color.thumb_path
+                                                ].filter(Boolean);
+                                                const directOptionImagePath = linkedGalleryPaths.includes(rawOptionImagePath)
+                                                    ? ''
+                                                    : rawOptionImagePath;
+                                                const shippingVariationPreview = {
+                                                    ...color,
+                                                    imagePath: directOptionImagePath,
+                                                    colorHex: color.colorHex || color.color_hex || ''
+                                                };
+
+                                                return (
+                                                    <div
+                                                        key={vId}
+                                                        onClick={() => setSelectedShippingVariationId(vId)}
+                                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${isSelected ? 'shadow-sm' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                        style={isSelected ? { borderColor: 'rgba(104, 193, 31, 0.52)', backgroundColor: 'rgba(104, 193, 31, 0.14)' } : {}}
+                                                    >
+                                                        <div className="flex items-center gap-3">
+                                                            {renderColorSwatch(shippingVariationPreview, { sizeClass: 'w-20 h-20', textClass: 'text-[9px]' })}
+                                                            <span className={`text-sm font-medium ${isSelected ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>{color.name}</span>
+                                                        </div>
+                                                        {isSelected && <Check className="w-4 h-4" style={{ color: 'rgb(104, 193, 31)' }} />}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                    <div className="flex-1 space-y-8 w-full">
+                                        <div className="bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/50 rounded-2xl p-4 flex items-center gap-3">
+                                            <Truck className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+                                            <p className="text-base font-medium text-indigo-900 dark:text-indigo-200">
+                                                Editando frete para: <strong className="text-lg md:text-xl font-extrabold text-indigo-700 dark:text-indigo-300 ml-1">{selectedShippingVariationId === 'default' ? 'Padrão do Produto' : currentVariation?.name || 'Variação'}</strong>
+                                            </p>
+                                        </div>
+                                        {renderShippingFormFields()}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-8">{renderShippingFormFields()}</div>
+                            )}
+                      </div>
+                         {/* Tab: Details */}
                         <div className={activeTab === 'details' ? 'block space-y-8' : 'hidden'}>
                              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 dark:border-indigo-900/60 dark:bg-indigo-950/20">
                                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -7668,77 +8747,228 @@ const colorWithAlpha = (hexColor, alpha) => {
 
                         {/* Tab: Product Dimensions */}
                         <div className={activeTab === 'product_dimensions' ? 'block space-y-8' : 'hidden'}>
-                            <div className="rounded-2xl border border-gray-100 bg-gray-50 p-6 dark:border-gray-800 dark:bg-gray-950">
-                                <div className="mb-6">
-                                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Dimensões do produto sem embalagem</h3>
-                                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                        Preencha as medidas reais do item sem caixa. Esses dados são usados automaticamente nas Especificações Técnicas visíveis para o cliente no site.
-                                    </p>
-                                </div>
+                            {hasVariations ? (
+                                <div className="flex flex-col xl:flex-row gap-6 items-stretch">
+                                    <div className="bg-gray-50 dark:bg-gray-950/50 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col xl:w-72 shrink-0">
+                                        <label className="text-sm font-bold mb-4">Variações</label>
+                                        <div className="space-y-2 overflow-y-auto max-h-[calc(100vh-300px)] custom-scrollbar pr-2">
+                                            <div
+                                                onClick={() => setSelectedShippingVariationId('default')}
+                                                className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${selectedShippingVariationId === 'default' ? 'shadow-sm' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                style={selectedShippingVariationId === 'default' ? { borderColor: 'rgba(104, 193, 31, 0.52)', backgroundColor: 'rgba(104, 193, 31, 0.14)' } : {}}
+                                            >
+                                                <span className={`text-sm font-medium ${selectedShippingVariationId === 'default' ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>Padrão do Produto</span>
+                                                {selectedShippingVariationId === 'default' && <Check className="w-4 h-4" style={{ color: 'rgb(104, 193, 31)' }} />}
+                                            </div>
+                                            {formData.colors.map(color => {
+                                                const vId = color.editorId || color.id || color.name;
+                                                const isSelected = selectedShippingVariationId === vId;
+                                                const rawOptionImagePath = color.imagePath || color.image_path || '';
+                                                const linkedGalleryPaths = [
+                                                    color.linkedImagePath,
+                                                    color.linked_image_path,
+                                                    color.thumbPath,
+                                                    color.thumb_path
+                                                ].filter(Boolean);
+                                                const directOptionImagePath = linkedGalleryPaths.includes(rawOptionImagePath)
+                                                    ? ''
+                                                    : rawOptionImagePath;
+                                                const productDimensionsPreview = {
+                                                    ...color,
+                                                    imagePath: directOptionImagePath,
+                                                    colorHex: color.colorHex || color.color_hex || ''
+                                                };
 
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Peso do produto (kg)</label>
-                                    <div className="relative">
-                                        <WeightInput
-                                            className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                            value={formData.product_weight}
-                                            onChange={val => setFormData({...formData, product_weight: val})}
-                                            placeholder="0,000"
-                                        />
-                                        <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do produto (cm)</label>
-                                    <div className="grid grid-cols-3 gap-4">
-                                        <div className="space-y-1">
-                                            <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
-                                            <div className="relative">
-                                                <DimensionInput
-                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                                    value={formData.product_height}
-                                                    onChange={val => setFormData({...formData, product_height: val})}
-                                                    placeholder="0,0"
-                                                />
-                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                            </div>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
-                                            <div className="relative">
-                                                <DimensionInput
-                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                                    value={formData.product_width}
-                                                    onChange={val => setFormData({...formData, product_width: val})}
-                                                    placeholder="0,0"
-                                                />
-                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                            </div>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
-                                            <div className="relative">
-                                                <DimensionInput
-                                                    className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                                                    value={formData.product_depth}
-                                                    onChange={val => setFormData({...formData, product_depth: val})}
-                                                    placeholder="0,0"
-                                                />
-                                                <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
-                                            </div>
+                                                return (
+                                                    <div
+                                                        key={vId}
+                                                        onClick={() => setSelectedShippingVariationId(vId)}
+                                                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${isSelected ? 'shadow-sm' : 'border-gray-200 bg-white hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-900 dark:hover:bg-indigo-950/30'}`}
+                                                        style={isSelected ? { borderColor: 'rgba(104, 193, 31, 0.52)', backgroundColor: 'rgba(104, 193, 31, 0.14)' } : {}}
+                                                    >
+                                                        <div className="flex items-center gap-3">
+                                                            {renderColorSwatch(productDimensionsPreview, { sizeClass: 'w-20 h-20', textClass: 'text-[9px]' })}
+                                                            <span className={`text-sm font-medium ${isSelected ? 'text-gray-800 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>{color.name}</span>
+                                                        </div>
+                                                        {isSelected && <Check className="w-4 h-4" style={{ color: 'rgb(104, 193, 31)' }} />}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     </div>
-                                </div>
 
-                                <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
-                                    <p className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Volume calculado automaticamente</p>
-                                    <p className="mt-2 text-lg font-black text-indigo-700 dark:text-indigo-200">{productDimensionVolumeLabel}</p>
-                                    <p className="mt-2 text-xs text-indigo-700/80 dark:text-indigo-300/80">
-                                        Quando altura, largura e profundidade estiverem preenchidas, o sistema adiciona automaticamente as linhas de dimensões e volume nas especificações técnicas do site.
-                                    </p>
+                                    <div className="flex-1">
+                                        <div className="rounded-2xl border border-gray-100 bg-gray-50 p-6 dark:border-gray-800 dark:bg-gray-950">
+                                            <div className="mb-6">
+                                                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Dimensões do produto sem embalagem</h3>
+                                                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                                                    Preencha as medidas reais do item sem caixa para o produto inteiro ou para a variação selecionada.
+                                                </p>
+                                            </div>
+
+                                            <div className="mb-6 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/50 rounded-2xl p-4 flex items-center gap-3">
+                                                <Package className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+                                                <p className="text-base font-medium text-indigo-900 dark:text-indigo-200">
+                                                    Editando dimensões para: <strong className="text-lg md:text-xl font-extrabold text-indigo-700 dark:text-indigo-300 ml-1">{selectedShippingVariationId === 'default' ? 'Padrão do Produto' : currentVariation?.name || 'Variação'}</strong>
+                                                </p>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <label className="text-sm font-bold text-gray-700 dark:text-gray-300">
+                                                        Peso do produto (kg)
+                                                    </label>
+                                                    {productWeightInGramsLabel ? (
+                                                        <label className="text-xs font-bold text-green-700 dark:text-green-300 whitespace-nowrap">
+                                                            {productWeightInGramsLabel}
+                                                        </label>
+                                                    ) : null}
+                                                </div>
+                                                <div className="relative">
+                                                    <WeightInput
+                                                        className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                        value={currentProductDimensionsData.product_weight}
+                                                        onChange={val => handleProductDimensionFieldChange('product_weight', val)}
+                                                        placeholder="0,000"
+                                                    />
+                                                    <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do produto (cm)</label>
+                                                <div className="grid grid-cols-3 gap-4">
+                                                    <div className="space-y-1">
+                                                        <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
+                                                        <div className="relative">
+                                                            <DimensionInput
+                                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                value={currentProductDimensionsData.product_height}
+                                                                onChange={val => handleProductDimensionFieldChange('product_height', val)}
+                                                                placeholder="0,0"
+                                                            />
+                                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
+                                                        <div className="relative">
+                                                            <DimensionInput
+                                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                value={currentProductDimensionsData.product_width}
+                                                                onChange={val => handleProductDimensionFieldChange('product_width', val)}
+                                                                placeholder="0,0"
+                                                            />
+                                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
+                                                        <div className="relative">
+                                                            <DimensionInput
+                                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                value={currentProductDimensionsData.product_depth}
+                                                                onChange={val => handleProductDimensionFieldChange('product_depth', val)}
+                                                                placeholder="0,0"
+                                                            />
+                                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-6 rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                                                <p className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Volume calculado automaticamente</p>
+                                                <p className="mt-2 text-lg font-black text-indigo-700 dark:text-indigo-200">{productDimensionVolumeLabel}</p>
+                                                <p className="mt-2 text-xs text-indigo-700/80 dark:text-indigo-300/80">
+                                                    Quando altura, largura e profundidade estiverem preenchidas, o sistema adiciona automaticamente as linhas de dimensões e volume nas especificações técnicas do site.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
+                            ) : (
+                                <div className="rounded-2xl border border-gray-100 bg-gray-50 p-6 dark:border-gray-800 dark:bg-gray-950">
+                                    <div className="mb-6">
+                                        <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Dimensões do produto sem embalagem</h3>
+                                        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                                            Preencha as medidas reais do item sem caixa. Esses dados são usados automaticamente nas Especificações Técnicas visíveis para o cliente no site.
+                                        </p>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <label className="text-sm font-bold text-gray-700 dark:text-gray-300">
+                                                Peso do produto (kg)
+                                            </label>
+                                            {productWeightInGramsLabel ? (
+                                                <label className="text-xs font-bold text-green-700 dark:text-green-300 whitespace-nowrap">
+                                                    {productWeightInGramsLabel}
+                                                </label>
+                                            ) : null}
+                                        </div>
+                                        <div className="relative">
+                                            <WeightInput
+                                                className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                value={currentProductDimensionsData.product_weight}
+                                                onChange={val => handleProductDimensionFieldChange('product_weight', val)}
+                                                placeholder="0,000"
+                                            />
+                                            <span className="absolute right-3 top-2.5 text-gray-400 text-sm">kg</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                        <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Dimensões do produto (cm)</label>
+                                        <div className="grid grid-cols-3 gap-4">
+                                            <div className="space-y-1">
+                                                <label className="text-xs text-gray-500 dark:text-gray-400">Altura</label>
+                                                <div className="relative">
+                                                    <DimensionInput
+                                                        className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                        value={currentProductDimensionsData.product_height}
+                                                        onChange={val => handleProductDimensionFieldChange('product_height', val)}
+                                                        placeholder="0,0"
+                                                    />
+                                                    <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-xs text-gray-500 dark:text-gray-400">Largura</label>
+                                                <div className="relative">
+                                                    <DimensionInput
+                                                        className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                        value={currentProductDimensionsData.product_width}
+                                                        onChange={val => handleProductDimensionFieldChange('product_width', val)}
+                                                        placeholder="0,0"
+                                                    />
+                                                    <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-xs text-gray-500 dark:text-gray-400">Profundidade</label>
+                                                <div className="relative">
+                                                    <DimensionInput
+                                                        className="w-full border rounded-lg p-2.5 pr-8 focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                        value={currentProductDimensionsData.product_depth}
+                                                        onChange={val => handleProductDimensionFieldChange('product_depth', val)}
+                                                        placeholder="0,0"
+                                                    />
+                                                    <span className="absolute right-3 top-2.5 text-gray-400 text-sm">cm</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-6 rounded-2xl border border-indigo-100 bg-indigo-50 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+                                        <p className="text-xs font-bold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">Volume calculado automaticamente</p>
+                                        <p className="mt-2 text-lg font-black text-indigo-700 dark:text-indigo-200">{productDimensionVolumeLabel}</p>
+                                        <p className="mt-2 text-xs text-indigo-700/80 dark:text-indigo-300/80">
+                                            Quando altura, largura e profundidade estiverem preenchidas, o sistema adiciona automaticamente as linhas de dimensões e volume nas especificações técnicas do site.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Tab: Kits */}
@@ -7773,10 +9003,21 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                 <input
                                                     type="text"
                                                     placeholder="Buscar por nome ou SKU..."
-                                                    className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                                    className="w-full pl-10 pr-10 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-theme-primary dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500"
                                                     value={kitSearchTerm}
                                                     onChange={e => setKitSearchTerm(e.target.value)}
                                                 />
+                                                {kitSearchTerm && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setKitSearchTerm('')}
+                                                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800/70 dark:hover:text-gray-200"
+                                                        aria-label="Limpar busca"
+                                                        title="Limpar"
+                                                    >
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </button>
+                                                )}
                                             </div>
                                             <div className="w-64">
                                                 <select
@@ -7839,7 +9080,144 @@ const colorWithAlpha = (hexColor, alpha) => {
                                     </div>
                                 </div>
 
-                                <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-4">Produtos no Kit</h3>
+                                <div className="mb-6 grid gap-4 xl:grid-cols-2">
+                                    <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                                        <div className="flex flex-col gap-3 md:flex-row">
+                                            <input
+                                                type="text"
+                                                value={kitPresetName}
+                                                onChange={(e) => setKitPresetName(e.target.value)}
+                                                placeholder="Digite um nome para este kit"
+                                                className="w-full rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-medium text-gray-900 outline-none transition focus:ring-2 focus:ring-theme-primary dark:border-indigo-800 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-500"
+                                            />
+                                            <Button
+                                                type="button"
+                                                disabled={uploadingImage}
+                                                onClick={handleSaveNamedKit}
+                                                className={`bg-theme-primary hover:bg-theme-primary/90 text-white whitespace-nowrap ${uploadingImage ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                            >
+                                                <CheckCircle className="w-4 h-4 mr-2" />
+                                                Salvar pelo nome
+                                            </Button>
+                                        </div>
+                                        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_10rem] md:items-start">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <label className={`inline-flex cursor-pointer items-center justify-center rounded-md border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800 dark:bg-gray-950 dark:text-indigo-300 dark:hover:bg-indigo-950/60 ${uploadingImage ? 'pointer-events-none opacity-50' : ''}`}>
+                                                    <Image className="mr-2 h-4 w-4" />
+                                                    {kitPresetImage ? 'Trocar Imagem do Kit' : 'Adicionar Imagem ao Kit'}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        className="hidden"
+                                                        onChange={handleKitPresetImageUpload}
+                                                        disabled={uploadingImage}
+                                                    />
+                                                </label>
+                                                {kitPresetImage ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() => setKitPresetImage('')}
+                                                        className="h-9 px-3 text-xs border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+                                                    >
+                                                        <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                                                        Remover imagem
+                                                    </Button>
+                                                ) : null}
+                                            </div>
+                                            <div className="mx-auto w-40">
+                                                <div className="aspect-square overflow-hidden rounded-xl border border-indigo-200 bg-white shadow-sm dark:border-indigo-800 dark:bg-gray-950">
+                                                    {selectedSavedKitPreviewImage ? (
+                                                        <img
+                                                            src={resolveImageUrl(selectedSavedKitPreviewImage)}
+                                                            alt={kitPresetName || selectedSavedKit?.name || 'Imagem do kit'}
+                                                            className="h-full w-full object-contain"
+                                                        />
+                                                    ) : (
+                                                        <div className="flex h-full w-full items-center justify-center text-indigo-300 dark:text-indigo-700">
+                                                            <Image className="h-8 w-8" />
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded-2xl border border-gray-100 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+                                        <div className="mb-4 flex items-center justify-between gap-3">
+                                            <div>
+                                                <h4 className="text-sm font-black uppercase tracking-wide text-gray-900 dark:text-gray-100">Kits salvos</h4>
+                                            </div>
+                                            <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300">
+                                                {savedKits.length}
+                                            </span>
+                                        </div>
+
+                                        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 custom-scrollbar">
+                                            {savedKits.length > 0 ? savedKits.map((savedKit) => {
+                                                const isSelected = String(selectedSavedKitId) === String(savedKit.id);
+                                                const savedKitPreviewImage = getSavedKitDisplayImage(savedKit);
+
+                                                return (
+                                                    <div
+                                                        key={savedKit.id}
+                                                        className={`rounded-xl border px-3 py-2.5 transition ${isSelected ? 'border-indigo-300 bg-indigo-50/70 dark:border-indigo-700 dark:bg-indigo-950/30' : 'border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-950/60'}`}
+                                                    >
+                                                        <div className="flex items-start justify-between gap-3">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    handleLoadSavedKit(savedKit);
+                                                                }}
+                                                                className="min-w-0 flex flex-1 items-center gap-3 text-left"
+                                                            >
+                                                                {savedKitPreviewImage ? (
+                                                                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-indigo-200 bg-white dark:border-indigo-800 dark:bg-gray-950">
+                                                                        <img
+                                                                            src={resolveImageUrl(savedKitPreviewImage)}
+                                                                            alt={savedKit.name}
+                                                                            className="h-full w-full object-contain"
+                                                                        />
+                                                                    </div>
+                                                                ) : null}
+                                                                <div className="min-w-0">
+                                                                    <p className="truncate text-sm font-black text-gray-900 dark:text-gray-100">{savedKit.name}</p>
+                                                                    <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                                                        {savedKit.items.length} {savedKit.items.length === 1 ? 'item salvo' : 'itens salvos'}
+                                                                    </p>
+                                                                </div>
+                                                            </button>
+
+                                                            <div className="flex shrink-0 items-center gap-1.5">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() => handleDeleteSavedKit(savedKit.id)}
+                                                                    className="h-7 px-2.5 text-xs border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+                                                                >
+                                                                    Excluir
+                                                                </Button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            }) : (
+                                                <div className="rounded-xl border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                                                    Nenhum kit salvo ainda
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                    <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Produtos no Kit</h3>
+                                    <span className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                                        {formData.kit_items?.length || 0} {formData.kit_items?.length === 1 ? 'item' : 'itens'}
+                                    </span>
+                                </div>
                                 <div className="border rounded-xl overflow-hidden bg-white dark:bg-gray-900 dark:border-gray-800 max-h-[490px] overflow-y-auto custom-scrollbar">
                                     <table className="w-full text-left text-sm">
                                         <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold sticky top-0 z-10">
@@ -7992,7 +9370,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                         <label className="text-xs font-bold text-gray-500 uppercase">Descrição da opção</label>
                                                                         <input
                                                                             type="text"
-                                                                            className="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                                                                            className="w-full border-2 border-gray-200 dark:border-gray-700 rounded-xl p-3 text-base font-bold text-gray-900 focus:border-theme-primary focus:ring-2 focus:ring-theme-primary outline-none dark:bg-gray-950 dark:text-gray-100 transition-all"
                                                                             placeholder="Ex: Vermelho Intenso"
                                                                             value={color.name}
                                                                             onChange={(e) => updatePaletteColor(index, 'name', e.target.value)}
@@ -8078,7 +9456,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                             </div>
                                                             <div className="grid grid-cols-1 xl:grid-cols-[1fr_1fr] gap-4">
                                                                 <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da cor</label>
+                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Formato da variação</label>
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <button type="button" onClick={() => updatePaletteColor(index, 'displayShape', 'round')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.displayShape === 'round' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Redondo</button>
                                                                         <button type="button" onClick={() => updatePaletteColor(index, 'displayShape', 'square')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.displayShape === 'square' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Quadrado</button>
@@ -8086,7 +9464,7 @@ const colorWithAlpha = (hexColor, alpha) => {
                                                                     </div>
                                                                 </div>
                                                                 <div className="rounded-xl border border-gray-200 bg-white p-4 dark:bg-gray-900 dark:border-gray-800">
-                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da cor</label>
+                                                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Imagem dentro da variação</label>
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <button type="button" onClick={() => updatePaletteColor(index, 'imageFit', 'cover')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.imageFit === 'cover' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Expandir</button>
                                                                         <button type="button" onClick={() => updatePaletteColor(index, 'imageFit', 'contain')} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${color.imageFit === 'contain' ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}`}>Enquadrar</button>
@@ -8849,6 +10227,44 @@ const colorWithAlpha = (hexColor, alpha) => {
               <Button
                 className="flex-1 bg-red-600 hover:bg-red-700 text-white"
                 onClick={handleConfirmDeleteMeta}
+              >
+                Confirmar Exclusão
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmDeleteSavedKit && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl w-full max-w-md p-6 space-y-6 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center gap-4 text-red-600">
+              <div className="w-12 h-12 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center">
+                <Trash2 size={24} />
+              </div>
+              <div>
+                <h3 className="text-xl font-black dark:text-gray-100">Excluir kit salvo?</h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Esta ação não poderá ser desfeita.</p>
+              </div>
+            </div>
+
+            <div className="bg-red-50 dark:bg-red-900/20 p-4 rounded-2xl flex gap-3 border border-red-100 dark:border-red-800">
+              <AlertTriangle className="text-red-600 shrink-0" size={20} />
+              <p className="text-xs text-red-700 dark:text-red-200 leading-relaxed">
+                Você está prestes a excluir o kit salvo {confirmDeleteSavedKit.name ? `"${confirmDeleteSavedKit.name}"` : 'selecionado'}.
+              </p>
+            </div>
+
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => setConfirmDeleteSavedKit(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                onClick={handleConfirmDeleteSavedKit}
               >
                 Confirmar Exclusão
               </Button>

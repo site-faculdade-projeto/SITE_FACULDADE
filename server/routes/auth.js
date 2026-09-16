@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -13,6 +13,27 @@ const { ensureAdminContext, requireAdminFunctionPermission } = require('../middl
 const isProductionEnvironment = process.env.NODE_ENV === 'production';
 const fallbackAdminTwoFactorHashSecret = crypto.randomBytes(32).toString('hex');
 
+const coerceSmtpPort = (value, fallback = 587) => {
+  const normalized = Number(value);
+  return Number.isInteger(normalized) && normalized > 0 ? normalized : fallback;
+};
+
+const coerceSmtpSecure = (value, fallback = false) => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  const normalized = String(value ?? '').trim().toLowerCase();
+  if (!normalized) return fallback;
+  if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+  if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  return fallback;
+};
+
+const resolveSmtpSecure = (port, value) => {
+  if (port === 465) return true;
+  if (port === 587) return false;
+  return coerceSmtpSecure(value, false);
+};
+
 // Configure Nodemailer Helper
 async function getTransporter() {
   let settings = null;
@@ -26,11 +47,13 @@ async function getTransporter() {
   }
 
   if (settings && settings.smtp_host) {
+    const smtpPort = coerceSmtpPort(settings.smtp_port, 587);
+    const smtpSecure = resolveSmtpSecure(smtpPort, settings.smtp_secure);
     return {
       transporter: nodemailer.createTransport({
         host: settings.smtp_host,
-        port: settings.smtp_port,
-        secure: Boolean(settings.smtp_secure),
+        port: smtpPort,
+        secure: smtpSecure,
         auth: {
           user: settings.smtp_user,
           pass: settings.smtp_pass
@@ -44,7 +67,8 @@ async function getTransporter() {
   }
 
   const envHost = String(process.env.SMTP_HOST || '').trim();
-  const envPort = Number(process.env.SMTP_PORT || 587);
+  const envPort = coerceSmtpPort(process.env.SMTP_PORT, 587);
+  const envSecure = resolveSmtpSecure(envPort, process.env.SMTP_SECURE);
   const envUser = String(process.env.SMTP_USER || '').trim();
   const envPass = String(process.env.SMTP_PASS || '').trim();
 
@@ -53,6 +77,7 @@ async function getTransporter() {
       transporter: nodemailer.createTransport({
         host: envHost,
         port: envPort,
+        secure: envSecure,
         auth: {
           user: envUser,
           pass: envPass
@@ -259,15 +284,6 @@ const isTrustedAdminIp = async (adminId, ipAddress) => {
     return true;
   }
   return false;
-};
-
-const hasAnyTrustedIp = async (adminId) => {
-  await ensureAdminTwoFactorTables();
-  const [rows] = await db.query(
-    'SELECT id FROM admin_trusted_ips WHERE admin_id = ? AND is_active = 1 LIMIT 1',
-    [adminId]
-  );
-  return rows.length > 0;
 };
 
 const trustAdminIp = async (adminId, ipAddress, label = 'trusted-machine') => {
@@ -685,9 +701,8 @@ router.post('/admin/login', authLimiter, [
   }
 
   try {
-    // Check admin_users table
-    // We assume 'username' from frontend maps to 'email' in database for admins
-    const [admins] = await db.query('SELECT * FROM admin_users WHERE email = ?', [username]);
+    const normalizedUsername = String(username || '').trim();
+    const [admins] = await db.query('SELECT * FROM admin_users WHERE email = ?', [normalizedUsername]);
 
     if (admins.length === 0) {
       const attemptResult = recordFailure(ipAddress);
@@ -758,18 +773,15 @@ router.post('/admin/login', authLimiter, [
     const normalizedRequestIp = normalizeIp(getIpAddress(req));
     const trustedIp = await isTrustedAdminIp(admin.id, normalizedRequestIp);
     if (!trustedIp) {
-      const hasTrusted = await hasAnyTrustedIp(admin.id);
-      if (!hasTrusted) {
-        await trustAdminIp(admin.id, normalizedRequestIp, 'initial-trusted-ip');
-        await logAudit('ADMIN_LOGIN_TRUST_BOOTSTRAP', {
+      if (!isProductionEnvironment) {
+        await trustAdminIp(admin.id, normalizedRequestIp, 'dev-auto-trusted');
+        await logAudit('ADMIN_LOGIN_2FA_BYPASSED_DEV', {
           adminId: admin.id,
           email: admin.email,
-          ipAddress: normalizedRequestIp
+          ipAddress: normalizedRequestIp,
+          userAgent
         }, admin.id);
-      }
-    }
-    const trustedAfterBootstrap = await isTrustedAdminIp(admin.id, normalizedRequestIp);
-    if (!trustedAfterBootstrap) {
+      } else {
       const twoFactorRequestId = crypto.randomUUID().replace(/-/g, '');
       try {
         await sendAdminTwoFactorCode({
@@ -780,19 +792,16 @@ router.post('/admin/login', authLimiter, [
         });
       } catch (mailError) {
         console.error('Erro ao enviar 2FA admin:', mailError);
-        // Fallback temporário: confia no IP automaticamente se o envio de email falhar para não bloquear o admin
-        await trustAdminIp(admin.id, normalizedRequestIp, 'fallback-trusted-ip');
-        const { token, ipAddress: sessionIp, userAgent: sessionUserAgent } = await issueAdminSessionToken(req, admin);
-        clearAttempts(ipAddress);
-        return res.json({
-          success: true,
-          token,
-          admin: {
-            id: admin.id,
-            name: admin.name,
-            email: admin.email,
-            role: admin.role
-          }
+        await logAudit('ADMIN_LOGIN_2FA_DELIVERY_FAILED', {
+          adminId: admin.id,
+          email: admin.email,
+          ipAddress: normalizedRequestIp,
+          userAgent,
+          error: mailError.message
+        }, admin.id);
+        return res.status(503).json({
+          success: false,
+          message: 'Nao foi possivel enviar o codigo de verificacao agora. Tente novamente em instantes.'
         });
       }
       await logAudit('ADMIN_LOGIN_2FA_REQUIRED', {
@@ -807,6 +816,7 @@ router.post('/admin/login', authLimiter, [
         twoFactorRequestId,
         message: `Codigo enviado para ${admin2faRecipient}.`
       });
+      }
     }
 
     const { token, ipAddress: sessionIp, userAgent: sessionUserAgent } = await issueAdminSessionToken(req, admin);

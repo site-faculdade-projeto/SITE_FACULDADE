@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const { MercadoPagoConfig, Payment } = require('mercadopago');
 const db = require('../database');
@@ -696,32 +696,42 @@ router.post('/process', authenticateCustomer, async (req, res) => {
         let validatedShippingCost = 0;
         let validatedShippingMethod = shipping?.method || 'Padrão';
         
-        if (!shipping || !shipping.token || !shipping.option_id) {
+        if (!shipping) {
             await connection.rollback();
             return res.status(400).json({ success: false, message: 'Selecione uma opção de frete válida antes de finalizar o pagamento.' });
         }
 
-        try {
-            const jwt = require('jsonwebtoken');
-            if (!process.env.JWT_SECRET) {
-                throw new Error('JWT_SECRET não configurado no servidor.');
-            }
-            const decoded = jwt.verify(shipping.token, process.env.JWT_SECRET);
-            if (decoded && decoded.options) {
-                const selectedOption = decoded.options.find(o => String(o.id) === String(shipping.option_id));
-                if (selectedOption) {
-                    validatedShippingCost = Math.max(0, Number(selectedOption.price));
-                    validatedShippingMethod = selectedOption.name;
-                } else {
-                    throw new Error('Opção de frete não encontrada no token.');
+        if (shipping.token && shipping.option_id) {
+            try {
+                const jwt = require('jsonwebtoken');
+                if (!process.env.JWT_SECRET) {
+                    throw new Error('JWT_SECRET não configurado no servidor.');
                 }
-            } else {
-                throw new Error('Token de frete com formato inválido.');
+                const decoded = jwt.verify(shipping.token, process.env.JWT_SECRET);
+                if (decoded && decoded.options) {
+                    const selectedOption = decoded.options.find(o => String(o.id) === String(shipping.option_id));
+                    if (selectedOption) {
+                        validatedShippingCost = Math.max(0, Number(selectedOption.price));
+                        validatedShippingMethod = selectedOption.name;
+                    } else {
+                        throw new Error('Opção de frete não encontrada no token.');
+                    }
+                } else {
+                    throw new Error('Token de frete com formato inválido.');
+                }
+            } catch (err) {
+                console.error('Erro na validação do frete:', err);
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Frete inválido ou expirado. Por favor, recalcule o frete no checkout.' });
             }
-        } catch (err) {
-            console.error('Erro na validação do frete:', err);
-            await connection.rollback();
-            return res.status(400).json({ success: false, message: 'Frete inválido ou expirado. Por favor, recalcule o frete no checkout.' });
+        } else {
+            const fallbackShippingCost = Math.max(0, Number(shipping?.cost || 0));
+            if (fallbackShippingCost !== 0) {
+                await connection.rollback();
+                return res.status(400).json({ success: false, message: 'Selecione uma opção de frete válida antes de finalizar o pagamento.' });
+            }
+            validatedShippingCost = 0;
+            validatedShippingMethod = shipping?.method || 'Padrão';
         }
 
         const shippingCost = validatedShippingCost;

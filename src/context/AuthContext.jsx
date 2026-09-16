@@ -3,6 +3,25 @@ import axios from 'axios';
 
 const csrfStorageKey = 'Bela AmoriCsrfToken';
 
+const shouldInvalidateAdminSession = (error) => {
+  const status = Number(error?.response?.status || 0);
+  const message = String(error?.response?.data?.message || '').toLowerCase();
+  if (status === 401) return true;
+  if (status !== 403) return false;
+
+  return (
+    message.includes('token inválido')
+    || message.includes('token invalido')
+    || message.includes('sessão expirada')
+    || message.includes('sessao expirada')
+    || message.includes('sessão inválida')
+    || message.includes('sessao invalida')
+    || message.includes('administrador não encontrado')
+    || message.includes('administrador nao encontrado')
+    || message.includes('acesso restrito')
+  );
+};
+
 if (typeof window !== 'undefined') {
   const adminPaths = [
     '/api/admin',
@@ -94,6 +113,15 @@ export const AuthProvider = ({ children }) => {
   const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
   const csrfStorageKey = 'Bela AmoriCsrfToken';
 
+  const clearAdminSession = () => {
+    setIsAdmin(false);
+    setAdminUser(null);
+    sessionStorage.removeItem('Bela AmoriAdmin');
+    sessionStorage.removeItem('Bela AmoriAdminToken');
+    localStorage.removeItem('Bela AmoriAdmin');
+    localStorage.removeItem('Bela AmoriAdminToken');
+  };
+
   if (token) {
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
   }
@@ -157,20 +185,13 @@ export const AuthProvider = ({ children }) => {
           setAdminUser(response.data.admin || null);
           sessionStorage.setItem('Bela AmoriAdmin', 'true');
         }
-      }).catch(() => {
-        setIsAdmin(false);
-        setAdminUser(null);
-        sessionStorage.removeItem('Bela AmoriAdmin');
-        sessionStorage.removeItem('Bela AmoriAdminToken');
-        localStorage.removeItem('Bela AmoriAdmin');
-        localStorage.removeItem('Bela AmoriAdminToken');
+      }).catch((error) => {
+        if (shouldInvalidateAdminSession(error)) {
+          clearAdminSession();
+        }
       });
     } else {
-      setIsAdmin(false);
-      setAdminUser(null);
-      sessionStorage.removeItem('Bela AmoriAdmin');
-      sessionStorage.removeItem('Bela AmoriAdminToken');
-      localStorage.removeItem('Bela AmoriAdmin');
+      clearAdminSession();
     }
   }, [adminToken]);
 
@@ -192,9 +213,10 @@ export const AuthProvider = ({ children }) => {
         sessionStorage.setItem('Bela AmoriAdmin', 'true');
         return response.data.admin || null;
       }
-    } catch (_error) {
-      setIsAdmin(false);
-      setAdminUser(null);
+    } catch (error) {
+      if (shouldInvalidateAdminSession(error)) {
+        clearAdminSession();
+      }
     }
 
     return null;

@@ -6,7 +6,9 @@ const DimensionInput = ({ value, onChange, className, placeholder, disabled }) =
   // Formats a number to Brazilian dimension string (1 decimal)
   const formatDimension = (val) => {
     if (val === '' || val === undefined || val === null) return '';
-    return val.toLocaleString('pt-BR', {
+    const num = Number(val);
+    if (isNaN(num)) return val;
+    return num.toLocaleString('pt-BR', {
       minimumFractionDigits: 1,
       maximumFractionDigits: 1,
     });

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Trash2, Search, X, Check, AlertCircle, Plus, Shield, AlertTriangle, Edit2, Monitor, KeyRound } from 'lucide-react';
+import { Trash2, Search, X, Check, AlertCircle, Plus, Shield, AlertTriangle, Edit2, Monitor, KeyRound, MessageCircleMore } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -13,6 +13,7 @@ import {
   describeAdminAccess,
   normalizeAdminPermissions
 } from '@/lib/adminPermissions';
+import { openAdminChat } from '@/lib/adminChat';
 
 const DEFAULT_PERMISSIONS = {
   screens: ['dashboard'],
@@ -202,6 +203,16 @@ const AdminUserManagement = () => {
     setIsDeleteModalOpen(true);
   };
 
+  const handleChatClick = (admin) => {
+    if (!admin?.id || Number(admin.id) === Number(adminUser?.id)) return;
+    openAdminChat({
+      id: admin.id,
+      name: admin.name,
+      email: admin.email,
+      role: admin.role
+    });
+  };
+
   const buildPayload = () => ({
     name: formData.name.trim(),
     email: formData.email.trim(),
@@ -293,7 +304,7 @@ const AdminUserManagement = () => {
 
     if (formData.role === 'superadmin') {
       return (
-        <div className="rounded-2xl border border-theme-primary/20 bg-theme-primary/5 px-4 py-4 text-sm text-theme-primary dark:border-theme-primary/30 dark:bg-theme-primary/10">
+        <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-4 text-sm text-green-700 dark:border-green-900/40 dark:bg-green-900/10 dark:text-green-300">
           O papel <strong>Super Admin</strong> recebe acesso total automaticamente a todas as telas e funções.
         </div>
       );
@@ -518,6 +529,11 @@ const AdminUserManagement = () => {
                     </td>
                     <td className="p-4">
                       <div className="flex justify-end gap-1">
+                        {Number(admin.id) !== Number(adminUser?.id) ? (
+                          <Button variant="ghost" size="sm" onClick={() => handleChatClick(admin)} title="Abrir chat com administrador">
+                            <MessageCircleMore className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                          </Button>
+                        ) : null}
                         {isSuperAdmin && (
                           <Button variant="ghost" size="sm" onClick={() => handleEditClick(admin)} title="Editar administrador">
                             <Edit2 className="h-4 w-4 text-gray-600 dark:text-gray-300" />

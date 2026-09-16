@@ -223,31 +223,6 @@ router.post('/', authenticateAdmin, requireAdminScreenPermission('calculator'), 
   }
 });
 
-// PUT update a saved simulation
-router.put('/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
-  const { name, data } = req.body;
-  if (!name || !data) {
-    return res.status(400).json({ error: 'Name and data are required' });
-  }
-
-  try {
-    const [result] = await db.query(
-      'UPDATE saved_simulations SET name = ?, data = ? WHERE id = ?',
-      [name, JSON.stringify(data), req.params.id]
-    );
-
-    if (!result.affectedRows) {
-      return res.status(404).json({ error: 'Simulation not found' });
-    }
-
-    const [rows] = await db.query('SELECT * FROM saved_simulations WHERE id = ?', [req.params.id]);
-    res.json(rows[0]);
-  } catch (error) {
-    console.error('Error updating simulation:', error);
-    res.status(500).json({ error: 'Failed to update simulation' });
-  }
-});
-
 // GET all extra costs
 router.get('/extra-costs', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
   try {
@@ -413,6 +388,7 @@ router.get('/mercadolivre-category-commissions', authenticateAdmin, requireAdmin
     await ensureMercadoLivreCategoryCommissionsTable();
     const [rows] = await db.query(`
       SELECT
+        id,
         name,
         commission_classic AS classic,
         commission_premium AS premium,
@@ -437,10 +413,41 @@ router.put('/mercadolivre-category-commissions', authenticateAdmin, requireAdmin
   try {
     await ensureMercadoLivreCategoryCommissionsTable();
     for (const category of categories) {
+      const categoryId = Number(category?.id) || null;
       const name = String(category?.name || '').trim();
+      const originalName = String(category?.originalName || name).trim();
       if (!name) continue;
       const classic = Number(category?.classic) || 0;
       const premium = Number(category?.premium) || 0;
+
+      if (categoryId) {
+        await db.query(
+          `UPDATE mercadolivre_category_commissions
+           SET name = ?, commission_classic = ?, commission_premium = ?
+           WHERE id = ?`,
+          [name, classic, premium, categoryId]
+        );
+        continue;
+      }
+
+      if (originalName && originalName !== name) {
+        const [result] = await db.query(
+          `UPDATE mercadolivre_category_commissions
+           SET name = ?, commission_classic = ?, commission_premium = ?
+           WHERE name = ?`,
+          [name, classic, premium, originalName]
+        );
+
+        if (!result.affectedRows) {
+          await db.query(
+            `INSERT INTO mercadolivre_category_commissions (name, commission_classic, commission_premium)
+             VALUES (?, ?, ?)`,
+            [name, classic, premium]
+          );
+        }
+        continue;
+      }
+
       await db.query(
         `INSERT INTO mercadolivre_category_commissions (name, commission_classic, commission_premium)
          VALUES (?, ?, ?)
@@ -453,6 +460,7 @@ router.put('/mercadolivre-category-commissions', authenticateAdmin, requireAdmin
 
     const [rows] = await db.query(`
       SELECT
+        id,
         name,
         commission_classic AS classic,
         commission_premium AS premium,
@@ -463,6 +471,9 @@ router.put('/mercadolivre-category-commissions', authenticateAdmin, requireAdmin
     `);
     res.json({ categories: rows });
   } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Category name already exists' });
+    }
     console.error('Error saving Mercado Livre category commissions:', error);
     res.status(500).json({ error: 'Failed to save Mercado Livre category commissions' });
   }
@@ -476,6 +487,31 @@ router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('calculato
   } catch (error) {
     console.error('Error deleting simulation:', error);
     res.status(500).json({ error: 'Failed to delete simulation' });
+  }
+});
+
+// PUT update a saved simulation
+router.put('/:id', authenticateAdmin, requireAdminScreenPermission('calculator'), async (req, res) => {
+  const { name, data } = req.body;
+  if (!name || !data) {
+    return res.status(400).json({ error: 'Name and data are required' });
+  }
+
+  try {
+    const [result] = await db.query(
+      'UPDATE saved_simulations SET name = ?, data = ? WHERE id = ?',
+      [name, JSON.stringify(data), req.params.id]
+    );
+
+    if (!result.affectedRows) {
+      return res.status(404).json({ error: 'Simulation not found' });
+    }
+
+    const [rows] = await db.query('SELECT * FROM saved_simulations WHERE id = ?', [req.params.id]);
+    res.json(rows[0]);
+  } catch (error) {
+    console.error('Error updating simulation:', error);
+    res.status(500).json({ error: 'Failed to update simulation' });
   }
 });
 

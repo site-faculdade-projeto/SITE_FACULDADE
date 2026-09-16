@@ -101,7 +101,7 @@ const AdminLogin = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full pl-12 pr-4 py-3 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:border-theme-primary focus:outline-none transition-colors bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                placeholder="Nome de usuário"
+                placeholder="Nome de Usuário"
                 disabled={requiresTwoFactor}
                 required
               />

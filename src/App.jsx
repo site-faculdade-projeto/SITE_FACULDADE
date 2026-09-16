@@ -29,6 +29,7 @@ import ContactMessages from '@/pages/admin/ContactMessages';
 import SearchTrendsManager from '@/pages/admin/SearchTrends';
 import AuditLogs from '@/pages/admin/AuditLogs';
 import Observability from '@/pages/admin/Observability';
+import CustomPagesManager from '@/pages/admin/CustomPages';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -42,6 +43,7 @@ import Privacy from '@/pages/Privacy';
 import HelpCenter from '@/pages/HelpCenter';
 import Contact from '@/pages/Contact';
 import Checkout from '@/pages/Checkout';
+import CustomPage from '@/pages/CustomPage';
 import Maintenance from '@/pages/Maintenance';
 import { Toaster } from '@/components/ui/toaster';
 import GlobalStyles from '@/components/GlobalStyles';
@@ -137,6 +139,7 @@ const App = () => {
               <Route path="/central-de-ajuda" element={<HelpCenter />} />
               <Route path="/fale-conosco" element={<Contact />} />
               <Route path="/checkout" element={<Checkout />} />
+              <Route path="/pagina/:slug" element={<CustomPage />} />
 
               {/* Admin Routes */}
               <Route path="/entrar-99x-log/login" element={<AdminLogin />} />
@@ -153,7 +156,7 @@ const App = () => {
                 <Route path="cashback-rules" element={<RequireAdminPermission permissionKey="cashback_rules"><CashbackRules /></RequireAdminPermission>} />
                 <Route path="coupons" element={<RequireAdminPermission permissionKey="coupons"><CouponsManager /></RequireAdminPermission>} />
                 <Route path="shipping-rules" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingRules /></RequireAdminPermission>} />
-                <Route path="shipping-packages" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingPackages /></RequireAdminPermission>} />
+                <Route path="shipping-packages" element={<RequireAdminPermission permissionKey="shipping_packages"><ShippingPackages /></RequireAdminPermission>} />
                 <Route path="products" element={<RequireAdminPermission permissionKey="products"><ProductsManager /></RequireAdminPermission>} />
                 <Route path="suppliers" element={<RequireAdminPermission permissionKey="suppliers"><EntityCatalogManager entity="supplier" /></RequireAdminPermission>} />
                 <Route path="brands" element={<RequireAdminPermission permissionKey="brands"><EntityCatalogManager entity="brand" /></RequireAdminPermission>} />
@@ -168,6 +171,7 @@ const App = () => {
                 <Route path="search-trends" element={<RequireAdminPermission permissionKey="settings"><SearchTrendsManager /></RequireAdminPermission>} />
                 <Route path="audit-logs" element={<RequireAdminPermission permissionKey="audit_logs"><AuditLogs /></RequireAdminPermission>} />
                 <Route path="observability" element={<RequireAdminPermission permissionKey="observability"><Observability /></RequireAdminPermission>} />
+                <Route path="custom-pages" element={<RequireAdminPermission permissionKey="custom_pages"><CustomPagesManager /></RequireAdminPermission>} />
               </Route>
 
               {/* Fallback */}

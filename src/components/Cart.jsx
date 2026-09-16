@@ -12,6 +12,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
   const navigate = useNavigate();
   const { toast } = useToast();
   const { settings, shippingRules } = useData();
+  const cartPanelTitle = String(settings?.homeButtonsEffects?.cartPanelTitle || settings?.homeButtonsEffects?.cartLabel || 'Minha sacola').trim() || 'Minha sacola';
   const cartClearButtonLabel = String(settings?.homeButtonsEffects?.cartClearButtonLabel || 'Limpar carrinho').trim() || 'Limpar carrinho';
   const cartEmptyIconUrl = String(settings?.homeButtonsEffects?.cartEmptyIconUrl || '').trim();
   const cartEmptyTitle = String(settings?.homeButtonsEffects?.cartEmptyTitle || 'Sua sacola está vazia').trim() || 'Sua sacola está vazia';
@@ -194,7 +195,7 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
             <div className="border-b border-gray-200 px-5 py-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-[24px] font-black leading-none text-gray-800">
-                  Minha sacola <span className="font-medium text-gray-600">{cartHeaderCounterText}</span>
+                  {cartPanelTitle} <span className="font-medium text-gray-600">{cartHeaderCounterText}</span>
                 </h2>
                 <Button variant="ghost" size="icon" onClick={onClose} className="rounded-full hover:bg-gray-100">
                   <X className="w-5 h-5" />
@@ -235,6 +236,8 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                           src={getCartItemProductImage(item)} 
                           alt={item.name} 
                           className="h-24 w-24 rounded-lg object-contain" 
+                          draggable={false}
+                          onDragStart={(e) => e.preventDefault()}
                         />
                         
                         <div className="flex-1 flex flex-col min-w-0">

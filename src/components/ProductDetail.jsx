@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -434,6 +434,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
           className={`${className} object-contain`}
           style={iconStyle}
           loading="lazy"
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
         />
       );
     }
@@ -642,6 +644,30 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
       .replace(/^https?:\/\/[^/]+/i, '');
   }
 
+  function normalizeStringArray(value) {
+    if (Array.isArray(value)) {
+      return value
+        .map((entry) => String(entry || '').trim())
+        .filter(Boolean);
+    }
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return [];
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .map((entry) => String(entry || '').trim())
+          .filter(Boolean);
+      } catch {
+        return [];
+      }
+    }
+
+    return [];
+  }
+
   function extractImagePath(value) {
     if (!value) return '';
     if (typeof value === 'string') return value;
@@ -662,20 +688,19 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     );
   }
 
-  function switchToColorLinkedImage(colorOption, sourceImages = null) {
-    const safeSourceImages = Array.isArray(sourceImages) ? sourceImages : images;
-    const linkedImagePath = getColorLinkedImagePath(colorOption);
-    if (!linkedImagePath || !Array.isArray(safeSourceImages) || safeSourceImages.length === 0) return;
+  function getColorAssignedImagePaths(colorOption) {
+    const explicitAssignments = normalizeStringArray(
+      colorOption?.mediaImagePaths || colorOption?.media_image_paths
+    );
+    if (explicitAssignments.length > 0) return explicitAssignments;
+    const legacyLinkedPath = getColorLinkedImagePath(colorOption);
+    return legacyLinkedPath ? [legacyLinkedPath] : [];
+  }
 
-    const normalizedTargetPath = normalizeMediaPath(linkedImagePath);
-    const imageIndex = safeSourceImages.findIndex((imageEntry) => (
-      normalizeMediaPath(extractImagePath(imageEntry)) === normalizedTargetPath
-    ));
-
-    if (imageIndex !== -1) {
-      setSelectedImage(imageIndex);
-      setImageError(false);
-    }
+  function getColorAssignedVideoUrls(colorOption) {
+    return normalizeStringArray(
+      colorOption?.mediaVideoUrls || colorOption?.media_video_urls
+    );
   }
 
   const getYouTubeId = (url) => {
@@ -778,7 +803,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
           if (activeColors.length > 0) {
             const firstAvailableColor = activeColors.find((color) => Number(color.stock) > 0) || activeColors[0];
             setSelectedColor(firstAvailableColor);
-            switchToColorLinkedImage(firstAvailableColor, res.data.images || []);
+            setSelectedImage(0);
+            setImageError(false);
           }
         }
       } catch (err) {
@@ -834,6 +860,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
             cep: userCep,
             items: [{
               ...(productData || product),
+              selectedColor: selectedColor,
               quantity: quantity
             }]
           });
@@ -864,15 +891,33 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     setIsStockAlertModalOpen(false);
   }, [stockAlertSubmitting]);
 
-  const images = (productData.images && productData.images.length > 0) 
-    ? productData.images 
-    : (productData.image ? [productData.image] : []);
-  const imageThumbs = (productData.imageThumbs && productData.imageThumbs.length > 0)
-    ? productData.imageThumbs
-    : (productData.imagesThumbs && productData.imagesThumbs.length > 0 ? productData.imagesThumbs : []);
-  const imageAlts = (productData.imageAlts && productData.imageAlts.length > 0)
-    ? productData.imageAlts
-    : (productData.imagesAlt && productData.imagesAlt.length > 0 ? productData.imagesAlt : []);
+  const allImageEntries = React.useMemo(() => {
+    if (Array.isArray(productData.imagesDetailed) && productData.imagesDetailed.length > 0) {
+      return productData.imagesDetailed.map((entry) => ({
+        url: extractImagePath(entry),
+        thumb: entry?.thumb || entry?.thumb_path || '',
+        alt: entry?.alt || entry?.alt_text || ''
+      })).filter((entry) => entry.url);
+    }
+
+    const baseImages = (productData.images && productData.images.length > 0)
+      ? productData.images
+      : (productData.image ? [productData.image] : []);
+    const baseThumbs = (productData.imageThumbs && productData.imageThumbs.length > 0)
+      ? productData.imageThumbs
+      : (productData.imagesThumbs && productData.imagesThumbs.length > 0 ? productData.imagesThumbs : []);
+    const baseAlts = (productData.imageAlts && productData.imageAlts.length > 0)
+      ? productData.imageAlts
+      : (productData.imagesAlt && productData.imagesAlt.length > 0 ? productData.imagesAlt : []);
+
+    return baseImages
+      .map((url, index) => ({
+        url: extractImagePath(url),
+        thumb: baseThumbs[index] || '',
+        alt: baseAlts[index] || ''
+      }))
+      .filter((entry) => entry.url);
+  }, [productData.imagesDetailed, productData.images, productData.image, productData.imageThumbs, productData.imagesThumbs, productData.imageAlts, productData.imagesAlt]);
 
   const productVideos = React.useMemo(() => normalizeProductDetailVideos(
     (productData.videos && productData.videos.length > 0)
@@ -883,10 +928,68 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
     () => productVideos.find((video) => video.floatingPreviewEnabled) || null,
     [productVideos]
   );
-  const galleryVideos = React.useMemo(
+  const allGalleryVideos = React.useMemo(
     () => productVideos.filter((video) => !video.floatingPreviewEnabled),
     [productVideos]
   );
+  const variationScopedMedia = React.useMemo(() => {
+    if (!selectedColor) {
+      return {
+        imageEntries: allImageEntries,
+        galleryVideos: allGalleryVideos
+      };
+    }
+
+    const assignedImagePaths = getColorAssignedImagePaths(selectedColor).map(normalizeMediaPath);
+    const assignedVideoUrls = getColorAssignedVideoUrls(selectedColor).map(normalizeMediaPath);
+    const hasExplicitAssignments = assignedImagePaths.length > 0 || assignedVideoUrls.length > 0;
+
+    if (!hasExplicitAssignments) {
+      const legacyLinkedPath = normalizeMediaPath(getColorLinkedImagePath(selectedColor));
+      if (!legacyLinkedPath) {
+        return {
+          imageEntries: allImageEntries,
+          galleryVideos: allGalleryVideos
+        };
+      }
+
+      const linkedImageEntries = allImageEntries.filter((entry) => normalizeMediaPath(entry.url) === legacyLinkedPath);
+      return linkedImageEntries.length > 0
+        ? { imageEntries: linkedImageEntries, galleryVideos: [] }
+        : { imageEntries: allImageEntries, galleryVideos: allGalleryVideos };
+    }
+
+    const filteredImageEntries = allImageEntries.filter((entry) => assignedImagePaths.includes(normalizeMediaPath(entry.url)));
+    const filteredVideos = allGalleryVideos.filter((video) => {
+      const videoUrl = video?.videoUrl || video?.video_url || '';
+      return assignedVideoUrls.includes(normalizeMediaPath(videoUrl));
+    });
+
+    if (filteredImageEntries.length === 0 && filteredVideos.length === 0) {
+      return {
+        imageEntries: allImageEntries,
+        galleryVideos: allGalleryVideos
+      };
+    }
+
+    return {
+      imageEntries: filteredImageEntries,
+      galleryVideos: filteredVideos
+    };
+  }, [allImageEntries, allGalleryVideos, selectedColor]);
+  const images = React.useMemo(
+    () => variationScopedMedia.imageEntries.map((entry) => entry.url),
+    [variationScopedMedia]
+  );
+  const imageThumbs = React.useMemo(
+    () => variationScopedMedia.imageEntries.map((entry) => entry.thumb || ''),
+    [variationScopedMedia]
+  );
+  const imageAlts = React.useMemo(
+    () => variationScopedMedia.imageEntries.map((entry) => entry.alt || ''),
+    [variationScopedMedia]
+  );
+  const galleryVideos = variationScopedMedia.galleryVideos;
   const rawDescription = typeof productData.description === 'string' ? productData.description.trim() : '';
   const cleanedDescription = rawDescription
     ? (rawDescription.toLowerCase().startsWith((productData.name || '').toLowerCase())
@@ -1179,6 +1282,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
               alt={safeColor.name || 'Cor'}
               className={`w-full h-full ${colorImageFitClass}`}
               style={colorSvgMaskStyle}
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
             />
           ) : (
             <span className="block w-full h-full" style={{ ...colorSvgMaskStyle, backgroundColor: colorHex }} />
@@ -1194,6 +1299,8 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
             src={resolveImageUrl(imagePath)}
             alt={safeColor.name || 'Cor'}
             className={`w-full h-full ${colorImageFitClass}`}
+            draggable={false}
+            onDragStart={(e) => e.preventDefault()}
           />
         ) : (
           <span className="block w-full h-full" style={{ backgroundColor: colorHex }} />
@@ -1321,6 +1428,11 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
   }, [activeColors, getAvailableStock]);
 
   useEffect(() => {
+    setSelectedImage(0);
+    setImageError(false);
+  }, [selectedColor?.id]);
+
+  useEffect(() => {
     if (quantity < 1) {
       setQuantity(1);
       return;
@@ -1391,6 +1503,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
             cep: zipCode,
             items: [{
                 ...product,
+                selectedColor: selectedColor,
                 quantity: quantity
             }]
         });
@@ -2069,7 +2182,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
 
                       <div
                         ref={mediaRailRef}
-                        className={`flex gap-4 overflow-x-auto hide-scrollbar pb-2 lg:h-full lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden ${
+                        className={`flex gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden lg:h-full lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden ${
                           mediaRailUi.canScrollUp ? 'lg:pt-12' : 'lg:pt-0'
                         } ${
                           mediaRailUi.canScrollDown ? 'lg:pb-12' : 'lg:pb-0'
@@ -2085,7 +2198,7 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
                                 : 'border-transparent hover:border-gray-200'
                             }`}
                           >
-                            <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            <img src={resolveImageUrl(imageThumbs[index] || img)} alt="" className="h-full w-full object-cover" loading="lazy" draggable={false} onDragStart={(e) => e.preventDefault()} />
                           </button>
                         ))}
 
@@ -2551,7 +2664,6 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
                                   onClick={() => {
                                     setSelectedColor(color);
                                     setIsColorDropdownOpen(false);
-                                    switchToColorLinkedImage(color);
                                   }}
                                   className={`flex items-center gap-3 p-3 cursor-pointer transition-colors ${
                                     isSelected ? 'bg-gray-50' : 'hover:bg-gray-50'
@@ -2605,7 +2717,6 @@ const ProductDetail = ({ product, onClose, onAddToCart, onSelectCategory, isCart
                               key={`color-${color.id ?? 'no-id'}-${idx}`}
                               onClick={() => {
                                 setSelectedColor(color);
-                                switchToColorLinkedImage(color);
                               }}
                               className="flex flex-col items-center gap-2 flex-shrink-0 group relative z-0"
                             >

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -9,6 +9,7 @@ const {
   hasScreenPermission,
   hasFunctionPermission
 } = require('../middleware/adminAccess');
+const { sanitizeLegalSectionsPayload, sanitizeLegalSettingsPayload } = require('../services/legalContentSanitizer');
 let settingsColumnsReady = false;
 
 const CATEGORY_SHOWCASE_SETTINGS_FIELDS = ['categoryShowcases'];
@@ -20,6 +21,7 @@ const VISUAL_SETTINGS_FIELDS = [
   'siteName', 'contactEmail', 'footerLogo', 'footerBackground', 'footerTextColor', 'scrollbar',
   'instagramIcon', 'tiktokIcon', 'youtubeIcon', 'shopeeIcon', 'mercadolivreIcon', 'amazonIcon',
   'instagramUrl', 'tiktokUrl', 'youtubeUrl', 'shopeeUrl', 'mercadolivreUrl', 'amazonUrl',
+  'instagramIconEnabled', 'tiktokIconEnabled', 'youtubeIconEnabled', 'shopeeIconEnabled', 'mercadolivreIconEnabled', 'amazonIconEnabled',
   'homeButtonsEffects', 'productCardStyle', 'homeLooseCardsEnabled', 'productAddButtonMode',
   'searchBarStyle', 'headerStarsEffect', 'mainBackground', 'titlesStyle', 'themeColors'
 ];
@@ -97,7 +99,7 @@ const SETTINGS_GROUPS = [
     allowed: (req) => hasScreenPermission(req, 'payments')
   },
   {
-    name: 'maintenance',
+    name: 'security',
     fields: MAINTENANCE_SETTINGS_FIELDS,
     allowed: (req) => hasFunctionPermission(req, 'manage_settings_maintenance')
   },
@@ -292,6 +294,12 @@ const ensureSettingsColumns = async () => {
     { name: 'shopee_icon', ddl: "VARCHAR(500) NULL" },
     { name: 'mercadolivre_icon', ddl: "VARCHAR(500) NULL" },
     { name: 'amazon_icon', ddl: "VARCHAR(500) NULL" },
+    { name: 'instagram_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
+    { name: 'tiktok_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
+    { name: 'youtube_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
+    { name: 'shopee_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
+    { name: 'mercadolivre_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
+    { name: 'amazon_icon_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'home_button_effects', ddl: "TEXT NULL" },
     { name: 'product_card_style', ddl: "TEXT NULL" },
     { name: 'search_bar_style', ddl: "TEXT NULL" },
@@ -473,6 +481,12 @@ router.get('/public', async (req, res) => {
         shopee_icon AS shopeeIcon,
         mercadolivre_icon AS mercadolivreIcon,
         amazon_icon AS amazonIcon,
+        instagram_icon_enabled AS instagramIconEnabled,
+        tiktok_icon_enabled AS tiktokIconEnabled,
+        youtube_icon_enabled AS youtubeIconEnabled,
+        shopee_icon_enabled AS shopeeIconEnabled,
+        mercadolivre_icon_enabled AS mercadolivreIconEnabled,
+        amazon_icon_enabled AS amazonIconEnabled,
         instagram_url AS instagramUrl,
         tiktok_url AS tiktokUrl,
         youtube_url AS youtubeUrl,
@@ -544,12 +558,19 @@ if (rows.length > 0) {
   settings.productCardStyle = parseJsonField(settings.productCardStyle, null);
   settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
   settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
-      settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
-      settings.mainBackground = parseJsonField(settings.mainBackground, null);
-      settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
-      settings.themeColors = parseJsonField(settings.themeColors, null);
-      delete settings.__maintenanceIpWhitelist;
-      res.json(settings);
+  settings.instagramIconEnabled = Boolean(Number(settings.instagramIconEnabled ?? 1));
+  settings.tiktokIconEnabled = Boolean(Number(settings.tiktokIconEnabled ?? 1));
+  settings.youtubeIconEnabled = Boolean(Number(settings.youtubeIconEnabled ?? 1));
+  settings.shopeeIconEnabled = Boolean(Number(settings.shopeeIconEnabled ?? 1));
+  settings.mercadolivreIconEnabled = Boolean(Number(settings.mercadolivreIconEnabled ?? 1));
+  settings.amazonIconEnabled = Boolean(Number(settings.amazonIconEnabled ?? 1));
+  settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
+  settings.mainBackground = parseJsonField(settings.mainBackground, null);
+  settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
+  settings.themeColors = parseJsonField(settings.themeColors, null);
+  const sanitizedSettings = sanitizeLegalSettingsPayload(settings);
+  delete sanitizedSettings.__maintenanceIpWhitelist;
+  res.json(sanitizedSettings);
 } else {
       res.json({});
     }
@@ -649,6 +670,12 @@ router.get(
         shopee_icon AS shopeeIcon,
         mercadolivre_icon AS mercadolivreIcon,
         amazon_icon AS amazonIcon,
+        instagram_icon_enabled AS instagramIconEnabled,
+        tiktok_icon_enabled AS tiktokIconEnabled,
+        youtube_icon_enabled AS youtubeIconEnabled,
+        shopee_icon_enabled AS shopeeIconEnabled,
+        mercadolivre_icon_enabled AS mercadolivreIconEnabled,
+        amazon_icon_enabled AS amazonIconEnabled,
         instagram_url AS instagramUrl,
         tiktok_url AS tiktokUrl,
         youtube_url AS youtubeUrl,
@@ -716,11 +743,18 @@ router.get(
       settings.productCardStyle = parseJsonField(settings.productCardStyle, null);
       settings.homeLooseCardsEnabled = Boolean(Number(settings.homeLooseCardsEnabled ?? 1));
       settings.searchBarStyle = parseJsonField(settings.searchBarStyle, null);
+      settings.instagramIconEnabled = Boolean(Number(settings.instagramIconEnabled ?? 1));
+      settings.tiktokIconEnabled = Boolean(Number(settings.tiktokIconEnabled ?? 1));
+      settings.youtubeIconEnabled = Boolean(Number(settings.youtubeIconEnabled ?? 1));
+      settings.shopeeIconEnabled = Boolean(Number(settings.shopeeIconEnabled ?? 1));
+      settings.mercadolivreIconEnabled = Boolean(Number(settings.mercadolivreIconEnabled ?? 1));
+      settings.amazonIconEnabled = Boolean(Number(settings.amazonIconEnabled ?? 1));
       settings.headerStarsEffect = parseJsonField(settings.headerStarsEffect, null);
       settings.mainBackground = parseJsonField(settings.mainBackground, null);
       settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
       settings.themeColors = parseJsonField(settings.themeColors, null);
-      res.json(sanitizeSensitiveSettingsResponse(pickAllowedSettingsFields(req, settings)));
+      const allowedSettings = pickAllowedSettingsFields(req, settings);
+      res.json(sanitizeSensitiveSettingsResponse(sanitizeLegalSettingsPayload(allowedSettings)));
     } else {
       res.json({});
     }
@@ -762,6 +796,7 @@ router.put(
     topBarItems, navItems, navHiddenIds, categoryShowcases,
     instagramIcon, tiktokIcon, youtubeIcon, shopeeIcon, mercadolivreIcon, amazonIcon,
     instagramUrl, tiktokUrl, youtubeUrl, shopeeUrl, mercadolivreUrl, amazonUrl,
+    instagramIconEnabled, tiktokIconEnabled, youtubeIconEnabled, shopeeIconEnabled, mercadolivreIconEnabled, amazonIconEnabled,
     homeButtonsEffects,
     productCardStyle,
     homeLooseCardsEnabled,
@@ -796,6 +831,12 @@ router.put(
     
     if (rows.length > 0) {
       const current = rows[0];
+      const sanitizedPrivacyPolicyText = sanitizeLegalSectionsPayload(
+        hasField('privacyPolicyText') ? privacyPolicyText : (current.privacy_policy_text ?? null)
+      );
+      const sanitizedTermsOfServiceText = sanitizeLegalSectionsPayload(
+        hasField('termsOfServiceText') ? termsOfServiceText : (current.terms_of_service_text ?? null)
+      );
       const topBarItemsJson = serializeJsonField(pickPayload('topBarItems', current.top_bar_items), []);
       const navItemsJson = serializeJsonField(
         normalizeNavItemsOrder(parseJsonField(pickPayload('navItems', current.nav_items), [])),
@@ -880,6 +921,12 @@ router.put(
         pickPayload('shopeeIcon', current.shopee_icon ?? '') ?? '',
         pickPayload('mercadolivreIcon', current.mercadolivre_icon ?? '') ?? '',
         pickPayload('amazonIcon', current.amazon_icon ?? '') ?? '',
+        Number(Boolean(pickPayload('instagramIconEnabled', current.instagram_icon_enabled ?? 1))),
+        Number(Boolean(pickPayload('tiktokIconEnabled', current.tiktok_icon_enabled ?? 1))),
+        Number(Boolean(pickPayload('youtubeIconEnabled', current.youtube_icon_enabled ?? 1))),
+        Number(Boolean(pickPayload('shopeeIconEnabled', current.shopee_icon_enabled ?? 1))),
+        Number(Boolean(pickPayload('mercadolivreIconEnabled', current.mercadolivre_icon_enabled ?? 1))),
+        Number(Boolean(pickPayload('amazonIconEnabled', current.amazon_icon_enabled ?? 1))),
         pickPayload('instagramUrl', current.instagram_url ?? null),
         pickPayload('tiktokUrl', current.tiktok_url ?? null),
         pickPayload('youtubeUrl', current.youtube_url ?? null),
@@ -888,8 +935,8 @@ router.put(
         pickPayload('amazonUrl', current.amazon_url ?? null),
         categoryShowcasesJson,
         virtualTryOnSettingsJson,
-        pickPayload('privacyPolicyText', current.privacy_policy_text ?? null),
-        pickPayload('termsOfServiceText', current.terms_of_service_text ?? null),
+        sanitizedPrivacyPolicyText,
+        sanitizedTermsOfServiceText,
         hasField('smtp_pass') && smtp_pass ? smtp_pass : null,
         hasField('newsletter_smtp_pass') && newsletter_smtp_pass ? newsletter_smtp_pass : null,
         hasField('orders_smtp_pass') && orders_smtp_pass ? orders_smtp_pass : null,
@@ -949,6 +996,12 @@ router.put(
           shopee_icon=?,
           mercadolivre_icon=?,
           amazon_icon=?,
+          instagram_icon_enabled=?,
+          tiktok_icon_enabled=?,
+          youtube_icon_enabled=?,
+          shopee_icon_enabled=?,
+          mercadolivre_icon_enabled=?,
+          amazon_icon_enabled=?,
           instagram_url=?,
           tiktok_url=?,
           youtube_url=?,
@@ -968,6 +1021,8 @@ router.put(
         params
       );
     } else {
+      const sanitizedPrivacyPolicyText = sanitizeLegalSectionsPayload(privacyPolicyText || null);
+      const sanitizedTermsOfServiceText = sanitizeLegalSectionsPayload(termsOfServiceText || null);
       const topBarItemsJson = serializeJsonField(topBarItems, []);
       const navItemsJson = serializeJsonField(normalizeNavItemsOrder(navItems), []);
       const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
@@ -985,7 +1040,7 @@ router.put(
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
       const virtualTryOnSettingsJson = serializeJsonField(virtualTryOnSettings, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_icon_enabled, tiktok_icon_enabled, youtube_icon_enabled, shopee_icon_enabled, mercadolivre_icon_enabled, amazon_icon_enabled, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
@@ -1034,6 +1089,12 @@ router.put(
           shopeeIcon ?? '',
           mercadolivreIcon ?? '',
           amazonIcon ?? '',
+          Number(Boolean(instagramIconEnabled ?? true)),
+          Number(Boolean(tiktokIconEnabled ?? true)),
+          Number(Boolean(youtubeIconEnabled ?? true)),
+          Number(Boolean(shopeeIconEnabled ?? true)),
+          Number(Boolean(mercadolivreIconEnabled ?? true)),
+          Number(Boolean(amazonIconEnabled ?? true)),
           instagramUrl || null,
           tiktokUrl || null,
           youtubeUrl || null,
@@ -1042,8 +1103,8 @@ router.put(
           amazonUrl || null,
           categoryShowcasesJson,
           virtualTryOnSettingsJson,
-          privacyPolicyText || null,
-          termsOfServiceText || null
+          sanitizedPrivacyPolicyText,
+          sanitizedTermsOfServiceText
         ]
       );
     }

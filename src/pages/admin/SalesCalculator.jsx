@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
@@ -193,8 +193,16 @@ const createSimulationSignature = (payload = {}) => JSON.stringify({
   activeTab: payload?.activeTab || 'site',
   cep: payload?.cep || '',
   selectedProductId: payload?.selectedProductId || null,
-  selectedProductLabel: payload?.selectedProductLabel || ''
+  selectedProductLabel: payload?.selectedProductLabel || '',
+  selectedVariationId: payload?.selectedVariationId || null,
+  selectedVariationLabel: payload?.selectedVariationLabel || ''
 });
+
+const getAdminRequestConfig = () => {
+  if (typeof window === 'undefined') return {};
+  const adminToken = window.sessionStorage.getItem('Bela AmoriAdminToken');
+  return adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
+};
 
 const SalesCalculator = () => {
   const { settings } = useData();
@@ -211,6 +219,10 @@ const SalesCalculator = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedVariationId, setSelectedVariationId] = useState('');
+  const [variationSearchTerm, setVariationSearchTerm] = useState('');
+  const [isVariationDropdownOpen, setIsVariationDropdownOpen] = useState(false);
+  const [isVariationLockedByLoadedSimulation, setIsVariationLockedByLoadedSimulation] = useState(false);
   
   // Platform Configuration & Rates (Editable)
   const [rates, setRates] = useState({
@@ -345,6 +357,7 @@ const SalesCalculator = () => {
   const printMenuRef = useRef(null);
   const extraCostNameInputRef = useRef(null);
   const productSearchRef = useRef(null);
+  const variationSearchRef = useRef(null);
 
   const getPlatformSellingPrice = (platform = activeTab, sourceCalcData = calcData) => {
     const platformPrice = sourceCalcData?.sellingPrices?.[platform];
@@ -392,6 +405,93 @@ const SalesCalculator = () => {
     tiktok: 'text-black dark:text-[#00f2ea]'
   }[activeTab] || 'text-gray-900 dark:text-gray-100';
 
+  const resolveProductAssetUrl = (assetPath = '') => {
+    const normalized = String(assetPath || '').trim();
+    if (!normalized) return '';
+    if (/^(https?:|data:|blob:)/i.test(normalized)) return normalized;
+    if (normalized.startsWith('/')) return `${apiBase}${normalized}`;
+    return `${apiBase}/${normalized.replace(/^\/+/, '')}`;
+  };
+
+  const getProductLabel = (product) => (
+    product ? `${product.name} (SKU: ${product.sku})` : ''
+  );
+
+  const getVariationKey = (variation) => String(variation?.id || variation?.editorId || variation?.name || '');
+  const getVariationLabel = (variation) => {
+    if (!variation) return '';
+    return variation.sku
+      ? `${variation.name} (SKU: ${variation.sku})`
+      : String(variation.name || '');
+  };
+
+  const getVariationImagePath = (variation) => (
+    variation?.imagePath
+    || variation?.image_path
+    || variation?.linkedImagePath
+    || variation?.linked_image_path
+    || variation?.thumbPath
+    || variation?.thumb_path
+    || ''
+  );
+
+  const buildCalcDataFromVariation = (product, variation, fallbackCalcData = calcData) => {
+    const normalizedFallbackCalcData = normalizeCalcData(fallbackCalcData);
+    const variationSellingPrice =
+      parseFloat(variation?.price)
+      || parseFloat(variation?.promotionalPrice)
+      || parseFloat(product?.price)
+      || 0;
+    const sellingPrices = buildPlatformSellingPrices(
+      variationSellingPrice,
+      normalizedFallbackCalcData.sellingPrices,
+      'site-only'
+    );
+    const variationSupplierPrice = parseFloat(variation?.supplierPrice ?? variation?.supplier_price);
+
+    return {
+      costPrice: Number.isFinite(variationSupplierPrice)
+        ? variationSupplierPrice
+        : parseFloat(product?.supplierPrice) || parseFloat(product?.supplier_price) || 0,
+      sellingPrice: sellingPrices.site,
+      sellingPrices,
+      weight: parseFloat(variation?.weight) || parseFloat(product?.weight) || 0,
+      width: parseFloat(variation?.width) || parseFloat(product?.width) || 0,
+      height: parseFloat(variation?.height) || parseFloat(product?.height) || 0,
+      depth: parseFloat(variation?.depth) || parseFloat(product?.depth) || 0,
+      category: product?.categoryName || product?.category_name || normalizedFallbackCalcData.category || ''
+    };
+  };
+
+  const productVariations = React.useMemo(() => (
+    Array.isArray(selectedProduct?.colors)
+      ? selectedProduct.colors
+          .filter((variation) => String(variation?.name || '').trim())
+          .slice()
+          .sort((firstVariation, secondVariation) => {
+            const firstOrder = Number(firstVariation?.sortOrder ?? firstVariation?.sort_order ?? Number.MAX_SAFE_INTEGER);
+            const secondOrder = Number(secondVariation?.sortOrder ?? secondVariation?.sort_order ?? Number.MAX_SAFE_INTEGER);
+            if (firstOrder !== secondOrder) return firstOrder - secondOrder;
+            return String(firstVariation?.name || '').localeCompare(String(secondVariation?.name || ''), 'pt-BR', { sensitivity: 'base' });
+          })
+      : []
+  ), [selectedProduct]);
+
+  const selectedVariation = React.useMemo(
+    () => productVariations.find((variation) => getVariationKey(variation) === String(selectedVariationId)) || null,
+    [productVariations, selectedVariationId]
+  );
+
+  const selectedPreviewImageUrl = React.useMemo(() => {
+    const variationImagePath = getVariationImagePath(selectedVariation);
+    if (variationImagePath) return resolveProductAssetUrl(variationImagePath);
+    if (selectedProduct?.image_url) return resolveProductAssetUrl(selectedProduct.image_url);
+    if (selectedProduct?.images?.length) return resolveProductAssetUrl(selectedProduct.images[0]);
+    return '';
+  }, [selectedVariation, selectedProduct]);
+  const selectedVariationColorHex = selectedVariation?.colorHex || selectedVariation?.color_hex || '';
+  const shouldShowSelectedPreview = Boolean(selectedPreviewImageUrl || selectedVariationColorHex);
+
   useEffect(() => {
     function handleClickOutside(event) {
       if (printMenuRef.current && !printMenuRef.current.contains(event.target)) {
@@ -399,7 +499,11 @@ const SalesCalculator = () => {
       }
       if (productSearchRef.current && !productSearchRef.current.contains(event.target)) {
         setIsProductDropdownOpen(false);
-        setProductSearchTerm(selectedProduct ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})` : '');
+        setProductSearchTerm(getProductLabel(selectedProduct));
+      }
+      if (variationSearchRef.current && !variationSearchRef.current.contains(event.target)) {
+        setIsVariationDropdownOpen(false);
+        setVariationSearchTerm(getVariationLabel(selectedVariation));
       }
     }
 
@@ -407,7 +511,7 @@ const SalesCalculator = () => {
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [selectedProduct]);
+  }, [selectedProduct, selectedVariation]);
 
   useEffect(() => {
     if (showAddExtraCostForm && extraCostNameInputRef.current) {
@@ -417,9 +521,13 @@ const SalesCalculator = () => {
 
   useEffect(() => {
     if (selectedProduct) {
-      setProductSearchTerm(`${selectedProduct.name} (SKU: ${selectedProduct.sku})`);
+      setProductSearchTerm(getProductLabel(selectedProduct));
     }
   }, [selectedProduct]);
+
+  useEffect(() => {
+    setVariationSearchTerm(getVariationLabel(selectedVariation));
+  }, [selectedVariation]);
 
   useEffect(() => {
     fetchSimulations();
@@ -485,6 +593,7 @@ const SalesCalculator = () => {
     if (list.length === 0) return defaultMercadoLivreCategories;
     return list
       .map((item) => ({
+        id: item?.id ? Number(item.id) : null,
         name: String(item?.name || '').trim(),
         classic: Number(item?.classic) || 0,
         premium: Number(item?.premium) || 0
@@ -518,24 +627,34 @@ const SalesCalculator = () => {
   };
 
   const handleEditMercadoLivreCategory = (category) => {
+    const categoryKey = String(category.id || category.name);
     setMlCategoryEdits((prev) => ({
       ...prev,
-      [category.name]: {
+      [categoryKey]: {
+        id: category.id || null,
+        originalName: String(category.name || ''),
+        name: String(category.name || ''),
         classic: Number(category.classic) || 0,
         premium: Number(category.premium) || 0
       }
     }));
   };
 
-  const handleSaveMercadoLivreCategory = async (categoryName) => {
-    const edit = mlCategoryEdits[categoryName];
+  const handleSaveMercadoLivreCategory = async (category) => {
+    const categoryKey = String(category.id || category.name);
+    const edit = mlCategoryEdits[categoryKey];
     if (!edit) return;
+    const editedName = String(edit.name || '').trim();
+    if (!editedName) {
+      toast({ title: 'Erro', description: 'Informe o nome da categoria.', variant: 'destructive' });
+      return;
+    }
     const updatedList = mlCategories.map((cat) =>
-      cat.name === categoryName
-        ? { ...cat, classic: Number(edit.classic) || 0, premium: Number(edit.premium) || 0 }
+      String(cat.id || cat.name) === categoryKey
+        ? { ...cat, id: edit.id || cat.id || null, name: editedName, originalName: edit.originalName || category.name, classic: Number(edit.classic) || 0, premium: Number(edit.premium) || 0 }
         : cat
     );
-    setMlCategorySaving(categoryName);
+    setMlCategorySaving(categoryKey);
     try {
       const response = await axios.put(`${apiBase}/api/simulations/mercadolivre-category-commissions`, {
         categories: updatedList
@@ -544,34 +663,40 @@ const SalesCalculator = () => {
       setMlCategories(normalized);
       setMlCategoryEdits((prev) => {
         const next = { ...prev };
-        delete next[categoryName];
+        delete next[categoryKey];
         return next;
       });
       setRates((prev) => {
-        const matched = normalized.find((cat) => cat.name === prev.mercadolivre.category);
+        const currentCategoryName = prev.mercadolivre.category === category.name ? editedName : prev.mercadolivre.category;
+        const matched = normalized.find((cat) => cat.name === currentCategoryName);
         if (!matched) return prev;
         return {
           ...prev,
           mercadolivre: {
             ...prev.mercadolivre,
+            category: matched.name,
             commissionClassic: matched.classic,
             commissionPremium: matched.premium
           }
         };
       });
-      toast({ title: 'Salvo', description: 'Alíquota atualizada.' });
+      toast({ title: 'Salvo', description: 'Categoria e alíquotas atualizadas.' });
     } catch (error) {
-      toast({ title: 'Erro', description: 'Falha ao salvar alíquota da categoria.', variant: 'destructive' });
+      const apiMessage = error?.response?.data?.error;
+      const message = error?.response?.status === 409
+        ? 'Já existe uma categoria com esse nome.'
+        : (apiMessage || 'Falha ao salvar categoria.');
+      toast({ title: 'Erro', description: message, variant: 'destructive' });
     } finally {
       setMlCategorySaving('');
     }
   };
 
-  const handleChangeMercadoLivreCategoryEdit = (categoryName, field, value) => {
+  const handleChangeMercadoLivreCategoryEdit = (categoryKey, field, value) => {
     setMlCategoryEdits((prev) => ({
       ...prev,
-      [categoryName]: {
-        ...prev[categoryName],
+      [categoryKey]: {
+        ...prev[categoryKey],
         [field]: value
       }
     }));
@@ -654,6 +779,9 @@ const SalesCalculator = () => {
 
   const handleOpenSaveModal = () => {
     let baseName = selectedProduct?.name || 'Nova Simulação';
+    if (selectedVariation?.name) {
+      baseName = `${baseName} - ${selectedVariation.name}`;
+    }
     let newName = baseName;
     let counter = 1;
     
@@ -677,9 +805,9 @@ const SalesCalculator = () => {
     activeTab,
     cep,
     selectedProductId: selectedProduct?.id || null,
-    selectedProductLabel: selectedProduct
-      ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})`
-      : ''
+    selectedProductLabel: getProductLabel(selectedProduct),
+    selectedVariationId: selectedVariation ? getVariationKey(selectedVariation) : null,
+    selectedVariationLabel: getVariationLabel(selectedVariation)
   });
 
   const buildCalcDataFromProduct = (product, fallbackCalcData = calcData) => {
@@ -728,24 +856,22 @@ const SalesCalculator = () => {
   const handleUpdateSavedSimulation = async (sim) => {
     setUpdatingSimulationId(sim.id);
     try {
-      let nextCalcData = { ...calcData };
-      let nextProductLabel = selectedProduct
-        ? `${selectedProduct.name} (SKU: ${selectedProduct.sku})`
-        : '';
+      let nextCalcData = normalizeCalcData(calcData);
+      let nextProductLabel = getProductLabel(selectedProduct);
       let nextSelectedProductId = selectedProduct?.id || null;
+      let nextSelectedVariationId = selectedVariation ? getVariationKey(selectedVariation) : null;
+      let nextSelectedVariationLabel = getVariationLabel(selectedVariation);
 
       if (selectedProduct?.id) {
-        const productResponse = await axios.get(`/api/products/${selectedProduct.id}`);
-        const freshProduct = productResponse.data;
-        nextCalcData = buildCalcDataFromProduct(freshProduct, calcData);
-        nextProductLabel = `${freshProduct.name} (SKU: ${freshProduct.sku})`;
+        const freshProduct = await fetchProductDetails(selectedProduct.id);
+        applySelectedProduct(freshProduct, {
+          preserveCalcData: true,
+          calcDataOverride: nextCalcData,
+          variationId: nextSelectedVariationId,
+          keepLoadedSimulation: true
+        });
+        nextProductLabel = getProductLabel(freshProduct);
         nextSelectedProductId = freshProduct.id;
-        setSelectedProduct(freshProduct);
-        setCalcData(nextCalcData);
-        setProductSearchTerm(nextProductLabel);
-        setProducts((prev) => prev.map((product) => (
-          product.id === freshProduct.id ? { ...product, ...freshProduct } : product
-        )));
       }
 
       await axios.put(`${apiBase}/api/simulations/${sim.id}`, {
@@ -754,7 +880,9 @@ const SalesCalculator = () => {
           ...buildSimulationPayload(),
           calcData: nextCalcData,
           selectedProductId: nextSelectedProductId,
-          selectedProductLabel: nextProductLabel
+          selectedProductLabel: nextProductLabel,
+          selectedVariationId: nextSelectedVariationId,
+          selectedVariationLabel: nextSelectedVariationLabel
         }
       });
       await fetchSimulations();
@@ -764,7 +892,9 @@ const SalesCalculator = () => {
         ...buildSimulationPayload(),
         calcData: nextCalcData,
         selectedProductId: nextSelectedProductId,
-        selectedProductLabel: nextProductLabel
+        selectedProductLabel: nextProductLabel,
+        selectedVariationId: nextSelectedVariationId,
+        selectedVariationLabel: nextSelectedVariationLabel
       }));
     } catch (error) {
       toast({ title: 'Erro', description: 'Falha ao atualizar a simulação salva.', variant: 'destructive' });
@@ -804,9 +934,12 @@ const SalesCalculator = () => {
     }
   };
 
-  const handleLoadSimulation = (sim) => {
+  const handleLoadSimulation = async (sim) => {
     try {
       const data = typeof sim.data === 'string' ? JSON.parse(sim.data) : sim.data;
+      const shouldLockVariationField =
+        Boolean(String(data?.selectedVariationId || '').trim())
+        || Boolean(String(data?.selectedVariationLabel || '').trim());
       const normalizedLoadedPayload = {
         rates: data?.rates || {},
         calcData: normalizeCalcData(data?.calcData),
@@ -815,8 +948,12 @@ const SalesCalculator = () => {
         activeTab: data?.activeTab || 'site',
         cep: data?.cep || '',
         selectedProductId: data?.selectedProductId || null,
-        selectedProductLabel: data?.selectedProductLabel || ''
+        selectedProductLabel: data?.selectedProductLabel || '',
+        selectedVariationId: data?.selectedVariationId || null,
+        selectedVariationLabel: data?.selectedVariationLabel || ''
       };
+
+      setIsVariationLockedByLoadedSimulation(shouldLockVariationField);
       
       if (data.rates) setRates(data.rates);
       if (data.calcData) setCalcData(normalizeCalcData(data.calcData));
@@ -825,18 +962,28 @@ const SalesCalculator = () => {
       if (data.activeTab) setActiveTab(data.activeTab);
       if (data.cep) setCep(data.cep);
       
-      // If product was selected, try to find and re-select it
       if (data.selectedProductId) {
-        const prod = products.find(p => p.id === data.selectedProductId);
-        if (prod) {
-          setSelectedProduct(prod);
-        } else if (data.selectedProductLabel) {
+        try {
+          const prod = products.find((product) => product.id === data.selectedProductId) || { id: data.selectedProductId };
+          const detailedProduct = await fetchProductDetails(prod.id);
+          applySelectedProduct(detailedProduct, {
+            preserveCalcData: true,
+            calcDataOverride: normalizedLoadedPayload.calcData,
+            variationId: data?.selectedVariationId || '',
+            keepLoadedSimulation: true
+          });
+        } catch (error) {
+          console.error('Erro ao carregar produto da simulação:', error);
           setSelectedProduct(null);
           setProductSearchTerm(data.selectedProductLabel);
+          setSelectedVariationId(data?.selectedVariationId || '');
+          setVariationSearchTerm(data?.selectedVariationLabel || '');
         }
       } else if (data.selectedProductLabel) {
         setSelectedProduct(null);
         setProductSearchTerm(data.selectedProductLabel);
+        setSelectedVariationId(data?.selectedVariationId || '');
+        setVariationSearchTerm(data?.selectedVariationLabel || '');
       }
 
       toast({ title: 'Carregado', description: `Simulação "${sim.name}" carregada.` });
@@ -1290,18 +1437,24 @@ const SalesCalculator = () => {
 
   useEffect(() => {
     if (productIdFromUrl && products.length > 0) {
-      const product = products.find(p => p.id === parseInt(productIdFromUrl));
-      if (product) {
+      const targetProductId = parseInt(productIdFromUrl);
+      const product = products.find((item) => item.id === targetProductId);
+      if (product && selectedProduct?.id !== targetProductId) {
         selectProduct(product);
       }
     }
-  }, [productIdFromUrl, products]);
+  }, [productIdFromUrl, products, selectedProduct]);
 
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const response = await axios.get('/api/products');
-      setProducts(response.data);
+      const response = await axios.get('/api/products?show_all=true', getAdminRequestConfig());
+      const sortedProducts = Array.isArray(response.data)
+        ? [...response.data].sort((firstProduct, secondProduct) =>
+            String(firstProduct?.name || '').localeCompare(String(secondProduct?.name || ''), 'pt-BR', { sensitivity: 'base' })
+          )
+        : [];
+      setProducts(sortedProducts);
     } catch (error) {
       console.error('Erro ao buscar produtos:', error);
       toast({ title: "Erro", description: "Falha ao carregar lista de produtos.", variant: "destructive" });
@@ -1310,28 +1463,75 @@ const SalesCalculator = () => {
     }
   };
 
-  const selectProduct = (product) => {
-    const baseSellingPrice = parseFloat(product.price) || 0;
-    setLoadedSimulationId(null);
-    setLoadedSimulationSignature('');
+  const fetchProductDetails = async (productId) => {
+    const response = await axios.get(`/api/products/${productId}?show_all=true`, getAdminRequestConfig());
+    return response.data;
+  };
+
+  const applySelectedProduct = (product, options = {}) => {
+    const {
+      preserveCalcData = false,
+      calcDataOverride = null,
+      variationId = '',
+      keepLoadedSimulation = false
+    } = options;
+    const variationKey = String(variationId || '');
+    const nextVariation = Array.isArray(product?.colors)
+      ? product.colors.find((variation) => getVariationKey(variation) === variationKey)
+      : null;
+    const nextCalcData = calcDataOverride
+      ? normalizeCalcData(calcDataOverride)
+      : preserveCalcData
+        ? normalizeCalcData(calcData)
+        : nextVariation
+          ? buildCalcDataFromVariation(product, nextVariation, calcData)
+          : buildCalcDataFromProduct(product, calcData);
+
+    if (!keepLoadedSimulation) {
+      setLoadedSimulationId(null);
+      setLoadedSimulationSignature('');
+      setIsVariationLockedByLoadedSimulation(false);
+    }
+
     setSelectedProduct(product);
-    setProductSearchTerm(`${product.name} (SKU: ${product.sku})`);
+    setProducts((prev) => prev.map((listedProduct) => (
+      listedProduct.id === product.id ? { ...listedProduct, ...product } : listedProduct
+    )));
+    setSelectedVariationId(nextVariation ? getVariationKey(nextVariation) : '');
+    setVariationSearchTerm(nextVariation ? getVariationLabel(nextVariation) : '');
+    setIsVariationDropdownOpen(false);
+    setProductSearchTerm(getProductLabel(product));
     setIsProductDropdownOpen(false);
-    setCalcData(normalizeCalcData({
-      costPrice: parseFloat(product.supplierPrice) || 0,
-      sellingPrice: baseSellingPrice,
-      sellingPrices: buildPlatformSellingPrices(baseSellingPrice, {}, 'site-only'),
-      weight: parseFloat(product.weight) || 0,
-      width: parseFloat(product.width) || 0,
-      height: parseFloat(product.height) || 0,
-      depth: parseFloat(product.depth) || 0,
-      category: product.categoryName || ''
-    }));
+    setCalcData(nextCalcData);
+  };
+
+  const selectProduct = async (product) => {
+    try {
+      const detailedProduct = await fetchProductDetails(product.id);
+      applySelectedProduct(detailedProduct);
+    } catch (error) {
+      console.error('Erro ao carregar detalhes do produto:', error);
+      toast({ title: 'Erro', description: 'Falha ao carregar as variações do produto.', variant: 'destructive' });
+    }
   };
 
   const handleProductSearch = (e) => {
     setProductSearchTerm(e.target.value);
     setIsProductDropdownOpen(true);
+  };
+
+  const handleVariationSearch = (e) => {
+    setVariationSearchTerm(e.target.value);
+    setIsVariationDropdownOpen(true);
+  };
+
+  const selectVariation = (variation) => {
+    if (!selectedProduct || !variation) return;
+    setIsVariationLockedByLoadedSimulation(false);
+    setSelectedVariationId(getVariationKey(variation));
+    setVariationSearchTerm(getVariationLabel(variation));
+    setIsVariationDropdownOpen(false);
+    setCalcData(buildCalcDataFromVariation(selectedProduct, variation, calcData));
   };
 
   const normalizedProductSearch = normalizeProductSearchText(productSearchTerm);
@@ -1356,6 +1556,20 @@ const SalesCalculator = () => {
       if (secondProduct.id === selectedProduct.id) return 1;
       return 0;
     });
+
+  const normalizedVariationSearch = normalizeProductSearchText(variationSearchTerm);
+  const normalizedSelectedVariationLabel = normalizeProductSearchText(getVariationLabel(selectedVariation));
+  const shouldShowAllVariationsInDropdown =
+    !!selectedVariation &&
+    normalizedVariationSearch === normalizedSelectedVariationLabel;
+
+  const filteredVariations = productVariations.filter((variation) => {
+    if (!normalizedVariationSearch || shouldShowAllVariationsInDropdown) return true;
+    const searchableText = normalizeProductSearchText(
+      `${variation?.name || ''} ${variation?.sku || ''} ${getVariationLabel(variation)}`
+    );
+    return searchableText.includes(normalizedVariationSearch);
+  });
 
   const calculateShipping = async (cepOverride) => {
     const cepToUse = (typeof cepOverride === 'string') ? cepOverride : cep;
@@ -1394,6 +1608,10 @@ const SalesCalculator = () => {
 
   const handleReset = () => {
     setSelectedProduct(null);
+    setSelectedVariationId('');
+    setVariationSearchTerm('');
+    setIsVariationDropdownOpen(false);
+    setIsVariationLockedByLoadedSimulation(false);
     setProductSearchTerm('');
     setIsProductDropdownOpen(false);
     setLoadedSimulationId(null);
@@ -1972,7 +2190,7 @@ const SalesCalculator = () => {
 
         ${getPlatformDetails(item.platform)}
 
-        <div class="row"><span>Preço de Venda:</span> <span>R$ ${item.metrics.price.toFixed(2)}</span></div>
+        <div class="row highlight-row highlight-sale"><span>Preço de Venda:</span> <span>R$ ${item.metrics.price.toFixed(2)}</span></div>
         <div class="row"><span>Valor Unitário:</span> <span>R$ ${item.metrics.cost.toFixed(2)}</span></div>
 
         <div class="section-title">Deduções</div>
@@ -2008,7 +2226,7 @@ const SalesCalculator = () => {
         `).join('') : ''}
 
         ${!(item.platform === 'amazon' && rates.amazon.fulfillment === 'fbm') ? `
-          <div class="row total">
+          <div class="row total highlight-row highlight-profit">
             <span>Lucro Líquido:</span>
             <span class="${item.metrics.netProfit >= 0 ? 'profit' : 'loss'}">R$ ${item.metrics.netProfit.toFixed(2)}</span>
           </div>
@@ -2147,8 +2365,18 @@ const SalesCalculator = () => {
             .row span:first-child { color: #374151; font-weight: 600; }
             .row span:last-child { font-weight: 700; color: #111827; }
             .row.total { font-weight: 800; font-size: 18px; border-top: 1px solid #f3f4f6; margin-top: 10px; padding-top: 10px; }
+            .highlight-row { align-items: center; margin: 12px 0; padding: 12px 14px; border-radius: 12px; }
+            .highlight-row span:first-child { font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+            .highlight-row span:last-child { font-size: 24px; font-weight: 900; }
+            .highlight-sale { border: 1px solid #d1fae5; background: #ecfdf5; }
+            .highlight-sale span:first-child,
+            .highlight-sale span:last-child { color: #065f46; }
+            .highlight-profit { border-top: none; margin-top: 14px; padding-top: 12px; border: 1px solid #ddd6fe; background: #f5f3ff; }
             .print-page.grid-page .row { margin-bottom: 5px; font-size: 13px; }
             .print-page.grid-page .row.total { font-size: 15px; margin-top: 8px; padding-top: 8px; }
+            .print-page.grid-page .highlight-row { margin: 8px 0; padding: 10px 12px; border-radius: 10px; }
+            .print-page.grid-page .highlight-row span:first-child { font-size: 11px; }
+            .print-page.grid-page .highlight-row span:last-child { font-size: 19px; }
             
             .profit { color: #16a34a !important; }
             .loss { color: #dc2626 !important; }
@@ -2171,6 +2399,10 @@ const SalesCalculator = () => {
             .dark-frame .row span:first-child { color: #94a3b8; }
             .dark-frame .row span:last-child { color: #e2e8f0; }
             .dark-frame .section-title { color: #64748b; }
+            .dark-frame .highlight-sale { border-color: #14532d; background: #052e16; }
+            .dark-frame .highlight-sale span:first-child,
+            .dark-frame .highlight-sale span:last-child { color: #86efac; }
+            .dark-frame .highlight-profit { border-color: #4c1d95; background: #2e1065; }
             
             @media print {
               body { padding: 0; color: #1f2937; background: #fff; transform: none !important; }
@@ -2200,10 +2432,11 @@ const SalesCalculator = () => {
 
                 ${selectedProduct ? `
                   <div class="product-info">
-                    ${(selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ?
-                      `<img src="${selectedProduct.image_url || (Array.isArray(selectedProduct.images) ? selectedProduct.images[0] : selectedProduct.images)}" alt="${selectedProduct.name}" class="product-img" />` : ''}
+                    ${selectedPreviewImageUrl ?
+                      `<img src="${selectedPreviewImageUrl}" alt="${selectedVariation?.name || selectedProduct.name}" class="product-img" />` : ''}
                     <div class="product-details">
                       <h3>${selectedProduct.name}</h3>
+                      ${selectedVariation ? `<p>Variação: ${selectedVariation.name}</p>` : ''}
                       ${selectedProduct.sku ? `<p>SKU: ${selectedProduct.sku}</p>` : ''}
                       <p class="specs">
                         Dim: ${(parseFloat(calcData.width) || 0)}x${(parseFloat(calcData.height) || 0)}x${(parseFloat(calcData.depth) || 0)} cm •
@@ -2401,7 +2634,7 @@ const SalesCalculator = () => {
       <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm flex flex-col md:flex-row justify-between gap-4 items-start md:items-center">
         <div>
           <h1 className="text-2xl font-black text-gray-900 dark:text-gray-100 uppercase tracking-tight flex items-center gap-2">
-            <Calculator className="w-6 h-6 text-theme-primary" />
+            <Calculator className="w-6 h-6 text-green-600 dark:text-green-400" />
             Calculo de Vendas
           </h1>
         </div>
@@ -2627,7 +2860,7 @@ const SalesCalculator = () => {
           
           {/* Product Selection */}
           <div className="relative bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm">
-            <div className={`${selectedProduct && (selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) ? 'sm:pr-48' : ''}`}>
+            <div className={`${selectedProduct && shouldShowSelectedPreview ? 'sm:pr-48' : ''}`}>
               <div className="flex flex-col gap-4">
                 <h3 className="font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
                   <Package className="w-5 h-5 text-gray-400" />
@@ -2653,14 +2886,14 @@ const SalesCalculator = () => {
                 <div>
                   <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1.5">Selecionar Produto Cadastrado</label>
                   <div ref={productSearchRef} className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
+                    <Search className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-green-600 dark:text-green-400" />
                     <input
                       type="text"
                       value={productSearchTerm}
                       onChange={handleProductSearch}
                       onFocus={() => setIsProductDropdownOpen(true)}
                       placeholder="Digite para buscar produto ou SKU..."
-                      className="w-full p-2 pl-9 pr-16 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-theme-primary outline-none text-sm dark:bg-gray-800 dark:text-gray-100"
+                      className="w-full rounded-2xl border-2 border-green-400 bg-green-50/70 p-3 pl-11 pr-16 text-base font-semibold text-gray-900 shadow-sm outline-none transition focus:ring-4 focus:ring-green-200 dark:border-green-500 dark:bg-gray-800 dark:text-gray-100 dark:focus:ring-green-900/40 placeholder:font-semibold placeholder:text-gray-500 dark:placeholder:text-gray-400 md:text-lg"
                     />
                     <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
                       {productSearchTerm ? (
@@ -2709,22 +2942,108 @@ const SalesCalculator = () => {
                     )}
                   </div>
                 </div>
+
+                {selectedProduct && productVariations.length > 0 ? (
+                  <div>
+                    <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1.5">Selecionar Variação do Produto</label>
+                    <div ref={variationSearchRef} className="relative">
+                      <Package className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-indigo-500 dark:text-indigo-400" />
+                      <input
+                        type="text"
+                        value={variationSearchTerm}
+                        onChange={handleVariationSearch}
+                        onFocus={() => {
+                          if (!isVariationLockedByLoadedSimulation) {
+                            setIsVariationDropdownOpen(true);
+                          }
+                        }}
+                        placeholder="Digite para buscar a variação..."
+                        disabled={isVariationLockedByLoadedSimulation}
+                        className={`w-full rounded-2xl border-2 border-indigo-300 bg-indigo-50/60 p-3 pl-11 pr-16 text-base font-semibold text-gray-900 shadow-sm outline-none transition focus:ring-4 focus:ring-indigo-200 dark:border-indigo-500/70 dark:bg-gray-800 dark:text-gray-100 dark:focus:ring-indigo-900/40 placeholder:font-semibold placeholder:text-gray-500 dark:placeholder:text-gray-400 md:text-lg ${isVariationLockedByLoadedSimulation ? 'cursor-not-allowed opacity-70' : ''}`}
+                      />
+                      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                        {variationSearchTerm ? (
+                          <button
+                            type="button"
+                            disabled={isVariationLockedByLoadedSimulation}
+                            onClick={() => {
+                              setSelectedVariationId('');
+                              setVariationSearchTerm('');
+                              setIsVariationDropdownOpen(false);
+                              setIsVariationLockedByLoadedSimulation(false);
+                              setCalcData(buildCalcDataFromProduct(selectedProduct, calcData));
+                            }}
+                            className="rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                            aria-label="Limpar variação"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={isVariationLockedByLoadedSimulation}
+                          onClick={() => {
+                            if (!isVariationLockedByLoadedSimulation) {
+                              setIsVariationDropdownOpen((prev) => !prev);
+                            }
+                          }}
+                          className="rounded-md p-1 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+                          aria-label="Mostrar variações"
+                        >
+                          <ChevronDown className={`h-4 w-4 transition-transform ${isVariationDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      </div>
+                      {isVariationDropdownOpen && !isVariationLockedByLoadedSimulation && (
+                        <div className="absolute z-30 mt-2 max-h-72 w-full overflow-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
+                          {filteredVariations.length === 0 ? (
+                            <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
+                              Nenhuma variação encontrada.
+                            </div>
+                          ) : (
+                            filteredVariations.map((variation) => (
+                              <button
+                                key={getVariationKey(variation)}
+                                type="button"
+                                onClick={() => selectVariation(variation)}
+                                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
+                                  selectedVariation && getVariationKey(selectedVariation) === getVariationKey(variation)
+                                    ? 'bg-indigo-50 text-indigo-700 border-l-2 border-indigo-500 dark:bg-indigo-900/20 dark:text-indigo-300 dark:border-indigo-400'
+                                    : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'
+                                }`}
+                              >
+                                <span className="truncate">{variation.name}</span>
+                                <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">{variation.sku || 'Sem SKU'}</span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
-              {selectedProduct && (selectedProduct.image_url || (selectedProduct.images && selectedProduct.images.length > 0)) && (
+              {selectedProduct && shouldShowSelectedPreview && (
                 <div className="hidden sm:block absolute top-6 right-6 w-40 h-40 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-800 shadow-sm group">
-                  <img 
-                    src={selectedProduct.image_url || selectedProduct.images[0]} 
-                    alt={selectedProduct.name}
-                    className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-110"
-                  />
+                  {selectedPreviewImageUrl ? (
+                    <img
+                      src={selectedPreviewImageUrl}
+                      alt={selectedVariation?.name || selectedProduct.name}
+                      className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-110"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full rounded-lg"
+                      style={{ backgroundColor: selectedVariationColorHex || '#ffffff' }}
+                    />
+                  )}
                 </div>
               )}
             </div>
 
             <div className="grid grid-cols-1 gap-6 mt-6">
               <div className="max-w-[220px]">
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Valor Unitário</label>
+                <label className="block mb-2 text-center text-sm font-black uppercase tracking-[0.16em] text-green-700 dark:text-green-300">Valor Unitário</label>
                 <MoneyInput 
                   value={calcData.costPrice}
                   onChange={(val) => setCalcData({...calcData, costPrice: val})}
@@ -2736,38 +3055,38 @@ const SalesCalculator = () => {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mt-6">
               <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Peso (kg)</label>
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Peso (kg)</label>
                 <WeightInput 
                   value={calcData.weight}
                   onChange={(val) => setCalcData({...calcData, weight: val})}
-                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm dark:bg-gray-800 dark:text-gray-100"
+                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-center dark:bg-gray-800 dark:text-gray-100"
                   placeholder="0,000"
                 />
               </div>
               <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Largura (cm)</label>
-                <DimensionInput 
-                  value={calcData.width}
-                  onChange={(val) => setCalcData({...calcData, width: val})}
-                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm dark:bg-gray-800 dark:text-gray-100"
-                  placeholder="0,0"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Altura (cm)</label>
-                <DimensionInput 
-                  value={calcData.height}
-                  onChange={(val) => setCalcData({...calcData, height: val})}
-                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm dark:bg-gray-800 dark:text-gray-100"
-                  placeholder="0,0"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1">Profund. (cm)</label>
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Profund. (cm)</label>
                 <DimensionInput 
                   value={calcData.depth}
                   onChange={(val) => setCalcData({...calcData, depth: val})}
-                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm dark:bg-gray-800 dark:text-gray-100"
+                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-center dark:bg-gray-800 dark:text-gray-100"
+                  placeholder="0,0"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Largura (cm)</label>
+                <DimensionInput 
+                  value={calcData.width}
+                  onChange={(val) => setCalcData({...calcData, width: val})}
+                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-center dark:bg-gray-800 dark:text-gray-100"
+                  placeholder="0,0"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase block mb-1 text-center">Altura (cm)</label>
+                <DimensionInput 
+                  value={calcData.height}
+                  onChange={(val) => setCalcData({...calcData, height: val})}
+                  className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded-xl text-sm text-center dark:bg-gray-800 dark:text-gray-100"
                   placeholder="0,0"
                 />
               </div>
@@ -2819,7 +3138,7 @@ const SalesCalculator = () => {
                   }}
                 >
                   <summary className="cursor-pointer list-none select-none px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 flex items-center justify-between">
-                    <span className="uppercase tracking-wide text-[11px]">CUSTOS DIVERSOS</span>
+                    <span className="uppercase tracking-wide text-sm font-black">CUSTOS DIVERSOS</span>
                     <div className="flex items-center gap-3">
                       {isExtraCostTableOpen && (
                         <button
@@ -2836,8 +3155,8 @@ const SalesCalculator = () => {
                           Novo
                         </button>
                       )}
-                      <span className="text-[11px] text-gray-400 dark:text-gray-500 group-open:hidden">Mostrar</span>
-                      <span className="text-[11px] text-gray-400 dark:text-gray-500 hidden group-open:inline">Ocultar</span>
+                      <span className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-3 py-1 text-sm font-black uppercase tracking-wide text-green-700 shadow-sm dark:border-green-500/30 dark:bg-green-900/20 dark:text-green-300 group-open:hidden">Mostrar</span>
+                      <span className="hidden group-open:inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-sm font-black uppercase tracking-wide text-indigo-700 shadow-sm dark:border-indigo-500/30 dark:bg-indigo-900/20 dark:text-indigo-300">Ocultar</span>
                     </div>
                   </summary>
                   <div className="px-3 pb-3 pt-1">
@@ -3373,7 +3692,7 @@ const SalesCalculator = () => {
                   <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
                     <div className="flex justify-between items-center mb-3">
                       <h4 className="font-bold text-gray-800 dark:text-gray-100 text-xs uppercase flex items-center gap-2">
-                        <Percent className="w-4 h-4 text-theme-primary" />
+                        <Percent className="w-4 h-4 text-green-700 dark:text-green-300" />
                         Alíquotas por Categoria
                       </h4>
                       <div className="flex items-center gap-3">
@@ -3417,18 +3736,31 @@ const SalesCalculator = () => {
                               </tr>
                             ) : (
                               mlCategories.map((cat) => {
-                                const edit = mlCategoryEdits[cat.name];
-                                const isSaving = mlCategorySaving === cat.name;
+                                const categoryKey = String(cat.id || cat.name);
+                                const edit = mlCategoryEdits[categoryKey];
+                                const isSaving = mlCategorySaving === categoryKey;
                                 return (
-                                  <tr key={cat.name} className="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800">
-                                    <td className="p-2 text-gray-800 dark:text-gray-100">{cat.name}</td>
+                                  <tr key={categoryKey} className="border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800">
+                                    <td className="p-2 text-gray-800 dark:text-gray-100">
+                                      {edit ? (
+                                        <input
+                                          type="text"
+                                          value={edit.name}
+                                          onChange={(e) => handleChangeMercadoLivreCategoryEdit(categoryKey, 'name', e.target.value)}
+                                          onFocus={(e) => e.target.select()}
+                                          className="w-full min-w-[260px] p-1 border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100"
+                                        />
+                                      ) : (
+                                        cat.name
+                                      )}
+                                    </td>
                                     <td className="p-2 text-center">
                                       {edit ? (
                                         <input
                                           type="number"
                                           step="0.1"
                                           value={edit.classic}
-                                          onChange={(e) => handleChangeMercadoLivreCategoryEdit(cat.name, 'classic', parseFloat(e.target.value) || 0)}
+                                          onChange={(e) => handleChangeMercadoLivreCategoryEdit(categoryKey, 'classic', parseFloat(e.target.value) || 0)}
                                           onFocus={(e) => e.target.select()}
                                           className="w-24 p-1 border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 text-right"
                                         />
@@ -3442,7 +3774,7 @@ const SalesCalculator = () => {
                                           type="number"
                                           step="0.1"
                                           value={edit.premium}
-                                          onChange={(e) => handleChangeMercadoLivreCategoryEdit(cat.name, 'premium', parseFloat(e.target.value) || 0)}
+                                          onChange={(e) => handleChangeMercadoLivreCategoryEdit(categoryKey, 'premium', parseFloat(e.target.value) || 0)}
                                           onFocus={(e) => e.target.select()}
                                           className="w-24 p-1 border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100 text-right"
                                         />
@@ -3454,7 +3786,7 @@ const SalesCalculator = () => {
                                       {edit ? (
                                         <button
                                           type="button"
-                                          onClick={() => handleSaveMercadoLivreCategory(cat.name)}
+                                          onClick={() => handleSaveMercadoLivreCategory(cat)}
                                           disabled={isSaving}
                                           className="text-[11px] px-2.5 py-1.5 rounded-md bg-theme-primary hover:bg-theme-primary/90 text-white disabled:opacity-60"
                                         >
@@ -3940,7 +4272,7 @@ const SalesCalculator = () => {
 
                               return (
                                  <tr key={idx} className={`border-b border-gray-200 dark:border-gray-700 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800 ${isActiveRow ? 'bg-theme-primary/10 dark:bg-theme-primary/20' : ''}`}>
-                                   <td className={`p-2 border-r border-gray-200 dark:border-gray-700 text-left font-bold sticky left-0 z-10 ${isActiveRow ? 'bg-theme-primary/5 dark:bg-theme-primary/10 text-theme-primary dark:text-theme-primary/80' : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200'}`}>
+                                   <td className={`p-2 border-r border-gray-200 dark:border-gray-700 text-left font-bold sticky left-0 z-10 ${isActiveRow ? 'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-100' : 'bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200'}`}>
                                     Até {row.max === Infinity ? '> 150' : row.max} kg
                                   </td>
                                    {row.costs.map((cost, colIdx) => {

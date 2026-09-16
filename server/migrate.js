@@ -58,6 +58,8 @@ async function migrate() {
         linked_image_path VARCHAR(255) NULL,
         thumb_path VARCHAR(255) NULL,
         alt_text VARCHAR(255) NULL,
+        media_image_paths JSON NULL,
+        media_video_urls JSON NULL,
         sort_order INT DEFAULT 0,
         is_text_only BOOLEAN DEFAULT false,
         is_active BOOLEAN DEFAULT true,
@@ -90,6 +92,8 @@ async function migrate() {
     await ensureColumn('product_color_options', 'linked_image_path', 'VARCHAR(255) NULL');
     await ensureColumn('product_color_options', 'thumb_path', 'VARCHAR(255) NULL');
     await ensureColumn('product_color_options', 'alt_text', 'VARCHAR(255) NULL');
+    await ensureColumn('product_color_options', 'media_image_paths', 'JSON NULL');
+    await ensureColumn('product_color_options', 'media_video_urls', 'JSON NULL');
     await ensureColumn('product_color_options', 'display_shape', "VARCHAR(20) DEFAULT 'round'");
     await ensureColumn('product_color_options', 'display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('product_color_options', 'image_fit', "VARCHAR(20) DEFAULT 'cover'");

@@ -168,6 +168,8 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
           className={`${className} object-contain`}
           style={iconStyle}
           loading="lazy"
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
         />
       );
     }
@@ -226,7 +228,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
       return (
         <span className="block shrink-0 overflow-hidden" style={swatchStyle}>
           {imagePath ? (
-            <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} style={svgMaskStyle} />
+            <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} style={svgMaskStyle} draggable={false} onDragStart={(e) => e.preventDefault()} />
           ) : (
             <span className="block w-full h-full" style={{ ...svgMaskStyle, backgroundColor: colorHex }} />
           )}
@@ -237,7 +239,7 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
     return (
       <span className={`${roundedClass} flex items-center justify-center overflow-hidden border border-gray-200 shadow-inner ${imagePath ? 'bg-transparent' : 'bg-white'}`} style={swatchStyle}>
         {imagePath ? (
-          <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} />
+          <img src={resolveMediaUrl(imagePath)} alt={safeColor.name || 'Cor'} className={`w-full h-full ${fitClass}`} draggable={false} onDragStart={(e) => e.preventDefault()} />
         ) : (
           <span className="block w-full h-full" style={{ backgroundColor: colorHex }} />
         )}
@@ -365,7 +367,8 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
               alt={product.name}
               onError={handleImageError}
               loading="lazy"
-              className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500"
+              draggable="false"
+              className="w-full h-full object-contain transform group-hover:scale-105 transition-transform duration-500 select-none"
             />
           ) : (
             <div className="flex flex-col items-center justify-center text-gray-400 gap-2">
@@ -454,14 +457,15 @@ const ProductCard = ({ product, index, onClick, onAddToCart, viewMode = 'grid' }
         </Button>
       </div>
 
-      <div className="relative overflow-hidden aspect-square bg-gray-50/30">
+        <div className="relative overflow-hidden aspect-square bg-gray-50/30">
         {!imageError && (displayImage) ? (
           <img
             src={resolveMediaUrl(displayImage)}
             alt={product.name}
             onError={handleImageError}
             loading="lazy"
-            className="w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-500"
+            draggable="false"
+            className="w-full h-full object-cover object-center transform group-hover:scale-105 transition-transform duration-500 select-none"
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center text-gray-400 gap-2">

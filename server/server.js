@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -35,6 +35,7 @@ const simulationRoutes = require('./routes/simulations');
 const uploadRoutes = require('./routes/upload');
 const searchRoutes = require('./routes/search');
 const bannerRoutes = require('./routes/banners');
+const customPagesRoutes = require('./routes/customPages');
 const analyticsRoutes = require('./routes/analytics');
 const erpRoutes = require('./routes/erp');
 const olistRoutes = require('./routes/olist');
@@ -339,6 +340,15 @@ app.use('/api', rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => {
+    const method = String(req.method || '').toUpperCase();
+    const requestPath = String(req.originalUrl || req.path || '').split('?')[0];
+    return (
+      requestPath.startsWith('/api/admin/chat')
+      || requestPath.startsWith('/api/auth/admin/verify')
+      || (method === 'GET' && requestPath.startsWith('/api/auth/csrf'))
+    );
+  },
   handler: async (req, res) => {
     const ipAddress = getIpAddress(req);
     enqueueEvent({
@@ -469,6 +479,7 @@ app.use('/api/simulations', simulationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
+app.use('/api/custom-pages', customPagesRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/erp', erpRoutes);
 app.use('/api/olist', olistRoutes);
@@ -535,7 +546,44 @@ const initializeDb = async () => {
     `);
     console.log('[Startup] Verified suppliers table.');
 
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS admin_chat_messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sender_admin_id INT NOT NULL,
+        recipient_admin_id INT NOT NULL,
+        message_text TEXT NOT NULL,
+        should_pop_on_recipient TINYINT(1) NOT NULL DEFAULT 1,
+        read_at TIMESTAMP NULL DEFAULT NULL,
+        sender_deleted_at TIMESTAMP NULL DEFAULT NULL,
+        recipient_deleted_at TIMESTAMP NULL DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_admin_chat_sender_recipient (sender_admin_id, recipient_admin_id, id),
+        INDEX idx_admin_chat_recipient_unread (recipient_admin_id, read_at, id),
+        INDEX idx_admin_chat_created_at (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('[Startup] Verified admin_chat_messages table.');
+    await ensureColumn('admin_chat_messages', 'should_pop_on_recipient', 'TINYINT(1) NOT NULL DEFAULT 1');
+    await ensureColumn('admin_chat_messages', 'sender_deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
+    await ensureColumn('admin_chat_messages', 'recipient_deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS admin_chat_typing_status (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        sender_admin_id INT NOT NULL,
+        recipient_admin_id INT NOT NULL,
+        expires_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_admin_chat_typing_pair (sender_admin_id, recipient_admin_id),
+        INDEX idx_admin_chat_typing_recipient (recipient_admin_id, expires_at),
+        INDEX idx_admin_chat_typing_sender (sender_admin_id, expires_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    console.log('[Startup] Verified admin_chat_typing_status table.');
+
     await ensureColumn('products', 'supplier_id', 'INT NULL');
+    await ensureColumn('products', 'observations', 'TEXT NULL');
+    await ensureColumn('products', 'saved_kits', 'LONGTEXT NULL');
 
     await db.query(`
       ALTER TABLE products
@@ -543,6 +591,14 @@ const initializeDb = async () => {
       FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
     `).catch(() => {});
     
+    // Check and add variation shipping fields to product_color_options
+    await ensureColumn('product_color_options', 'packaging_type', 'VARCHAR(50) DEFAULT "envelope"');
+    await ensureColumn('product_color_options', 'weight', 'DECIMAL(10,3) DEFAULT NULL');
+    await ensureColumn('product_color_options', 'width', 'DECIMAL(10,2) DEFAULT NULL');
+    await ensureColumn('product_color_options', 'height', 'DECIMAL(10,2) DEFAULT NULL');
+    await ensureColumn('product_color_options', 'depth', 'DECIMAL(10,2) DEFAULT NULL');
+    await ensureColumn('shipping_packages', 'image_path', 'VARCHAR(500) DEFAULT NULL');
+
     // Clear existing dummy CPFs
     await db.query('UPDATE users SET cpf = NULL WHERE cpf = "00000000000" OR (cpf LIKE "17%" AND length(cpf) = 11)');
   } catch (error) {

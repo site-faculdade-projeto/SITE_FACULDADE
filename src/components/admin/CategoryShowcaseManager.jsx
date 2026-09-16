@@ -106,6 +106,16 @@ const ROUND_FLOAT_BLUR_FALLBACK = 0;
 const ROUND_EFFECT_OFFSET_MIN = -600;
 const ROUND_EFFECT_OFFSET_MAX = 600;
 const ROUND_EFFECT_OFFSET_FALLBACK = 0;
+const DEFAULT_SHOWCASE_PANEL_COLORS = [
+  '#111827',
+  '#1f2937',
+  '#172554',
+  '#3f1d2e',
+  '#0f3d2e',
+  '#312e81',
+  '#3f3f46',
+  '#3b0764'
+];
 
 const createDefaultBrandSlide = () => ({
   id: `brand-slide-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
@@ -192,6 +202,32 @@ const createDefaultRoundImageOption = () => ({
   depthEffect: createDefaultRoundDepthEffect(),
   floatingEffect: createDefaultRoundFloatingEffect()
 });
+
+const normalizeHexColor = (value, fallback = '#111827') => {
+  const text = String(value || '').trim();
+  const match = text.match(/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/);
+  if (!match) return normalizeHexColor(fallback, '#111827');
+  const rawHex = match[1].toLowerCase();
+  const expandedHex = rawHex.length === 3
+    ? rawHex.split('').map((char) => `${char}${char}`).join('')
+    : rawHex;
+  return `#${expandedHex}`;
+};
+
+const pickDefaultShowcasePanelColor = (index = 0) => {
+  const paletteIndex = Math.abs(Number(index) || 0) % DEFAULT_SHOWCASE_PANEL_COLORS.length;
+  return DEFAULT_SHOWCASE_PANEL_COLORS[paletteIndex];
+};
+
+const isHexColorDark = (value) => {
+  const hex = normalizeHexColor(value).slice(1);
+  const rgb = [0, 2, 4].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
+  const [r, g, b] = rgb.map((channel) => (
+    channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  ));
+  const luminance = (0.2126 * r) + (0.7152 * g) + (0.0722 * b);
+  return luminance < 0.45;
+};
 
 const normalizeBrandSlide = (value) => {
   const source = value || {};
@@ -352,10 +388,11 @@ const normalizeRoundImageLinks = (value) => {
   };
 };
 
-const createDefaultShowcase = () => ({
+const createDefaultShowcase = (index = 0) => ({
   id: `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
   active: true,
   name: '',
+  panelBackgroundColor: pickDefaultShowcasePanelColor(index),
   productIds: [],
   bannerImage: '',
   bannerAlt: '',
@@ -446,6 +483,7 @@ const normalizeShowcase = (item, fallbackOrder = 0) => {
     id: String(source.id || `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
     active: source.active !== false,
     name: String(source.name || '').slice(0, 120),
+    panelBackgroundColor: normalizeHexColor(source.panelBackgroundColor, pickDefaultShowcasePanelColor(fallbackOrder)),
     productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
     bannerImage: String(source.bannerImage || ''),
     bannerAlt: String(source.bannerAlt || '').slice(0, 120),
@@ -611,6 +649,10 @@ const CategoryShowcaseManager = () => {
     () => Array.from(new Set(productOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [productOptions]
   );
+  const orderedShowcaseItems = useMemo(
+    () => [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [items]
+  );
   const registeredBrandOptions = useMemo(
     () => [...registeredBrands]
       .map((brand) => ({
@@ -635,6 +677,40 @@ const CategoryShowcaseManager = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
+  const titlePreviewSiteBackgroundStyle = (() => {
+    const mainBackground = settings?.mainBackground;
+
+    if (!mainBackground) {
+      return {
+        backgroundColor: '#f3f4f6',
+        backgroundImage: 'none'
+      };
+    }
+
+    if (mainBackground.type === 'solid') {
+      return {
+        backgroundColor: mainBackground.solid || '#f3f4f6',
+        backgroundImage: 'none'
+      };
+    }
+
+    if (mainBackground.type === 'image' && mainBackground.image) {
+      return {
+        backgroundColor: '#f3f4f6',
+        backgroundImage: `url('${resolveImageUrl(mainBackground.image)}')`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat'
+      };
+    }
+
+    const from = mainBackground.gradientFrom || '#f3f4f6';
+    const to = mainBackground.gradientTo || '#e5e7eb';
+    return {
+      backgroundColor: from,
+      backgroundImage: `linear-gradient(to bottom, ${from}, ${to})`
+    };
+  })();
 
   useEffect(() => {
     const fetchRegisteredBrands = async () => {
@@ -709,6 +785,12 @@ const CategoryShowcaseManager = () => {
 
   const commitNumericDraft = ({ key, rawValue, min, max, fallback, onCommit }) => {
     const normalized = clampInt(rawValue, min, max, fallback);
+    onCommit(normalized);
+    clearNumericDraft(key);
+  };
+
+  const commitFloatDraft = ({ key, rawValue, min, max, fallback, onCommit }) => {
+    const normalized = clampFloat(rawValue, min, max, fallback);
     onCommit(normalized);
     clearNumericDraft(key);
   };
@@ -1008,7 +1090,7 @@ const CategoryShowcaseManager = () => {
   };
 
   const addItem = () => {
-    setItems((prev) => [{ ...createDefaultShowcase(), order: prev.length }, ...prev]);
+    setItems((prev) => [{ ...createDefaultShowcase(prev.length), order: prev.length }, ...prev]);
   };
 
   const removeItem = async (id) => {
@@ -1600,7 +1682,6 @@ const CategoryShowcaseManager = () => {
     try {
       const sanitized = items.map((item, index) => normalizeShowcase(item, index));
       await updateSettings({
-        ...settings,
         categoryShowcases: sanitized
       });
       setItems(sanitized);
@@ -1627,16 +1708,18 @@ const CategoryShowcaseManager = () => {
             <Button
               type="button"
               onClick={addItem}
-              className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
+              size="lg"
+              className="h-11 rounded-md px-8 bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
             >
               <Plus className="w-4 h-4 mr-2" />
               Adicionar Vitrine
             </Button>
             <Button
+              type="button"
               onClick={saveShowcases}
               size="lg"
               disabled={saving}
-              className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
+              className="h-11 rounded-md px-8 bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground shadow-lg shadow-theme-primary/20"
             >
               <Save className="w-5 h-5 mr-2" />
               {saving ? 'Salvando...' : 'Salvar Vitrines'}
@@ -1645,9 +1728,12 @@ const CategoryShowcaseManager = () => {
         </div>
 
         <div className="space-y-5">
-          {items.map((item) => {
+          {orderedShowcaseItems.map((item) => {
             const brandCarousel = normalizeBrandCarousel(item.brandCarousel);
             const roundImageLinks = normalizeRoundImageLinks(item.roundImageLinks);
+            const titleStyle = normalizeTitleStyle(item.titleStyle);
+            const panelBackgroundColor = normalizeHexColor(item.panelBackgroundColor, pickDefaultShowcasePanelColor(item.order ?? 0));
+            const panelIsDark = isHexColorDark(panelBackgroundColor);
             const isShowcaseExpanded = Boolean(expandedShowcases[item.id]);
             const bannerCaptionPreview = String(item.bannerAlt || '').trim() || String(item.titleImageAlt || '').trim();
             const scrollDurationInputKey = `${item.id}:brand-scroll-duration`;
@@ -1656,6 +1742,11 @@ const CategoryShowcaseManager = () => {
             const bannerHeightInputKey = `${item.id}:banner-height`;
             const bannerGapInputKey = `${item.id}:banner-gap`;
             const bannerSideWidthInputKey = `${item.id}:banner-side-width`;
+            const titleSpacingAboveInputKey = `${item.id}:title-spacing-above`;
+            const titleSpacingToBannerInputKey = `${item.id}:title-spacing-banner`;
+            const titleSpacingToCardsInputKey = `${item.id}:title-spacing-cards`;
+            const titleFontSizeInputKey = `${item.id}:title-font-size`;
+            const titleLetterSpacingInputKey = `${item.id}:title-letter-spacing`;
             const roundImageSizeInputKey = `${item.id}:round-image-size`;
             const roundLabelSizeInputKey = `${item.id}:round-label-size`;
             const roundRectWidthInputKey = `${item.id}:round-rectangle-width`;
@@ -1665,6 +1756,12 @@ const CategoryShowcaseManager = () => {
             const roundPreviewStartInputKey = `${item.id}:round-preview-start`;
             const roundPreviewDurationInputKey = `${item.id}:round-preview-duration`;
             const roundAutoAdvanceInputKey = `${item.id}:round-auto-advance-seconds`;
+            const titlePreviewText = String(item.name || '').trim() || 'Titulo da vitrine';
+            const titlePreviewAlignmentClass = titleStyle.align === 'left'
+              ? 'justify-start text-left'
+              : titleStyle.align === 'right'
+                ? 'justify-end text-right'
+                : 'justify-center text-center';
             const brandEffectEntries = (roundImageLinks.items || [])
               .filter((entry) => entry?.floatingEffect?.enabled === true || entry?.depthEffect?.enabled === true);
             const brandEffectLinkOptions = brandEffectEntries
@@ -1678,42 +1775,54 @@ const CategoryShowcaseManager = () => {
                   label: `${entryLabel} (${effectTypeLabel})`
                 };
               });
+            const showcaseHeaderButtonClass = panelIsDark
+              ? (isShowcaseExpanded
+                ? 'border-white/20 bg-white/12 hover:bg-white/18'
+                : 'border-white/15 bg-black/10 hover:bg-black/20')
+              : (isShowcaseExpanded
+                ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15'
+                : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100');
             return (
-            <div key={item.id} className="rounded-xl border p-4 bg-gray-50/70 dark:bg-gray-950 dark:border-gray-800">
-              <div className="flex items-center gap-2 mb-4">
+            <div
+              key={item.id}
+              className="rounded-xl border p-4 shadow-sm transition-colors"
+              style={{
+                backgroundColor: panelBackgroundColor,
+                borderColor: panelIsDark ? 'rgba(255,255,255,0.14)' : 'rgba(17,24,39,0.08)'
+              }}
+            >
+              <div className="flex items-start gap-2 mb-4">
                 <button
                   type="button"
                   onClick={() => toggleShowcasePanel(item.id)}
-                  className={`flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${
-                    isShowcaseExpanded
-                      ? 'border-theme-primary/40 bg-theme-primary/10 hover:bg-theme-primary/15 dark:border-theme-primary/50 dark:bg-theme-primary/20 dark:hover:bg-theme-primary/25'
-                      : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/40'
-                  }`}
+                  className={`flex-1 flex items-center justify-between rounded-lg border px-3 py-2 text-left transition ${showcaseHeaderButtonClass}`}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-gray-800 dark:text-gray-100">
+                    <span className={`block truncate text-sm font-bold ${panelIsDark ? 'text-white' : 'text-gray-800 dark:text-gray-100'}`}>
                       {String(item.name || '').trim() || 'Vitrine sem nome'}
                     </span>
-                    <span className="block text-[11px] text-gray-500 dark:text-gray-400">
+                    <span className={`block text-[11px] ${panelIsDark ? 'text-white/70' : 'text-gray-500 dark:text-gray-400'}`}>
                       {item.active !== false ? 'Ativa' : 'Inativa'} • Clique para {isShowcaseExpanded ? 'ocultar' : 'expandir'}
                     </span>
                   </span>
-                  <ChevronDown className={`h-4 w-4 text-gray-500 transition-transform ${isShowcaseExpanded ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`h-4 w-4 transition-transform ${panelIsDark ? 'text-white/70' : 'text-gray-500'} ${isShowcaseExpanded ? 'rotate-180' : ''}`} />
                 </button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   onClick={() => setConfirmDeleteId(item.id)}
-                  className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                  className={panelIsDark
+                    ? 'text-red-200 hover:bg-white/10 hover:text-red-100'
+                    : 'text-red-500 hover:bg-red-50 hover:text-red-600'}
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </div>
               {isShowcaseExpanded ? (
-              <div className="space-y-4">
+              <div className="space-y-4 rounded-xl border border-black/5 bg-white/90 p-4 backdrop-blur-sm dark:border-white/10 dark:bg-gray-950/80">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  <label className="inline-flex items-center gap-2 text-base font-black text-gray-800 dark:text-gray-100">
                     <input
                       type="checkbox"
                       checked={item.active !== false}
@@ -1722,6 +1831,19 @@ const CategoryShowcaseManager = () => {
                     />
                     Vitrine ativa
                   </label>
+                  <div className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 ${panelIsDark ? 'border-white/15 bg-white/5' : 'border-gray-300 bg-white/75'}`}>
+                    <span className={`text-[11px] font-black uppercase tracking-[0.12em] ${panelIsDark ? 'text-white/70' : 'text-gray-600'}`}>
+                      Fundo
+                    </span>
+                    <input
+                      type="color"
+                      value={panelBackgroundColor}
+                      onChange={(e) => updateItem(item.id, { panelBackgroundColor: normalizeHexColor(e.target.value, panelBackgroundColor) })}
+                      className="h-8 w-8 cursor-pointer rounded border border-white/10 bg-transparent p-0.5"
+                      aria-label={`Cor de fundo da vitrine ${String(item.name || '').trim() || ''}`.trim()}
+                      title="Alterar cor de fundo da vitrine"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div>
@@ -1895,7 +2017,7 @@ const CategoryShowcaseManager = () => {
                   </label>
                 </div>
                 <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
-                  <p className="text-xs font-bold text-gray-500 mb-3 dark:text-gray-400">Título da Vitrine</p>
+                  <p className="mb-3 text-sm font-black uppercase tracking-[0.14em] text-gray-800 dark:text-gray-100">Titulo da Vitrine</p>
                   <div className="mb-3 flex flex-wrap items-center gap-4">
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
@@ -1909,10 +2031,10 @@ const CategoryShowcaseManager = () => {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Alinhamento</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Alinhamento</label>
                       <select
-                        value={item.titleStyle?.align || 'center'}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, align: e.target.value }) })}
+                        value={titleStyle.align}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, align: e.target.value }) })}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       >
                         <option value="left">Esquerda</option>
@@ -1921,45 +2043,78 @@ const CategoryShowcaseManager = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento acima do título (px)</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Espaçamento acima do título (px)</label>
                       <input
                         type="number"
                         min="0"
                         max="80"
-                        value={item.titleStyle?.spacingAboveTitle ?? 0}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingAboveTitle: e.target.value }) })}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, titleSpacingAboveInputKey) ? numericInputDrafts[titleSpacingAboveInputKey] : titleStyle.spacingAboveTitle}
+                        onChange={(e) => setNumericDraft(titleSpacingAboveInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: titleSpacingAboveInputKey,
+                          rawValue: e.target.value,
+                          min: 0,
+                          max: 80,
+                          fallback: 0,
+                          onCommit: (value) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, spacingAboveTitle: value }) })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Distância título ↔ imagem (lateral) (px)</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Distância título ↔ imagem (lateral) (px)</label>
                       <input
                         type="number"
                         min="0"
                         max="80"
-                        value={item.titleStyle?.spacingToBanner ?? 8}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingToBanner: e.target.value }) })}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, titleSpacingToBannerInputKey) ? numericInputDrafts[titleSpacingToBannerInputKey] : titleStyle.spacingToBanner}
+                        onChange={(e) => setNumericDraft(titleSpacingToBannerInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: titleSpacingToBannerInputKey,
+                          rawValue: e.target.value,
+                          min: 0,
+                          max: 80,
+                          fallback: 8,
+                          onCommit: (value) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, spacingToBanner: value }) })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento até os cards (px)</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Espaçamento até os cards (px)</label>
                       <input
                         type="number"
                         min="0"
                         max="80"
-                        value={item.titleStyle?.spacingToCards ?? 16}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, spacingToCards: e.target.value }) })}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, titleSpacingToCardsInputKey) ? numericInputDrafts[titleSpacingToCardsInputKey] : titleStyle.spacingToCards}
+                        onChange={(e) => setNumericDraft(titleSpacingToCardsInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: titleSpacingToCardsInputKey,
+                          rawValue: e.target.value,
+                          min: 0,
+                          max: 80,
+                          fallback: 16,
+                          onCommit: (value) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, spacingToCards: value }) })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Fonte</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Fonte</label>
                       <select
-                        value={item.titleStyle?.fontFamily || '"DM Sans", sans-serif'}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontFamily: e.target.value }) })}
+                        value={titleStyle.fontFamily}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, fontFamily: e.target.value }) })}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       >
                         <option value={'"DM Sans", sans-serif'}>DM Sans</option>
@@ -1971,34 +2126,56 @@ const CategoryShowcaseManager = () => {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Tamanho (px)</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Tamanho (px)</label>
                       <input
                         type="number"
                         min="16"
                         max="72"
-                        value={item.titleStyle?.fontSize ?? 36}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontSize: e.target.value }) })}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, titleFontSizeInputKey) ? numericInputDrafts[titleFontSizeInputKey] : titleStyle.fontSize}
+                        onChange={(e) => setNumericDraft(titleFontSizeInputKey, e.target.value)}
+                        onBlur={(e) => commitNumericDraft({
+                          key: titleFontSizeInputKey,
+                          rawValue: e.target.value,
+                          min: 16,
+                          max: 72,
+                          fallback: 36,
+                          onCommit: (value) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, fontSize: value }) })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Cor</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Cor</label>
                       <input
                         type="color"
-                        value={item.titleStyle?.color || '#6b21a8'}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, color: e.target.value }) })}
+                        value={titleStyle.color}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, color: e.target.value }) })}
                         className="w-full h-[36px] p-1 border rounded-lg bg-white cursor-pointer dark:bg-gray-900 dark:border-gray-800"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1 dark:text-gray-400">Espaçamento entre letras</label>
+                      <label className="mb-1 block text-xs font-black text-gray-700 dark:text-gray-200">Espaçamento entre letras</label>
                       <input
                         type="number"
                         step="0.2"
                         min="-1"
                         max="8"
-                        value={item.titleStyle?.letterSpacing ?? 0}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, letterSpacing: e.target.value }) })}
+                        value={Object.prototype.hasOwnProperty.call(numericInputDrafts, titleLetterSpacingInputKey) ? numericInputDrafts[titleLetterSpacingInputKey] : titleStyle.letterSpacing}
+                        onChange={(e) => setNumericDraft(titleLetterSpacingInputKey, e.target.value)}
+                        onBlur={(e) => commitFloatDraft({
+                          key: titleLetterSpacingInputKey,
+                          rawValue: e.target.value,
+                          min: -1,
+                          max: 8,
+                          fallback: 0,
+                          onCommit: (value) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, letterSpacing: value }) })
+                        })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur();
+                        }}
                         className="w-full p-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                       />
                     </div>
@@ -2007,8 +2184,8 @@ const CategoryShowcaseManager = () => {
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
                         type="checkbox"
-                        checked={(item.titleStyle?.fontWeight ?? 700) >= 700}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, fontWeight: e.target.checked ? 700 : 500 }) })}
+                        checked={titleStyle.fontWeight >= 700}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, fontWeight: e.target.checked ? 700 : 500 }) })}
                         className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                       />
                       Negrito
@@ -2016,8 +2193,8 @@ const CategoryShowcaseManager = () => {
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
                         type="checkbox"
-                        checked={Boolean(item.titleStyle?.italic)}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, italic: e.target.checked }) })}
+                        checked={Boolean(titleStyle.italic)}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, italic: e.target.checked }) })}
                         className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                       />
                       Itálico
@@ -2025,17 +2202,106 @@ const CategoryShowcaseManager = () => {
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
                       <input
                         type="checkbox"
-                        checked={item.titleStyle?.uppercase !== false}
-                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...item.titleStyle, uppercase: e.target.checked }) })}
+                        checked={titleStyle.uppercase !== false}
+                        onChange={(e) => updateItem(item.id, { titleStyle: normalizeTitleStyle({ ...titleStyle, uppercase: e.target.checked }) })}
                         className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                       />
                       Maiúsculas
                     </label>
                   </div>
+                  <div className="mt-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-lime-50 p-4 shadow-sm dark:border-emerald-900/60 dark:from-emerald-950/30 dark:via-gray-900 dark:to-lime-950/20">
+                    <p className="mb-3 text-xs font-black uppercase tracking-[0.16em] text-emerald-700 dark:text-emerald-300">Prévia do título no site</p>
+                    <div
+                      className="rounded-2xl border border-dashed border-emerald-200 p-4 dark:border-emerald-900/60"
+                      style={titlePreviewSiteBackgroundStyle}
+                    >
+                      <div
+                        className={`flex w-full px-2 py-1 ${titlePreviewAlignmentClass}`}
+                        style={{
+                          marginTop: `${titleStyle.spacingAboveTitle}px`,
+                          marginBottom: `${titleStyle.spacingToBanner}px`
+                        }}
+                      >
+                        <span
+                          className="leading-tight"
+                          style={{
+                            fontFamily: titleStyle.fontFamily,
+                            fontSize: `${titleStyle.fontSize}px`,
+                            fontWeight: titleStyle.fontWeight,
+                            fontStyle: titleStyle.italic ? 'italic' : 'normal',
+                            letterSpacing: `${titleStyle.letterSpacing}px`,
+                            color: titleStyle.color,
+                            textTransform: titleStyle.uppercase ? 'uppercase' : 'none'
+                          }}
+                        >
+                          {titlePreviewText}
+                        </span>
+                      </div>
+                      <div style={{ marginTop: `${titleStyle.spacingToCards}px` }}>
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                          {Array.from({ length: 4 }).map((_, previewIndex) => (
+                            <div key={`title-preview-card-${item.id}-${previewIndex}`} className="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
+                              <div className="mb-2 h-20 rounded-lg bg-gradient-to-br from-gray-200 to-gray-100 dark:from-gray-800 dark:to-gray-900" />
+                              <div className="mb-1 h-3 w-4/5 rounded bg-gray-200 dark:bg-gray-800" />
+                              <div className="h-3 w-2/5 rounded bg-gray-200 dark:bg-gray-800" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <label className="mb-3 block text-sm font-black uppercase tracking-[0.14em] text-gray-800 dark:text-gray-100">
+                    Banner da Vitrine
+                  </label>
+                  <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    Esta imagem aparece na pagina principal do site.
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                      <Upload className="w-3.5 h-3.5" />
+                      {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          uploadImage(item.id, file, 'bannerImage');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {item.bannerImage ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeImage(item.id, 'bannerImage')}
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  {item.bannerImage ? (
+                    <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
+                      <img
+                        src={resolveImageUrl(item.bannerImage)}
+                        alt={item.bannerAlt || item.name || 'Banner da vitrine'}
+                        className="w-full object-contain rounded-md"
+                        style={{ maxHeight: `${clampInt(item.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK)}px` }}
+                      />
+                      {bannerCaptionPreview ? (
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 text-center">{bannerCaptionPreview}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                    <p className="text-xs font-bold text-gray-500 dark:text-gray-400">Imagens Redondas de Atalho (sem carrossel)</p>
+                    <p className="text-sm font-black uppercase tracking-[0.14em] text-gray-800 dark:text-gray-100">Imagens Redondas de Atalho (sem carrossel)</p>
                     <Button
                       type="button"
                       size="sm"
@@ -4860,8 +5126,58 @@ const CategoryShowcaseManager = () => {
                     ) : null}
                   </div>
                 </div>
-                {!brandCarousel.enabled ? (
-                  <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
+                <div className="mt-4 lg:col-span-2 rounded-xl border border-dashed border-gray-200 p-3 bg-white/60 dark:bg-gray-900 dark:border-gray-800">
+                  <label className="mb-3 block text-sm font-black uppercase tracking-[0.14em] text-gray-800 dark:text-gray-100">
+                    Imagem de Título da Página da Vitrine
+                  </label>
+                  <div className="mb-3 rounded-xl border border-indigo-200 bg-indigo-50/90 px-3 py-2 text-xs font-semibold text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-indigo-200">
+                    Esta imagem aparece na nova pagina que sera aberta depois de clicar no banner do produto.
+                  </div>
+                  <input
+                    type="text"
+                    value={item.titleImageAlt}
+                    onChange={(e) => updateItem(item.id, { titleImageAlt: e.target.value })}
+                    className="w-full p-2 mb-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Texto alternativo da imagem de título"
+                  />
+                  <div className="flex items-center gap-3">
+                    <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
+                      <Upload className="w-3.5 h-3.5" />
+                      {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          uploadImage(item.id, file, 'titleImage');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {item.titleImage ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeImage(item.id, 'titleImage')}
+                        className="text-red-500 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  {item.titleImage ? (
+                    <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
+                      <img
+                        src={resolveImageUrl(item.titleImage)}
+                        alt={item.titleImageAlt || item.name || 'Título da vitrine'}
+                        className="w-full max-h-56 object-contain rounded-md"
+                      />
+                    </div>
+                  ) : null}
+                  {!brandCarousel.enabled ? (
+                  <div className="mt-4 rounded-xl border border-gray-200 bg-white/70 dark:bg-gray-900/70 dark:border-gray-800">
                     <button
                       type="button"
                       onClick={() => toggleProductsPanel(item.id)}
@@ -5000,98 +5316,9 @@ const CategoryShowcaseManager = () => {
                     ) : null}
                   </div>
                 ) : null}
+                </div>
               </div>
 
-              <div className="mt-4">
-                <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Banner da Vitrine</label>
-                <div className="flex items-center gap-3">
-                  <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                    <Upload className="w-3.5 h-3.5" />
-                    {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        uploadImage(item.id, file, 'bannerImage');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {item.bannerImage ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeImage(item.id, 'bannerImage')}
-                      className="text-red-500 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  ) : null}
-                </div>
-                {item.bannerImage ? (
-                  <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
-                    <img
-                      src={resolveImageUrl(item.bannerImage)}
-                      alt={item.bannerAlt || item.name || 'Banner da vitrine'}
-                      className="w-full object-contain rounded-md"
-                      style={{ maxHeight: `${clampInt(item.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK)}px` }}
-                    />
-                    {bannerCaptionPreview ? (
-                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 text-center">{bannerCaptionPreview}</p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="mt-4">
-                <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Imagem de Título da Página da Vitrine</label>
-                <input
-                  type="text"
-                  value={item.titleImageAlt}
-                  onChange={(e) => updateItem(item.id, { titleImageAlt: e.target.value })}
-                  className="w-full p-2 mb-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                  placeholder="Texto alternativo da imagem de título"
-                />
-                <div className="flex items-center gap-3">
-                  <label className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold cursor-pointer transition border bg-gradient-to-r from-theme-primary/5 to-white text-theme-primary-dark dark:from-theme-primary-dark/20 dark:to-gray-900 dark:text-theme-primary-light dark:border-theme-primary-dark/30 ${uploadingId === item.id ? 'opacity-60 pointer-events-none' : 'hover:from-theme-primary/10 hover:to-white hover:border-theme-primary/30'}`}>
-                    <Upload className="w-3.5 h-3.5" />
-                    {uploadingId === item.id ? 'Enviando...' : 'Selecionar'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        uploadImage(item.id, file, 'titleImage');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {item.titleImage ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeImage(item.id, 'titleImage')}
-                      className="text-red-500 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  ) : null}
-                </div>
-                {item.titleImage ? (
-                  <div className="mt-2 p-3 rounded-lg bg-white border dark:bg-gray-900 dark:border-gray-800">
-                    <img
-                      src={resolveImageUrl(item.titleImage)}
-                      alt={item.titleImageAlt || item.name || 'Título da vitrine'}
-                      className="w-full max-h-56 object-contain rounded-md"
-                    />
-                  </div>
-                ) : null}
-              </div>
               </div>
               ) : null}
             </div>

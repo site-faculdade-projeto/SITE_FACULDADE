@@ -8,7 +8,8 @@ const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const {
   requireAdminScreenPermission,
-  requireAdminFunctionPermission
+  requireAdminFunctionPermission,
+  requireAnyAdminPermission
 } = require('../middleware/adminAccess');
 // A importacao do file-type foi completamente removida para evitar problemas de modulos no servidor
 // const fileType = require('file-type');
@@ -313,6 +314,10 @@ const uploadSvg = multer({
     fileSize: maxUploadSize
   }
 });
+const requireShippingPackagesUploadAccess = requireAnyAdminPermission({
+  screens: ['shipping_packages', 'shipping_rules'],
+  message: 'Você não possui permissão para enviar imagens de embalagens.'
+});
 
 router.post('/products', authenticateAdmin, requireAdminScreenPermission('products'), uploadProduct.single('image'), async (req, res) => {
   try {
@@ -436,6 +441,40 @@ router.post('/products-shape-svg', authenticateAdmin, requireAdminScreenPermissi
   } catch (error) {
     console.error('SVG upload error:', error);
     res.status(500).json({ success: false, message: 'Erro ao fazer upload do SVG' });
+  }
+});
+
+router.post('/shipping-packages', authenticateAdmin, requireShippingPackagesUploadAccess, uploadProduct.single('image'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
+    }
+
+    const packageSlug = slugify(req.body.package_name || 'embalagem');
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const baseName = `${packageSlug}-${uniqueSuffix}`;
+    const uploadDir = path.join(uploadsRoot, 'shipping-packages');
+    ensureDir(uploadDir);
+
+    const mainFile = `${baseName}.webp`;
+    const mainPath = path.join(uploadDir, mainFile);
+
+    await sharp(req.file.buffer)
+      .rotate()
+      .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82 })
+      .toFile(mainPath);
+
+    const imageUrl = `/uploads/shipping-packages/${mainFile}`;
+
+    res.json({
+      success: true,
+      message: 'Upload realizado com sucesso',
+      imageUrl
+    });
+  } catch (error) {
+    console.error('Shipping package upload error:', error);
+    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem da embalagem' });
   }
 });
 

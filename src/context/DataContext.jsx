@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -8,6 +8,7 @@ const DataContext = createContext({
   settings: {},
   products: [],
   banners: [],
+  customPages: [],
   cashbackRules: [],
   shippingRules: null,
   criticalServiceDown: false,
@@ -15,6 +16,7 @@ const DataContext = createContext({
   fetchSettings: () => {},
   fetchProducts: () => {},
   fetchCashbackRules: () => {},
+  fetchCustomPages: () => {},
   fetchShippingRules: () => {},
   addBanner: () => {},
   updateBanner: () => {},
@@ -34,6 +36,7 @@ const ENABLE_LOCAL_BANNERS_FALLBACK =
 const SETTINGS_PUBLIC_URL = '/api/settings/public';
 const SETTINGS_ADMIN_URL = '/api/settings';
 const PRODUCTS_API_URL = '/api/products';
+const CUSTOM_PAGES_API_URL = '/api/custom-pages/public';
 
 const coerceArray = (value) => {
   if (Array.isArray(value)) return value;
@@ -112,6 +115,7 @@ export const DataProvider = ({ children }) => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [cashbackRules, setCashbackRules] = useState([]);
+  const [customPages, setCustomPages] = useState([]);
   const [shippingRules, setShippingRules] = useState(null);
   const [settings, setSettings] = useState({});
   const [criticalServiceDown, setCriticalServiceDown] = useState(false);
@@ -200,6 +204,20 @@ export const DataProvider = ({ children }) => {
     }
   };
 
+  const fetchCustomPages = async () => {
+    try {
+      const response = await axios.get(CUSTOM_PAGES_API_URL);
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de páginas customizadas retornou HTML em vez de JSON.');
+      }
+      setCustomPages(ensureArrayPayload(response.data));
+    } catch (error) {
+      flagCriticalServiceDown(error);
+      console.error('Erro ao buscar páginas customizadas:', error);
+      setCustomPages([]);
+    }
+  };
+
   const fetchShippingRules = async () => {
     try {
       const response = await axios.get('/api/shipping/public-settings');
@@ -241,6 +259,7 @@ export const DataProvider = ({ children }) => {
         fetchSettings(),
         fetchProducts(),
         fetchCashbackRules(),
+        fetchCustomPages(),
         fetchShippingRules(),
         fetchCategories()
       ]);
@@ -321,19 +340,26 @@ export const DataProvider = ({ children }) => {
       const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
       const config = adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
       await axios.put(SETTINGS_ADMIN_URL, newSettings, config);
-      setSettings(normalizeSettingsPayload(newSettings));
+      setSettings((prev) => normalizeSettingsPayload({
+        ...prev,
+        ...newSettings
+      }));
       toast({ title: "Configurações atualizadas com sucesso!" });
     } catch (error) {
       console.error('Erro ao atualizar configurações:', error);
       const status = error?.response?.status;
+      const rawBackendMessage = String(error?.response?.data?.message || '').trim();
       const backendMessage = String(error?.response?.data?.message || '').toLowerCase();
       const isCsrfError = backendMessage.includes('csrf token');
       const description = isCsrfError
         ? "Sessão de segurança atualizada. Tente salvar novamente."
-        : (status === 401 || status === 403
+        : (status === 401
           ? "Sua sessão de administrador expirou. Entre novamente."
-          : "Verifique se o servidor está rodando.");
+          : (status === 403 && rawBackendMessage
+            ? rawBackendMessage
+            : "Verifique se o servidor está rodando."));
       toast({ title: "Erro ao salvar", description, variant: "destructive" });
+      throw error;
     }
   };
 
@@ -342,9 +368,11 @@ export const DataProvider = ({ children }) => {
       fetchSettings,
       fetchProducts,
       fetchCashbackRules,
+      fetchCustomPages,
       fetchShippingRules,
       fetchCategories,
       banners, 
+      customPages,
       products,
       categories,
       cashbackRules,

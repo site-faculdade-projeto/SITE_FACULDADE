@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -25,7 +25,8 @@ import {
   Car,
   Baby,
   Clock,
-  TrendingUp
+  TrendingUp,
+  FileText
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import SidebarMenu from '@/components/SidebarMenu';
@@ -35,6 +36,7 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
+import { getCustomPagePath, getVisibleCustomNavPages } from '@/lib/customPages';
 import { getDefaultSearchMatchingOptions, matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
 import useResponsiveViewport from '@/hooks/useResponsiveViewport';
 
@@ -57,7 +59,7 @@ const Header = ({
   overlayOnHeroEnabled = false,
   activateLogoEffectWhenOpaque = false
 }) => {
-  const { settings, categories, products } = useData();
+  const { settings, categories, products, customPages } = useData();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -79,6 +81,7 @@ const Header = ({
   const [trendingSearches, setTrendingSearches] = useState([]);
   const [isHeaderPinned, setIsHeaderPinned] = useState(false);
   const [isHeaderCompact, setIsHeaderCompact] = useState(false);
+  const [actualLogoWidth, setActualLogoWidth] = useState(0);
   const [isHeaderOverlayHovered, setIsHeaderOverlayHovered] = useState(false);
   const [isMobileTransparencyDismissed, setIsMobileTransparencyDismissed] = useState(false);
   const [isLogoHovered, setIsLogoHovered] = useState(false);
@@ -204,10 +207,18 @@ const Header = ({
       : 132
   ) || 132));
   const logoHeightPx = Math.max(72, mainMenuHeightPx + navHeightPx);
-  const logoRenderHeightPx = isCompactHeaderLayout ? mainMenuHeightPx : logoHeightPx;
+  const logoStandaloneHeightPx = Math.max(40, mainMenuHeightPx - 8);
+  const isNavBarVisible = (
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.showNavBar !== false
+      : true
+  );
+  const logoRenderHeightPx = isCompactHeaderLayout
+    ? logoStandaloneHeightPx
+    : (isNavBarVisible ? logoHeightPx : logoStandaloneHeightPx);
   const shouldUseOverlayHoverInteractions = !isNarrowViewport;
   // Reserve horizontal room in the nav for wide logos, so category buttons never overlap the logo.
-  const logoReservedWidthPx = Math.max(140, Math.min(520, Math.round(logoRenderHeightPx * 1.9)));
+  const logoReservedWidthPx = actualLogoWidth > 0 ? actualLogoWidth + 24 : Math.max(140, Math.min(520, Math.round(logoRenderHeightPx * 1.9)));
   const shouldPinMainHeader = isHeaderPinned;
   const shouldPinNavBar = isHeaderPinned && !isNarrowViewport;
   const navContentMode = (
@@ -215,6 +226,12 @@ const Header = ({
     && navBackgroundConfig !== null
     && ['both', 'text_only', 'icon_only'].includes(navBackgroundConfig.contentMode)
   ) ? navBackgroundConfig.contentMode : 'both';
+  const showNavBar = isNavBarVisible;
+  const showDepartmentsButton = (
+    typeof navBackgroundConfig === 'object' && navBackgroundConfig !== null
+      ? navBackgroundConfig.showDepartmentsButton !== false
+      : true
+  );
   const showNavIcons = navContentMode !== 'text_only';
   const showNavText = navContentMode !== 'icon_only';
   const navIconStyle = { width: `${navIconSize}px`, height: `${navIconSize}px` };
@@ -548,6 +565,11 @@ const Header = ({
   const cartEmptyCtaLabel = String(homeButtonsEffects.cartEmptyCtaLabel || 'Continuar Comprando').trim() || 'Continuar Comprando';
   const hasCustomCartEmptyIcon = Boolean(cartEmptyIconUrl);
   const isCustomCartIcon = cartIconType === 'custom' && Boolean(cartIconUrl);
+  const headerButtonsColor = homeButtonsEffects.headerButtonsColor || '';
+  const headerButtonsStyle = headerButtonsColor ? { color: headerButtonsColor } : {};
+  const showCartButton = homeButtonsEffects.showCartButton !== false;
+  const showUserMenuOptions = homeButtonsEffects.showUserMenuOptions !== false;
+
   const cartIconMap = {
     shopping_cart: ShoppingCart,
     shopping_bag: BagPlusIcon,
@@ -556,7 +578,7 @@ const Header = ({
   };
   const CartIconComponent = cartIconMap[cartIconType] || ShoppingCart;
   const renderCartButtonIcon = (className) => {
-    const iconStyle = { width: `${cartIconSize}px`, height: `${cartIconSize}px` };
+    const iconStyle = { width: `${cartIconSize}px`, height: `${cartIconSize}px`, ...(headerButtonsColor ? { color: headerButtonsColor, fill: cartIconType === 'shopping_cart' ? headerButtonsColor : 'none' } : {}) };
     if (isCustomCartIcon) {
       return (
         <img
@@ -569,7 +591,8 @@ const Header = ({
       );
     }
     const shouldFill = cartIconType === 'shopping_cart';
-    return <CartIconComponent className={`${className} ${shouldFill ? 'fill-white text-white' : 'text-white'} drop-shadow-sm`} style={iconStyle} />;
+    const colorClasses = headerButtonsColor ? '' : (shouldFill ? 'fill-white text-white' : 'text-white');
+    return <CartIconComponent className={`${className} ${colorClasses} drop-shadow-sm`} style={iconStyle} />;
   };
 
   const updateMobileNavUi = () => {
@@ -900,7 +923,7 @@ const Header = ({
   }, new Map());
 
   // 1. Process configured items from settings
-  const configuredItems = sortedNavItems.map(item => {
+  const allConfiguredItems = sortedNavItems.map(item => {
     const iconValue = item.icon ? item.icon.trim() : '';
     const isUrl = iconValue && (iconValue.startsWith('http') || iconValue.startsWith('/'));
     const rawId = String(item.id || '').trim();
@@ -937,16 +960,20 @@ const Header = ({
       id: normalizedId,
       label: safeLabel,
       icon: resolvedIcon,
+      enabled: item.enabled !== false,
       isUrl,
       IconComponent,
       _matchedCategory: matchedCategory || null
     };
-  }).filter((item) => {
+  });
+
+  const configuredItems = allConfiguredItems.filter((item) => {
     const itemIdKey = normalizeId(item.id);
     const itemIdLooseKey = normalizeCategoryKey(item.id);
     const itemLabelLooseKey = normalizeCategoryKey(item.label);
     if (restrictedCategoryIds.has(itemIdKey) || restrictedCategoryIds.has(itemIdLooseKey) || restrictedCategoryIds.has(itemLabelLooseKey)) return false;
     if (hiddenIds.has(normalizeId(item.id))) return false;
+    if (item.enabled === false) return false;
     if (item._matchedCategory && !isCategoryPublic(item._matchedCategory)) return false;
     return true;
   }).map(({ _matchedCategory, ...item }) => item);
@@ -964,7 +991,7 @@ const Header = ({
       const catSlug = normalizeId(cat.slug);
       const catId = normalizeId(cat.id);
       
-      return !configuredItems.some(item => {
+      return !allConfiguredItems.some(item => {
         const itemId = normalizeId(item.id);
         return itemId === catSlug || itemId === catId;
       }) && !hiddenIds.has(catSlug) && !hiddenIds.has(catId);
@@ -984,8 +1011,18 @@ const Header = ({
       };
   });
 
-  // 3. Merge: Configured items first, then discovered public categories.
-  let navigationItems = dedupeNavigationItems([...configuredItems, ...missingCategories]);
+  const customNavPages = getVisibleCustomNavPages(customPages).map((page) => ({
+    id: `custom-page-${page.slug}`,
+    label: page.navLabel || page.title,
+    icon: page.navIcon || '',
+    isUrl: Boolean(page.navIcon),
+    IconComponent: page.navIcon ? null : FileText,
+    kind: 'custom_page',
+    path: getCustomPagePath(page.slug)
+  }));
+
+  // 3. Merge: Configured items first, then discovered public categories and custom pages.
+  let navigationItems = dedupeNavigationItems([...configuredItems, ...missingCategories, ...customNavPages]);
 
   React.useEffect(() => {
     updateMobileNavUi();
@@ -1031,6 +1068,17 @@ const Header = ({
       }
     }
     setIsMobileMenuOpen(false);
+  };
+
+  const handleNavItemClick = (item, scrollToProducts = false) => {
+    if (item?.kind === 'custom_page' && item?.path) {
+      activateOpaqueHeader();
+      navigate(item.path);
+      setIsMobileMenuOpen(false);
+      return;
+    }
+
+    handleNavClick(item?.id, scrollToProducts);
   };
 
   const resetSearch = () => {
@@ -1163,7 +1211,7 @@ const Header = ({
       <SidebarMenu 
         isOpen={isSidebarOpen} 
         onClose={() => setIsSidebarOpen(false)} 
-        onSelectCategory={handleNavClick}
+        onSelectCategory={handleNavItemClick}
       />
       
       <header
@@ -1240,6 +1288,13 @@ const Header = ({
                         alt={settings?.siteName || 'Bela Amori'}
                         className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
                         style={{ height: `${logoRenderHeightPx}px` }}
+                        draggable={false}
+                        onDragStart={(e) => e.preventDefault()}
+                        onLoad={(e) => {
+                          if (e.target.offsetWidth > 0) {
+                            setActualLogoWidth(e.target.offsetWidth);
+                          }
+                        }}
                       />
                       <AnimatePresence>
                         {isLogoEffectPlaying && headerStarsEffect.logoSparklesEnabled && (
@@ -1544,12 +1599,12 @@ const Header = ({
                     }`}
                     onClick={handleAccountClick}
                   >
-                    <div className="relative z-10 flex min-w-0 items-center gap-2 font-semibold text-white text-base">
+                    <div className={`relative z-10 flex min-w-0 items-center gap-2 font-semibold text-base ${headerButtonsColor ? '' : 'text-white'}`} style={headerButtonsStyle}>
                       <User className="w-6 h-6 shrink-0" />
                       {user ? (
                         <span className="min-w-0 flex-1 leading-tight">
-                          <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-white/80">Olá</span>
-                          <span className="block truncate text-[15px] font-semibold text-white">{userDisplayName}</span>
+                          <span className={`block text-[11px] font-semibold uppercase tracking-[0.08em] ${headerButtonsColor ? 'opacity-80' : 'text-white/80'}`}>Olá</span>
+                          <span className={`block truncate text-[15px] font-semibold ${headerButtonsColor ? '' : 'text-white'}`}>{userDisplayName}</span>
                         </span>
                       ) : (
                         <span className="min-w-0 flex-1 truncate">Entrar</span>
@@ -1637,7 +1692,7 @@ const Header = ({
                       }
                     }}
                   >
-                    <div className="relative z-10 flex items-center gap-2 font-semibold text-white text-base">
+                    <div className={`relative z-10 flex items-center gap-2 font-semibold text-base ${headerButtonsColor ? '' : 'text-white'}`} style={headerButtonsStyle}>
                       <User className="w-6 h-6" />
                       <span className="truncate max-w-[150px]">{user ? `Olá, ${userDisplayName}` : 'Entrar'}</span>
                       <ChevronDown
@@ -1680,26 +1735,30 @@ const Header = ({
                                   <User className="w-4 h-4 text-theme-primary" />
                                   Meus Dados
                                 </button>
-                                <button
-                                  onClick={() => {
-                                    navigate('/minha-conta?tab=orders');
-                                    setIsUserMenuOpen(false);
-                                  }}
-                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                  <Package className="w-4 h-4 text-theme-primary" />
-                                  Meus Pedidos
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    navigate('/minha-conta?tab=wishlist');
-                                    setIsUserMenuOpen(false);
-                                  }}
-                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                  <Heart className="w-4 h-4 text-theme-primary" />
-                                  Favoritos
-                                </button>
+                                {showUserMenuOptions && (
+                                  <>
+                                    <button
+                                      onClick={() => {
+                                        navigate('/minha-conta?tab=orders');
+                                        setIsUserMenuOpen(false);
+                                      }}
+                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                    >
+                                      <Package className="w-4 h-4 text-theme-primary" />
+                                      Meus Pedidos
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        navigate('/minha-conta?tab=wishlist');
+                                        setIsUserMenuOpen(false);
+                                      }}
+                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                    >
+                                      <Heart className="w-4 h-4 text-theme-primary" />
+                                      Favoritos
+                                    </button>
+                                  </>
+                                )}
                               </div>
 
                               <div className="border-t border-gray-100 px-4 py-3 text-sm text-gray-700">
@@ -1750,24 +1809,28 @@ const Header = ({
                                   <User className="w-4 h-4 text-theme-primary" />
                                   Meus Dados
                                 </button>
-                                <button
-                                  onClick={() => {
-                                    navigateToLoginTop();
-                                  }}
-                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                  <Package className="w-4 h-4 text-theme-primary" />
-                                  Meus Pedidos
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    navigateToLoginTop();
-                                  }}
-                                  className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                >
-                                  <Heart className="w-4 h-4 text-theme-primary" />
-                                  Favoritos
-                                </button>
+                                {showUserMenuOptions && (
+                                  <>
+                                    <button
+                                      onClick={() => {
+                                        navigateToLoginTop();
+                                      }}
+                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                    >
+                                      <Package className="w-4 h-4 text-theme-primary" />
+                                      Meus Pedidos
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        navigateToLoginTop();
+                                      }}
+                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
+                                    >
+                                      <Heart className="w-4 h-4 text-theme-primary" />
+                                      Favoritos
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </div>
                           )}
@@ -1781,11 +1844,12 @@ const Header = ({
                 <div className="h-8 w-px bg-white/30 mx-1"></div>
 
                 {/* Cart */}
-                <Button
-                  variant="ghost"
-                  className="relative group flex items-center gap-3 hover:bg-white/10 rounded-xl px-4 py-2 h-auto overflow-visible transition-all duration-300"
-                  onClick={onCartClick}
-                >
+                {showCartButton && (
+                  <Button
+                    variant="ghost"
+                    className="relative group flex items-center gap-3 hover:bg-white/10 rounded-xl px-4 py-2 h-auto overflow-visible transition-all duration-300" 
+                    onClick={onCartClick}
+                  >
                   {homeButtonEffectsNodes}
 
                   <div className="relative z-10 group-hover:-translate-y-1 transition-transform duration-300">
@@ -1804,7 +1868,10 @@ const Header = ({
                     </div>
                   </div>
                   {shouldShowCartLabel ? (
-                    <div className="flex flex-col items-start text-white leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300">
+                    <div 
+                      className={`flex flex-col items-start leading-tight relative z-10 group-hover:text-yellow-200 transition-colors duration-300 ${headerButtonsColor ? '' : 'text-white'}`}
+                      style={headerButtonsStyle}
+                    >
                       <span className="text-xs font-normal">{cartTopText}</span>
                       {cartBottomText ? <span className="text-base font-bold">{cartBottomText}</span> : null}
                     </div>
@@ -1834,6 +1901,7 @@ const Header = ({
                     </div>
                   )}
                 </Button>
+                )}
               </div>
             </div>
 
@@ -2026,39 +2094,41 @@ const Header = ({
             {!isHeroHeaderTransparentState && (
               <div className="h-1 w-full relative z-0 pointer-events-none" style={friezeStyle}></div>
             )}
+        {showNavBar && (
+          <div
+            className="text-white block z-0 relative overflow-hidden"
+            style={getNavHeaderBackgroundStyle()}
+          >
+            {!settings?.navBackground && !isHeroHeaderTransparentState && (
+              <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
+            )}
 
-        <div 
-          className="text-white block z-0 relative overflow-hidden"
-          style={getNavHeaderBackgroundStyle()}
-        >
-          {!settings?.navBackground && !isHeroHeaderTransparentState && (
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 pointer-events-none"></div>
-          )}
-
-          <div className="max-w-[1800px] w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="max-w-[1800px] w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             <div className="flex items-center justify-between" style={{ height: `${navHeightPx}px` }}>
               <div className="hidden md:block flex-shrink-0" style={{ width: `${logoReservedWidthPx}px` }} />
               
-              <div
-                className={`hidden md:flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-1' : 'gap-0'} cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden`}
-                onClick={() => {
-                  activateOpaqueHeader();
-                  setIsSidebarOpen(true);
-                }}
-              >
-                {homeButtonEffectsNodes}
+              {showDepartmentsButton ? (
+                <div
+                  className={`hidden md:flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-1' : 'gap-0'} cursor-pointer hover:bg-white/10 px-4 h-full transition-colors border-r border-white/10 min-w-[120px] group relative overflow-hidden`}
+                  onClick={() => {
+                    activateOpaqueHeader();
+                    setIsSidebarOpen(true);
+                  }}
+                >
+                  {homeButtonEffectsNodes}
 
-                {showNavIcons ? (
-                  <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-                    <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100" style={navIconStyle} />
-                  </div>
-                ) : null}
-                {showNavText ? (
-                  <span className={`relative z-10 font-bold text-center leading-tight text-[var(--nav-text-color)] drop-shadow-sm uppercase tracking-wide ${showNavIcons ? 'mt-1' : ''} group-hover:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300`} style={navTextStyle}>Todos os<br/>Departamentos</span>
-                ) : null}
-              </div>
+                  {showNavIcons ? (
+                    <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 transition-all duration-300 group-hover:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                      <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100" style={navIconStyle} />
+                    </div>
+                  ) : null}
+                  {showNavText ? (
+                    <span className={`relative z-10 font-bold text-center leading-tight text-[var(--nav-text-color)] drop-shadow-sm uppercase tracking-wide ${showNavIcons ? 'mt-1' : ''} group-hover:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300`} style={navTextStyle}>Todos os<br/>Departamentos</span>
+                  ) : null}
+                </div>
+              ) : null}
 
-              <div className="relative flex min-w-0 flex-1 items-center overflow-hidden md:justify-center">
+              <div className="relative flex min-w-0 flex-1 items-center overflow-hidden md:justify-end h-full">
                 {mobileNavUi.canScrollLeft ? (
                   <button
                     type="button"
@@ -2072,7 +2142,7 @@ const Header = ({
 
               <nav
                 ref={mobileNavRailRef}
-                className="flex min-w-0 max-w-full items-center flex-1 justify-start md:justify-center px-9 md:px-4 h-full overflow-x-auto md:overflow-visible scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                className="flex min-w-0 max-w-full items-center flex-1 justify-start md:justify-end px-9 md:px-4 h-full overflow-x-auto md:overflow-visible scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                 style={{ touchAction: 'pan-x pan-y' }}
                 onPointerDown={handleMobileNavPointerDown}
                 onPointerMove={handleMobileNavPointerMove}
@@ -2087,34 +2157,36 @@ const Header = ({
                   mobileNavDragRef.current.moved = false;
                 }}
               >
-                <ul className="flex h-full min-w-max w-max items-center gap-4 pr-2 md:w-full md:min-w-0 md:justify-between md:pr-4">
-                  <li className="h-full flex shrink-0 items-center min-w-[96px] md:min-w-0 md:flex-1 md:hidden">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        activateOpaqueHeader();
-                        setIsSidebarOpen(true);
-                      }}
-                      className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
-                    >
-                      {homeButtonEffectsNodes}
-
-                      {showNavIcons ? (
-                        <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 group-active:bg-white/20 transition-all duration-300 group-hover:scale-110 group-active:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
-                          <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" style={navIconStyle} />
-                        </div>
-                      ) : null}
-                      {showNavText ? (
-                        <span className="relative z-10 leading-tight text-center font-bold text-[var(--nav-text-color)] whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-[var(--nav-text-hover-color)] group-active:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
-                          Todos os<br />Departamentos
-                        </span>
-                      ) : null}
-                    </button>
-                  </li>
-                  {navigationItems.map((item, index) => (
-                    <li key={getNavigationItemRenderKey(item, index)} className="h-full flex shrink-0 items-center min-w-[96px] md:min-w-0 md:flex-1">
+                <ul className="flex h-full min-w-max w-max items-center gap-2 md:gap-4 pr-2 md:w-full md:min-w-0 md:justify-end md:pr-4">
+                  {showDepartmentsButton ? (
+                    <li className="h-full flex shrink-0 items-center min-w-[72px] md:min-w-0 md:flex-1 md:hidden">
                       <button
-                        onClick={() => handleNavClick(item.id)}
+                        type="button"
+                        onClick={() => {
+                          activateOpaqueHeader();
+                          setIsSidebarOpen(true);
+                        }}
+                        className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
+                      >
+                        {homeButtonEffectsNodes}
+
+                        {showNavIcons ? (
+                          <div className="relative z-10 p-2 bg-white/10 rounded-full group-hover:bg-white/20 group-active:bg-white/20 transition-all duration-300 group-hover:scale-110 group-active:scale-110 group-hover:shadow-[0_0_15px_rgba(255,255,255,0.3)]">
+                            <Menu className="text-white drop-shadow-sm group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300" style={navIconStyle} />
+                          </div>
+                        ) : null}
+                        {showNavText ? (
+                          <span className="relative z-10 leading-tight text-center font-bold text-[var(--nav-text-color)] whitespace-pre-line drop-shadow-md tracking-wide group-hover:text-[var(--nav-text-hover-color)] group-active:text-[var(--nav-text-hover-color)] group-hover:drop-shadow-[0_0_5px_rgba(250,204,21,0.5)] transition-all duration-300" style={navTextStyle}>
+                            Todos os<br />Departamentos
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ) : null}
+                  {navigationItems.map((item, index) => (
+                    <li key={getNavigationItemRenderKey(item, index)} className="h-full flex shrink-0 items-center min-w-[72px] md:min-w-0 md:flex-1">
+                      <button
+                        onClick={() => handleNavItemClick(item)}
                         className={`flex flex-col items-center justify-center ${showNavIcons && showNavText ? 'gap-2' : 'gap-0'} w-full h-full hover:bg-white/10 transition-all relative group overflow-hidden`}
                       >
                         {homeButtonEffectsNodes}
@@ -2159,6 +2231,7 @@ const Header = ({
             </div>
           </div>
           </div>
+        )}
         </div>
         </div>
 
@@ -2199,7 +2272,7 @@ const Header = ({
                        return (
                         <button
                           key={getNavigationItemRenderKey(item, index)}
-                          onClick={() => handleNavClick(item.id)}
+                          onClick={() => handleNavItemClick(item)}
                           className="flex flex-col items-center p-4 bg-gray-50 rounded-2xl hover:bg-theme-primary/10 active:scale-95 transition-all"
                         >
                           <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm mb-2 text-theme-primary">

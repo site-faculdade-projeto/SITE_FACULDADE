@@ -1104,6 +1104,8 @@ const VirtualTryOnModal = ({
           className={`${className} object-contain`}
           style={iconStyle}
           loading="lazy"
+          draggable={false}
+          onDragStart={(e) => e.preventDefault()}
         />
       );
     }

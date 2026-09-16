@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -88,6 +88,8 @@ const SimpleHeader = () => {
                 src={resolveImageUrl(settings?.headerLogo)}
                 alt={settings?.siteName || 'Bela Amori'}
                 className="h-16 md:h-20 w-auto object-contain"
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
@@ -1024,6 +1026,8 @@ const Checkout = () => {
                           src={getCartItemProductImage(item)} 
                           alt={item.name} 
                           className="w-full h-full object-contain mix-blend-multiply"
+                          draggable={false}
+                          onDragStart={(e) => e.preventDefault()}
                         />
                       </div>
                       <div className="flex-1 min-w-0">

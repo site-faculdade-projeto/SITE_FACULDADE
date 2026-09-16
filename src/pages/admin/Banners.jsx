@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '@/context/DataContext';
+import { getCustomPagePath, normalizeCustomPage } from '@/lib/customPages';
 import { matchesSearchText } from '@/lib/searchText';
 import { Plus, Trash2, Edit2, Move, Save, AlertTriangle, Upload, Loader2, Video, Image as ImageIcon, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,7 @@ import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-are
 import axios from 'axios';
 
 const BannersManager = () => {
-  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories, products, settings, updateSettings } = useData();
+  const { banners, addBanner, updateBanner, deleteBanner, toggleBannerStatus, categories, products, settings, updateSettings, customPages } = useData();
   const { toast } = useToast();
   const [isEditing, setIsEditing] = useState(false);
   const [currentBanner, setCurrentBanner] = useState(null);
@@ -209,6 +210,18 @@ const BannersManager = () => {
       .filter((showcase) => showcase.id)
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     [settings?.categoryShowcases]
+  );
+  const customPageOptions = useMemo(
+    () => (Array.isArray(customPages) ? customPages : [])
+      .map((page) => normalizeCustomPage(page))
+      .filter((page) => page.slug && page.isActive)
+      .map((page) => ({
+        id: page.id,
+        title: page.title,
+        path: getCustomPagePath(page.slug)
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')),
+    [customPages]
   );
   const inferStillAssetType = (url, fallback = 'image') => (
     /\.gif(?:[?#].*)?$/i.test(String(url || '').trim()) ? 'gif' : fallback
@@ -1083,15 +1096,32 @@ const BannersManager = () => {
             )}
 
             {currentBanner.linkType === 'page' && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Página do site</label>
-                <input
-                  type="text"
-                  value={currentBanner.linkValue || ''}
-                  onChange={(e) => setCurrentBanner({ ...currentBanner, linkValue: e.target.value })}
-                  className="w-full p-2 border rounded-lg dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                  placeholder="/fale-conosco"
-                />
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Página customizada</label>
+                  <select
+                    value={customPageOptions.some((page) => page.path === (currentBanner.linkValue || '')) ? (currentBanner.linkValue || '') : ''}
+                    onChange={(e) => setCurrentBanner({ ...currentBanner, linkValue: e.target.value || '' })}
+                    className="w-full p-2 border rounded-lg bg-white dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                  >
+                    <option value="">Selecionar página criada no gerenciador</option>
+                    {customPageOptions.map((page) => (
+                      <option key={page.id} value={page.path}>
+                        {page.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 dark:text-gray-300">Link manual</label>
+                  <input
+                    type="text"
+                    value={currentBanner.linkValue || ''}
+                    onChange={(e) => setCurrentBanner({ ...currentBanner, linkValue: e.target.value })}
+                    className="w-full p-2 border rounded-lg dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="/pagina/sobre-a-marca"
+                  />
+                </div>
               </div>
             )}
 

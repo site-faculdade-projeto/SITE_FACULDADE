@@ -175,6 +175,59 @@ const ensureAuditLogsTable = async () => {
   }
 };
 
+let adminChatReady = false;
+const ensureAdminChatTable = async () => {
+  if (adminChatReady) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS admin_chat_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      sender_admin_id INT NOT NULL,
+      recipient_admin_id INT NOT NULL,
+      message_text TEXT NOT NULL,
+      should_pop_on_recipient TINYINT(1) NOT NULL DEFAULT 1,
+      read_at TIMESTAMP NULL DEFAULT NULL,
+      sender_deleted_at TIMESTAMP NULL DEFAULT NULL,
+      recipient_deleted_at TIMESTAMP NULL DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_admin_chat_sender_recipient (sender_admin_id, recipient_admin_id, id),
+      INDEX idx_admin_chat_recipient_unread (recipient_admin_id, read_at, id),
+      INDEX idx_admin_chat_created_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  await db.query(`
+    ALTER TABLE admin_chat_messages
+    ADD COLUMN should_pop_on_recipient TINYINT(1) NOT NULL DEFAULT 1
+  `).catch(() => {});
+  await db.query(`
+    ALTER TABLE admin_chat_messages
+    ADD COLUMN sender_deleted_at TIMESTAMP NULL DEFAULT NULL
+  `).catch(() => {});
+  await db.query(`
+    ALTER TABLE admin_chat_messages
+    ADD COLUMN recipient_deleted_at TIMESTAMP NULL DEFAULT NULL
+  `).catch(() => {});
+  adminChatReady = true;
+};
+
+let adminChatTypingReady = false;
+const ensureAdminChatTypingTable = async () => {
+  if (adminChatTypingReady) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS admin_chat_typing_status (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      sender_admin_id INT NOT NULL,
+      recipient_admin_id INT NOT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_admin_chat_typing_pair (sender_admin_id, recipient_admin_id),
+      INDEX idx_admin_chat_typing_recipient (recipient_admin_id, expires_at),
+      INDEX idx_admin_chat_typing_sender (sender_admin_id, expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+  adminChatTypingReady = true;
+};
+
 const logAudit = async (action, details, adminId) => {
   try {
     await ensureAuditLogsTable();
@@ -864,6 +917,464 @@ router.delete('/admins/:id', requireSuperAdmin, async (req, res) => {
   }
 });
 
+// ==========================================
+// ADMIN CHAT
+// ==========================================
+
+router.get('/chat/admins', async (req, res) => {
+  try {
+    const [admins] = await db.query(
+      `SELECT
+         au.id,
+         au.name,
+         au.email,
+         au.role,
+         sp.last_active_at,
+         COALESCE(sp.is_online, 0) AS is_online
+       FROM admin_users
+       au
+       LEFT JOIN (
+         SELECT
+           admin_id,
+           MAX(last_active) AS last_active_at,
+           MAX(
+             CASE
+               WHEN revoked_at IS NULL AND expires_at > NOW() AND last_active >= NOW() - INTERVAL 2 MINUTE THEN 1
+               ELSE 0
+             END
+           ) AS is_online
+         FROM admin_sessions
+         GROUP BY admin_id
+       ) sp ON sp.admin_id = au.id
+       WHERE au.is_active = 1 AND au.id <> ?
+       ORDER BY au.name ASC, au.email ASC`,
+      [req.adminId]
+    );
+    return res.json({
+      success: true,
+      admins: admins.map((admin) => ({
+        id: admin.id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role,
+        isOnline: Boolean(admin.is_online),
+        lastActiveAt: admin.last_active_at
+      }))
+    });
+  } catch (error) {
+    console.error('Erro ao listar administradores do chat:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao listar administradores do chat.' });
+  }
+});
+
+router.get('/chat/conversations', async (req, res) => {
+  try {
+    await ensureAdminChatTable();
+    const [rows] = await db.query(
+      `SELECT
+         au.id,
+         au.name,
+         au.email,
+         au.role,
+         sp.last_active_at,
+         COALESCE(sp.is_online, 0) AS is_online,
+         lm.id AS last_message_id,
+         lm.sender_admin_id AS last_sender_id,
+         lm.recipient_admin_id AS last_recipient_id,
+         lm.message_text AS last_message_text,
+         lm.should_pop_on_recipient AS last_message_should_pop_on_recipient,
+         lm.read_at AS last_message_read_at,
+         lm.created_at AS last_message_created_at,
+         COALESCE(uc.unread_count, 0) AS unread_count
+       FROM admin_users au
+       LEFT JOIN (
+         SELECT
+           latest.other_admin_id,
+           m1.id,
+           m1.sender_admin_id,
+           m1.recipient_admin_id,
+           m1.message_text,
+           m1.should_pop_on_recipient,
+           m1.read_at,
+           m1.created_at
+         FROM admin_chat_messages m1
+         INNER JOIN (
+           SELECT
+             CASE
+               WHEN sender_admin_id = ? THEN recipient_admin_id
+               ELSE sender_admin_id
+             END AS other_admin_id,
+             MAX(id) AS max_id
+           FROM admin_chat_messages
+            WHERE
+              (sender_admin_id = ? AND sender_deleted_at IS NULL)
+              OR
+              (recipient_admin_id = ? AND recipient_deleted_at IS NULL)
+           GROUP BY other_admin_id
+         ) latest ON latest.max_id = m1.id
+       ) lm ON lm.other_admin_id = au.id
+       LEFT JOIN (
+         SELECT sender_admin_id AS other_admin_id, COUNT(*) AS unread_count
+         FROM admin_chat_messages
+          WHERE recipient_admin_id = ? AND read_at IS NULL AND recipient_deleted_at IS NULL
+         GROUP BY sender_admin_id
+       ) uc ON uc.other_admin_id = au.id
+       LEFT JOIN (
+         SELECT
+           admin_id,
+           MAX(last_active) AS last_active_at,
+           MAX(
+             CASE
+               WHEN revoked_at IS NULL AND expires_at > NOW() AND last_active >= NOW() - INTERVAL 2 MINUTE THEN 1
+               ELSE 0
+             END
+           ) AS is_online
+         FROM admin_sessions
+         GROUP BY admin_id
+       ) sp ON sp.admin_id = au.id
+       WHERE au.is_active = 1 AND au.id <> ?
+       ORDER BY
+         CASE WHEN lm.created_at IS NULL THEN 1 ELSE 0 END ASC,
+         lm.created_at DESC,
+         au.name ASC,
+         au.email ASC`,
+      [req.adminId, req.adminId, req.adminId, req.adminId, req.adminId]
+    );
+
+    return res.json({
+      success: true,
+      conversations: rows.map((row) => ({
+        admin: {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          role: row.role,
+          isOnline: Boolean(row.is_online),
+          lastActiveAt: row.last_active_at
+        },
+        lastMessage: row.last_message_id ? {
+          id: row.last_message_id,
+          senderId: row.last_sender_id,
+          recipientId: row.last_recipient_id,
+          messageText: row.last_message_text,
+          shouldPopOnRecipient: Boolean(row.last_message_should_pop_on_recipient),
+          readAt: row.last_message_read_at,
+          createdAt: row.last_message_created_at
+        } : null,
+        unreadCount: Number(row.unread_count || 0)
+      }))
+    });
+  } catch (error) {
+    console.error('Erro ao listar conversas do chat:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao listar conversas do chat.' });
+  }
+});
+
+router.get('/chat/messages/:adminId', async (req, res) => {
+  const otherAdminId = Number(req.params.adminId);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 80, 1), 200);
+  if (!Number.isInteger(otherAdminId) || otherAdminId <= 0) {
+    return res.status(400).json({ success: false, message: 'Administrador inválido.' });
+  }
+  if (otherAdminId === Number(req.adminId)) {
+    return res.status(400).json({ success: false, message: 'Não é possível abrir uma conversa com o próprio administrador.' });
+  }
+
+  try {
+    await ensureAdminChatTable();
+    const [admins] = await db.query(
+      `SELECT
+         au.id,
+         au.name,
+         au.email,
+         au.role,
+         sp.last_active_at,
+         COALESCE(sp.is_online, 0) AS is_online
+       FROM admin_users au
+       LEFT JOIN (
+         SELECT
+           admin_id,
+           MAX(last_active) AS last_active_at,
+           MAX(
+             CASE
+               WHEN revoked_at IS NULL AND expires_at > NOW() AND last_active >= NOW() - INTERVAL 2 MINUTE THEN 1
+               ELSE 0
+             END
+           ) AS is_online
+         FROM admin_sessions
+         GROUP BY admin_id
+       ) sp ON sp.admin_id = au.id
+       WHERE au.id = ? AND au.is_active = 1
+       LIMIT 1`,
+      [otherAdminId]
+    );
+    if (admins.length === 0) {
+      return res.status(404).json({ success: false, message: 'Administrador de destino não encontrado ou inativo.' });
+    }
+
+    await db.query(
+      `UPDATE admin_chat_messages
+       SET read_at = CURRENT_TIMESTAMP
+       WHERE sender_admin_id = ? AND recipient_admin_id = ? AND read_at IS NULL AND recipient_deleted_at IS NULL`,
+      [otherAdminId, req.adminId]
+    );
+
+    const [messages] = await db.query(
+      `SELECT
+         id,
+         sender_admin_id AS senderId,
+         recipient_admin_id AS recipientId,
+         message_text AS messageText,
+         should_pop_on_recipient AS shouldPopOnRecipient,
+         read_at AS readAt,
+         created_at AS createdAt
+       FROM admin_chat_messages
+       WHERE
+          (sender_admin_id = ? AND recipient_admin_id = ? AND sender_deleted_at IS NULL)
+         OR
+          (sender_admin_id = ? AND recipient_admin_id = ? AND recipient_deleted_at IS NULL)
+       ORDER BY id DESC
+       LIMIT ?`,
+      [req.adminId, otherAdminId, otherAdminId, req.adminId, limit]
+    );
+
+    return res.json({
+      success: true,
+      admin: {
+        id: admins[0].id,
+        name: admins[0].name,
+        email: admins[0].email,
+        role: admins[0].role,
+        isOnline: Boolean(admins[0].is_online),
+        lastActiveAt: admins[0].last_active_at
+      },
+      messages: (messages || []).reverse()
+    });
+  } catch (error) {
+    console.error('Erro ao buscar mensagens do chat:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao buscar mensagens do chat.' });
+  }
+});
+
+router.get('/chat/typing/:adminId', async (req, res) => {
+  const otherAdminId = Number(req.params.adminId);
+  if (!Number.isInteger(otherAdminId) || otherAdminId <= 0) {
+    return res.status(400).json({ success: false, message: 'Administrador inválido.' });
+  }
+  if (otherAdminId === Number(req.adminId)) {
+    return res.status(400).json({ success: false, message: 'Não é possível consultar digitação do próprio administrador.' });
+  }
+
+  try {
+    await ensureAdminChatTypingTable();
+    await db.query(
+      'DELETE FROM admin_chat_typing_status WHERE expires_at <= NOW()',
+      []
+    );
+
+    const [rows] = await db.query(
+      `SELECT id
+       FROM admin_chat_typing_status
+       WHERE sender_admin_id = ? AND recipient_admin_id = ? AND expires_at > NOW()
+       LIMIT 1`,
+      [otherAdminId, req.adminId]
+    );
+
+    return res.json({
+      success: true,
+      isTyping: rows.length > 0
+    });
+  } catch (error) {
+    console.error('Erro ao consultar status de digitação do chat admin:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao consultar o status de digitação.' });
+  }
+});
+
+router.post('/chat/typing', async (req, res) => {
+  const recipientAdminId = Number(req.body?.recipientAdminId);
+  const isTyping = Boolean(req.body?.isTyping);
+
+  if (!Number.isInteger(recipientAdminId) || recipientAdminId <= 0) {
+    return res.status(400).json({ success: false, message: 'Administrador de destino inválido.' });
+  }
+  if (recipientAdminId === Number(req.adminId)) {
+    return res.status(400).json({ success: false, message: 'Não é possível atualizar digitação para o próprio administrador.' });
+  }
+
+  try {
+    await ensureAdminChatTypingTable();
+
+    if (isTyping) {
+      await db.query(
+        `INSERT INTO admin_chat_typing_status (sender_admin_id, recipient_admin_id, expires_at)
+         VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 6 SECOND))
+         ON DUPLICATE KEY UPDATE
+           expires_at = VALUES(expires_at),
+           updated_at = CURRENT_TIMESTAMP`,
+        [req.adminId, recipientAdminId]
+      );
+    } else {
+      await db.query(
+        `DELETE FROM admin_chat_typing_status
+         WHERE sender_admin_id = ? AND recipient_admin_id = ?`,
+        [req.adminId, recipientAdminId]
+      );
+    }
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao atualizar status de digitação do chat admin:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao atualizar o status de digitação.' });
+  }
+});
+
+router.delete('/chat/messages/:adminId', async (req, res) => {
+  const otherAdminId = Number(req.params.adminId);
+  const requestedScope = String(req.query?.scope || req.body?.scope || 'self').trim().toLowerCase();
+  const deleteScope = requestedScope === 'both' ? 'both' : 'self';
+  if (!Number.isInteger(otherAdminId) || otherAdminId <= 0) {
+    return res.status(400).json({ success: false, message: 'Administrador inválido.' });
+  }
+  if (otherAdminId === Number(req.adminId)) {
+    return res.status(400).json({ success: false, message: 'Não é possível excluir a conversa com o próprio administrador.' });
+  }
+  if (deleteScope === 'both' && req.adminRole !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Somente o super admin pode excluir a conversa para os dois participantes.' });
+  }
+
+  try {
+    await ensureAdminChatTable();
+    await ensureAdminChatTypingTable();
+    const [admins] = await db.query(
+      `SELECT id, name, email, role
+       FROM admin_users
+       WHERE id = ? AND is_active = 1
+       LIMIT 1`,
+      [otherAdminId]
+    );
+    if (admins.length === 0) {
+      return res.status(404).json({ success: false, message: 'Administrador de destino não encontrado ou inativo.' });
+    }
+
+    if (deleteScope === 'both') {
+      await db.query(
+        `DELETE FROM admin_chat_typing_status
+         WHERE
+           (sender_admin_id = ? AND recipient_admin_id = ?)
+           OR
+           (sender_admin_id = ? AND recipient_admin_id = ?)`,
+        [req.adminId, otherAdminId, otherAdminId, req.adminId]
+      );
+      await db.query(
+        `DELETE FROM admin_chat_messages
+         WHERE
+           (sender_admin_id = ? AND recipient_admin_id = ?)
+           OR
+           (sender_admin_id = ? AND recipient_admin_id = ?)`,
+        [req.adminId, otherAdminId, otherAdminId, req.adminId]
+      );
+    } else {
+      await db.query(
+        `DELETE FROM admin_chat_typing_status
+         WHERE sender_admin_id = ? AND recipient_admin_id = ?`,
+        [req.adminId, otherAdminId]
+      );
+      await db.query(
+        `UPDATE admin_chat_messages
+         SET sender_deleted_at = CURRENT_TIMESTAMP
+         WHERE sender_admin_id = ? AND recipient_admin_id = ? AND sender_deleted_at IS NULL`,
+        [req.adminId, otherAdminId]
+      );
+      await db.query(
+        `UPDATE admin_chat_messages
+         SET recipient_deleted_at = CURRENT_TIMESTAMP
+         WHERE sender_admin_id = ? AND recipient_admin_id = ? AND recipient_deleted_at IS NULL`,
+        [otherAdminId, req.adminId]
+      );
+    }
+
+    return res.json({
+      success: true,
+      message: deleteScope === 'both'
+        ? 'Conversa excluída para os dois participantes.'
+        : 'Conversa excluída somente para você.'
+    });
+  } catch (error) {
+    console.error('Erro ao excluir conversa do chat admin:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao excluir a conversa do chat.' });
+  }
+});
+
+router.post('/chat/messages', async (req, res) => {
+  const recipientAdminId = Number(req.body?.recipientAdminId);
+  const normalizedMessageText = String(req.body?.messageText || '')
+    .replace(/\r\n/g, '\n')
+    .trim()
+    .slice(0, 4000);
+  const shouldPopOnRecipient = req.body?.shouldPopOnRecipient === false ? 0 : 1;
+
+  if (!Number.isInteger(recipientAdminId) || recipientAdminId <= 0) {
+    return res.status(400).json({ success: false, message: 'Administrador de destino inválido.' });
+  }
+  if (recipientAdminId === Number(req.adminId)) {
+    return res.status(400).json({ success: false, message: 'Não é possível enviar mensagem para o próprio administrador.' });
+  }
+  if (!normalizedMessageText) {
+    return res.status(400).json({ success: false, message: 'Digite uma mensagem antes de enviar.' });
+  }
+
+  try {
+    await ensureAdminChatTable();
+    await ensureAdminChatTypingTable();
+    const [admins] = await db.query(
+      `SELECT id, name, email, role
+       FROM admin_users
+       WHERE id = ? AND is_active = 1
+       LIMIT 1`,
+      [recipientAdminId]
+    );
+    if (admins.length === 0) {
+      return res.status(404).json({ success: false, message: 'Administrador de destino não encontrado ou inativo.' });
+    }
+
+    const [result] = await db.query(
+      `INSERT INTO admin_chat_messages (sender_admin_id, recipient_admin_id, message_text, should_pop_on_recipient)
+       VALUES (?, ?, ?, ?)`,
+      [req.adminId, recipientAdminId, normalizedMessageText, shouldPopOnRecipient]
+    );
+
+    await db.query(
+      `DELETE FROM admin_chat_typing_status
+       WHERE sender_admin_id = ? AND recipient_admin_id = ?`,
+      [req.adminId, recipientAdminId]
+    );
+
+    const [messages] = await db.query(
+      `SELECT
+         id,
+         sender_admin_id AS senderId,
+         recipient_admin_id AS recipientId,
+         message_text AS messageText,
+         should_pop_on_recipient AS shouldPopOnRecipient,
+         read_at AS readAt,
+         created_at AS createdAt
+       FROM admin_chat_messages
+       WHERE id = ?
+       LIMIT 1`,
+      [result.insertId]
+    );
+
+    return res.status(201).json({
+      success: true,
+      admin: admins[0],
+      message: messages[0] || null
+    });
+  } catch (error) {
+    console.error('Erro ao enviar mensagem no chat admin:', error);
+    return res.status(500).json({ success: false, message: 'Erro ao enviar mensagem no chat admin.' });
+  }
+});
+
 const { sendCampaignEmail } = require('../emailService');
 
 // ==========================================
@@ -975,7 +1486,7 @@ router.get('/reviews', requireAdminScreenPermission('reviews'), async (req, res)
 });
 
 // PATCH Approve/Reject Review
-router.patch('/reviews/:id', async (req, res) => {
+router.patch('/reviews/:id', requireAdminScreenPermission('reviews'), async (req, res) => {
   const { id } = req.params;
   const { status, moderation_note } = req.body;
   const safeModerationNote = sanitizeText(moderation_note);
