@@ -334,12 +334,12 @@ async function seed() {
     const salt = await bcrypt.genSalt(10);
     const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || 'admin123';
     const hash = await bcrypt.hash(adminPassword, salt);
-    const adminEmail = process.env.ADMIN_DEFAULT_EMAIL || 'admin@Bela Amori.com';
+    const adminEmail = process.env.ADMIN_DEFAULT_EMAIL || 'admin@Artesão Conectado.com';
     
     await db.query(
       `INSERT IGNORE INTO admin_users (name, email, password_hash, role) 
        VALUES (?, ?, ?, ?)`,
-      ['Admin Bela Amori', adminEmail, hash, 'superadmin']
+      ['Admin Artesão Conectado', adminEmail, hash, 'superadmin']
     );
     console.log(`Admin user seeded with email: ${adminEmail}`);
 

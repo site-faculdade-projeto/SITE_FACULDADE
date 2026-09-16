@@ -240,7 +240,7 @@ const NewsletterManager = () => {
               Compor E-mail
             </h3>
             <p className="text-sm text-gray-500 mt-1 dark:text-gray-400">
-              O e-mail será enviado com o template padrão da Bela Amori.
+              O e-mail será enviado com o template padrão da Artesão Conectado.
             </p>
           </div>
           
@@ -269,7 +269,7 @@ const NewsletterManager = () => {
                 </div>
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                Dica: O cabeçalho (Logo) e o rodapé da {settings?.siteName || 'Bela Amori'} serão adicionados automaticamente.
+                Dica: O cabeçalho (Logo) e o rodapé da {settings?.siteName || 'Artesão Conectado'} serão adicionados automaticamente.
               </p>
             </div>
 

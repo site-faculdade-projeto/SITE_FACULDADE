@@ -27,7 +27,7 @@ const ContactMessages = () => {
       if (status && status !== 'ALL') {
         params.status = status;
       }
-      const token = sessionStorage.getItem('Bela AmoriAdminToken');
+      const token = sessionStorage.getItem('Artesão ConectadoAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.get('/api/admin/contact/messages', { params, ...config });
       if (response.data.success) {
@@ -40,10 +40,10 @@ const ContactMessages = () => {
           description: "Por favor, faça login novamente.",
           variant: "destructive"
         });
-        sessionStorage.removeItem('Bela AmoriAdminToken');
-        sessionStorage.removeItem('Bela AmoriAdminUser');
-        localStorage.removeItem('Bela AmoriAdminToken');
-        localStorage.removeItem('Bela AmoriAdminUser');
+        sessionStorage.removeItem('Artesão ConectadoAdminToken');
+        sessionStorage.removeItem('Artesão ConectadoAdminUser');
+        localStorage.removeItem('Artesão ConectadoAdminToken');
+        localStorage.removeItem('Artesão ConectadoAdminUser');
         setTimeout(() => {
           window.location.href = '/entrar-99x-log/login';
         }, 1500);
@@ -77,7 +77,7 @@ const ContactMessages = () => {
     if (!selectedMessage) return;
     try {
       setUpdating(true);
-      const token = sessionStorage.getItem('Bela AmoriAdminToken');
+      const token = sessionStorage.getItem('Artesão ConectadoAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.put(
         `/api/admin/contact/messages/${selectedMessage.id}/status`,
@@ -108,7 +108,7 @@ const ContactMessages = () => {
     if (!selectedMessage) return;
     try {
       setDeleting(true);
-      const token = sessionStorage.getItem('Bela AmoriAdminToken');
+      const token = sessionStorage.getItem('Artesão ConectadoAdminToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
       const response = await axios.delete(`/api/admin/contact/messages/${selectedMessage.id}`, config);
       if (response.data.success) {

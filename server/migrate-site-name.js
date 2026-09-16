@@ -10,7 +10,7 @@ async function migrate() {
     );
 
     if (rows[0].count === 0) {
-      await connection.query(`ALTER TABLE site_settings ADD COLUMN site_name VARCHAR(255) DEFAULT 'Bela Amori'`);
+      await connection.query(`ALTER TABLE site_settings ADD COLUMN site_name VARCHAR(255) DEFAULT 'Artesão Conectado'`);
       console.log('Column site_name added to site_settings.');
     } else {
       console.log('Column site_name already exists in site_settings.');

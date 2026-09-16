@@ -26,7 +26,7 @@ const AuthenticationManager = ({ onBack }) => {
   useEffect(() => {
     const fetchSessionCount = async () => {
       try {
-        const token = localStorage.getItem('Bela AmoriToken');
+        const token = localStorage.getItem('Artesão ConectadoToken');
         if (token) {
           const response = await axios.get('/api/user/sessions', {
              headers: { Authorization: `Bearer ${token}` }
@@ -55,7 +55,7 @@ const AuthenticationManager = ({ onBack }) => {
 
     try {
       setSaving(true);
-      const token = localStorage.getItem('Bela AmoriToken');
+      const token = localStorage.getItem('Artesão ConectadoToken');
       if (!token) return;
 
       const response = await axios.post('/api/user/set-password', {

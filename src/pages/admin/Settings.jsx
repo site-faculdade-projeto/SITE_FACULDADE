@@ -1219,8 +1219,8 @@ const SettingsManager = () => {
   });
 
   const [formData, setFormData] = useState({
-    siteName: 'Bela Amori',
-    contactEmail: 'contato@Bela Amori.com.br',
+    siteName: 'Artesão Conectado',
+    contactEmail: 'contato@Artesão Conectado.com.br',
     browserTabText: '',
     productAddButtonMode: 'text_icon',
     headerLogo: '',
@@ -1776,8 +1776,8 @@ const SettingsManager = () => {
       const topBarConfig = normalizeTopBarConfig(settings.topBarItems);
       setFormData({
         ...settings,
-        siteName: settings.siteName || 'Bela Amori',
-        contactEmail: settings.contactEmail || 'contato@Bela Amori.com.br',
+        siteName: settings.siteName || 'Artesão Conectado',
+        contactEmail: settings.contactEmail || 'contato@Artesão Conectado.com.br',
         browserTabText: settings.browserTabText || '',
         headerLogo: settings.headerLogo || '',
         headerBackground: settings.headerBackground || getDefaultHeaderBackground(),
@@ -2869,8 +2869,8 @@ const SettingsManager = () => {
     // await cleanupVisualFiles(nextSettings); // Desabilitado para evitar remoção acidental de arquivos que ainda podem estar em uso ou referenciados de outra forma
     setFormData((prev) => ({
       ...prev,
-        siteName: nextSettings.siteName || 'Bela Amori',
-        contactEmail: nextSettings.contactEmail || 'contato@Bela Amori.com.br',
+        siteName: nextSettings.siteName || 'Artesão Conectado',
+        contactEmail: nextSettings.contactEmail || 'contato@Artesão Conectado.com.br',
         browserTabText: nextSettings.browserTabText || '',
       headerLogo: nextSettings.headerLogo || '',
       headerBackground: nextSettings.headerBackground || getDefaultHeaderBackground(),
@@ -2930,8 +2930,8 @@ const SettingsManager = () => {
           ...formData,
           ...emailSettings,
           ...paymentSettings,
-          siteName: formData.siteName || settings?.siteName || 'Bela Amori',
-          contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
+          siteName: formData.siteName || settings?.siteName || 'Artesão Conectado',
+          contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Artesão Conectado.com.br'
         };
         await axios.put('/api/settings', fullPayload);
         alert(`Configurações de ${sectionName} salvas com sucesso!`);
@@ -2948,8 +2948,8 @@ const SettingsManager = () => {
         ...formData,
         ...emailSettings,
         ...paymentSettings,
-        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
-        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
+        siteName: formData.siteName || settings?.siteName || 'Artesão Conectado',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Artesão Conectado.com.br'
       };
       await axios.put('/api/settings', fullPayload);
       alert('Configurações de pagamento salvas com sucesso!');
@@ -2968,8 +2968,8 @@ const SettingsManager = () => {
         ...emailSettings,
         ...paymentSettings,
         ...googleOauthSettings,
-        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
-        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
+        siteName: formData.siteName || settings?.siteName || 'Artesão Conectado',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Artesão Conectado.com.br'
       };
       await axios.put('/api/settings', fullPayload);
       alert('Configurações do Google OAuth salvas com sucesso!');
@@ -3011,8 +3011,8 @@ const SettingsManager = () => {
         maintenanceWindowEnd: maintenanceSettings.maintenanceWindowEnd || null,
         maintenanceIpWhitelist: maintenanceSettings.maintenanceIpWhitelist || null,
         maintenanceEstimatedEnd: maintenanceSettings.maintenanceEstimatedEnd || null,
-        siteName: formData.siteName || settings?.siteName || 'Bela Amori',
-        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Bela Amori.com.br'
+        siteName: formData.siteName || settings?.siteName || 'Artesão Conectado',
+        contactEmail: formData.contactEmail || settings?.contactEmail || 'contato@Artesão Conectado.com.br'
       };
       await axios.put('/api/settings', fullPayload);
       alert('Configurações de manutenção salvas com sucesso!');
@@ -3056,7 +3056,7 @@ const SettingsManager = () => {
   };
 
   const adminAuthConfig = () => {
-    const token = sessionStorage.getItem('Bela AmoriAdminToken');
+    const token = sessionStorage.getItem('Artesão ConectadoAdminToken');
     return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
   };
 
@@ -6126,7 +6126,7 @@ const SettingsManager = () => {
                     value={formData.browserTabText || ''}
                     onChange={(e) => setFormData({ ...formData, browserTabText: e.target.value })}
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                    placeholder="Ex: Bela Amori - Produtos Divertidos e Educativos"
+                    placeholder="Ex: Artesão Conectado - Produtos Divertidos e Educativos"
                   />
                 </div>
               </div>
@@ -9309,7 +9309,7 @@ const SettingsManager = () => {
                             value={emailSettings.email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="noreply@Bela Amori.com"
+                            placeholder="noreply@Artesão Conectado.com"
                         />
                     </div>
                     <div className="md:col-span-2 flex items-center pt-2">
@@ -9387,7 +9387,7 @@ const SettingsManager = () => {
                             value={emailSettings.newsletter_smtp_user || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, newsletter_smtp_user: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="marketing@Bela Amori.com"
+                            placeholder="marketing@Artesão Conectado.com"
                         />
                     </div>
                     <div>
@@ -9407,7 +9407,7 @@ const SettingsManager = () => {
                             value={emailSettings.newsletter_email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, newsletter_email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="news@Bela Amori.com"
+                            placeholder="news@Artesão Conectado.com"
                         />
                     </div>
                     <div className="md:col-span-2 flex items-center pt-2">
@@ -9485,7 +9485,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_smtp_user || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_smtp_user: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="pedidos@Bela Amori.com"
+                            placeholder="pedidos@Artesão Conectado.com"
                         />
                     </div>
                     <div>
@@ -9505,7 +9505,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_email_from || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_email_from: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="pedidos@Bela Amori.com"
+                            placeholder="pedidos@Artesão Conectado.com"
                         />
                     </div>
                     <div className="md:col-span-2">
@@ -9515,7 +9515,7 @@ const SettingsManager = () => {
                             value={emailSettings.orders_notification_email || ''}
                             onChange={(e) => setEmailSettings({...emailSettings, orders_notification_email: e.target.value})}
                             className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-theme-primary/30 focus:border-theme-primary outline-none dark:bg-gray-950 dark:border-gray-800 dark:text-gray-100"
-                            placeholder="admin@Bela Amori.com"
+                            placeholder="admin@Artesão Conectado.com"
                         />
                         <p className="text-xs text-gray-500 mt-1 dark:text-gray-400">Este endereço receberá um e-mail sempre que um novo pedido for criado.</p>
                     </div>

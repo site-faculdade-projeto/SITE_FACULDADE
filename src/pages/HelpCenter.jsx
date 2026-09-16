@@ -377,7 +377,7 @@ const HelpCenter = () => {
                 Conversar no WhatsApp
               </a>
               <a 
-                href="mailto:contato@Bela Amori.com"
+                href="mailto:contato@Artesão Conectado.com"
                 onMouseEnter={() => setCtaHover('email')}
                 onMouseLeave={() => setCtaHover(null)}
                 className="flex items-center gap-2 text-white px-8 py-4 rounded-xl font-bold transition-all backdrop-blur-sm w-full sm:w-auto justify-center"

@@ -18,7 +18,7 @@ const AdminDashboard = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = adminToken || sessionStorage.getItem('Bela AmoriAdminToken');
+        const token = adminToken || sessionStorage.getItem('Artesão ConectadoAdminToken');
         if (!token) {
           return;
         }

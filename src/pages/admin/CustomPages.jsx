@@ -30,7 +30,7 @@ import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const getAdminConfig = () => {
-  const token = typeof window === 'undefined' ? '' : sessionStorage.getItem('Bela AmoriAdminToken');
+  const token = typeof window === 'undefined' ? '' : sessionStorage.getItem('Artesão ConectadoAdminToken');
   return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 };
 

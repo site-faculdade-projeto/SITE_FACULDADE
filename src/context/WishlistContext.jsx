@@ -19,7 +19,7 @@ export const WishlistProvider = ({ children }) => {
       if (user) {
         // Logged in: Fetch from API
         try {
-          const token = localStorage.getItem('Bela AmoriToken');
+          const token = localStorage.getItem('Artesão ConectadoToken');
           const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
           
           const response = await axios.get('/api/wishlist', config);
@@ -37,7 +37,7 @@ export const WishlistProvider = ({ children }) => {
         }
       } else {
         // Guest: Fetch from localStorage
-        const saved = localStorage.getItem('Bela AmoriWishlist');
+        const saved = localStorage.getItem('Artesão ConectadoWishlist');
         if (saved) {
           try {
             const parsed = JSON.parse(saved);
@@ -45,12 +45,12 @@ export const WishlistProvider = ({ children }) => {
               setWishlistItems(parsed);
             } else {
               setWishlistItems([]);
-              localStorage.removeItem('Bela AmoriWishlist');
+              localStorage.removeItem('Artesão ConectadoWishlist');
             }
           } catch (e) {
             console.error('Error parsing wishlist from localStorage', e);
             setWishlistItems([]);
-            localStorage.removeItem('Bela AmoriWishlist');
+            localStorage.removeItem('Artesão ConectadoWishlist');
           }
         } else {
             setWishlistItems([]);
@@ -64,7 +64,7 @@ export const WishlistProvider = ({ children }) => {
   // Sync localStorage to state when user logs out
   useEffect(() => {
       if (!user) {
-          localStorage.setItem('Bela AmoriWishlist', JSON.stringify(wishlistItems));
+          localStorage.setItem('Artesão ConectadoWishlist', JSON.stringify(wishlistItems));
       }
   }, [wishlistItems, user]);
 
@@ -99,7 +99,7 @@ export const WishlistProvider = ({ children }) => {
       }
     } else {
       // Local Storage Update
-      localStorage.setItem('Bela AmoriWishlist', JSON.stringify(newItems));
+      localStorage.setItem('Artesão ConectadoWishlist', JSON.stringify(newItems));
     }
   };
 

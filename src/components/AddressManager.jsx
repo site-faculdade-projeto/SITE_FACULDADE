@@ -31,7 +31,7 @@ const api = axios.create({
 
   // Add auth token to requests
   api.interceptors.request.use(config => {
-    const token = localStorage.getItem('Bela AmoriToken');
+    const token = localStorage.getItem('Artesão ConectadoToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

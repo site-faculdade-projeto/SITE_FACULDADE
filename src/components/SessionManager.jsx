@@ -16,7 +16,7 @@ const SessionManager = ({ onBack }) => {
 
   const fetchSessions = async () => {
     try {
-      const token = localStorage.getItem('Bela AmoriToken');
+      const token = localStorage.getItem('Artesão ConectadoToken');
       const response = await axios.get('/api/user/sessions', {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -37,7 +37,7 @@ const SessionManager = ({ onBack }) => {
     const { sessionId, isCurrent } = confirmModal;
     
     try {
-      const token = localStorage.getItem('Bela AmoriToken');
+      const token = localStorage.getItem('Artesão ConectadoToken');
       await axios.delete(`/api/user/sessions/${sessionId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });

@@ -178,7 +178,7 @@ const Footer = ({ onSelectCategory }) => {
       color: 'bg-gradient-to-tr from-[#f09433] via-[#bc1888] to-[#cc2366]', 
       label: 'Instagram', 
       enabled: settings?.instagramIconEnabled !== false,
-      url: resolveExternalUrl(settings?.instagramUrl, 'https://www.instagram.com/Bela Amorishop/')
+      url: resolveExternalUrl(settings?.instagramUrl, 'https://www.instagram.com/Artesão Conectadoshop/')
     },
     { 
       icon: ({ className }) => {
@@ -200,7 +200,7 @@ const Footer = ({ onSelectCategory }) => {
       color: 'bg-black', 
       label: 'TikTok', 
       enabled: settings?.tiktokIconEnabled !== false,
-      url: resolveExternalUrl(settings?.tiktokUrl, 'https://www.tiktok.com/@Bela Amorishop')
+      url: resolveExternalUrl(settings?.tiktokUrl, 'https://www.tiktok.com/@Artesão Conectadoshop')
     },
     { 
       icon: ({ className }) => {
@@ -218,7 +218,7 @@ const Footer = ({ onSelectCategory }) => {
       color: 'bg-white', 
       label: 'Youtube', 
       enabled: settings?.youtubeIconEnabled !== false,
-      url: resolveExternalUrl(settings?.youtubeUrl, 'https://www.youtube.com/@Bela AmoriShop')
+      url: resolveExternalUrl(settings?.youtubeUrl, 'https://www.youtube.com/@Artesão ConectadoShop')
     },
     {
       icon: ({ className }) => {
@@ -234,7 +234,7 @@ const Footer = ({ onSelectCategory }) => {
       color: 'bg-white',
       label: 'Shopee',
       enabled: settings?.shopeeIconEnabled !== false,
-      url: resolveExternalUrl(settings?.shopeeUrl, 'https://shopee.com.br/Bela Amori3')
+      url: resolveExternalUrl(settings?.shopeeUrl, 'https://shopee.com.br/Artesão Conectado3')
     },
     {
       icon: ({ className }) => {
@@ -298,7 +298,7 @@ const Footer = ({ onSelectCategory }) => {
                   {footerLogoSrc ? (
                     <img
                       src={footerLogoSrc}
-                      alt={settings?.siteName || 'Bela Amori'}
+                      alt={settings?.siteName || 'Artesão Conectado'}
                       className="h-24 sm:h-32 w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter transition-all duration-300 group-hover:brightness-110"
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
@@ -429,7 +429,7 @@ const Footer = ({ onSelectCategory }) => {
 
         <div className="text-center text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
           <p className="flex items-center justify-center gap-2 flex-wrap">
-            <span>© {new Date().getFullYear()} {settings?.siteName || 'Bela Amori'}. Todos os direitos reservados.</span>
+            <span>© {new Date().getFullYear()} {settings?.siteName || 'Artesão Conectado'}. Todos os direitos reservados.</span>
           </p>
         </div>
       </div>

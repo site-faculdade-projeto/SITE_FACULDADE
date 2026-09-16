@@ -6,10 +6,10 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/'/g, '&#39;');
 
 export const renderLegalContentWithPlaceholders = (content, replacements = {}) => {
-  const safeSiteName = escapeHtml(replacements.siteName || 'Bela Amori');
-  const safeContactEmail = escapeHtml(replacements.contactEmail || 'contato@belaamori.com.br');
+  const safeSiteName = escapeHtml(replacements.siteName || 'Artesão Conectado');
+  const safeContactEmail = escapeHtml(replacements.contactEmail || 'contato@ArtesaoConectado.com.br');
 
   return String(content || '')
-    .replace(/Bela Amori/g, safeSiteName)
-    .replace(/contato@belaamori\.com\.br/gi, safeContactEmail);
+    .replace(/Artesão Conectado/g, safeSiteName)
+    .replace(/contato@ArtesaoConectado\.com\.br/gi, safeContactEmail);
 };

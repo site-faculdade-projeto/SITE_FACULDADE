@@ -235,7 +235,7 @@ export const DataProvider = ({ children }) => {
 
   const fetchCategories = React.useCallback(async () => {
     try {
-      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Artesão ConectadoAdminToken');
       const categoriesUrl = adminToken
         ? '/api/products/categories/all?include_inactive=true'
         : '/api/products/categories/all';
@@ -337,7 +337,7 @@ export const DataProvider = ({ children }) => {
 
   const updateSettings = async (newSettings) => {
     try {
-      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+      const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Artesão ConectadoAdminToken');
       const config = adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
       await axios.put(SETTINGS_ADMIN_URL, newSettings, config);
       setSettings((prev) => normalizeSettingsPayload({

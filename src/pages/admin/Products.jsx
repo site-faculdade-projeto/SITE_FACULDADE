@@ -546,7 +546,7 @@ const VerticalPercentSlider = ({ value = 100, onChange, label = 'Controlar valor
 
 const getAdminRequestConfig = () => {
   if (typeof window === 'undefined') return {};
-  const adminToken = window.sessionStorage.getItem('Bela AmoriAdminToken');
+  const adminToken = window.sessionStorage.getItem('Artesão ConectadoAdminToken');
   return adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
 };
 

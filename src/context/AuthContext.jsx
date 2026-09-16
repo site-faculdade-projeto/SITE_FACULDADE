@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 
-const csrfStorageKey = 'Bela AmoriCsrfToken';
+const csrfStorageKey = 'Artesão ConectadoCsrfToken';
 
 const shouldInvalidateAdminSession = (error) => {
   const status = Number(error?.response?.status || 0);
@@ -36,7 +36,7 @@ if (typeof window !== 'undefined') {
     '/api/banners'
   ];
   axios.interceptors.request.use((config) => {
-    const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
+    const storedAdminToken = sessionStorage.getItem('Artesão ConectadoAdminToken');
     const url = config.url || '';
     const needsAdminToken = adminPaths.some((path) => url.includes(path));
     if (storedAdminToken && needsAdminToken) {
@@ -93,33 +93,33 @@ export const useAuth = () => useContext(AuthContext);
 export const AuthProvider = ({ children }) => {
   const [isAdmin, setIsAdmin] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return sessionStorage.getItem('Bela AmoriAdmin') === 'true';
+    return sessionStorage.getItem('Artesão ConectadoAdmin') === 'true';
   });
   const [adminUser, setAdminUser] = useState(null);
   
   const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('Bela AmoriUser');
+    const savedUser = localStorage.getItem('Artesão ConectadoUser');
     try {
       return savedUser ? JSON.parse(savedUser) : null;
     } catch (e) {
       console.error('Error parsing user from localStorage', e);
-      localStorage.removeItem('Bela AmoriUser');
+      localStorage.removeItem('Artesão ConectadoUser');
       return null;
     }
   });
 
   // Synchronously set the token to avoid race conditions in child components
-  const token = localStorage.getItem('Bela AmoriToken');
-  const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
-  const csrfStorageKey = 'Bela AmoriCsrfToken';
+  const token = localStorage.getItem('Artesão ConectadoToken');
+  const adminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Artesão ConectadoAdminToken');
+  const csrfStorageKey = 'Artesão ConectadoCsrfToken';
 
   const clearAdminSession = () => {
     setIsAdmin(false);
     setAdminUser(null);
-    sessionStorage.removeItem('Bela AmoriAdmin');
-    sessionStorage.removeItem('Bela AmoriAdminToken');
-    localStorage.removeItem('Bela AmoriAdmin');
-    localStorage.removeItem('Bela AmoriAdminToken');
+    sessionStorage.removeItem('Artesão ConectadoAdmin');
+    sessionStorage.removeItem('Artesão ConectadoAdminToken');
+    localStorage.removeItem('Artesão ConectadoAdmin');
+    localStorage.removeItem('Artesão ConectadoAdminToken');
   };
 
   if (token) {
@@ -158,14 +158,14 @@ export const AuthProvider = ({ children }) => {
         .then(response => {
              if (response.data.success) {
                  setUser(response.data.user);
-                 localStorage.setItem('Bela AmoriUser', JSON.stringify(response.data.user));
+                 localStorage.setItem('Artesão ConectadoUser', JSON.stringify(response.data.user));
              }
         }).catch(() => {
             // Invalid token
             // logoutUser is defined later, so we implement the logic directly here or move definition up
             setUser(null);
-            localStorage.removeItem('Bela AmoriUser');
-            localStorage.removeItem('Bela AmoriToken');
+            localStorage.removeItem('Artesão ConectadoUser');
+            localStorage.removeItem('Artesão ConectadoToken');
             delete axios.defaults.headers.common['Authorization'];
         });
     }
@@ -183,7 +183,7 @@ export const AuthProvider = ({ children }) => {
         if (response.data.success) {
           setIsAdmin(true);
           setAdminUser(response.data.admin || null);
-          sessionStorage.setItem('Bela AmoriAdmin', 'true');
+          sessionStorage.setItem('Artesão ConectadoAdmin', 'true');
         }
       }).catch((error) => {
         if (shouldInvalidateAdminSession(error)) {
@@ -196,7 +196,7 @@ export const AuthProvider = ({ children }) => {
   }, [adminToken]);
 
   const refreshAdminSession = async () => {
-    const storedAdminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Bela AmoriAdminToken');
+    const storedAdminToken = typeof window === 'undefined' ? null : sessionStorage.getItem('Artesão ConectadoAdminToken');
     if (!storedAdminToken) {
       setAdminUser(null);
       setIsAdmin(false);
@@ -210,7 +210,7 @@ export const AuthProvider = ({ children }) => {
       if (response.data?.success) {
         setIsAdmin(true);
         setAdminUser(response.data.admin || null);
-        sessionStorage.setItem('Bela AmoriAdmin', 'true');
+        sessionStorage.setItem('Artesão ConectadoAdmin', 'true');
         return response.data.admin || null;
       }
     } catch (error) {
@@ -230,8 +230,8 @@ export const AuthProvider = ({ children }) => {
       const response = await axios.post('/api/auth/admin/login', { username, password, ...captchaPayload });
       if (response.data.success) {
         setIsAdmin(true);
-        sessionStorage.setItem('Bela AmoriAdmin', 'true');
-        sessionStorage.setItem('Bela AmoriAdminToken', response.data.token);
+        sessionStorage.setItem('Artesão ConectadoAdmin', 'true');
+        sessionStorage.setItem('Artesão ConectadoAdminToken', response.data.token);
         return { success: true };
       }
       if (response.data.requiresTwoFactor) {
@@ -269,8 +269,8 @@ export const AuthProvider = ({ children }) => {
       });
       if (response.data.success) {
         setIsAdmin(true);
-        sessionStorage.setItem('Bela AmoriAdmin', 'true');
-        sessionStorage.setItem('Bela AmoriAdminToken', response.data.token);
+        sessionStorage.setItem('Artesão ConectadoAdmin', 'true');
+        sessionStorage.setItem('Artesão ConectadoAdminToken', response.data.token);
         return { success: true };
       }
       return { success: false, message: response.data.message || 'Falha ao validar codigo.' };
@@ -290,8 +290,8 @@ export const AuthProvider = ({ children }) => {
       if (response.data.success) {
           const { token, user } = response.data;
           setUser(user);
-          localStorage.setItem('Bela AmoriUser', JSON.stringify(user));
-          localStorage.setItem('Bela AmoriToken', token);
+          localStorage.setItem('Artesão ConectadoUser', JSON.stringify(user));
+          localStorage.setItem('Artesão ConectadoToken', token);
           
           // Configure axios defaults for future requests
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
@@ -326,8 +326,8 @@ export const AuthProvider = ({ children }) => {
       if (response.data.success) {
           const { token, user } = response.data;
           setUser(user);
-          localStorage.setItem('Bela AmoriUser', JSON.stringify(user));
-          localStorage.setItem('Bela AmoriToken', token);
+          localStorage.setItem('Artesão ConectadoUser', JSON.stringify(user));
+          localStorage.setItem('Artesão ConectadoToken', token);
           
           // Configure axios defaults for future requests
           axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
@@ -371,7 +371,7 @@ export const AuthProvider = ({ children }) => {
       if (!getStoredCsrfToken()) {
         await fetchCsrfToken();
       }
-      const token = localStorage.getItem('Bela AmoriToken');
+      const token = localStorage.getItem('Artesão ConectadoToken');
       const response = await axios.put('/api/user/me', updatedData, {
           headers: { Authorization: `Bearer ${token}` }
       });
@@ -382,7 +382,7 @@ export const AuthProvider = ({ children }) => {
          const updatedUser = { ...user, ...updatedData };
          // Ensure we don't accidentally write restricted fields if they weren't changed
          setUser(updatedUser);
-         localStorage.setItem('Bela AmoriUser', JSON.stringify(updatedUser));
+         localStorage.setItem('Artesão ConectadoUser', JSON.stringify(updatedUser));
          return { success: true };
       }
       return { success: false, message: 'Erro ao atualizar dados.' };
@@ -398,7 +398,7 @@ export const AuthProvider = ({ children }) => {
   }
 
   const logout = () => {
-    const storedAdminToken = sessionStorage.getItem('Bela AmoriAdminToken');
+    const storedAdminToken = sessionStorage.getItem('Artesão ConectadoAdminToken');
     if (storedAdminToken) {
       axios.post('/api/auth/admin/logout', null, {
         headers: { Authorization: `Bearer ${storedAdminToken}` }
@@ -406,22 +406,22 @@ export const AuthProvider = ({ children }) => {
     }
     setIsAdmin(false);
     setAdminUser(null);
-    sessionStorage.removeItem('Bela AmoriAdmin');
-    sessionStorage.removeItem('Bela AmoriAdminToken');
-    localStorage.removeItem('Bela AmoriAdmin');
-    localStorage.removeItem('Bela AmoriAdminToken');
+    sessionStorage.removeItem('Artesão ConectadoAdmin');
+    sessionStorage.removeItem('Artesão ConectadoAdminToken');
+    localStorage.removeItem('Artesão ConectadoAdmin');
+    localStorage.removeItem('Artesão ConectadoAdminToken');
   };
 
   const logoutUser = () => {
-    const currentToken = localStorage.getItem('Bela AmoriToken');
+    const currentToken = localStorage.getItem('Artesão ConectadoToken');
     if (currentToken) {
       axios.post('/api/auth/logout', null, {
         headers: { Authorization: `Bearer ${currentToken}` }
       }).catch(() => {});
     }
     setUser(null);
-    localStorage.removeItem('Bela AmoriUser');
-    localStorage.removeItem('Bela AmoriToken');
+    localStorage.removeItem('Artesão ConectadoUser');
+    localStorage.removeItem('Artesão ConectadoToken');
     delete axios.defaults.headers.common['Authorization'];
   };
 

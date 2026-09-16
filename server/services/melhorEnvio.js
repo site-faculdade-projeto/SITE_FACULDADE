@@ -1,7 +1,7 @@
 ﻿const axios = require('axios');
 
 const API_URL = 'https://www.melhorenvio.com.br/api/v2/me/shipment/calculate';
-const USER_AGENT = 'Bela Amori/1.0 (suporte@Bela Amori.com.br)'; // Boa prática para a API
+const USER_AGENT = 'Artesão Conectado/1.0 (suporte@Artesão Conectado.com.br)'; // Boa prática para a API
 
 /**
  * Calculate shipping using Melhor Envio API

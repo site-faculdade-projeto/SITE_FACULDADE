@@ -1,4 +1,4 @@
-const COOKIE_CONSENT_STORAGE_KEY = 'BelaAmoriCookieConsentV1';
+const COOKIE_CONSENT_STORAGE_KEY = 'ArtesaoConectadoCookieConsentV1';
 const COOKIE_CONSENT_VERSION = 1;
 
 const defaultPreferences = Object.freeze({

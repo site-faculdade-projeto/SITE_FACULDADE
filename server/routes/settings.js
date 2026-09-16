@@ -307,8 +307,8 @@ const ensureSettingsColumns = async () => {
     { name: 'main_background', ddl: "TEXT NULL" },
     { name: 'titles_style', ddl: "TEXT NULL" },
     { name: 'theme_colors', ddl: "TEXT NULL" },
-    { name: 'site_name', ddl: "VARCHAR(255) NULL DEFAULT 'Bela Amori'" },
-    { name: 'contact_email', ddl: "VARCHAR(255) NULL DEFAULT 'contato@belaamori.com.br'" },
+    { name: 'site_name', ddl: "VARCHAR(255) NULL DEFAULT 'Artesão Conectado'" },
+    { name: 'contact_email', ddl: "VARCHAR(255) NULL DEFAULT 'contato@ArtesaoConectado.com.br'" },
     { name: 'google_oauth_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'google_client_id', ddl: "VARCHAR(255) NULL" },
     { name: 'google_support_email', ddl: "VARCHAR(255) NULL" },
@@ -446,7 +446,7 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
     await transporter.sendMail({
         from: from || user,
         to: user, // Send to self (the account being tested)
-        subject: `Teste de Configuração SMTP (${type}) - Bela Amori`,
+        subject: `Teste de Configuração SMTP (${type}) - Artesão Conectado`,
         text: 'Se você recebeu este e-mail, suas configurações SMTP estão corretas e funcionando!'
     });
 
@@ -892,8 +892,8 @@ router.put(
         pickPayload('googleClientId', current.google_client_id ?? null),
         pickPayload('googleSupportEmail', current.google_support_email ?? null),
         pickPayload('googleAllowedDomain', current.google_allowed_domain ?? null),
-        pickPayload('siteName', current.site_name || 'Bela Amori') || 'Bela Amori',
-        pickPayload('contactEmail', current.contact_email || 'contato@belaamori.com.br') || 'contato@belaamori.com.br',
+        pickPayload('siteName', current.site_name || 'Artesão Conectado') || 'Artesão Conectado',
+        pickPayload('contactEmail', current.contact_email || 'contato@ArtesaoConectado.com.br') || 'contato@ArtesaoConectado.com.br',
         pickPayload('headerLogo', current.header_logo ?? '') ?? '',
         headerBackgroundJson,
         navBackgroundJson,

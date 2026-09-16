@@ -539,7 +539,7 @@ const buildOrderPayload = (order) => {
   return {
     data: toDateOnly(order.created_at),
     observacoes: `Pedido importado automaticamente da loja. Pedido local #${order.id}`,
-    observacoesInternas: `Origem: Bela Amori / Pedido ${order.id}`,
+    observacoesInternas: `Origem: Artesão Conectado / Pedido ${order.id}`,
     situacao: mapLocalStatusToOlistSituation(order.status),
     valorDesconto: parseNumber(order.discount_amount, 0),
     valorFrete: parseNumber(order.shipping_cost, 0),

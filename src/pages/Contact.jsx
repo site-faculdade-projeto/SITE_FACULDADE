@@ -53,7 +53,7 @@ const ContactPage = () => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const token = localStorage.getItem('Bela AmoriToken');
+      const token = localStorage.getItem('Artesão ConectadoToken');
       const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
       await axios.post('/api/user/contact', formData, config);
@@ -96,7 +96,7 @@ const ContactPage = () => {
       title: 'E-mail',
       description: 'Para dúvidas detalhadas ou parcerias',
       action: 'Enviar E-mail',
-      link: 'mailto:contato@Bela Amori.com',
+      link: 'mailto:contato@Artesão Conectado.com',
       color: 'bg-theme-primary/10 text-theme-primary',
       btnColor: 'bg-theme-primary hover:bg-theme-primary/90'
     }

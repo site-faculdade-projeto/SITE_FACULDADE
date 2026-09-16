@@ -48,7 +48,7 @@ const StockAlerts = () => {
   const { toast } = useToast();
 
   const getAdminConfig = () => {
-    const token = sessionStorage.getItem('Bela AmoriAdminToken');
+    const token = sessionStorage.getItem('Artesão ConectadoAdminToken');
     return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
   };
 

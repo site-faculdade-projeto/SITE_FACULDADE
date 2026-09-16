@@ -1285,7 +1285,7 @@ const Header = ({
                     <>
                       <img 
                         src={resolveMediaUrl(settings.headerLogo)}
-                        alt={settings?.siteName || 'Bela Amori'}
+                        alt={settings?.siteName || 'Artesão Conectado'}
                         className="w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.3)] filter brightness-110 transition-all duration-300"
                         style={{ height: `${logoRenderHeightPx}px` }}
                         draggable={false}

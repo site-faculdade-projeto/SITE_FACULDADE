@@ -624,14 +624,14 @@ function Home() {
   const productsForGrid = canUseHomeShowcasesOnly && !showLooseCardsOnHome
     ? []
     : sortedAndFilteredProducts;
-  const defaultHomeTabTitle = `${settings?.siteName || 'Bela Amori'} - Produtos Divertidos e Educativos para Crianças | Brinquedos, Roupas e Mais`;
+  const defaultHomeTabTitle = `${settings?.siteName || 'Artesão Conectado'} - Produtos Divertidos e Educativos para Crianças | Brinquedos, Roupas e Mais`;
   const homeTabTitle = String(settings?.browserTabText || '').trim() || defaultHomeTabTitle;
 
   return (
     <>
       <Helmet>
         <title>{homeTabTitle}</title>
-        <meta name="description" content={`Descubra a coleção vibrante de brinquedos, roupas, acessórios e produtos educativos da ${settings?.siteName || 'Bela Amori'}. Seguro, divertido e projetado para mentes jovens e curiosas.`} />
+        <meta name="description" content={`Descubra a coleção vibrante de brinquedos, roupas, acessórios e produtos educativos da ${settings?.siteName || 'Artesão Conectado'}. Seguro, divertido e projetado para mentes jovens e curiosas.`} />
       </Helmet>
       
       <div className="min-h-screen overflow-x-hidden">

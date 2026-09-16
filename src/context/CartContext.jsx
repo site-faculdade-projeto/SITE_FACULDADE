@@ -31,7 +31,7 @@ export const CartProvider = ({ children }) => {
 
   // Load from localStorage on mount
   useEffect(() => {
-    const savedCart = localStorage.getItem('Bela AmoriCart');
+    const savedCart = localStorage.getItem('Artesão ConectadoCart');
     if (savedCart) {
       try {
         const parsed = JSON.parse(savedCart);
@@ -39,19 +39,19 @@ export const CartProvider = ({ children }) => {
           setCartItems(parsed);
         } else {
           setCartItems([]);
-          localStorage.removeItem('Bela AmoriCart');
+          localStorage.removeItem('Artesão ConectadoCart');
         }
       } catch (e) {
         console.error('Error parsing cart from localStorage', e);
         setCartItems([]);
-        localStorage.removeItem('Bela AmoriCart');
+        localStorage.removeItem('Artesão ConectadoCart');
       }
     }
   }, []);
 
   // Save to localStorage whenever cartItems changes
   useEffect(() => {
-    localStorage.setItem('Bela AmoriCart', JSON.stringify(cartItems));
+    localStorage.setItem('Artesão ConectadoCart', JSON.stringify(cartItems));
   }, [cartItems]);
 
   const addToCart = (product, quantity = 1) => {

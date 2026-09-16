@@ -16,7 +16,7 @@ async function migrate() {
     if (columns.length === 0) {
       await db.query(`
         ALTER TABLE site_settings 
-        ADD COLUMN contact_email VARCHAR(255) DEFAULT 'contato@Bela Amori.com.br' AFTER site_name
+        ADD COLUMN contact_email VARCHAR(255) DEFAULT 'contato@Artesão Conectado.com.br' AFTER site_name
       `);
       console.log('Coluna contact_email adicionada com sucesso.');
     } else {

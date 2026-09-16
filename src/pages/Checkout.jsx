@@ -86,7 +86,7 @@ const SimpleHeader = () => {
             {resolveImageUrl(settings?.headerLogo) ? (
               <img
                 src={resolveImageUrl(settings?.headerLogo)}
-                alt={settings?.siteName || 'Bela Amori'}
+                alt={settings?.siteName || 'Artesão Conectado'}
                 className="h-16 md:h-20 w-auto object-contain"
                 draggable={false}
                 onDragStart={(e) => e.preventDefault()}
@@ -387,8 +387,8 @@ const Checkout = () => {
     };
 
     return new Promise((resolve, reject) => {
-      const csrfToken = sessionStorage.getItem('Bela AmoriCsrfToken');
-      const userToken = localStorage.getItem('Bela AmoriToken');
+      const csrfToken = sessionStorage.getItem('Artesão ConectadoCsrfToken');
+      const userToken = localStorage.getItem('Artesão ConectadoToken');
       const apiBase = getApiBaseUrl();
       fetch(`${apiBase}/api/payment/process`, {
         method: "POST",
@@ -1128,7 +1128,7 @@ const Checkout = () => {
       {/* Simplified Footer */}
       <footer className="bg-white border-t border-gray-100 py-8 mt-auto">
          <div className="container mx-auto px-4 text-center">
-            <p className="text-sm text-gray-400">© {new Date().getFullYear()} {settings?.siteName || 'Bela Amori'}. Todos os direitos reservados.</p>
+            <p className="text-sm text-gray-400">© {new Date().getFullYear()} {settings?.siteName || 'Artesão Conectado'}. Todos os direitos reservados.</p>
          </div>
       </footer>
       <BackToTop />

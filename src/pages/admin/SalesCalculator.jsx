@@ -200,7 +200,7 @@ const createSimulationSignature = (payload = {}) => JSON.stringify({
 
 const getAdminRequestConfig = () => {
   if (typeof window === 'undefined') return {};
-  const adminToken = window.sessionStorage.getItem('Bela AmoriAdminToken');
+  const adminToken = window.sessionStorage.getItem('Artesão ConectadoAdminToken');
   return adminToken ? { headers: { Authorization: `Bearer ${adminToken}` } } : {};
 };
 
@@ -391,7 +391,7 @@ const SalesCalculator = () => {
   const amazonSellingPrice = getPlatformSellingPrice('amazon');
   const mercadoLivreSellingPrice = getPlatformSellingPrice('mercadolivre');
   const activePlatformLabel = {
-    site: settings?.siteName || 'Bela Amori',
+    site: settings?.siteName || 'Artesão Conectado',
     shopee: 'Shopee',
     mercadolivre: 'Mercado Livre',
     amazon: 'Amazon',
@@ -2183,7 +2183,7 @@ const SalesCalculator = () => {
     const renderPlatformCard = (item) => `
       <div class="card">
         <h2>
-          ${item.platform === 'site' ? (settings?.siteName || 'Bela Amori') :
+          ${item.platform === 'site' ? (settings?.siteName || 'Artesão Conectado') :
             item.platform === 'mercadolivre' ? 'Mercado Livre' :
             item.platform.charAt(0).toUpperCase() + item.platform.slice(1)}
         </h2>
@@ -3269,7 +3269,7 @@ const SalesCalculator = () => {
           <div className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm">
             <div className="flex overflow-x-auto gap-2 border-b border-gray-100 dark:border-gray-800 pb-2 mb-6 scrollbar-hide">
               {[
-                { id: 'site', label: settings?.siteName || 'Bela Amori', icon: ShoppingBag },
+                { id: 'site', label: settings?.siteName || 'Artesão Conectado', icon: ShoppingBag },
                 { id: 'shopee', label: 'Shopee', icon: ShoppingBag },
                 { id: 'mercadolivre', label: 'Mercado Livre', icon: Truck },
                 { id: 'amazon', label: 'Amazon', icon: ShoppingBag },

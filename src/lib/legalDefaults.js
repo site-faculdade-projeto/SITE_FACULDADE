@@ -7,7 +7,7 @@ export const defaultPrivacySections = [
   <p>A sua privacidade é muito importante para nós. Tratamos seus dados pessoais com transparência, segurança e respeito.</p>
   <p>Esta Política de Privacidade descreve como coletamos, usamos, armazenamos e protegemos suas informações quando você utiliza nosso site e serviços.</p>
   <div class="bg-purple-50 p-6 rounded-2xl border border-purple-100">
-    <p class="font-semibold text-purple-800">Compromisso Bela Amori:</p>
+    <p class="font-semibold text-purple-800">Compromisso Artesão Conectado:</p>
     <p class="text-gray-600 mt-2">Seguimos rigorosamente a Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018) e as melhores práticas de segurança da informação.</p>
   </div>
 </div>`
@@ -169,7 +169,7 @@ export const defaultPrivacySections = [
   <p>Se tiver dúvidas sobre como tratamos seus dados ou quiser exercer seus direitos, entre em contato com nosso Encarregado de Proteção de Dados (DPO):</p>
   <div class="bg-purple-600 text-white p-6 rounded-2xl shadow-lg shadow-purple-200">
     <p class="text-purple-200 text-sm mb-1">E-mail para contato</p>
-    <p class="text-xl font-bold">contato@belaamori.com.br</p>
+    <p class="text-xl font-bold">contato@ArtesaoConectado.com.br</p>
     <div class="mt-4 pt-4 border-t border-purple-500/50">
       <p class="text-sm">Prazo de resposta: até 15 dias úteis, conforme previsto na LGPD.</p>
     </div>
@@ -184,9 +184,9 @@ export const defaultTermsSections = [
     title: 'Apresentação',
     icon: 'Info',
     content: `<div class="space-y-4">
-  <p>A Bela Amori existe para oferecer uma experiência de compra prática, segura e transparente.</p>
+  <p>A Artesão Conectado existe para oferecer uma experiência de compra prática, segura e transparente.</p>
   <p>Aqui explicamos, de forma simples, como nosso site funciona, quais são seus direitos e responsabilidades e como cuidamos das suas informações.</p>
-  <p class="font-semibold text-purple-600 italic">Ao navegar, se cadastrar ou comprar na Bela Amori, você concorda com estes Termos de Serviço.</p>
+  <p class="font-semibold text-purple-600 italic">Ao navegar, se cadastrar ou comprar na Artesão Conectado, você concorda com estes Termos de Serviço.</p>
   <p>Se ficar com qualquer dúvida, é só entrar em contato com a gente 😊</p>
 </div>`
   },
@@ -195,12 +195,12 @@ export const defaultTermsSections = [
     title: 'Quem somos',
     icon: 'Building2',
     content: `<div class="space-y-4">
-  <p>A Bela Amori é o nome fantasia da empresa:</p>
+  <p>A Artesão Conectado é o nome fantasia da empresa:</p>
   <div class="bg-purple-50 p-6 rounded-2xl border border-purple-100">
     <p class="font-bold text-gray-800 text-lg">64.502.775 RICARDO GOMES DA SILVA</p>
     <p class="text-gray-600">CNPJ: 64.502.775/0001-48</p>
     <p class="text-gray-600">Sede: Jaú – SP</p>
-    <p class="text-purple-600 font-medium mt-2">📧 E-mail de contato: contato@belaamori.com.br</p>
+    <p class="text-purple-600 font-medium mt-2">📧 E-mail de contato: contato@ArtesaoConectado.com.br</p>
   </div>
 </div>`
   },
@@ -258,7 +258,7 @@ export const defaultTermsSections = [
     <span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-sm font-bold">Cartão de Crédito</span>
     <span class="bg-purple-100 text-purple-700 px-3 py-1 rounded-full text-sm font-bold">Boleto</span>
   </div>
-  <p class="text-sm text-gray-500 mt-2">A Bela Amori não tem acesso aos dados do seu cartão de crédito.</p>
+  <p class="text-sm text-gray-500 mt-2">A Artesão Conectado não tem acesso aos dados do seu cartão de crédito.</p>
 </div>`
   },
   {
@@ -307,7 +307,7 @@ export const defaultTermsSections = [
     </ul>
   </div>
   <div>
-    <p class="font-bold text-gray-800 mb-3">Se isso acontecer, a Bela Amori pode:</p>
+    <p class="font-bold text-gray-800 mb-3">Se isso acontecer, a Artesão Conectado pode:</p>
     <ul class="list-disc list-inside space-y-1 text-gray-600 ml-4">
       <li>Cancelar pedidos</li>
       <li>Bloquear usuários</li>
@@ -322,7 +322,7 @@ export const defaultTermsSections = [
     title: 'Propriedade intelectual',
     icon: 'ShieldCheck',
     content: `<div class="space-y-4">
-  <p>Tudo que está no site (marca, textos, imagens, vídeos e identidade visual) pertence à Bela Amori ou aos seus parceiros.</p>
+  <p>Tudo que está no site (marca, textos, imagens, vídeos e identidade visual) pertence à Artesão Conectado ou aos seus parceiros.</p>
   <p class="font-bold text-red-600 bg-red-50 p-4 rounded-xl border border-red-100 inline-block">Não é permitido usar esse conteúdo sem autorização.</p>
 </div>`
   },

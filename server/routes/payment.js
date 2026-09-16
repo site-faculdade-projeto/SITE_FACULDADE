@@ -986,7 +986,7 @@ router.post('/process', authenticateCustomer, async (req, res) => {
                             await transporter.sendMail({
                                 from: settings.orders_email_from || settings.orders_smtp_user,
                                 to: settings.orders_notification_email,
-                                subject: `Novo Pedido #${orderId} - Bela Amori`,
+                                subject: `Novo Pedido #${orderId} - Artesão Conectado`,
                                 html: `
                                     <div style="font-family: Arial, sans-serif; color: #333;">
                                         <h2 style="color: #6b21a8;">Novo Pedido Recebido!</h2>
@@ -1037,7 +1037,7 @@ router.post('/process', authenticateCustomer, async (req, res) => {
 
         const paymentBody = {
             transaction_amount: Number(finalAmount),
-            description: description || 'Compra na Bela Amori',
+            description: description || 'Compra na Artesão Conectado',
             payment_method_id: payment_method_id,
             payer: sanitizedPayer
         };

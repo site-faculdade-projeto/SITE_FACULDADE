@@ -53,7 +53,7 @@ const isProduction = process.env.NODE_ENV === 'production';
 const frontendBuildPath = path.resolve(__dirname, 'public');
 const frontendIndexFile = path.join(frontendBuildPath, 'index.html');
 const hasFrontendBuild = fs.existsSync(frontendIndexFile);
-const csrfCookieName = 'belaAmoriCsrf';
+const csrfCookieName = 'ArtesaoConectadoCsrf';
 const csrfHeaderName = 'x-csrf-token';
 
 const cookieOptions = {

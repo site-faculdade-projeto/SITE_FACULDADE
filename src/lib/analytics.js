@@ -1,7 +1,7 @@
 import { getApiBaseUrl } from './mediaUrl';
 
-const SESSION_KEY = 'BelaAmoriAnalyticsSessionId';
-const CSRF_STORAGE_KEY = 'Bela AmoriCsrfToken';
+const SESSION_KEY = 'ArtesaoConectadoAnalyticsSessionId';
+const CSRF_STORAGE_KEY = 'Artesão ConectadoCsrfToken';
 
 const createSessionId = () => {
   const random = Math.random().toString(36).slice(2, 10);
@@ -48,7 +48,7 @@ const ensureCsrfToken = async () => {
 const postEvent = async (payload) => {
   const apiBase = getApiBaseUrl();
 const endpoint = `${apiBase}/api/analytics/events`;
-  const token = window.localStorage.getItem('Bela AmoriToken') || window.localStorage.getItem('BelaAmoriToken');
+  const token = window.localStorage.getItem('Artesão ConectadoToken') || window.localStorage.getItem('ArtesaoConectadoToken');
   const csrfToken = await ensureCsrfToken();
   const headers = {
     'Content-Type': 'application/json',

@@ -233,8 +233,8 @@ const ShowcasePage = () => {
   const selectedBrandLabel = String(selectedBrandSlide?.label || selectedBrandSlide?.alt || '').trim();
   const breadcrumbTitle = selectedRoundLabel || selectedBrandLabel || showcaseName;
   const pageTitle = showcaseName
-    ? `${showcaseName} | ${settings?.siteName || 'Bela Amori'}`
-    : `Produtos | ${settings?.siteName || 'Bela Amori'}`;
+    ? `${showcaseName} | ${settings?.siteName || 'Artesão Conectado'}`
+    : `Produtos | ${settings?.siteName || 'Artesão Conectado'}`;
   const resolveImageUrl = (url) => {
     if (!url) return '';
     return resolveMediaUrl(url);

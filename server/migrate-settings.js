@@ -91,7 +91,7 @@ async function migrate() {
     if (rows.length === 0) {
       await connection.query(`
         INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, email_from, top_bar_items, nav_items, nav_hidden_ids)
-        VALUES ('smtp.gmail.com', 587, '', '', 'noreply@Bela Amori.com', '[]', '[]', '[]')
+        VALUES ('smtp.gmail.com', 587, '', '', 'noreply@Artesão Conectado.com', '[]', '[]', '[]')
       `);
       console.log('Default settings inserted.');
     }
