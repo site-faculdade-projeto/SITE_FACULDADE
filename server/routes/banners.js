@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const router = express.Router();
 const db = require('../database');
+const cache = require('../cache');
 const { verifyAdminJwt } = require('../jwt');
 const { requireAdminFunctionPermission } = require('../middleware/adminAccess');
 
@@ -285,12 +286,19 @@ const normalizeBannerOrders = async (connection) => {
 
 router.get('/', async (req, res) => {
   try {
+    const cachedBanners = cache.get('banners_public');
+    if (cachedBanners) {
+      return res.json(cachedBanners);
+    }
+
     await ensureBannersColumns();
     try {
       const [rows] = await db.query(
         'SELECT id, title, image, mobile_image, media_type, mobile_media_type, video_url, poster_url, mobile_video_url, mobile_poster_url, duration, active, gradient, bg_gradient, link_type, link_value, display_order FROM banners ORDER BY COALESCE(display_order, 999) ASC, created_at DESC'
       );
-      res.json(rows.map((row) => mapBannerRow(row, req)));
+      const result = rows.map((row) => mapBannerRow(row, req));
+      cache.set('banners_public', result);
+      res.json(result);
     } catch (error) {
       if (!isMissingColumnError(error)) {
         throw error;
@@ -298,7 +306,9 @@ router.get('/', async (req, res) => {
       const [rows] = await db.query(
         'SELECT id, title, image, active, gradient, bg_gradient FROM banners ORDER BY created_at DESC'
       );
-      res.json(rows.map((row) => mapBannerRow(row, req)));
+      const result = rows.map((row) => mapBannerRow(row, req));
+      cache.set('banners_public', result);
+      res.json(result);
     }
   } catch (error) {
     console.error('Erro ao buscar banners:', error);
@@ -345,6 +355,7 @@ router.post('/', authenticateAdmin, requireAdminFunctionPermission('manage_setti
     );
     await connection.commit();
     await deleteUnreferencedBannerMedia(connection, cleanupCandidates);
+    cache.del('banners_public');
     res.status(201).json(mapBannerRow(rows[0], req));
   } catch (error) {
     try {
@@ -407,6 +418,7 @@ router.put('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_set
     );
     await connection.commit();
     await deleteUnreferencedBannerMedia(connection, cleanupCandidates);
+    cache.del('banners_public');
     res.json(mapBannerRow(rows[0], req));
   } catch (error) {
     try {
@@ -438,6 +450,7 @@ router.delete('/:id', authenticateAdmin, requireAdminFunctionPermission('manage_
     await normalizeBannerOrders(connection);
     await connection.commit();
     await deleteUnreferencedBannerMedia(connection, cleanupCandidates);
+    cache.del('banners_public');
     res.json({ message: 'Banner excluído com sucesso.' });
   } catch (error) {
     try {

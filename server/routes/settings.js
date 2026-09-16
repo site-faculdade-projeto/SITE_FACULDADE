@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -10,6 +10,7 @@ const {
   hasFunctionPermission
 } = require('../middleware/adminAccess');
 const { sanitizeLegalSectionsPayload, sanitizeLegalSettingsPayload } = require('../services/legalContentSanitizer');
+const cache = require('../cache');
 let settingsColumnsReady = false;
 
 const CATEGORY_SHOWCASE_SETTINGS_FIELDS = ['categoryShowcases'];
@@ -461,6 +462,11 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
 // GET public settings (for frontend checkout/layout)
 router.get('/public', async (req, res) => {
   try {
+    const cachedSettings = cache.get('settings_public');
+    if (cachedSettings) {
+      return res.json(cachedSettings);
+    }
+    
     await ensureSettingsColumns();
     const [rows] = await db.query(`
       SELECT
@@ -569,11 +575,12 @@ if (rows.length > 0) {
   settings.titlesStyle = parseJsonField(settings.titlesStyle, null);
   settings.themeColors = parseJsonField(settings.themeColors, null);
   const sanitizedSettings = sanitizeLegalSettingsPayload(settings);
-  delete sanitizedSettings.__maintenanceIpWhitelist;
-  res.json(sanitizedSettings);
-} else {
-      res.json({});
-    }
+    delete sanitizedSettings.__maintenanceIpWhitelist;
+    cache.set('settings_public', sanitizedSettings);
+    res.json(sanitizedSettings);
+  } else {
+    res.json({});
+  }
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: 'Erro ao buscar configurações públicas.' });
@@ -1108,6 +1115,9 @@ router.put(
         ]
       );
     }
+    
+    cache.del('settings_public');
+    
     res.json({ message: 'Configurações atualizadas com sucesso.' });
   } catch (error) {
     console.error(error);

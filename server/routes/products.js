@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const cache = require('../cache');
 const { verifyAdminJwt } = require('../jwt');
 const { requireAdminScreenPermission } = require('../middleware/adminAccess');
 const { body, validationResult } = require('express-validator');
@@ -1084,10 +1085,19 @@ router.post('/colors/backfill-skus', authenticateAdmin, requireAdminScreenPermis
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
-    await ensureProductDisplaySupport();
-    const supplierSupport = await hasSupplierSupport();
     const { category, search, featured, show_all } = req.query;
     const isAdminSession = await hasValidAdminSession(req);
+    
+    const isCacheableRequest = !category && !search && !featured && !show_all && !isAdminSession;
+    if (isCacheableRequest) {
+      const cachedProducts = cache.get('products_public');
+      if (cachedProducts) {
+        return res.json(cachedProducts);
+      }
+    }
+
+    await ensureProductDisplaySupport();
+    const supplierSupport = await hasSupplierSupport();
     
     // Increase group_concat_max_len for this session to avoid truncated images
     await db.query('SET SESSION group_concat_max_len = 100000');
@@ -1290,6 +1300,10 @@ router.get('/', async (req, res) => {
       isActive: !!p.is_active
     }, { isAdminSession }));
 
+    if (isCacheableRequest) {
+      cache.set('products_public', formattedProducts);
+    }
+
     res.json(formattedProducts);
   } catch (error) {
     console.error(error);
@@ -1303,10 +1317,24 @@ router.get('/categories/all', async (req, res) => {
     await ensureCategoryDisplaySupport();
     const wantsInactive = req.query.include_inactive === 'true';
     const includeInactive = wantsInactive ? await hasValidAdminSession(req) : false;
+    
+    // Cache apenas para chamadas públicas (onde includeInactive é false)
+    if (!includeInactive) {
+      const cachedCategories = cache.get('categories_public');
+      if (cachedCategories) {
+        return res.json(cachedCategories);
+      }
+    }
+
     const query = includeInactive
       ? 'SELECT id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height FROM categories ORDER BY name'
       : 'SELECT id, name, slug, is_active, image_path, display_shape, display_svg_path, image_fit_mode, display_size, display_width, display_height FROM categories WHERE is_active = 1 ORDER BY name';
     const [categories] = await db.query(query);
+
+    if (!includeInactive) {
+      cache.set('categories_public', categories);
+    }
+
     res.json(categories);
   } catch (error) {
     res.status(500).json({ success: false, message: 'Erro ao buscar categorias.' });
@@ -1329,6 +1357,7 @@ router.put('/categories/:id/status', authenticateAdmin, requireAdminScreenPermis
     }
 
     await db.query('UPDATE categories SET is_active = ? WHERE id = ?', [is_active ? 1 : 0, id]);
+    cache.del('categories_public');
     res.json({ success: true, message: is_active ? 'Categoria habilitada no site.' : 'Categoria mantida apenas para uso interno.' });
   } catch (error) {
     console.error('Erro ao atualizar status da categoria:', error);
@@ -1414,6 +1443,7 @@ router.post('/categories', authenticateAdmin, requireAdminScreenPermission('cate
     const categoryId = result.insertId;
     await connection.query('UPDATE categories SET slug = ? WHERE id = ?', [String(categoryId), categoryId]);
     await connection.commit();
+    cache.del('categories_public');
     res.json({ success: true, message: 'Categoria criada com sucesso.' });
   } catch (error) {
     await connection.rollback();
@@ -1453,6 +1483,7 @@ router.post('/categories', authenticateAdmin, requireAdminScreenPermission('cate
           id
         ]
       );
+      cache.del('categories_public');
       res.json({ success: true, message: 'Categoria atualizada com sucesso.' });
     } catch (error) {
       console.error('Erro ao atualizar categoria:', error);
@@ -1483,6 +1514,7 @@ router.delete('/categories/:id', authenticateAdmin, requireAdminScreenPermission
 
     // 3. Delete
     await db.query('DELETE FROM categories WHERE id = ?', [id]);
+    cache.del('categories_public');
     res.json({ success: true, message: 'Categoria excluída com sucesso.' });
   } catch (error) {
     console.error('Erro ao excluir categoria:', error);
@@ -2641,6 +2673,7 @@ router.put('/:id', authenticateAdmin, requireAdminScreenPermission('products'), 
       console.error('Erro ao processar avisos de reposição após atualização do produto:', stockAlertError);
     });
 
+    cache.del('products_public');
     res.json({ success: true, message: 'Produto atualizado com sucesso!' });
 
   } catch (error) {
@@ -2699,6 +2732,7 @@ router.delete('/:id', authenticateAdmin, requireAdminScreenPermission('products'
       }
     }
 
+    cache.del('products_public');
     res.json({ success: true, message: 'Produto removido com sucesso.' });
   } catch (error) {
     console.error(error);
