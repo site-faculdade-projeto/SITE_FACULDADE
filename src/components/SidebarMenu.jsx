@@ -128,7 +128,7 @@ const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   const customNavPages = getVisibleCustomNavPages(customPages).map((page) => ({
     label: page.navLabel || page.title,
     id: `custom-page-${page.slug}`,
-    icon: page.navIcon || '',
+    icon: page.navIcon ? resolveMediaUrl(page.navIcon) : '',
     isUrl: Boolean(page.navIcon),
     IconComponent: page.navIcon ? null : FileText,
     kind: 'custom_page',
