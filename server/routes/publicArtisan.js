@@ -1,6 +1,17 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database');
+const { ensureArtisanSchema } = require('../services/artisanSchema');
+
+router.use(async (req, res, next) => {
+  try {
+    await ensureArtisanSchema();
+    next();
+  } catch (error) {
+    console.error('Erro ao preparar vitrine pública dos artesãos:', error);
+    res.status(500).json({ success: false, message: 'Erro ao preparar a vitrine dos artesãos' });
+  }
+});
 
 router.get('/products', async (req, res) => {
   try {
@@ -20,7 +31,7 @@ router.get('/products', async (req, res) => {
           )
         ) AS artisan_name
       FROM artisan_products p
-      JOIN artisan_profiles pr ON p.user_id = pr.user_id
+      LEFT JOIN artisan_profiles pr ON p.user_id = pr.user_id
       JOIN users u ON p.user_id = u.id
       WHERE p.status = 'approved'
       ORDER BY p.created_at DESC

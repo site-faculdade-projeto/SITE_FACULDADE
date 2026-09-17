@@ -7,6 +7,7 @@ const sharp = require('sharp');
 const path = require('path');
 const fs = require('fs').promises;
 const { existsSync } = require('fs');
+const { ensureArtisanSchema } = require('../services/artisanSchema');
 
 const authenticate = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -95,6 +96,16 @@ const upload = multer({
   storage: multer.memoryStorage(),
   fileFilter,
   limits: { fileSize: maxUploadSize }
+});
+
+router.use(async (req, res, next) => {
+  try {
+    await ensureArtisanSchema();
+    next();
+  } catch (error) {
+    console.error('Erro ao preparar estrutura de artesãos:', error);
+    res.status(500).json({ success: false, message: 'Erro ao preparar a área do artesão' });
+  }
 });
 
 router.get('/profile', authenticate, async (req, res) => {

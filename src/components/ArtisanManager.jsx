@@ -52,7 +52,7 @@ const ArtisanManager = () => {
       }
     } catch (error) {
       console.error('Erro ao buscar dados de artesão:', error);
-      toast({ description: 'Erro ao buscar dados.', variant: 'destructive' });
+      toast({ description: error.response?.data?.message || 'Erro ao carregar sua área de artesão.', variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
@@ -88,7 +88,7 @@ const ArtisanManager = () => {
       toast({ description: 'Perfil atualizado com sucesso!' });
       fetchProfileAndProducts();
     } catch (error) {
-      toast({ description: 'Erro ao atualizar perfil.', variant: 'destructive' });
+      toast({ description: error.response?.data?.message || 'Erro ao atualizar perfil.', variant: 'destructive' });
     }
   };
 

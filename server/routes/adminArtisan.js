@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
+const { ensureArtisanSchema } = require('../services/artisanSchema');
 
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -13,6 +14,16 @@ const authenticateAdmin = (req, res, next) => {
     next();
   });
 };
+
+router.use(async (req, res, next) => {
+  try {
+    await ensureArtisanSchema();
+    next();
+  } catch (error) {
+    console.error('Erro ao preparar moderação de artesãos:', error);
+    res.status(500).json({ success: false, message: 'Erro ao preparar a moderação de artesãos' });
+  }
+});
 
 router.get('/products', authenticateAdmin, async (req, res) => {
   try {
