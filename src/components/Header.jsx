@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -2197,7 +2197,7 @@ const Header = ({
                             <div className="relative">
                               <div className="absolute inset-0 bg-yellow-400/30 blur-xl rounded-full scale-0 group-hover:scale-150 transition-transform duration-300"></div>
                               {item.isUrl ? (
-                                <img src={item.icon} alt={item.label} className="object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] filter brightness-110 group-hover:scale-110 transition-transform duration-300" style={navIconStyle} />
+                                <img src={item.icon} alt={item.label} className="object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)] filter brightness-110 group-hover:scale-110 transition-transform duration-300" style={navIconStyle} draggable={false} onDragStart={(e) => e.preventDefault()} />
                               ) : (
                                 item.IconComponent && <item.IconComponent className="text-yellow-300 drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] group-hover:text-yellow-100 group-hover:drop-shadow-[0_0_8px_rgba(253,224,71,0.8)] transition-all duration-300" style={navIconStyle} />
                               )}

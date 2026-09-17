@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -42,6 +42,7 @@ const MAINTENANCE_SETTINGS_FIELDS = [
   'maintenanceScheduleEnabled', 'maintenanceWindowStart', 'maintenanceWindowEnd', 'maintenanceIpWhitelist'
 ];
 const LEGAL_SETTINGS_FIELDS = ['privacyPolicyText', 'termsOfServiceText'];
+const CUSTOMER_SETTINGS_FIELDS = ['customerDashboardSettings'];
 const SETTINGS_ROUTE_ACCESS_FUNCTIONS = [
   'manage_settings_category_showcases',
   'manage_settings_banners',
@@ -110,6 +111,11 @@ const SETTINGS_GROUPS = [
     name: 'legal',
     fields: LEGAL_SETTINGS_FIELDS,
     allowed: (req) => hasFunctionPermission(req, 'manage_settings_legal')
+  },
+  {
+    name: 'customers',
+    fields: CUSTOMER_SETTINGS_FIELDS,
+    allowed: (req) => hasFunctionPermission(req, 'manage_settings_customers')
   }
 ];
 
@@ -336,6 +342,7 @@ const ensureSettingsColumns = async () => {
     { name: 'mercadolivre_url', ddl: "VARCHAR(500) NULL" },
     { name: 'amazon_url', ddl: "VARCHAR(500) NULL" },
     { name: 'category_showcases', ddl: "TEXT NULL" },
+    { name: 'customer_dashboard_settings', ddl: "TEXT NULL" },
     { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'browser_tab_text', ddl: "VARCHAR(255) NULL" },
     { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" },
@@ -533,6 +540,7 @@ router.get('/public', async (req, res) => {
         nav_items AS navItems,
         nav_hidden_ids AS navHiddenIds,
         category_showcases AS categoryShowcases,
+        customer_dashboard_settings AS customerDashboardSettings,
         virtual_try_on_settings AS virtualTryOnSettings,
         privacy_policy_text AS privacyPolicyText,
         terms_of_service_text AS termsOfServiceText
@@ -549,6 +557,7 @@ if (rows.length > 0) {
   settings.navItems = parseJsonField(settings.navItems, []);
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
   settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
+  settings.customerDashboardSettings = parseJsonField(settings.customerDashboardSettings, null);
   settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
   const [categories] = await db.query('SELECT id, name, slug, is_active FROM categories');
   settings.navItems = normalizeNavItemsOrder(filterRestrictedNavItems(settings.navItems, categories));
@@ -727,6 +736,7 @@ router.get(
         nav_items AS navItems,
         nav_hidden_ids AS navHiddenIds,
         category_showcases AS categoryShowcases,
+        customer_dashboard_settings AS customerDashboardSettings,
         virtual_try_on_settings AS virtualTryOnSettings,
         privacy_policy_text AS privacyPolicyText,
         terms_of_service_text AS termsOfServiceText,
@@ -746,6 +756,7 @@ router.get(
       settings.navItems = normalizeNavItemsOrder(parseJsonField(settings.navItems, []));
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
       settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
+      settings.customerDashboardSettings = parseJsonField(settings.customerDashboardSettings, null);
       settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
       settings.navBackground = parseMixedField(settings.navBackground);
       settings.headerBackground = parseMixedField(settings.headerBackground);
@@ -820,6 +831,7 @@ router.put(
     mainBackground,
     titlesStyle,
     themeColors,
+    customerDashboardSettings,
     virtualTryOnSettings,
     privacyPolicyText,
     termsOfServiceText,
@@ -857,6 +869,10 @@ router.put(
       );
       const navHiddenIdsJson = serializeJsonField(pickPayload('navHiddenIds', current.nav_hidden_ids), []);
       const categoryShowcasesJson = serializeJsonField(pickPayload('categoryShowcases', current.category_showcases), []);
+      const customerDashboardSettingsJson = serializeJsonField(
+        pickPayload('customerDashboardSettings', current.customer_dashboard_settings),
+        null
+      );
       const navBackgroundJson = serializeJsonField(pickPayload('navBackground', current.nav_background), '');
       const headerBackgroundJson = serializeJsonField(pickPayload('headerBackground', current.header_background), '');
       const mainBackgroundJson = serializeJsonField(pickPayload('mainBackground', current.main_background), null);
@@ -947,6 +963,7 @@ router.put(
         pickPayload('mercadolivreUrl', current.mercadolivre_url ?? null),
         pickPayload('amazonUrl', current.amazon_url ?? null),
         categoryShowcasesJson,
+        customerDashboardSettingsJson,
         virtualTryOnSettingsJson,
         sanitizedPrivacyPolicyText,
         sanitizedTermsOfServiceText,
@@ -1022,6 +1039,7 @@ router.put(
           mercadolivre_url=?,
           amazon_url=?,
           category_showcases=?,
+          customer_dashboard_settings=?,
           virtual_try_on_settings=?,
           privacy_policy_text=?,
           terms_of_service_text=?,
@@ -1040,6 +1058,7 @@ router.put(
       const navItemsJson = serializeJsonField(normalizeNavItemsOrder(navItems), []);
       const navHiddenIdsJson = serializeJsonField(navHiddenIds, []);
       const categoryShowcasesJson = serializeJsonField(categoryShowcases, []);
+      const customerDashboardSettingsJson = serializeJsonField(customerDashboardSettings, null);
       const navBackgroundJson = serializeJsonField(navBackground, '');
       const headerBackgroundJson = serializeJsonField(headerBackground, '');
       const mainBackgroundJson = serializeJsonField(mainBackground, null);
@@ -1053,7 +1072,7 @@ router.put(
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
       const virtualTryOnSettingsJson = serializeJsonField(virtualTryOnSettings, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_icon_enabled, tiktok_icon_enabled, youtube_icon_enabled, shopee_icon_enabled, mercadolivre_icon_enabled, amazon_icon_enabled, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, virtual_try_on_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_icon_enabled, tiktok_icon_enabled, youtube_icon_enabled, shopee_icon_enabled, mercadolivre_icon_enabled, amazon_icon_enabled, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, customer_dashboard_settings, virtual_try_on_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
@@ -1115,6 +1134,7 @@ router.put(
           mercadolivreUrl || null,
           amazonUrl || null,
           categoryShowcasesJson,
+          customerDashboardSettingsJson,
           virtualTryOnSettingsJson,
           sanitizedPrivacyPolicyText,
           sanitizedTermsOfServiceText

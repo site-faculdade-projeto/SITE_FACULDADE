@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -40,6 +40,9 @@ const customPagesRoutes = require('./routes/customPages');
 const analyticsRoutes = require('./routes/analytics');
 const erpRoutes = require('./routes/erp');
 const olistRoutes = require('./routes/olist');
+const artisanRoutes = require('./routes/artisan');
+const adminArtisanRoutes = require('./routes/adminArtisan');
+const publicArtisanRoutes = require('./routes/publicArtisan');
 const path = require('path');
 const fs = require('fs');
 
@@ -471,6 +474,9 @@ app.use('/api/custom-pages', customPagesRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/erp', erpRoutes);
 app.use('/api/olist', olistRoutes);
+app.use('/api/artisan', artisanRoutes);
+app.use('/api/admin/artisan', adminArtisanRoutes);
+app.use('/api/public/artisan', publicArtisanRoutes);
 
 // Detailed API Health Check
 // Initialize and patch DB on startup

@@ -19,6 +19,7 @@ const LAYOUT_CONFIG = {
 const MENU_ITEMS = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log', permissionKey: 'dashboard' },
   { icon: Package, label: 'Produtos', path: '/entrar-99x-log/products', permissionKey: 'products' },
+  { icon: Package, label: 'Moderação Artesãos', path: '/entrar-99x-log/artisan-products', permissionKey: 'products' },
   { icon: Truck, label: 'Fornecedores', path: '/entrar-99x-log/suppliers', permissionKey: 'suppliers' },
   { icon: BadgePercent, label: 'Marcas', path: '/entrar-99x-log/brands', permissionKey: 'brands' },
   { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories', permissionKey: 'categories' },

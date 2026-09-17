@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -89,6 +89,9 @@ const normalizeSettingsPayload = (raw) => {
     navHiddenIds: coerceArray(raw.navHiddenIds),
     navItems: coerceArray(raw.navItems),
     categoryShowcases: coerceArray(raw.categoryShowcases),
+    customerDashboardSettings: raw.customerDashboardSettings && typeof raw.customerDashboardSettings === 'object'
+      ? raw.customerDashboardSettings
+      : {},
     topBarItems: coerceTopBarItems(raw.topBarItems),
     virtualTryOnSettings: normalizeLegacyVirtualTryOnSettings(raw.virtualTryOnSettings)
   };

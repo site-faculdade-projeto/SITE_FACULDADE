@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -12,7 +12,8 @@ import {
   LogOut,
   Camera,
   ChevronLeft,
-  Wallet
+  Wallet,
+  Store
 } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -22,7 +23,13 @@ import AuthenticationManager from '../components/AuthenticationManager';
 import WishlistManager from '../components/WishlistManager';
 import OrdersManager from '../components/OrdersManager';
 import WalletManager from '../components/WalletManager';
+import ArtisanManager from '../components/ArtisanManager';
 import { useData } from '../context/DataContext';
+
+const getDefaultCustomerDashboardSettings = () => ({
+  visibleMenuItems: ['orders', 'wallet', 'artisan', 'personal', 'addresses', 'wishlist', 'auth'],
+  showNewsletterCard: true
+});
 
 const Dashboard = () => {
   const { user, logoutUser, updateUser } = useAuth();
@@ -188,15 +195,71 @@ const Dashboard = () => {
   };
 
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const customerDashboardColors = settings?.themeColors?.customerDashboard || {};
+  const dashboardMenuPalette = {
+    activeBackground: customerDashboardColors.activeBackground || '#5c3c92',
+    activeText: customerDashboardColors.activeText || '#ffffff',
+    activeIconBackground: customerDashboardColors.activeIconBackground || '#38B2AC',
+    inactiveBackground: customerDashboardColors.inactiveBackground || '#ffffff',
+    inactiveText: customerDashboardColors.inactiveText || '#4b5563',
+    inactiveHoverBackground: customerDashboardColors.inactiveHoverBackground || '#f9fafb',
+    logoutBackground: customerDashboardColors.logoutBackground || '#ffffff',
+    logoutText: customerDashboardColors.logoutText || '#374151',
+    logoutBorder: customerDashboardColors.logoutBorder || '#e5e7eb'
+  };
+
+  const customerDashboardSettings = {
+    ...getDefaultCustomerDashboardSettings(),
+    ...(settings?.customerDashboardSettings || {})
+  };
+
+  // Garante que a aba "Minha Área" esteja disponível mesmo se a configuração antiga do banco não a contiver,
+  // até que o administrador salve novamente as preferências.
+  if (settings?.customerDashboardSettings?.visibleMenuItems && !settings.customerDashboardSettings.visibleMenuItems.includes('artisan')) {
+    const isAdminUser = user?.role === 'admin'; // Opcional, ou simplesmente injetamos
+    customerDashboardSettings.visibleMenuItems = [...settings.customerDashboardSettings.visibleMenuItems, 'artisan'];
+  }
+
+  const menuItems = [
+    { id: 'orders', label: 'Pedidos', icon: Package, color: 'text-green-500', bgIcon: 'bg-green-100' },
+    { id: 'wallet', label: 'Meu Cashback', icon: Wallet, color: 'text-purple-600', bgIcon: 'bg-purple-100' },
+    { id: 'artisan', label: 'Minha Área', icon: Store, color: 'text-amber-500', bgIcon: 'bg-amber-100' },
+    { id: 'personal', label: 'Dados pessoais', icon: User, color: 'text-gray-600', bgIcon: 'bg-gray-100' },
+    { id: 'addresses', label: 'Endereços', icon: MapPin, color: 'text-purple-600', bgIcon: 'bg-purple-100' },
+    { id: 'wishlist', label: 'Lista de desejos', icon: Heart, color: 'text-red-500', bgIcon: 'bg-red-100' },
+    { id: 'auth', label: 'Autenticação', icon: Lock, color: 'text-indigo-600', bgIcon: 'bg-indigo-100' },
+  ];
+  const visibleMenuItems = useMemo(() => {
+    const allowedIds = new Set(customerDashboardSettings.visibleMenuItems || []);
+    return menuItems.filter((item) => allowedIds.has(item.id));
+  }, [customerDashboardSettings.visibleMenuItems]);
+  const fallbackActiveTab = visibleMenuItems[0]?.id || 'personal';
+  const visibleTabIds = useMemo(() => new Set(visibleMenuItems.map((item) => item.id)), [visibleMenuItems]);
+  const showNewsletterCard = customerDashboardSettings.showNewsletterCard !== false;
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const tabFromUrl = params.get('tab');
-    const validTabs = new Set(['orders', 'wallet', 'personal', 'addresses', 'wishlist', 'auth']);
-    if (tabFromUrl && validTabs.has(tabFromUrl)) {
-      setActiveTab(tabFromUrl);
+    if (tabFromUrl && visibleTabIds.has(tabFromUrl)) {
+      if (activeTab !== tabFromUrl) {
+        setActiveTab(tabFromUrl);
+      }
+      return;
     }
-  }, [location.search]);
+
+    params.set('tab', fallbackActiveTab);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${params.toString()}`
+      },
+      { replace: true }
+    );
+
+    if (activeTab !== fallbackActiveTab) {
+      setActiveTab(fallbackActiveTab);
+    }
+  }, [activeTab, fallbackActiveTab, location.pathname, location.search, navigate, visibleTabIds]);
 
   const handleLogout = () => {
     setShowLogoutConfirm(true);
@@ -349,32 +412,22 @@ const Dashboard = () => {
 
   if (!user) return null;
 
-  const customerDashboardColors = settings?.themeColors?.customerDashboard || {};
-  const dashboardMenuPalette = {
-    activeBackground: customerDashboardColors.activeBackground || '#5c3c92',
-    activeText: customerDashboardColors.activeText || '#ffffff',
-    activeIconBackground: customerDashboardColors.activeIconBackground || '#38B2AC',
-    inactiveBackground: customerDashboardColors.inactiveBackground || '#ffffff',
-    inactiveText: customerDashboardColors.inactiveText || '#4b5563',
-    inactiveHoverBackground: customerDashboardColors.inactiveHoverBackground || '#f9fafb',
-    logoutBackground: customerDashboardColors.logoutBackground || '#ffffff',
-    logoutText: customerDashboardColors.logoutText || '#374151',
-    logoutBorder: customerDashboardColors.logoutBorder || '#e5e7eb'
-  };
-
-  const menuItems = [
-    { id: 'orders', label: 'Pedidos', icon: Package, color: 'text-green-500', bgIcon: 'bg-green-100' },
-    { id: 'wallet', label: 'Meu Cashback', icon: Wallet, color: 'text-purple-600', bgIcon: 'bg-purple-100' },
-    { id: 'personal', label: 'Dados pessoais', icon: User, color: 'text-gray-600', bgIcon: 'bg-gray-100' },
-    { id: 'addresses', label: 'Endereços', icon: MapPin, color: 'text-purple-600', bgIcon: 'bg-purple-100' }, // Icon color handled by active state mostly
-    { id: 'wishlist', label: 'Lista de desejos', icon: Heart, color: 'text-red-500', bgIcon: 'bg-red-100' },
-    { id: 'auth', label: 'Autenticação', icon: Lock, color: 'text-indigo-600', bgIcon: 'bg-indigo-100' },
-  ];
-
   const handleTabChange = (tabId) => {
+    const params = new URLSearchParams(location.search);
+    params.set('tab', tabId);
+
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       pendingMobileScrollTabRef.current = tabId;
     }
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${params.toString()}`
+      },
+      { replace: true }
+    );
+
     setActiveTab(tabId);
     // Reset internal state of child components if needed by forcing re-render or using ref/context
     // For AddressManager specifically, we can handle this by passing a key prop or 
@@ -426,7 +479,7 @@ const Dashboard = () => {
           {/* Sidebar */}
           <div className="w-full md:w-72 flex-shrink-0">
             <div className="space-y-3">
-              {menuItems.map((item) => {
+              {visibleMenuItems.map((item) => {
                 const isActive = activeTab === item.id;
                 return (
                   <button
@@ -680,25 +733,27 @@ const Dashboard = () => {
                   </form>
 
                   <div className="w-full lg:w-72 flex-shrink-0">
-                    <div className="bg-gray-50 p-6 rounded-lg border border-gray-100">
-                      <h4 className="font-semibold text-gray-800 mb-3">Newsletter</h4>
-                      <p className="text-sm text-gray-600 mb-4">
-                        Deseja receber e-mails com promoções?
-                      </p>
-                      <label className="flex items-start gap-3 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          name="newsletter"
-                          checked={formData.newsletter}
-                          onChange={handleChange}
-                          disabled={!isEditing}
-                          className={`mt-1 w-4 h-4 text-[#5c3c92] border-gray-300 rounded focus:ring-[#5c3c92] ${!isEditing ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
-                        />
-                        <span className="text-sm text-gray-700">
-                          Quero receber e-mails com promoções
-                        </span>
-                      </label>
-                    </div>
+                    {showNewsletterCard && (
+                      <div className="bg-gray-50 p-6 rounded-lg border border-gray-100">
+                        <h4 className="font-semibold text-gray-800 mb-3">Newsletter</h4>
+                        <p className="text-sm text-gray-600 mb-4">
+                          Deseja receber e-mails com promoções?
+                        </p>
+                        <label className="flex items-start gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            name="newsletter"
+                            checked={formData.newsletter}
+                            onChange={handleChange}
+                            disabled={!isEditing}
+                            className={`mt-1 w-4 h-4 text-[#5c3c92] border-gray-300 rounded focus:ring-[#5c3c92] ${!isEditing ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+                          />
+                          <span className="text-sm text-gray-700">
+                            Quero receber e-mails com promoções
+                          </span>
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -754,13 +809,23 @@ const Dashboard = () => {
               </div>
             )}
 
-            {activeTab !== 'personal' && activeTab !== 'addresses' && activeTab !== 'auth' && activeTab !== 'wishlist' && activeTab !== 'orders' && activeTab !== 'wallet' && (
+            {activeTab === 'artisan' && (
+              <div
+                ref={(element) => {
+                  contentSectionRefs.current.artisan = element;
+                }}
+              >
+                <ArtisanManager />
+              </div>
+            )}
+
+            {activeTab !== 'personal' && activeTab !== 'addresses' && activeTab !== 'auth' && activeTab !== 'wishlist' && activeTab !== 'orders' && activeTab !== 'wallet' && activeTab !== 'artisan' && (
               <div className="bg-white rounded-lg shadow-sm p-12 text-center">
                 <div className="bg-gray-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                   {React.createElement(menuItems.find(i => i.id === activeTab)?.icon || User, { size: 32, className: "text-gray-400" })}
+                   {React.createElement(visibleMenuItems.find(i => i.id === activeTab)?.icon || menuItems.find(i => i.id === activeTab)?.icon || User, { size: 32, className: "text-gray-400" })}
                 </div>
                 <h3 className="text-xl font-medium text-gray-800 mb-2">
-                  {menuItems.find(i => i.id === activeTab)?.label}
+                  {visibleMenuItems.find(i => i.id === activeTab)?.label || menuItems.find(i => i.id === activeTab)?.label}
                 </h3>
                 <p className="text-gray-500">
                   Esta seção está em desenvolvimento.

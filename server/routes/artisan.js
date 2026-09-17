@@ -1,0 +1,232 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../database');
+const { verifyJwt } = require('../jwt');
+const multer = require('multer');
+const sharp = require('sharp');
+const path = require('path');
+const fs = require('fs').promises;
+const { existsSync } = require('fs');
+
+const authenticate = (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Não autorizado' });
+  }
+  verifyJwt(token, (err, decoded) => {
+    if (err) return res.status(401).json({ success: false, message: 'Token inválido' });
+    req.userId = decoded.id;
+    next();
+  });
+};
+
+const maxUploadSize = 5 * 1024 * 1024;
+const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const allowedSharpFormats = new Set(['jpeg', 'png', 'webp']);
+const maxImageDimension = 6000;
+
+const ensureDir = (dirPath) => {
+  if (!existsSync(dirPath)) {
+    require('fs').mkdirSync(dirPath, { recursive: true });
+  }
+};
+
+const fileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp'].includes(ext) && allowedMimeTypes.has(String(file.mimetype || '').toLowerCase())) {
+    cb(null, true);
+  } else {
+    cb(new Error('Formato não permitido. Apenas JPG, PNG e WebP.'), false);
+  }
+};
+
+const validateImageBuffer = async (buffer) => {
+  const metadata = await sharp(buffer, { failOn: 'error' }).metadata();
+  const format = String(metadata?.format || '').toLowerCase();
+  const width = Number(metadata?.width || 0);
+  const height = Number(metadata?.height || 0);
+
+  if (!allowedSharpFormats.has(format)) {
+    throw new Error('Formato de imagem inválido. Use JPG, PNG ou WebP.');
+  }
+
+  if (!width || !height) {
+    throw new Error('Não foi possível identificar as dimensões da imagem.');
+  }
+
+  if (width > maxImageDimension || height > maxImageDimension) {
+    throw new Error(`A imagem deve ter no máximo ${maxImageDimension}px em largura e altura.`);
+  }
+
+  return metadata;
+};
+
+const processImageToWebp = async (buffer, outputPath, resizeOptions) => {
+  await validateImageBuffer(buffer);
+  await sharp(buffer, { failOn: 'error' })
+    .rotate()
+    .resize(resizeOptions)
+    .webp({ quality: 85 })
+    .toFile(outputPath);
+};
+
+const safeDeleteFile = async (targetPath) => {
+  if (!targetPath) return;
+  await fs.unlink(targetPath).catch(() => {});
+};
+
+const toSafeArtisanUploadPath = (urlPath) => {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  const normalized = urlPath.startsWith('/uploads/artisans/')
+    ? urlPath
+    : (urlPath.includes('/uploads/artisans/') ? urlPath.substring(urlPath.indexOf('/uploads/artisans/')) : '');
+
+  if (!normalized.startsWith('/uploads/artisans/')) return '';
+
+  const relative = normalized.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relative);
+  const artisanBase = path.resolve(uploadsRoot, 'artisans');
+  return resolved.startsWith(artisanBase) ? resolved : '';
+};
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter,
+  limits: { fileSize: maxUploadSize }
+});
+
+router.get('/profile', authenticate, async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM artisan_profiles WHERE user_id = ?', [req.userId]);
+    if (rows.length === 0) {
+      return res.json({ success: true, profile: null });
+    }
+    res.json({ success: true, profile: rows[0] });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar perfil' });
+  }
+});
+
+router.post('/profile', authenticate, upload.single('profile_image'), async (req, res) => {
+  let filePath = '';
+  try {
+    const { bio, instagram_url, facebook_url, website_url } = req.body;
+    let imageUrl = null;
+    let previousProfileImagePath = '';
+
+    const [existing] = await db.query('SELECT * FROM artisan_profiles WHERE user_id = ?', [req.userId]);
+    if (existing.length > 0) {
+      previousProfileImagePath = toSafeArtisanUploadPath(existing[0].profile_image);
+    }
+
+    if (req.file) {
+      const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+      const fileName = `artisan-${req.userId}-${uniqueSuffix}.webp`;
+      const uploadDir = path.join(uploadsRoot, 'artisans', 'profiles');
+      ensureDir(uploadDir);
+      filePath = path.join(uploadDir, fileName);
+
+      await processImageToWebp(req.file.buffer, filePath, {
+        width: 1200,
+        height: 1200,
+        fit: 'inside',
+        withoutEnlargement: true
+      });
+
+      imageUrl = `/uploads/artisans/profiles/${fileName}`;
+    }
+    
+    if (existing.length > 0) {
+      if (imageUrl) {
+        await db.query(
+          'UPDATE artisan_profiles SET bio = ?, profile_image = ?, instagram_url = ?, facebook_url = ?, website_url = ? WHERE user_id = ?',
+          [bio, imageUrl, instagram_url, facebook_url, website_url, req.userId]
+        );
+        await safeDeleteFile(previousProfileImagePath);
+      } else {
+        await db.query(
+          'UPDATE artisan_profiles SET bio = ?, instagram_url = ?, facebook_url = ?, website_url = ? WHERE user_id = ?',
+          [bio, instagram_url, facebook_url, website_url, req.userId]
+        );
+      }
+    } else {
+      await db.query(
+        'INSERT INTO artisan_profiles (user_id, bio, profile_image, instagram_url, facebook_url, website_url) VALUES (?, ?, ?, ?, ?, ?)',
+        [req.userId, bio, imageUrl, instagram_url, facebook_url, website_url]
+      );
+    }
+    res.json({ success: true, message: 'Perfil salvo com sucesso' });
+  } catch (error) {
+    console.error(error);
+    await safeDeleteFile(filePath);
+    res.status(500).json({ success: false, message: error.message || 'Erro ao salvar perfil' });
+  }
+});
+
+router.get('/products', authenticate, async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT * FROM artisan_products WHERE user_id = ? ORDER BY created_at DESC', [req.userId]);
+    res.json({ success: true, products: rows });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao buscar produtos' });
+  }
+});
+
+router.post('/products', authenticate, upload.single('image'), async (req, res) => {
+  let filePath = '';
+  try {
+    const { name, description, whatsapp_url, instagram_url } = req.body;
+    
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'A imagem do produto é obrigatória' });
+    }
+
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const fileName = `product-${req.userId}-${uniqueSuffix}.webp`;
+    const uploadDir = path.join(uploadsRoot, 'artisans', 'products');
+    ensureDir(uploadDir);
+    filePath = path.join(uploadDir, fileName);
+
+    await processImageToWebp(req.file.buffer, filePath, {
+      width: 1600,
+      height: 1600,
+      fit: 'inside',
+      withoutEnlargement: true
+    });
+
+    const imageUrl = `/uploads/artisans/products/${fileName}`;
+
+    await db.query(
+      'INSERT INTO artisan_products (user_id, name, description, image, whatsapp_url, instagram_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [req.userId, name, description, imageUrl, whatsapp_url, instagram_url, 'pending']
+    );
+
+    res.json({ success: true, message: 'Produto enviado para análise com sucesso' });
+  } catch (error) {
+    console.error(error);
+    await safeDeleteFile(filePath);
+    res.status(500).json({ success: false, message: error.message || 'Erro ao cadastrar produto' });
+  }
+});
+
+router.delete('/products/:id', authenticate, async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT image FROM artisan_products WHERE id = ? AND user_id = ?', [req.params.id, req.userId]);
+    const productImagePath = toSafeArtisanUploadPath(rows[0]?.image);
+    const [result] = await db.query('DELETE FROM artisan_products WHERE id = ? AND user_id = ?', [req.params.id, req.userId]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Produto não encontrado ou não pertence a você' });
+    }
+    await safeDeleteFile(productImagePath);
+    res.json({ success: true, message: 'Produto removido com sucesso' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao remover produto' });
+  }
+});
+
+module.exports = router;

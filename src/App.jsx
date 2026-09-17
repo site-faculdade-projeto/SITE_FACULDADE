@@ -30,6 +30,7 @@ import SearchTrendsManager from '@/pages/admin/SearchTrends';
 import AuditLogs from '@/pages/admin/AuditLogs';
 import Observability from '@/pages/admin/Observability';
 import CustomPagesManager from '@/pages/admin/CustomPages';
+import ArtisanProducts from '@/pages/admin/ArtisanProducts';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -158,6 +159,7 @@ const App = () => {
                 <Route path="shipping-rules" element={<RequireAdminPermission permissionKey="shipping_rules"><ShippingRules /></RequireAdminPermission>} />
                 <Route path="shipping-packages" element={<RequireAdminPermission permissionKey="shipping_packages"><ShippingPackages /></RequireAdminPermission>} />
                 <Route path="products" element={<RequireAdminPermission permissionKey="products"><ProductsManager /></RequireAdminPermission>} />
+                <Route path="artisan-products" element={<RequireAdminPermission permissionKey="products"><ArtisanProducts /></RequireAdminPermission>} />
                 <Route path="suppliers" element={<RequireAdminPermission permissionKey="suppliers"><EntityCatalogManager entity="supplier" /></RequireAdminPermission>} />
                 <Route path="brands" element={<RequireAdminPermission permissionKey="brands"><EntityCatalogManager entity="brand" /></RequireAdminPermission>} />
                 <Route path="categories" element={<RequireAdminPermission permissionKey="categories"><AdminCategories /></RequireAdminPermission>} />

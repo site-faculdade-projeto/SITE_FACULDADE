@@ -9,6 +9,7 @@ import Footer from '@/components/Footer';
 import ProductDetail from '@/components/ProductDetail';
 import Cart from '@/components/Cart';
 import BackToTop from '@/components/BackToTop';
+import ArtisanShowcase from '@/components/ArtisanShowcase';
 import ProductFilters from '@/components/ProductFilters';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
@@ -719,6 +720,7 @@ function Home() {
                   </div>
                 </div>
               </div>
+              <ArtisanShowcase />
             </>
         </div>
         

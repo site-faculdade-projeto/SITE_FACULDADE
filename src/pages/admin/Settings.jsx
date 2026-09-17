@@ -79,6 +79,21 @@ const LEGAL_ICON_MAP = {
   Gavel
 };
 
+const CUSTOMER_DASHBOARD_MENU_OPTIONS = [
+  { id: 'orders', label: 'Pedidos', icon: Package },
+  { id: 'wallet', label: 'Meu Cashback', icon: ShoppingCart },
+  { id: 'artisan', label: 'Minha Área', icon: Store },
+  { id: 'personal', label: 'Dados pessoais', icon: UserCircle },
+  { id: 'addresses', label: 'Endereços', icon: Building2 },
+  { id: 'wishlist', label: 'Lista de desejos', icon: Heart },
+  { id: 'auth', label: 'Autenticação', icon: Lock }
+];
+
+const getDefaultCustomerDashboardSettings = () => ({
+  visibleMenuItems: CUSTOMER_DASHBOARD_MENU_OPTIONS.map((item) => item.id),
+  showNewsletterCard: true
+});
+
 const parseLegalSectionsValue = (value, fallback) => {
   try {
     if (value) {
@@ -835,6 +850,7 @@ const SettingsManager = () => {
   const [testingNewsletterEmail, setTestingNewsletterEmail] = useState(false);
   const [testingOrderEmail, setTestingOrderEmail] = useState(false);
   const [savingGoogleOauth, setSavingGoogleOauth] = useState(false);
+  const [savingCustomerDashboardSettings, setSavingCustomerDashboardSettings] = useState(false);
   const [trustedIps, setTrustedIps] = useState([]);
   const [loadingTrustedIps, setLoadingTrustedIps] = useState(false);
   const [revokingTrustedIpId, setRevokingTrustedIpId] = useState(null);
@@ -1252,6 +1268,7 @@ const SettingsManager = () => {
     shopeeUrl: '',
     mercadolivreUrl: '',
     amazonUrl: '',
+    customerDashboardSettings: getDefaultCustomerDashboardSettings(),
     homeButtonsEffects: getDefaultHomeButtonsEffects(),
     productCardStyle: getDefaultProductCardStyle(),
     homeLooseCardsEnabled: true,
@@ -1818,6 +1835,10 @@ const SettingsManager = () => {
         topBarLinkValue: String(topBarConfig.linkValue || ''),
         navItems: mergeNavItemsWithCategories(settings.navItems || [], categories, settings.navHiddenIds || []),
         navHiddenIds: settings.navHiddenIds || [],
+        customerDashboardSettings: {
+          ...getDefaultCustomerDashboardSettings(),
+          ...(settings.customerDashboardSettings || {})
+        },
         homeButtonsEffects: settings.homeButtonsEffects || getDefaultHomeButtonsEffects(),
         productCardStyle: normalizeProductCardStyle(settings.productCardStyle),
         homeLooseCardsEnabled: toBooleanSetting(settings.homeLooseCardsEnabled, true),
@@ -2487,6 +2508,39 @@ const SettingsManager = () => {
       }
     }));
   };
+  const updateCustomerDashboardSettings = (value) => {
+    setFormData((prev) => ({
+      ...prev,
+      customerDashboardSettings: {
+        ...getDefaultCustomerDashboardSettings(),
+        ...(prev.customerDashboardSettings || {}),
+        ...value
+      }
+    }));
+  };
+  const toggleCustomerDashboardMenuItem = (itemId, checked) => {
+    setFormData((prev) => {
+      const currentIds = new Set(
+        (prev.customerDashboardSettings?.visibleMenuItems || getDefaultCustomerDashboardSettings().visibleMenuItems)
+      );
+      if (checked) {
+        currentIds.add(itemId);
+      } else {
+        currentIds.delete(itemId);
+      }
+
+      return {
+        ...prev,
+        customerDashboardSettings: {
+          ...getDefaultCustomerDashboardSettings(),
+          ...(prev.customerDashboardSettings || {}),
+          visibleMenuItems: CUSTOMER_DASHBOARD_MENU_OPTIONS
+            .map((item) => item.id)
+            .filter((id) => currentIds.has(id))
+        }
+      };
+    });
+  };
   const updateProductCardStyle = (value) => {
     setFormData((prev) => ({
       ...prev,
@@ -3019,6 +3073,20 @@ const SettingsManager = () => {
     } catch (error) {
       console.error('Erro ao salvar manutenção:', error);
       alert(error.response?.data?.message || 'Erro ao salvar configurações de manutenção.');
+    }
+  };
+
+  const saveCustomerPanelSettings = async () => {
+    setSavingCustomerDashboardSettings(true);
+    try {
+      await updateSettings({
+        customerDashboardSettings: {
+          ...getDefaultCustomerDashboardSettings(),
+          ...(formData.customerDashboardSettings || {})
+        }
+      });
+    } finally {
+      setSavingCustomerDashboardSettings(false);
     }
   };
 
@@ -10733,9 +10801,84 @@ const SettingsManager = () => {
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="bg-white p-6 rounded-2xl shadow-sm border dark:bg-gray-900 dark:border-gray-800"
+            className="space-y-6"
           >
-            <CustomerManagement />
+            <div className="bg-white p-6 rounded-2xl shadow-sm border dark:bg-gray-900 dark:border-gray-800">
+              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <h3 className="text-xl font-bold text-gray-800 dark:text-gray-100">Minha Conta</h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Escolha quais botões aparecem no menu do cliente e se a `div` da newsletter deve ser exibida.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={saveCustomerPanelSettings}
+                  disabled={savingCustomerDashboardSettings}
+                  className="bg-theme-primary hover:bg-theme-primary/90 text-theme-primary-foreground"
+                >
+                  <Save className="w-4 h-4 mr-2" />
+                  {savingCustomerDashboardSettings ? 'Salvando...' : 'Salvar Minha Conta'}
+                </Button>
+              </div>
+
+              <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                <div className="rounded-2xl border border-gray-100 p-5 space-y-4 dark:border-gray-800">
+                  <div>
+                    <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Itens do menu do cliente</h4>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Controle os botões da `div.space-y-3` da lateral em Minha Conta.</p>
+                  </div>
+
+                  <div className="space-y-3">
+                    {CUSTOMER_DASHBOARD_MENU_OPTIONS.map((item) => {
+                      const Icon = item.icon;
+                      const checked = (formData.customerDashboardSettings?.visibleMenuItems || []).includes(item.id);
+                      return (
+                        <label
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 px-4 py-3 cursor-pointer hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50"
+                        >
+                          <span className="inline-flex items-center gap-3 text-sm font-medium text-gray-700 dark:text-gray-200">
+                            <Icon className="w-4 h-4 text-theme-primary" />
+                            {item.label}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => toggleCustomerDashboardMenuItem(item.id, e.target.checked)}
+                            className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-gray-100 p-5 space-y-4 dark:border-gray-800">
+                  <div>
+                    <h4 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Blocos adicionais</h4>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Aqui você controla a exibição da `div` da newsletter dentro de Dados pessoais.</p>
+                  </div>
+
+                  <label className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 px-4 py-3 cursor-pointer hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/50">
+                    <span className="inline-flex items-center gap-3 text-sm font-medium text-gray-700 dark:text-gray-200">
+                      <Mail className="w-4 h-4 text-theme-primary" />
+                      Exibir bloco Newsletter
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={formData.customerDashboardSettings?.showNewsletterCard !== false}
+                      onChange={(e) => updateCustomerDashboardSettings({ showNewsletterCard: e.target.checked })}
+                      className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white p-6 rounded-2xl shadow-sm border dark:bg-gray-900 dark:border-gray-800">
+              <CustomerManagement />
+            </div>
           </motion.div>
         );
 

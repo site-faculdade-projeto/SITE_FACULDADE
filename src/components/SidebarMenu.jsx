@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { useData } from '@/context/DataContext';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
 import { getCustomPagePath, getVisibleCustomNavPages } from '@/lib/customPages';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const SidebarMenu = ({ isOpen, onClose, onSelectCategory }) => {
   const { settings, categories, customPages } = useData();
