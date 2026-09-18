@@ -963,7 +963,11 @@ const SettingsManager = () => {
     gradientTo: '#581c87',
     image: '',
     showFooterPayments: true,
-    footerAlignment: 'center'
+    footerAlignment: 'center',
+    serviceMenu: {
+      visible: true,
+      hiddenIds: []
+    }
   });
   const getDefaultHomeButtonsEffects = () => ({
     variant: 'classic',
@@ -7753,6 +7757,67 @@ const SettingsManager = () => {
                       />
                       Exibir pagamentos disponíveis no rodapé
                     </label>
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                    <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                      <input
+                        type="checkbox"
+                        checked={formData.footerBackground?.serviceMenu?.visible !== false}
+                        onChange={(e) => updateFooterBackground({
+                          serviceMenu: {
+                            ...getDefaultFooterBackground().serviceMenu,
+                            ...(formData.footerBackground?.serviceMenu || {}),
+                            visible: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir menu Atendimento no rodapé
+                    </label>
+
+                    {formData.footerBackground?.serviceMenu?.visible !== false ? (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400">
+                          Itens visíveis do menu Atendimento
+                        </p>
+                        {[
+                          { id: 'help_center', label: 'Central de Ajuda' },
+                          { id: 'returns', label: 'Devoluções' },
+                          { id: 'track_order', label: 'Rastrear Pedido' },
+                          { id: 'contact', label: 'Fale Conosco' }
+                        ].map((item) => {
+                          const hiddenIds = Array.isArray(formData.footerBackground?.serviceMenu?.hiddenIds)
+                            ? formData.footerBackground.serviceMenu.hiddenIds
+                            : [];
+                          const isChecked = !hiddenIds.includes(item.id);
+
+                          return (
+                            <label key={item.id} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  const nextHiddenIds = e.target.checked
+                                    ? hiddenIds.filter((id) => id !== item.id)
+                                    : Array.from(new Set([...hiddenIds, item.id]));
+
+                                  updateFooterBackground({
+                                    serviceMenu: {
+                                      ...getDefaultFooterBackground().serviceMenu,
+                                      ...(formData.footerBackground?.serviceMenu || {}),
+                                      hiddenIds: nextHiddenIds
+                                    }
+                                  });
+                                }}
+                                className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                              />
+                              {item.label}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>

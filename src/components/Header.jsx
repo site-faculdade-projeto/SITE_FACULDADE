@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -1084,7 +1084,11 @@ const Header = ({
   const resetSearch = () => {
     setSearchTerm('');
     if (location.pathname !== '/' || location.search) {
-      navigate('/', { state: { scrollToTopHome: true } });
+      suppressQuerySyncRef.current = true;
+      navigate(
+        { pathname: '/', search: '' },
+        { state: { scrollToTopHome: true } }
+      );
     } else {
       const header = document.getElementById('main-header');
       if (header) {
@@ -1106,8 +1110,7 @@ const Header = ({
       localStorage.setItem('searchHistory', JSON.stringify(newHistory));
 
       navigate(`/?q=${encodeURIComponent(termToSearch.trim())}`);
-      setSearchTerm('');
-      suppressQuerySyncRef.current = true;
+      setSearchTerm(termToSearch.trim());
       setIsMobileMenuOpen(false);
       setIsSearchFocused(false);
       
@@ -1650,24 +1653,28 @@ const Header = ({
                   </AnimatePresence>
                 </div>
 
-                {/* Vertical Separator */}
-                <div className="h-6 w-px shrink-0 bg-white/30 mx-1"></div>
+                {showCartButton ? (
+                  <>
+                    {/* Vertical Separator */}
+                    <div className="h-6 w-px shrink-0 bg-white/30 mx-1"></div>
 
-                <Button
-                  variant="ghost"
-                  onClick={onCartClick}
-                  className="relative group shrink-0 flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-visible transition-all duration-300 max-[380px]:gap-0 max-[380px]:px-0.5"
-                >
-                  {homeButtonEffectsNodes}
-                  <div className="relative shrink-0">
-                    {renderCartButtonIcon('group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300')}
-                    {cartItemsCount > 0 && (
-                      <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white z-20">
-                        {cartItemsCount}
-                      </span>
-                    )}
-                  </div>
-                </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={onCartClick}
+                      className="relative group shrink-0 flex items-center gap-2 text-white hover:bg-white/10 rounded-xl px-1 py-1 h-auto overflow-visible transition-all duration-300 max-[380px]:gap-0 max-[380px]:px-0.5"
+                    >
+                      {homeButtonEffectsNodes}
+                      <div className="relative shrink-0">
+                        {renderCartButtonIcon('group-hover:text-yellow-100 group-active:text-yellow-100 transition-colors duration-300')}
+                        {cartItemsCount > 0 && (
+                          <span className="absolute -top-1 -right-1 w-4 h-4 bg-theme-accent text-theme-accent-foreground text-[9px] font-bold rounded-full flex items-center justify-center border border-white z-20">
+                            {cartItemsCount}
+                          </span>
+                        )}
+                      </div>
+                    </Button>
+                  </>
+                ) : null}
               </div>
 
               {/* Desktop Actions Section (Support, Account, Cart) */}

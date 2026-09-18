@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -6,6 +6,18 @@ import { useData } from '@/context/DataContext';
 import mercadoLivreIcon from '@/assets/mercado-livre.png';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
+
+const DEFAULT_FOOTER_SERVICE_MENU = {
+  visible: true,
+  hiddenIds: []
+};
+
+const FOOTER_SERVICE_LINKS = [
+  { id: 'help_center', label: 'Central de Ajuda', url: '/central-de-ajuda' },
+  { id: 'returns', label: 'Devoluções', url: '/termos', state: { section: 'trocas' } },
+  { id: 'track_order', label: 'Rastrear Pedido', url: '/central-de-ajuda', state: { category: 'orders' } },
+  { id: 'contact', label: 'Fale Conosco', url: '/fale-conosco' }
+];
 
 const Footer = ({ onSelectCategory }) => {
   const { settings, categories } = useData();
@@ -59,6 +71,13 @@ const Footer = ({ onSelectCategory }) => {
   const showFooterPayments = footerBackground.showFooterPayments !== false;
   const footerAlignment = footerBackground.footerAlignment || 'left';
   const footerTextColor = settings?.footerTextColor || '#ffffff';
+  const footerServiceMenu = {
+    ...DEFAULT_FOOTER_SERVICE_MENU,
+    ...(footerBackground?.serviceMenu || {})
+  };
+  const footerServiceHiddenIds = new Set(
+    (Array.isArray(footerServiceMenu.hiddenIds) ? footerServiceMenu.hiddenIds : []).map(normalizeId)
+  );
   
   const footerStyle = footerBackgroundType === 'image'
     ? {
@@ -133,12 +152,9 @@ const Footer = ({ onSelectCategory }) => {
 
   const footerLinks = {
     'Loja': shopLinks,
-    'Atendimento': [
-      { label: 'Central de Ajuda', url: '/central-de-ajuda' },
-      { label: 'Devoluções', url: '/termos', state: { section: 'trocas' } },
-      { label: 'Rastrear Pedido', url: '/central-de-ajuda', state: { category: 'orders' } },
-      { label: 'Fale Conosco', url: '/fale-conosco' }
-    ],
+    'Atendimento': footerServiceMenu.visible !== false
+      ? FOOTER_SERVICE_LINKS.filter((item) => !footerServiceHiddenIds.has(normalizeId(item.id)))
+      : [],
   };
   const visibleFooterSections = Object.entries(footerLinks).filter(([, links]) => Array.isArray(links) && links.length > 0);
 

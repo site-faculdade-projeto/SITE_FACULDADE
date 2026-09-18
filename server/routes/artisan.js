@@ -98,6 +98,11 @@ const upload = multer({
   limits: { fileSize: maxUploadSize }
 });
 
+const sanitizeHtml = (str) => {
+  if (typeof str !== 'string') return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+};
+
 router.use(async (req, res, next) => {
   try {
     await ensureArtisanSchema();
@@ -118,6 +123,32 @@ router.get('/profile', authenticate, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao buscar perfil' });
+  }
+});
+
+router.post('/profile/message', authenticate, async (req, res) => {
+  try {
+    const { moderator_message } = req.body;
+    const safeModeratorMessage = sanitizeHtml(moderator_message || '').trim();
+
+    const [existing] = await db.query('SELECT * FROM artisan_profiles WHERE user_id = ?', [req.userId]);
+    
+    if (existing.length > 0) {
+      await db.query(
+        'UPDATE artisan_profiles SET moderator_message = ? WHERE user_id = ?',
+        [safeModeratorMessage, req.userId]
+      );
+    } else {
+      await db.query(
+        'INSERT INTO artisan_profiles (user_id, moderator_message) VALUES (?, ?)',
+        [req.userId, safeModeratorMessage]
+      );
+    }
+    
+    res.json({ success: true, message: 'Mensagem enviada com sucesso' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao enviar mensagem' });
   }
 });
 
@@ -179,7 +210,15 @@ router.post('/profile', authenticate, upload.single('profile_image'), async (req
 
 router.get('/products', authenticate, async (req, res) => {
   try {
-    const [rows] = await db.query('SELECT * FROM artisan_products WHERE user_id = ? ORDER BY created_at DESC', [req.userId]);
+    const [rows] = await db.query(`
+      SELECT
+        p.*,
+        c.name AS category_name
+      FROM artisan_products p
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE p.user_id = ?
+      ORDER BY p.created_at DESC
+    `, [req.userId]);
     res.json({ success: true, products: rows });
   } catch (error) {
     console.error(error);
@@ -190,10 +229,21 @@ router.get('/products', authenticate, async (req, res) => {
 router.post('/products', authenticate, upload.single('image'), async (req, res) => {
   let filePath = '';
   try {
-    const { name, description, whatsapp_url, instagram_url } = req.body;
+    const { name, description, whatsapp_url, instagram_url, category_id, moderator_message } = req.body;
+    const normalizedCategoryId = Number.parseInt(category_id, 10);
+    const safeModeratorMessage = sanitizeHtml(moderator_message || '').trim();
     
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'A imagem do produto é obrigatória' });
+    }
+
+    if (!Number.isInteger(normalizedCategoryId) || normalizedCategoryId <= 0) {
+      return res.status(400).json({ success: false, message: 'Selecione uma categoria válida para o produto.' });
+    }
+
+    const [categories] = await db.query('SELECT id FROM categories WHERE id = ? AND is_active = 1', [normalizedCategoryId]);
+    if (categories.length === 0) {
+      return res.status(400).json({ success: false, message: 'A categoria selecionada não está disponível.' });
     }
 
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
@@ -212,8 +262,8 @@ router.post('/products', authenticate, upload.single('image'), async (req, res) 
     const imageUrl = `/uploads/artisans/products/${fileName}`;
 
     await db.query(
-      'INSERT INTO artisan_products (user_id, name, description, image, whatsapp_url, instagram_url, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [req.userId, name, description, imageUrl, whatsapp_url, instagram_url, 'pending']
+      'INSERT INTO artisan_products (user_id, category_id, name, description, image, whatsapp_url, instagram_url, moderator_message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [req.userId, normalizedCategoryId, name, description, imageUrl, whatsapp_url, instagram_url, safeModeratorMessage, 'pending']
     );
 
     res.json({ success: true, message: 'Produto enviado para análise com sucesso' });

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, ShoppingBag, ShoppingCart, Package, Gift, Star, Volume2, VolumeX, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ArtisanProductCard from '@/components/ArtisanProductCard';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { formatCurrency } from '@/lib/utils';
 import { useData } from '@/context/DataContext';
@@ -535,6 +536,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const configuredProductsPerView = Math.min(6, Math.max(1, Number(showcase?.productsPerView) || 4));
   const titleStyle = normalizeTitleStyle(showcase?.titleStyle);
   const titleText = typeof showcase?.name === 'string' ? showcase.name.trim() : '';
+  const subtitleText = typeof showcase?.subtitle === 'string' ? showcase.subtitle.trim() : '';
   const bannerCaption = typeof showcase?.bannerAlt === 'string' && showcase.bannerAlt.trim()
     ? showcase.bannerAlt.trim()
     : (typeof showcase?.titleImageAlt === 'string' ? showcase.titleImageAlt.trim() : '');
@@ -543,6 +545,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const shouldShowTitle = Boolean(titleText)
     && hasVisibleShowcaseContent
     && Boolean(showcase?.showTitleWithBanner);
+  const shouldShowSubtitle = Boolean(subtitleText) && hasVisibleShowcaseContent;
   const isSideBannerLayout = showcase?.bannerLayout === 'side' && hasBannerImage;
   const shouldUseUnifiedCarouselLayout = Boolean(showcase?.matchBannerHeightToCards) && isSideBannerLayout;
   const isDesktop = viewportWidth >= 1024;
@@ -600,31 +603,40 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   };
   const titleAlignmentClass = titleAlignClassMap[titleStyle.align] || titleAlignClassMap.center;
   const titleNode = shouldShowTitle ? (
-    <button
-      type="button"
-      onClick={() => onOpenShowcase?.(showcase.id)}
-      className={`w-full bg-transparent flex px-2 sm:px-3 lg:px-4 py-1 ${titleAlignmentClass}`}
+    <div
+      className={`w-full px-2 sm:px-3 lg:px-4 py-1 ${titleAlignmentClass}`}
       style={{
         marginTop: `${titleStyle.spacingAboveTitle}px`,
         marginBottom: isSideBannerLayout ? `${titleStyle.spacingToBanner}px` : 0
       }}
-      aria-label="Abrir vitrine"
     >
-      <span
-        className="leading-tight"
-        style={{
-          fontFamily: titleStyle.fontFamily,
-          fontSize: `${titleStyle.fontSize}px`,
-          fontWeight: titleStyle.fontWeight,
-          fontStyle: titleStyle.italic ? 'italic' : 'normal',
-          letterSpacing: `${titleStyle.letterSpacing}px`,
-          color: titleStyle.color,
-          textTransform: titleStyle.uppercase ? 'uppercase' : 'none'
-        }}
+      <button
+        type="button"
+        onClick={() => onOpenShowcase?.(showcase.id)}
+        className="bg-transparent"
+        aria-label="Abrir vitrine"
       >
-        {titleText}
-      </span>
-    </button>
+        <span
+          className="leading-tight"
+          style={{
+            fontFamily: titleStyle.fontFamily,
+            fontSize: `${titleStyle.fontSize}px`,
+            fontWeight: titleStyle.fontWeight,
+            fontStyle: titleStyle.italic ? 'italic' : 'normal',
+            letterSpacing: `${titleStyle.letterSpacing}px`,
+            color: titleStyle.color,
+            textTransform: titleStyle.uppercase ? 'uppercase' : 'none'
+          }}
+        >
+          {titleText}
+        </span>
+      </button>
+      {shouldShowSubtitle ? (
+        <p className="mt-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+          {subtitleText}
+        </p>
+      ) : null}
+    </div>
   ) : null;
 
   const openBrandSlide = (slideId) => {
@@ -1916,13 +1928,21 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     />
                   </button>
                 ) : (
-                  <ProductCard
-                    product={shouldUseUnifiedCarouselLayout ? entry.product : entry}
-                    index={index}
-                    onClick={() => navigate(`/produto/${(shouldUseUnifiedCarouselLayout ? entry.product : entry).id}`)}
-                    onAddToCart={onAddToCart}
-                    viewMode="grid"
-                  />
+                  (() => {
+                    const currentProduct = shouldUseUnifiedCarouselLayout ? entry.product : entry;
+                    if (currentProduct?.isArtisanProduct) {
+                      return <ArtisanProductCard product={currentProduct} compact />;
+                    }
+                    return (
+                      <ProductCard
+                        product={currentProduct}
+                        index={index}
+                        onClick={() => navigate(`/produto/${currentProduct.id}`)}
+                        onAddToCart={onAddToCart}
+                        viewMode="grid"
+                      />
+                    );
+                  })()
                 )}
               </div>
               );

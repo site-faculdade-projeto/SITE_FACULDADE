@@ -18,6 +18,7 @@ router.get('/products', async (req, res) => {
     const [rows] = await db.query(`
       SELECT
         p.*,
+        c.name AS category_name,
         pr.bio,
         pr.profile_image,
         pr.instagram_url AS artisan_instagram,
@@ -32,6 +33,7 @@ router.get('/products', async (req, res) => {
         ) AS artisan_name
       FROM artisan_products p
       LEFT JOIN artisan_profiles pr ON p.user_id = pr.user_id
+      LEFT JOIN categories c ON p.category_id = c.id
       JOIN users u ON p.user_id = u.id
       WHERE p.status = 'approved'
       ORDER BY p.created_at DESC

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { LayoutGrid, List, ChevronDown, Filter } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ArtisanProductCard from '@/components/ArtisanProductCard';
 import CategoryShowcaseBlock from '@/components/CategoryShowcaseBlock';
 import { useData } from '@/context/DataContext';
 
@@ -47,18 +48,32 @@ const ProductGrid = ({
   });
   const gridAlignedContentClass = viewMode === 'grid' ? 'sm:max-w-[1352px] sm:mx-auto' : '';
 
-  const buildGridContent = () => {
-    if (!sortedShowcases.length || viewMode !== 'grid') {
-      return products.map((product, index) => (
-        <ProductCard
+  const renderCatalogCard = (product, index) => {
+    if (product?.isArtisanProduct) {
+      return (
+        <ArtisanProductCard
           key={product.id}
           product={product}
-          index={index}
-          viewMode={viewMode}
-          onClick={() => navigate(`/produto/${product.id}`)}
-          onAddToCart={onAddToCart}
+          compact={viewMode === 'grid'}
         />
-      ));
+      );
+    }
+
+    return (
+      <ProductCard
+        key={product.id}
+        product={product}
+        index={index}
+        viewMode={viewMode}
+        onClick={() => navigate(`/produto/${product.id}`)}
+        onAddToCart={onAddToCart}
+      />
+    );
+  };
+
+  const buildGridContent = () => {
+    if (!sortedShowcases.length || viewMode !== 'grid') {
+      return products.map((product, index) => renderCatalogCard(product, index));
     }
 
     const entries = [];
@@ -72,16 +87,7 @@ const ProductGrid = ({
 
       for (let index = cursor; index < target; index += 1) {
         const product = products[index];
-        entries.push(
-          <ProductCard
-            key={product.id}
-            product={product}
-            index={index}
-            viewMode={viewMode}
-            onClick={() => navigate(`/produto/${product.id}`)}
-            onAddToCart={onAddToCart}
-          />
-        );
+        entries.push(renderCatalogCard(product, index));
       }
 
       entries.push(
@@ -105,16 +111,7 @@ const ProductGrid = ({
 
     for (let index = cursor; index < products.length; index += 1) {
       const product = products[index];
-      entries.push(
-        <ProductCard
-          key={product.id}
-          product={product}
-          index={index}
-          viewMode={viewMode}
-          onClick={() => navigate(`/produto/${product.id}`)}
-          onAddToCart={onAddToCart}
-        />
-      );
+      entries.push(renderCatalogCard(product, index));
     }
 
     return entries;
@@ -235,16 +232,7 @@ const ProductGrid = ({
           }`}>
             {viewMode === 'grid'
               ? gridEntries
-              : products.map((product, index) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  index={index}
-                  viewMode={viewMode}
-                  onClick={() => navigate(`/produto/${product.id}`)}
-                  onAddToCart={onAddToCart}
-                />
-              ))}
+              : products.map((product, index) => renderCatalogCard(product, index))}
           </div>
         ) : suppressEmptyState ? null : (
           <div className="bg-white rounded-3xl p-12 text-center border-2 border-dashed border-gray-100">

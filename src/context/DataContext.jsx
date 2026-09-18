@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -7,6 +7,7 @@ import { getApiBaseUrl } from '@/lib/mediaUrl';
 const DataContext = createContext({
   settings: {},
   products: [],
+  artisanProducts: [],
   banners: [],
   customPages: [],
   cashbackRules: [],
@@ -15,6 +16,7 @@ const DataContext = createContext({
   isBootstrapping: true,
   fetchSettings: () => {},
   fetchProducts: () => {},
+  fetchArtisanProducts: () => {},
   fetchCashbackRules: () => {},
   fetchCustomPages: () => {},
   fetchShippingRules: () => {},
@@ -116,6 +118,7 @@ const createCriticalDataError = (message) => {
 export const DataProvider = ({ children }) => {
   const [banners, setBanners] = useState([]);
   const [products, setProducts] = useState([]);
+  const [artisanProducts, setArtisanProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [cashbackRules, setCashbackRules] = useState([]);
   const [customPages, setCustomPages] = useState([]);
@@ -146,6 +149,21 @@ export const DataProvider = ({ children }) => {
       flagCriticalServiceDown(error);
       console.warn('Backend indisponível ou erro na conexão. Lista de produtos vazia.');
       setProducts([]);
+    }
+  };
+
+  const fetchArtisanProducts = async () => {
+    try {
+      const response = await axios.get('/api/public/artisan/products');
+      if (looksLikeHtmlPayload(response.data)) {
+        throw createCriticalDataError('API de produtos dos artesãos retornou HTML em vez de JSON.');
+      }
+      const payload = ensureArrayPayload(response.data?.products);
+      setArtisanProducts(payload);
+    } catch (error) {
+      flagCriticalServiceDown(error);
+      console.warn('Backend indisponível ou erro na conexão. Lista de produtos dos artesãos vazia.');
+      setArtisanProducts([]);
     }
   };
 
@@ -261,6 +279,7 @@ export const DataProvider = ({ children }) => {
         fetchBanners(),
         fetchSettings(),
         fetchProducts(),
+        fetchArtisanProducts(),
         fetchCashbackRules(),
         fetchCustomPages(),
         fetchShippingRules(),
@@ -370,6 +389,7 @@ export const DataProvider = ({ children }) => {
     <DataContext.Provider value={{ 
       fetchSettings,
       fetchProducts,
+      fetchArtisanProducts,
       fetchCashbackRules,
       fetchCustomPages,
       fetchShippingRules,
@@ -377,6 +397,7 @@ export const DataProvider = ({ children }) => {
       banners, 
       customPages,
       products,
+      artisanProducts,
       categories,
       cashbackRules,
       shippingRules,

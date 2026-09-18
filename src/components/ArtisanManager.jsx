@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
+import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
 import { Image, Camera, Trash2, Plus, Package, Expand } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
@@ -9,7 +10,7 @@ import ArtisanImageLightbox from '@/components/ArtisanImageLightbox';
 const ArtisanManager = () => {
   const { toast } = useToast();
   const { token } = useAuth();
-  const [profile, setProfile] = useState(null);
+  const { categories } = useData();
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [lightboxImage, setLightboxImage] = useState(null);
@@ -19,17 +20,21 @@ const ArtisanManager = () => {
   const [instagramUrl, setInstagramUrl] = useState('');
   const [facebookUrl, setFacebookUrl] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileAdminReply, setProfileAdminReply] = useState('');
   const [profileImage, setProfileImage] = useState(null);
   const [profileImagePreview, setProfileImagePreview] = useState(null);
 
   // Formulário de produto
   const [showProductForm, setShowProductForm] = useState(false);
   const [productName, setProductName] = useState('');
+  const [productCategoryId, setProductCategoryId] = useState('');
   const [productDesc, setProductDesc] = useState('');
   const [productWhatsapp, setProductWhatsapp] = useState('');
   const [productInstagram, setProductInstagram] = useState('');
   const [productImage, setProductImage] = useState(null);
   const [productImagePreview, setProductImagePreview] = useState(null);
+  const [moderatorMessage, setModeratorMessage] = useState('');
 
   const fetchProfileAndProducts = async () => {
     setIsLoading(true);
@@ -40,11 +45,12 @@ const ArtisanManager = () => {
       ]);
       
       if (profileRes.data.profile) {
-        setProfile(profileRes.data.profile);
         setBio(profileRes.data.profile.bio || '');
         setInstagramUrl(profileRes.data.profile.instagram_url || '');
         setFacebookUrl(profileRes.data.profile.facebook_url || '');
         setWebsiteUrl(profileRes.data.profile.website_url || '');
+        setProfileMessage(profileRes.data.profile.moderator_message || '');
+        setProfileAdminReply(profileRes.data.profile.admin_reply || '');
         setProfileImagePreview(profileRes.data.profile.profile_image ? import.meta.env.VITE_API_URL + profileRes.data.profile.profile_image : null);
       }
       if (productsRes.data.products) {
@@ -92,6 +98,19 @@ const ArtisanManager = () => {
     }
   };
 
+  const handleSaveProfileMessage = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.post(`${import.meta.env.VITE_API_URL || ''}/api/artisan/profile/message`, { moderator_message: profileMessage }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ description: 'Mensagem enviada com sucesso!' });
+      fetchProfileAndProducts();
+    } catch (error) {
+      toast({ description: error.response?.data?.message || 'Erro ao enviar mensagem.', variant: 'destructive' });
+    }
+  };
+
   const handleProductImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -108,9 +127,11 @@ const ArtisanManager = () => {
     }
     const formData = new FormData();
     formData.append('name', productName);
+    formData.append('category_id', productCategoryId);
     formData.append('description', productDesc);
     formData.append('whatsapp_url', productWhatsapp);
     formData.append('instagram_url', productInstagram);
+    formData.append('moderator_message', moderatorMessage);
     formData.append('image', productImage);
 
     try {
@@ -120,9 +141,11 @@ const ArtisanManager = () => {
       toast({ description: 'Produto enviado para análise!' });
       setShowProductForm(false);
       setProductName('');
+      setProductCategoryId('');
       setProductDesc('');
       setProductWhatsapp('');
       setProductInstagram('');
+      setModeratorMessage('');
       setProductImage(null);
       setProductImagePreview(null);
       fetchProfileAndProducts();
@@ -226,10 +249,42 @@ const ArtisanManager = () => {
         </form>
       </div>
 
+      {/* Seção de Contato com a Moderação */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Contato com a Moderação</h2>
+        <form onSubmit={handleSaveProfileMessage} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mensagem ao Moderador (Opcional)</label>
+            <p className="text-sm text-gray-500 mb-3">Utilize este espaço para deixar um recado geral para a equipe de moderação (ex: dúvidas sobre a plataforma, solicitação de ajuda).</p>
+            <textarea
+              value={profileMessage}
+              onChange={e => setProfileMessage(e.target.value)}
+              className="w-full rounded-lg border border-gray-200 p-3 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white h-24"
+              placeholder="Digite sua mensagem aqui..."
+            />
+            {profileAdminReply && (
+              <div className="mt-3 rounded-lg bg-blue-50 p-4 text-sm text-blue-800 dark:bg-blue-900/20 dark:text-blue-200 border border-blue-100 dark:border-blue-900/30">
+                <p className="font-semibold mb-1 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-blue-500"></span>
+                  Resposta do Moderador:
+                </p>
+                <p className="whitespace-pre-line ml-4">{profileAdminReply}</p>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" variant="secondary">Enviar Mensagem</Button>
+          </div>
+        </form>
+      </div>
+
       {/* Seção de Produtos */}
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Meus Produtos</h2>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+          <div>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Meus Produtos</h2>
+            <p className="text-sm text-gray-500 mt-1">A moderação responderá à sua solicitação (de postagem ou resposta) em até 3 dias úteis.</p>
+          </div>
           <Button onClick={() => setShowProductForm(!showProductForm)} variant={showProductForm ? 'outline' : 'default'}>
             {showProductForm ? 'Cancelar' : <><Plus className="w-4 h-4 mr-2" /> Novo Produto</>}
           </Button>
@@ -247,6 +302,20 @@ const ArtisanManager = () => {
                   <input required type="text" value={productName} onChange={e => setProductName(e.target.value)} className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white" />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Categoria do Produto *</label>
+                  <select
+                    required
+                    value={productCategoryId}
+                    onChange={(e) => setProductCategoryId(e.target.value)}
+                    className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  >
+                    <option value="">Selecione a categoria</option>
+                    {(categories || []).map((category) => (
+                      <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição</label>
                   <textarea value={productDesc} onChange={e => setProductDesc(e.target.value)} className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white h-24" />
                 </div>
@@ -257,6 +326,10 @@ const ArtisanManager = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Link do Produto no Instagram</label>
                   <input type="url" value={productInstagram} onChange={e => setProductInstagram(e.target.value)} placeholder="https://instagram.com/..." className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mensagem ao Moderador (Opcional)</label>
+                  <textarea value={moderatorMessage} onChange={e => setModeratorMessage(e.target.value)} placeholder="Ex: Este produto é uma peça única e foi feita com..." className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white h-24" />
                 </div>
               </div>
               
@@ -326,6 +399,15 @@ const ArtisanManager = () => {
                 </div>
                 <div className="p-4">
                   <h3 className="font-semibold text-gray-900 dark:text-white truncate">{product.name}</h3>
+                  {product.category_name ? (
+                    <p className="mt-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{product.category_name}</p>
+                  ) : null}
+                  {product.admin_reply && (
+                    <div className="mt-3 rounded-lg bg-blue-50 p-2 text-xs text-blue-800 dark:bg-blue-900/20 dark:text-blue-200 border border-blue-100 dark:border-blue-900/30">
+                      <p className="font-semibold mb-0.5">Resposta do Moderador:</p>
+                      <p className="whitespace-pre-line">{product.admin_reply}</p>
+                    </div>
+                  )}
                   <div className="mt-4 flex justify-end gap-2">
                     <button onClick={() => handleDeleteProduct(product.id)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
                       <Trash2 size={18} />

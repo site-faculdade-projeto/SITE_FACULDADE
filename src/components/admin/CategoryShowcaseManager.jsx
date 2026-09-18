@@ -6,6 +6,14 @@ import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import ShowcaseFloatingImageEffect from '@/components/ShowcaseFloatingImageEffect';
+import { matchesSearchText } from '@/lib/searchText';
+import {
+  buildShowcaseProductRef,
+  extractProductIdsBySource,
+  normalizeShowcaseProductRefs,
+  SHOWCASE_PRODUCT_SOURCE_ARTISAN,
+  SHOWCASE_PRODUCT_SOURCE_ECOMMERCE
+} from '@/lib/showcaseProducts';
 
 const BRAND_SCROLL_MIN = 10;
 const BRAND_SCROLL_MAX = 1200;
@@ -392,8 +400,10 @@ const createDefaultShowcase = (index = 0) => ({
   id: `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`,
   active: true,
   name: '',
+  subtitle: '',
   panelBackgroundColor: pickDefaultShowcasePanelColor(index),
   productIds: [],
+  productRefs: [],
   bannerImage: '',
   bannerAlt: '',
   bannerHeight: BANNER_HEIGHT_FALLBACK,
@@ -483,8 +493,10 @@ const normalizeShowcase = (item, fallbackOrder = 0) => {
     id: String(source.id || `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
     active: source.active !== false,
     name: String(source.name || '').slice(0, 120),
+    subtitle: String(source.subtitle || '').slice(0, 220),
     panelBackgroundColor: normalizeHexColor(source.panelBackgroundColor, pickDefaultShowcasePanelColor(fallbackOrder)),
     productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
+    productRefs: normalizeShowcaseProductRefs(source.productRefs, source.productIds),
     bannerImage: String(source.bannerImage || ''),
     bannerAlt: String(source.bannerAlt || '').slice(0, 120),
     bannerHeight: clampInt(source.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK),
@@ -547,7 +559,7 @@ const applyDisplayPosition = (list, targetId, nextOrder) => {
 };
 
 const CategoryShowcaseManager = () => {
-  const { settings, updateSettings, products } = useData();
+  const { settings, updateSettings, products, artisanProducts } = useData();
   const { toast } = useToast();
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
@@ -560,6 +572,7 @@ const CategoryShowcaseManager = () => {
   const [uploadingId, setUploadingId] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [searchByShowcase, setSearchByShowcase] = useState({});
+  const [sourceFilterByShowcase, setSourceFilterByShowcase] = useState({});
   const [categoryFilterByShowcase, setCategoryFilterByShowcase] = useState({});
   const [brandFilterByShowcase, setBrandFilterByShowcase] = useState({});
   const [expandedProductsByShowcase, setExpandedProductsByShowcase] = useState({});
@@ -628,7 +641,7 @@ const CategoryShowcaseManager = () => {
     });
   }, [items]);
 
-  const productOptions = useMemo(
+  const ecommerceProductOptions = useMemo(
     () => (products || []).map((product) => ({
       id: String(product.id),
       name: String(product.name || ''),
@@ -636,18 +649,37 @@ const CategoryShowcaseManager = () => {
       category: String(product.categoryName || product.category || ''),
       brand: String(product.brandName || product.brand || ''),
       imageThumb: String(product.imageThumb || product.image || ''),
-      isActive: product.isActive !== false
+      isActive: product.isActive !== false,
+      source: SHOWCASE_PRODUCT_SOURCE_ECOMMERCE
     })),
     [products]
   );
+  const artisanProductOptions = useMemo(
+    () => (artisanProducts || []).map((product) => ({
+      id: String(product.id),
+      name: String(product.name || ''),
+      sku: '',
+      category: String(product.category_name || ''),
+      brand: '',
+      imageThumb: String(product.image || ''),
+      isActive: true,
+      source: SHOWCASE_PRODUCT_SOURCE_ARTISAN,
+      artisanName: String(product.artisan_name || '')
+    })),
+    [artisanProducts]
+  );
+  const productOptions = ecommerceProductOptions;
 
   const categoryOptions = useMemo(
-    () => Array.from(new Set(productOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [productOptions]
+    () => ({
+      [SHOWCASE_PRODUCT_SOURCE_ECOMMERCE]: Array.from(new Set(ecommerceProductOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      [SHOWCASE_PRODUCT_SOURCE_ARTISAN]: Array.from(new Set(artisanProductOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    }),
+    [ecommerceProductOptions, artisanProductOptions]
   );
   const brandOptions = useMemo(
-    () => Array.from(new Set(productOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [productOptions]
+    () => Array.from(new Set(ecommerceProductOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [ecommerceProductOptions]
   );
   const orderedShowcaseItems = useMemo(
     () => [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -677,6 +709,21 @@ const CategoryShowcaseManager = () => {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     return `${apiBase}${url}`;
   };
+  const getCurrentShowcaseSource = (showcaseId) => {
+    const explicit = sourceFilterByShowcase[showcaseId];
+    if (explicit === SHOWCASE_PRODUCT_SOURCE_ARTISAN || explicit === SHOWCASE_PRODUCT_SOURCE_ECOMMERCE) {
+      return explicit;
+    }
+    const currentItem = items.find((item) => item.id === showcaseId);
+    const refs = normalizeShowcaseProductRefs(currentItem?.productRefs, currentItem?.productIds);
+    const hasArtisanRefs = refs.some((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ARTISAN}:`));
+    return hasArtisanRefs ? SHOWCASE_PRODUCT_SOURCE_ARTISAN : SHOWCASE_PRODUCT_SOURCE_ECOMMERCE;
+  };
+  const getSelectableProductsByShowcase = (showcaseId) => (
+    getCurrentShowcaseSource(showcaseId) === SHOWCASE_PRODUCT_SOURCE_ARTISAN
+      ? artisanProductOptions
+      : ecommerceProductOptions
+  );
   const titlePreviewSiteBackgroundStyle = (() => {
     const mainBackground = settings?.mainBackground;
 
@@ -804,36 +851,51 @@ const CategoryShowcaseManager = () => {
     const term = String(searchByShowcase[showcaseId] || '').toLowerCase().trim();
     const category = String(categoryFilterByShowcase[showcaseId] || '');
     const brand = String(brandFilterByShowcase[showcaseId] || '');
-    return productOptions.filter((product) => {
+    const currentSource = getCurrentShowcaseSource(showcaseId);
+    return getSelectableProductsByShowcase(showcaseId).filter((product) => {
       const matchesCategory = !category || product.category === category;
-      const matchesBrand = !brand || product.brand === brand;
+      const matchesBrand = currentSource === SHOWCASE_PRODUCT_SOURCE_ARTISAN || !brand || product.brand === brand;
       const matchesTerm = !term
         || matchesSearchText(product.name, term)
         || matchesSearchText(product.sku, term)
-        || matchesSearchText(product.brand, term);
+        || matchesSearchText(product.brand, term)
+        || matchesSearchText(product.artisanName, term);
       return matchesCategory && matchesBrand && matchesTerm;
     });
   };
 
   const toggleProductSelection = (showcaseId, productId, checked) => {
+    const currentSource = getCurrentShowcaseSource(showcaseId);
+    const targetRef = buildShowcaseProductRef(currentSource, productId);
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
-      const set = new Set((item.productIds || []).map(String));
-      if (checked) set.add(String(productId));
-      else set.delete(String(productId));
-      return { ...item, productIds: Array.from(set) };
+      const set = new Set(normalizeShowcaseProductRefs(item.productRefs, item.productIds));
+      if (checked) set.add(targetRef);
+      else set.delete(targetRef);
+      const nextRefs = Array.from(set);
+      return {
+        ...item,
+        productRefs: nextRefs,
+        productIds: extractProductIdsBySource(nextRefs, SHOWCASE_PRODUCT_SOURCE_ECOMMERCE)
+      };
     }));
   };
 
   const toggleAllFilteredProducts = (showcaseId, checked) => {
+    const currentSource = getCurrentShowcaseSource(showcaseId);
     const filtered = getFilteredProducts(showcaseId);
-    const filteredIds = filtered.map((product) => String(product.id));
+    const filteredRefs = filtered.map((product) => buildShowcaseProductRef(currentSource, product.id));
     setItems((prev) => prev.map((item) => {
       if (item.id !== showcaseId) return item;
-      const set = new Set((item.productIds || []).map(String));
-      if (checked) filteredIds.forEach((id) => set.add(id));
-      else filteredIds.forEach((id) => set.delete(id));
-      return { ...item, productIds: Array.from(set) };
+      const set = new Set(normalizeShowcaseProductRefs(item.productRefs, item.productIds));
+      if (checked) filteredRefs.forEach((ref) => set.add(ref));
+      else filteredRefs.forEach((ref) => set.delete(ref));
+      const nextRefs = Array.from(set);
+      return {
+        ...item,
+        productRefs: nextRefs,
+        productIds: extractProductIdsBySource(nextRefs, SHOWCASE_PRODUCT_SOURCE_ECOMMERCE)
+      };
     }));
   };
 
@@ -1854,6 +1916,16 @@ const CategoryShowcaseManager = () => {
                     onChange={(e) => updateItem(item.id, { name: e.target.value })}
                     className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                     placeholder="Ex.: Vitrine de Perfumes Premium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-500 mb-1 dark:text-gray-400">Subtítulo / Texto de apoio</label>
+                  <input
+                    type="text"
+                    value={item.subtitle || ''}
+                    onChange={(e) => updateItem(item.id, { subtitle: e.target.value })}
+                    className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                    placeholder="Ex.: Conheça os produtos selecionados para esta vitrine."
                   />
                 </div>
                 <div>
@@ -5183,22 +5255,59 @@ const CategoryShowcaseManager = () => {
                       onClick={() => toggleProductsPanel(item.id)}
                       className="w-full flex items-center justify-between px-3 py-2 text-left"
                     >
-                      <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
-                        Produtos da Vitrine ({(item.productIds || []).length} selecionados)
-                      </span>
-                      <span className="text-sm font-semibold text-green-700 dark:text-green-300">
-                        {expandedProductsByShowcase[item.id] ? 'Ocultar' : 'Mostrar'}
-                      </span>
+                      {(() => {
+                        const selectedRefs = normalizeShowcaseProductRefs(item.productRefs, item.productIds);
+                        const ecommerceCount = selectedRefs.filter((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ECOMMERCE}:`)).length;
+                        const artisanCount = selectedRefs.filter((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ARTISAN}:`)).length;
+                        return (
+                          <>
+                            <span className="text-xs font-bold text-gray-600 dark:text-gray-300">
+                              Produtos da Vitrine ({selectedRefs.length} selecionados)
+                            </span>
+                            <span className="text-right text-[11px] font-semibold text-green-700 dark:text-green-300">
+                              {artisanCount > 0 || ecommerceCount > 0 ? `${ecommerceCount} e-commerce • ${artisanCount} artesãos` : null}
+                              <span className="ml-2 text-sm">{expandedProductsByShowcase[item.id] ? 'Ocultar' : 'Mostrar'}</span>
+                            </span>
+                          </>
+                        );
+                      })()}
                     </button>
                     {expandedProductsByShowcase[item.id] ? (
                     <div className="p-3 border-t border-gray-200 dark:border-gray-800">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                      {(() => {
+                        const currentSource = getCurrentShowcaseSource(item.id);
+                        const filteredProducts = getFilteredProducts(item.id);
+                        const selectedRefs = normalizeShowcaseProductRefs(item.productRefs, item.productIds);
+                        const selectedSet = new Set(selectedRefs);
+                        const filteredRefs = filteredProducts.map((product) => buildShowcaseProductRef(currentSource, product.id));
+                        const allFilteredSelected = filteredRefs.length > 0 && filteredRefs.every((ref) => selectedSet.has(ref));
+                        const sourceCategoryOptions = categoryOptions[currentSource] || [];
+                        const isArtisanSource = currentSource === SHOWCASE_PRODUCT_SOURCE_ARTISAN;
+
+                        return (
+                          <>
+                      <div className={`grid grid-cols-1 gap-3 mb-3 ${isArtisanSource ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}>
+                        <select
+                          value={currentSource}
+                          onChange={(e) => {
+                            const nextSource = e.target.value === SHOWCASE_PRODUCT_SOURCE_ARTISAN
+                              ? SHOWCASE_PRODUCT_SOURCE_ARTISAN
+                              : SHOWCASE_PRODUCT_SOURCE_ECOMMERCE;
+                            setSourceFilterByShowcase((prev) => ({ ...prev, [item.id]: nextSource }));
+                            setCategoryFilterByShowcase((prev) => ({ ...prev, [item.id]: '' }));
+                            setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: '' }));
+                          }}
+                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                        >
+                          <option value={SHOWCASE_PRODUCT_SOURCE_ECOMMERCE}>Produtos do e-commerce</option>
+                          <option value={SHOWCASE_PRODUCT_SOURCE_ARTISAN}>Produtos dos artesãos</option>
+                        </select>
                         <div className="relative">
                           <input
                             type="text"
                             value={searchByShowcase[item.id] || ''}
                             onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                            placeholder="Buscar por nome, SKU ou marca..."
+                            placeholder={isArtisanSource ? 'Buscar por nome ou artesão...' : 'Buscar por nome, SKU ou marca...'}
                             className="w-full p-2 pr-9 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                           />
                           {searchByShowcase[item.id] ? (
@@ -5219,27 +5328,27 @@ const CategoryShowcaseManager = () => {
                           className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                         >
                           <option value="">Todas as categorias</option>
-                          {categoryOptions.map((category) => (
+                          {sourceCategoryOptions.map((category) => (
                             <option key={category} value={category}>{category}</option>
                           ))}
                         </select>
-                        <select
-                          value={brandFilterByShowcase[item.id] || ''}
-                          onChange={(e) => setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                        >
-                          <option value="">Todas as marcas</option>
-                          {brandOptions.map((brand) => (
-                            <option key={`${item.id}-${brand}`} value={brand}>{brand}</option>
-                          ))}
-                        </select>
+                        {!isArtisanSource ? (
+                          <select
+                            value={brandFilterByShowcase[item.id] || ''}
+                            onChange={(e) => setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                            className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
+                          >
+                            <option value="">Todas as marcas</option>
+                            {brandOptions.map((brand) => (
+                              <option key={`${item.id}-${brand}`} value={brand}>{brand}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="flex items-center rounded-lg border border-dashed border-gray-300 px-3 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                            Filtro de marca indisponível para produtos dos artesãos
+                          </div>
+                        )}
                       </div>
-                      {(() => {
-                        const filteredProducts = getFilteredProducts(item.id);
-                        const selectedSet = new Set((item.productIds || []).map(String));
-                        const filteredIds = filteredProducts.map((product) => String(product.id));
-                        const allFilteredSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedSet.has(id));
-                        return (
                           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
                             <table className="w-full">
                               <thead className="bg-gray-50 text-left dark:bg-gray-950">
@@ -5253,12 +5362,15 @@ const CategoryShowcaseManager = () => {
                                     />
                                   </th>
                                   <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Produto</th>
+                                  <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
+                                    {isArtisanSource ? 'Artesão' : 'Marca'}
+                                  </th>
                                   <th className="p-4 text-sm font-semibold text-gray-600 dark:text-gray-300">Categoria</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                                 {filteredProducts.map((product) => {
-                                  const checked = selectedSet.has(String(product.id));
+                                  const checked = selectedSet.has(buildShowcaseProductRef(currentSource, product.id));
                                   return (
                                     <tr key={`${item.id}-${product.id}`} className="hover:bg-gray-50 dark:hover:bg-gray-900/60">
                                       <td className="p-4 w-10">
@@ -5276,8 +5388,10 @@ const CategoryShowcaseManager = () => {
                                               <img
                                                 src={resolveImageUrl(product.imageThumb)}
                                                 alt={product.name}
-                                                className="w-full h-full object-cover"
+                                                className="w-full h-full object-contain"
                                                 loading="lazy"
+                                                draggable={false}
+                                                onDragStart={(e) => e.preventDefault()}
                                               />
                                             ) : (
                                               <Package className="w-5 h-5 text-gray-400" />
@@ -5296,13 +5410,16 @@ const CategoryShowcaseManager = () => {
                                           </div>
                                         </div>
                                       </td>
+                                      <td className="p-4 text-gray-600 dark:text-gray-300">
+                                        {isArtisanSource ? (product.artisanName || '-') : (product.brand || '-')}
+                                      </td>
                                       <td className="p-4 text-gray-600 dark:text-gray-300">{product.category || '-'}</td>
                                     </tr>
                                   );
                                 })}
                                 {filteredProducts.length === 0 ? (
                                   <tr>
-                                    <td colSpan={3} className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    <td colSpan={4} className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">
                                       Nenhum produto encontrado com os filtros atuais.
                                     </td>
                                   </tr>
@@ -5310,6 +5427,7 @@ const CategoryShowcaseManager = () => {
                               </tbody>
                             </table>
                           </div>
+                          </>
                         );
                       })()}
                     </div>

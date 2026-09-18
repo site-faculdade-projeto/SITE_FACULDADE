@@ -1542,7 +1542,9 @@ const BannersManager = () => {
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-theme-primary/0 via-theme-secondary/0 to-theme-primary/0 group-hover:from-theme-primary/20 group-hover:via-theme-secondary/35 group-hover:to-theme-primary/20 transition-all duration-300" />
               <div className="pointer-events-none absolute -inset-8 opacity-0 group-hover:opacity-100 blur-2xl bg-[radial-gradient(circle,rgb(var(--color-primary-rgb)/0.45),transparent_60%)] transition-opacity duration-300" />
               <img 
-                src={banner.type === 'video' ? (banner.posterUrl || 'https://via.placeholder.com/150?text=Video') : banner.image} 
+                src={banner.type === 'video'
+                  ? (resolveImageUrl(banner.posterUrl) || 'https://via.placeholder.com/150?text=Video')
+                  : resolveImageUrl(banner.image)}
                 alt="" 
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" 
               />

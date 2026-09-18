@@ -9,7 +9,6 @@ import Footer from '@/components/Footer';
 import ProductDetail from '@/components/ProductDetail';
 import Cart from '@/components/Cart';
 import BackToTop from '@/components/BackToTop';
-import ArtisanShowcase from '@/components/ArtisanShowcase';
 import ProductFilters from '@/components/ProductFilters';
 import { Toaster } from '@/components/ui/toaster';
 import { useAuth } from '@/context/AuthContext';
@@ -17,6 +16,12 @@ import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
 import { isActiveFlag, isCategoryPublic } from '@/lib/categoryVisibility';
 import { matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
+import {
+  normalizeArtisanProductForShowcase,
+  normalizeShowcaseProductRefs,
+  parseShowcaseProductRef,
+  SHOWCASE_PRODUCT_SOURCE_ARTISAN
+} from '@/lib/showcaseProducts';
 
 const toBooleanSetting = (value, fallback = true) => {
   if (value === undefined || value === null) return fallback;
@@ -36,10 +41,17 @@ const normalizeNavigationCategoryKey = (value) => normalizeNavigationCategoryId(
   .replace(/[\u0300-\u036f]/g, '')
   .replace(/[^a-z0-9]+/g, '');
 
+const includesNormalizedSearch = (source, query, options) => {
+  const normalizedQuery = normalizeSearchText(query, options);
+  if (!normalizedQuery) return true;
+  const normalizedSource = normalizeSearchText(source, options);
+  return Boolean(normalizedSource) && normalizedSource.includes(normalizedQuery);
+};
+
 
 function Home() {
   const { user, logoutUser } = useAuth();
-  const { products, categories: dbCategories, settings } = useData();
+  const { products, artisanProducts, categories: dbCategories, settings } = useData();
   const publicDbCategories = useMemo(
     () => (dbCategories || []).filter(isCategoryPublic),
     [dbCategories]
@@ -47,6 +59,10 @@ function Home() {
   const activeProducts = useMemo(
     () => (products || []).filter((product) => isActiveFlag(product?.is_active ?? product?.isActive)),
     [products]
+  );
+  const approvedArtisanProducts = useMemo(
+    () => (artisanProducts || []).map(normalizeArtisanProductForShowcase),
+    [artisanProducts]
   );
   const publicCategoryIds = useMemo(
     () => new Set(publicDbCategories.map((cat) => String(cat.slug ?? cat.id))),
@@ -157,9 +173,24 @@ function Home() {
   // Handle navigation from other pages with category selection or cart open
   useEffect(() => {
     if (location.state?.scrollToTopHome) {
+      const clearedParams = new URLSearchParams(location.search);
+      clearedParams.delete('q');
+      clearedParams.delete('categoria');
+      clearedParams.delete('category');
+
+      setSelectedCategory('all');
+      setFilters({
+        categories: [],
+        brands: [],
+        priceRange: null
+      });
+      setSearchParams(clearedParams, { replace: true });
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       navigate(
-        { pathname: location.pathname, search: location.search },
+        {
+          pathname: location.pathname,
+          search: clearedParams.toString() ? `?${clearedParams.toString()}` : ''
+        },
         { replace: true, state: {} }
       );
       return;
@@ -182,7 +213,7 @@ function Home() {
         { replace: true, state: {} }
       );
     }
-  }, [location.pathname, location.search, location.state, navigate, setIsCartOpen]);
+  }, [location.pathname, location.search, location.state, navigate, setIsCartOpen, setSearchParams]);
 
   // Filter States
   const [filters, setFilters] = useState({
@@ -223,10 +254,10 @@ function Home() {
       if (searchQuery) {
         const query = normalizeSearchText(searchQuery, searchMatchingOptions);
         const matchesSearch =
-          matchesSearchText(product.name, query, searchMatchingOptions) ||
-          matchesSearchText(product.description, query, searchMatchingOptions) ||
-          matchesSearchText(product.brand, query, searchMatchingOptions) ||
-          matchesSearchText(product.category, query, searchMatchingOptions);
+          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.brand, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.category, query, searchMatchingOptions);
 
         if (!matchesSearch) return false;
       }
@@ -360,10 +391,10 @@ function Home() {
       if (searchQuery) {
         const query = normalizeSearchText(searchQuery, searchMatchingOptions);
         const matchesSearch =
-          matchesSearchText(product.name, query, searchMatchingOptions) ||
-          matchesSearchText(product.description, query, searchMatchingOptions) ||
-          matchesSearchText(product.brand, query, searchMatchingOptions) ||
-          matchesSearchText(product.category, query, searchMatchingOptions);
+          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.brand, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.category, query, searchMatchingOptions);
         
         if (!matchesSearch) return false;
       }
@@ -381,6 +412,21 @@ function Home() {
 
       return categoryMatch && brandMatch && priceMatch;
     });
+
+    if (searchQuery) {
+      const query = normalizeSearchText(searchQuery, searchMatchingOptions);
+      const artisanMatches = approvedArtisanProducts.filter((product) => {
+        const matchesSearch =
+          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.category_name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.artisan_name, query, searchMatchingOptions);
+
+        return matchesSearch;
+      });
+
+      result = [...result, ...artisanMatches];
+    }
 
     const showAllProductsInNavigationOrder = selectedCategory === 'all'
       && !searchQuery
@@ -429,7 +475,7 @@ function Home() {
     }
 
     return result;
-  }, [activeProducts, categoryDisplayOrder, filters, searchQuery, searchMatchingOptions, selectedCategory, sortBy]);
+  }, [activeProducts, approvedArtisanProducts, categoryDisplayOrder, filters, searchQuery, searchMatchingOptions, selectedCategory, sortBy]);
 
   const dynamicBrandOptions = useMemo(
     () => Array.from(new Set(sortedAndFilteredProducts.map((product) => product.brand).filter(Boolean)))
@@ -478,7 +524,9 @@ function Home() {
         id: String(item?.id || `showcase-${index}`),
         active: item?.active !== false,
         productIds: Array.isArray(item?.productIds) ? item.productIds.map((id) => String(id)) : [],
+        productRefs: normalizeShowcaseProductRefs(item?.productRefs, item?.productIds),
         name: String(item?.name || ''),
+        subtitle: String(item?.subtitle || ''),
         bannerImage: String(item?.bannerImage || ''),
         bannerAlt: String(item?.bannerAlt || ''),
         bannerHeight: Number.isFinite(Number(item?.bannerHeight)) ? Number(item.bannerHeight) : 320,
@@ -581,11 +629,18 @@ function Home() {
       .filter((item) => item.active);
 
     const productsById = new Map((products || []).map((product) => [String(product.id), product]));
+    const artisanProductsById = new Map((approvedArtisanProducts || []).map((product) => [String(product.artisanId), product]));
 
     const showcasesWithProducts = normalized
       .map((item) => {
-        const showcaseProducts = item.productIds
-          .map((productId) => productsById.get(String(productId)))
+        const showcaseProducts = item.productRefs
+          .map((ref) => parseShowcaseProductRef(ref))
+          .map((entry) => {
+            if (!entry) return null;
+            return entry.source === SHOWCASE_PRODUCT_SOURCE_ARTISAN
+              ? artisanProductsById.get(String(entry.id))
+              : productsById.get(String(entry.id));
+          })
           .filter(Boolean);
         return {
           ...item,
@@ -613,9 +668,9 @@ function Home() {
     filters.brands,
     filters.priceRange,
     settings,
-    products
+    products,
+    approvedArtisanProducts
   ]);
-
   const showLooseCardsOnHome = toBooleanSetting(settings?.homeLooseCardsEnabled, true);
   const canUseHomeShowcasesOnly = selectedCategory === 'all'
     && !searchQuery
@@ -704,7 +759,7 @@ function Home() {
                       onSortChange={setSortBy}
                       showCount={selectedCategory !== 'all'}
                       showCatalogControls={selectedCategory !== 'all'}
-                      suppressEmptyState={canUseHomeShowcasesOnly && !showLooseCardsOnHome}
+                      suppressEmptyState={(canUseHomeShowcasesOnly && !showLooseCardsOnHome) || (!searchQuery && selectedCategory === 'all' && activeProducts.length === 0)}
                       onOpenFilters={selectedCategory !== 'all' ? () => setIsMobileFilterOpen(true) : undefined}
                       inlineShowcases={inlineCategoryShowcases}
                       onOpenShowcase={(showcaseId, options) => {
@@ -720,7 +775,6 @@ function Home() {
                   </div>
                 </div>
               </div>
-              <ArtisanShowcase />
             </>
         </div>
         

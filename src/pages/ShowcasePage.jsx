@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -15,6 +15,12 @@ import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { useCart } from '@/context/CartContext';
 import useResponsiveViewport from '@/hooks/useResponsiveViewport';
+import {
+  normalizeArtisanProductForShowcase,
+  normalizeShowcaseProductRefs,
+  parseShowcaseProductRef,
+  SHOWCASE_PRODUCT_SOURCE_ARTISAN
+} from '@/lib/showcaseProducts';
 
 const ShowcasePage = () => {
   const HEADER_HEIGHT_MIN = 120;
@@ -24,7 +30,7 @@ const ShowcasePage = () => {
   const { showcaseId } = useParams();
   const [searchParams] = useSearchParams();
   const { user, logoutUser } = useAuth();
-  const { settings, products } = useData();
+  const { settings, products, artisanProducts } = useData();
   const { cartItems, cartItemsCount, isCartOpen, setIsCartOpen, addToCart, updateCartQuantity, removeFromCart, clearCart } = useCart();
   const [sortBy, setSortBy] = useState('newest');
   const [headerVisualAspectRatio, setHeaderVisualAspectRatio] = useState(null);
@@ -36,12 +42,22 @@ const ShowcasePage = () => {
   }, [settings, showcaseId]);
 
   const showcaseProducts = useMemo(() => {
-    if (!showcase || !Array.isArray(showcase.productIds)) return [];
+    if (!showcase) return [];
     const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
-    return showcase.productIds
-      .map((productId) => productsMap.get(String(productId)))
+    const artisanProductsMap = new Map(
+      (artisanProducts || []).map((product) => [String(product.id), normalizeArtisanProductForShowcase(product)])
+    );
+    const refs = normalizeShowcaseProductRefs(showcase?.productRefs, showcase?.productIds);
+    return refs
+      .map((ref) => parseShowcaseProductRef(ref))
+      .map((entry) => {
+        if (!entry) return null;
+        return entry.source === SHOWCASE_PRODUCT_SOURCE_ARTISAN
+          ? artisanProductsMap.get(String(entry.id))
+          : productsMap.get(String(entry.id));
+      })
       .filter(Boolean);
-  }, [showcase, products]);
+  }, [showcase, products, artisanProducts]);
   const productsMap = useMemo(
     () => new Map((products || []).map((product) => [String(product.id), product])),
     [products]
