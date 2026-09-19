@@ -4,6 +4,37 @@ const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const { ensureArtisanSchema } = require('../services/artisanSchema');
 
+const decodeHtmlEntities = (value) => String(value || '')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;/gi, "'")
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&amp;/gi, '&');
+
+const decodeArtisanTextFields = (record) => {
+  if (!record || typeof record !== 'object') return record;
+
+  const textFields = [
+    'name',
+    'description',
+    'bio',
+    'moderator_message',
+    'admin_reply',
+    'rejection_reason',
+    'category_name',
+    'artisan_name',
+    'profile_moderator_message',
+    'profile_admin_reply'
+  ];
+
+  return textFields.reduce((acc, field) => {
+    if (field in acc && typeof acc[field] === 'string') {
+      acc[field] = decodeHtmlEntities(acc[field]);
+    }
+    return acc;
+  }, { ...record });
+};
+
 const authenticateAdmin = (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
@@ -54,7 +85,7 @@ router.get('/products', authenticateAdmin, async (req, res) => {
       JOIN users u ON p.user_id = u.id
       ORDER BY p.updated_at DESC, p.created_at DESC
     `);
-    res.json({ success: true, products: rows });
+    res.json({ success: true, products: rows.map(decodeArtisanTextFields) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao buscar produtos de artesãos' });

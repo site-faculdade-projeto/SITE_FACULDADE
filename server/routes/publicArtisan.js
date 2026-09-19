@@ -3,6 +3,35 @@ const router = express.Router();
 const db = require('../database');
 const { ensureArtisanSchema } = require('../services/artisanSchema');
 
+const decodeHtmlEntities = (value) => String(value || '')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;/gi, "'")
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&amp;/gi, '&');
+
+const decodeArtisanTextFields = (record) => {
+  if (!record || typeof record !== 'object') return record;
+
+  const textFields = [
+    'name',
+    'description',
+    'bio',
+    'moderator_message',
+    'admin_reply',
+    'rejection_reason',
+    'category_name',
+    'artisan_name'
+  ];
+
+  return textFields.reduce((acc, field) => {
+    if (field in acc && typeof acc[field] === 'string') {
+      acc[field] = decodeHtmlEntities(acc[field]);
+    }
+    return acc;
+  }, { ...record });
+};
+
 router.use(async (req, res, next) => {
   try {
     await ensureArtisanSchema();
@@ -38,7 +67,7 @@ router.get('/products', async (req, res) => {
       WHERE p.status = 'approved'
       ORDER BY p.created_at DESC
     `);
-    res.json({ success: true, products: rows });
+    res.json({ success: true, products: rows.map(decodeArtisanTextFields) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao buscar produtos' });

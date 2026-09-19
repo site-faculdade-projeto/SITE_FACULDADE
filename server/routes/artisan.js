@@ -98,9 +98,37 @@ const upload = multer({
   limits: { fileSize: maxUploadSize }
 });
 
-const sanitizeHtml = (str) => {
-  if (typeof str !== 'string') return '';
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const decodeHtmlEntities = (value) => String(value || '')
+  .replace(/&quot;/gi, '"')
+  .replace(/&#39;/gi, "'")
+  .replace(/&lt;/gi, '<')
+  .replace(/&gt;/gi, '>')
+  .replace(/&amp;/gi, '&');
+
+const sanitizePlainText = (value) => decodeHtmlEntities(value)
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const decodeArtisanTextFields = (record) => {
+  if (!record || typeof record !== 'object') return record;
+
+  const textFields = [
+    'name',
+    'description',
+    'bio',
+    'moderator_message',
+    'admin_reply',
+    'rejection_reason',
+    'category_name'
+  ];
+
+  return textFields.reduce((acc, field) => {
+    if (field in acc && typeof acc[field] === 'string') {
+      acc[field] = decodeHtmlEntities(acc[field]);
+    }
+    return acc;
+  }, { ...record });
 };
 
 const createValidationError = (message) => {
@@ -110,7 +138,7 @@ const createValidationError = (message) => {
 };
 
 const sanitizeOptionalText = (value, maxLength) => {
-  const sanitized = sanitizeHtml(value || '').trim();
+  const sanitized = sanitizePlainText(value || '');
   if (!sanitized) return '';
   if (maxLength && sanitized.length > maxLength) {
     throw createValidationError(`O texto informado excede o limite de ${maxLength} caracteres.`);
@@ -152,7 +180,7 @@ router.get('/profile', authenticate, async (req, res) => {
     if (rows.length === 0) {
       return res.json({ success: true, profile: null });
     }
-    res.json({ success: true, profile: rows[0] });
+    res.json({ success: true, profile: decodeArtisanTextFields(rows[0]) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao buscar perfil' });
@@ -162,7 +190,7 @@ router.get('/profile', authenticate, async (req, res) => {
 router.post('/profile/message', authenticate, async (req, res) => {
   try {
     const { moderator_message } = req.body;
-    const safeModeratorMessage = sanitizeHtml(moderator_message || '').trim();
+    const safeModeratorMessage = sanitizeOptionalText(moderator_message, 5000);
 
     const [existing] = await db.query('SELECT * FROM artisan_profiles WHERE user_id = ?', [req.userId]);
     
@@ -259,7 +287,7 @@ router.get('/products', authenticate, async (req, res) => {
       WHERE p.user_id = ?
       ORDER BY p.updated_at DESC, p.created_at DESC
     `, [req.userId]);
-    res.json({ success: true, products: rows });
+    res.json({ success: true, products: rows.map(decodeArtisanTextFields) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao buscar produtos' });
