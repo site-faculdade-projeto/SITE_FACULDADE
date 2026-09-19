@@ -7763,6 +7763,43 @@ const SettingsManager = () => {
                     <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
                       <input
                         type="checkbox"
+                        checked={formData.footerBackground?.shopMenu?.visible !== false}
+                        onChange={(e) => updateFooterBackground({
+                          shopMenu: {
+                            ...(formData.footerBackground?.shopMenu || {}),
+                            visible: e.target.checked
+                          }
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                      />
+                      Exibir menu Loja/Vitrine no rodapé
+                    </label>
+
+                    {formData.footerBackground?.shopMenu?.visible !== false && (
+                      <div className="flex flex-col gap-2 mt-2">
+                        <label className="text-xs font-semibold uppercase tracking-[0.12em] text-gray-500 dark:text-gray-400">
+                          Título do Menu
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.footerBackground?.shopMenu?.title || 'Loja'}
+                          onChange={(e) => updateFooterBackground({
+                            shopMenu: {
+                              ...(formData.footerBackground?.shopMenu || {}),
+                              title: e.target.value
+                            }
+                          })}
+                          placeholder="Ex: Vitrine"
+                          className="w-full sm:w-64 rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-800">
+                    <label className="inline-flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
+                      <input
+                        type="checkbox"
                         checked={formData.footerBackground?.serviceMenu?.visible !== false}
                         onChange={(e) => updateFooterBackground({
                           serviceMenu: {

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Instagram, Twitter, Youtube, Mail, Phone, MapPin, Heart, CreditCard, Banknote, QrCode, Barcode, ShoppingCart, ShoppingBag } from 'lucide-react';
@@ -79,6 +79,12 @@ const Footer = ({ onSelectCategory }) => {
     (Array.isArray(footerServiceMenu.hiddenIds) ? footerServiceMenu.hiddenIds : []).map(normalizeId)
   );
   
+  const footerShopMenu = {
+    visible: true,
+    title: 'Loja',
+    ...(footerBackground?.shopMenu || {})
+  };
+  
   const footerStyle = footerBackgroundType === 'image'
     ? {
         backgroundImage: footerBackground.image
@@ -150,12 +156,14 @@ const Footer = ({ onSelectCategory }) => {
   // 3. Merge
   const shopLinks = dedupeFooterLinks([...configuredItems, ...missingCategories]);
 
-  const footerLinks = {
-    'Loja': shopLinks,
-    'Atendimento': footerServiceMenu.visible !== false
-      ? FOOTER_SERVICE_LINKS.filter((item) => !footerServiceHiddenIds.has(normalizeId(item.id)))
-      : [],
-  };
+  const footerLinks = {};
+  if (footerShopMenu.visible !== false) {
+    footerLinks[footerShopMenu.title || 'Loja'] = shopLinks;
+  }
+  footerLinks['Atendimento'] = footerServiceMenu.visible !== false
+    ? FOOTER_SERVICE_LINKS.filter((item) => !footerServiceHiddenIds.has(normalizeId(item.id)))
+    : [];
+
   const visibleFooterSections = Object.entries(footerLinks).filter(([, links]) => Array.isArray(links) && links.length > 0);
 
   const handleLinkClick = (e, link) => {
@@ -438,7 +446,6 @@ const Footer = ({ onSelectCategory }) => {
             <div className="flex flex-wrap gap-6 text-sm" style={{ color: footerTextColor, opacity: 0.8 }}>
               <Link to="/privacidade" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Política de Privacidade</Link>
               <Link to="/termos#terms-top" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Termos de Serviço</Link>
-              <Link to="/privacidade#cookies" className="hover:!text-theme-primary transition-colors" style={{ color: footerTextColor }}>Política de Cookies</Link>
             </div>
           </div>
         </div>
