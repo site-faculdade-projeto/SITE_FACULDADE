@@ -295,6 +295,7 @@ const sanitizeCustomPagePayload = (payload = {}) => {
     navLabel: sanitizePlainText(safePayload.navLabel || ''),
     navIcon: String(safePayload.navIcon || '').trim(),
     isActive: sanitizeBoolean(safePayload.isActive, true),
+    showTitle: sanitizeBoolean(safePayload.showTitle, true),
     showInNav: sanitizeBoolean(safePayload.showInNav, false),
     blocks: rawBlocks.map((block, index) => sanitizeBlock(block, index))
   };

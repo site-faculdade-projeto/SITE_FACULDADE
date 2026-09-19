@@ -68,9 +68,11 @@ const CustomPage = () => {
             </div>
           ) : (
             <div className="space-y-8">
-              <div className="mx-auto max-w-4xl text-center">
-                <h1 className="text-4xl font-black tracking-tight text-gray-900 dark:text-gray-100">{page.title}</h1>
-              </div>
+              {page.showTitle !== false ? (
+                <div className="mx-auto max-w-4xl text-center">
+                  <h1 className="text-4xl font-black tracking-tight text-gray-900 dark:text-gray-100">{page.title}</h1>
+                </div>
+              ) : null}
               <CustomPageRenderer page={page} />
             </div>
           )}

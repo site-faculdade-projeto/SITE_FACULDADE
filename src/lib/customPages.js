@@ -155,6 +155,7 @@ export const normalizeCustomPage = (page = {}) => {
     navLabel: asInputText(page.navLabel || page.title || ''),
     navIcon: asInputText(page.navIcon),
     isActive: page.isActive !== false,
+    showTitle: page.showTitle !== false,
     showInNav: Boolean(page.showInNav),
     blocks: blocks.map(normalizeCustomPageBlock)
   };

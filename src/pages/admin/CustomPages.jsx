@@ -44,6 +44,7 @@ const createEmptyPage = () => ({
   navLabel: '',
   navIcon: '',
   isActive: true,
+  showTitle: true,
   showInNav: false,
   blocks: [createCustomPageBlock('richText')]
 });
@@ -669,6 +670,16 @@ const CustomPages = () => {
                   className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
                 />
                 Página ativa
+              </label>
+
+              <label className="inline-flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200">
+                <input
+                  type="checkbox"
+                  checked={editorPage.showTitle !== false}
+                  onChange={(event) => updatePage({ showTitle: event.target.checked })}
+                  className="h-4 w-4 rounded border-gray-300 text-theme-primary focus:ring-theme-primary"
+                />
+                Exibir título na página
               </label>
 
               <label className="inline-flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-200">

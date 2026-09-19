@@ -33,6 +33,7 @@ const ensureCustomPagesTable = async () => {
       nav_label VARCHAR(120) NULL,
       nav_icon VARCHAR(500) NULL,
       is_active TINYINT(1) NOT NULL DEFAULT 1,
+      show_title TINYINT(1) NOT NULL DEFAULT 1,
       show_in_nav TINYINT(1) NOT NULL DEFAULT 0,
       blocks_json LONGTEXT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -44,6 +45,11 @@ const ensureCustomPagesTable = async () => {
   const [navIconColumn] = await db.query(`SHOW COLUMNS FROM custom_pages LIKE 'nav_icon'`);
   if (!Array.isArray(navIconColumn) || navIconColumn.length === 0) {
     await db.query(`ALTER TABLE custom_pages ADD COLUMN nav_icon VARCHAR(500) NULL AFTER nav_label`);
+  }
+
+  const [showTitleColumn] = await db.query(`SHOW COLUMNS FROM custom_pages LIKE 'show_title'`);
+  if (!Array.isArray(showTitleColumn) || showTitleColumn.length === 0) {
+    await db.query(`ALTER TABLE custom_pages ADD COLUMN show_title TINYINT(1) NOT NULL DEFAULT 1 AFTER is_active`);
   }
 
   customPagesTableReady = true;
@@ -69,6 +75,7 @@ const mapPageRow = (row) => ({
   navLabel: row.nav_label || '',
   navIcon: row.nav_icon || '',
   isActive: Boolean(row.is_active),
+  showTitle: row.show_title !== 0,
   showInNav: Boolean(row.show_in_nav),
   blocks: parseBlocks(row.blocks_json),
   createdAt: row.created_at,
@@ -95,7 +102,7 @@ router.get('/public', async (_req, res) => {
   try {
     await ensureCustomPagesTable();
     const [rows] = await db.query(
-      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_in_nav, blocks_json, created_at, updated_at
+      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_title, show_in_nav, blocks_json, created_at, updated_at
        , nav_icon
        FROM custom_pages
        WHERE is_active = 1
@@ -114,7 +121,7 @@ router.get('/public/:slug', async (req, res) => {
     await ensureCustomPagesTable();
     const normalizedSlug = slugify(req.params.slug);
     const [rows] = await db.query(
-      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_in_nav, blocks_json, created_at, updated_at
+      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_title, show_in_nav, blocks_json, created_at, updated_at
        , nav_icon
        FROM custom_pages
        WHERE slug = ? AND is_active = 1
@@ -137,7 +144,7 @@ router.get('/', ensureAdminContext, requireAdminScreenPermission('custom_pages')
   try {
     await ensureCustomPagesTable();
     const [rows] = await db.query(
-      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_in_nav, blocks_json, created_at, updated_at
+      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_title, show_in_nav, blocks_json, created_at, updated_at
        , nav_icon
        FROM custom_pages
        ORDER BY updated_at DESC, id DESC`
@@ -176,8 +183,8 @@ router.post('/', ensureAdminContext, requireAdminScreenPermission('custom_pages'
 
     const [result] = await db.query(
       `INSERT INTO custom_pages (
-        title, slug, description, seo_title, seo_description, nav_label, nav_icon, is_active, show_in_nav, blocks_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        title, slug, description, seo_title, seo_description, nav_label, nav_icon, is_active, show_title, show_in_nav, blocks_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         payload.title,
         payload.slug,
@@ -187,13 +194,14 @@ router.post('/', ensureAdminContext, requireAdminScreenPermission('custom_pages'
         payload.navLabel || null,
         payload.navIcon || null,
         payload.isActive ? 1 : 0,
+        payload.showTitle ? 1 : 0,
         payload.showInNav ? 1 : 0,
         JSON.stringify(payload.blocks)
       ]
     );
 
     const [rows] = await db.query(
-      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_in_nav, blocks_json, created_at, updated_at
+      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_title, show_in_nav, blocks_json, created_at, updated_at
        , nav_icon
        FROM custom_pages
        WHERE id = ? LIMIT 1`,
@@ -247,6 +255,7 @@ router.put('/:id', ensureAdminContext, requireAdminScreenPermission('custom_page
          nav_label = ?,
          nav_icon = ?,
          is_active = ?,
+         show_title = ?,
          show_in_nav = ?,
          blocks_json = ?
        WHERE id = ?`,
@@ -259,6 +268,7 @@ router.put('/:id', ensureAdminContext, requireAdminScreenPermission('custom_page
         payload.navLabel || null,
         payload.navIcon || null,
         payload.isActive ? 1 : 0,
+        payload.showTitle ? 1 : 0,
         payload.showInNav ? 1 : 0,
         JSON.stringify(payload.blocks),
         pageId
@@ -270,7 +280,7 @@ router.put('/:id', ensureAdminContext, requireAdminScreenPermission('custom_page
     }
 
     const [rows] = await db.query(
-      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_in_nav, blocks_json, created_at, updated_at
+      `SELECT id, title, slug, description, seo_title, seo_description, nav_label, is_active, show_title, show_in_nav, blocks_json, created_at, updated_at
        , nav_icon
        FROM custom_pages
        WHERE id = ? LIMIT 1`,
