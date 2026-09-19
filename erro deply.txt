@@ -1,0 +1,822 @@
+Run npm test
+
+> web-app@0.0.0 test
+> vitest run
+
+2:25:19 AM [vite] warning: `esbuild` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `oxc` instead.
+2:25:19 AM [vite] warning: `optimizeDeps.esbuildOptions` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `optimizeDeps.rolldownOptions` instead.
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic', jsxImportSource: undefined }`
+
+ RUN  v4.1.4 /home/runner/work/SITE_FACULDADE/SITE_FACULDADE
+
+ ❯ tests/security/admin-permissions-regression.test.js (29 tests | 29 failed) 186ms
+     × permite que admin com funcao de administradores visualize a lista de admins 32ms
+     × retorna 401 quando a rota administrativa é chamada sem token 4ms
+     × retorna 403 quando a rota administrativa recebe token inválido 4ms
+     × retorna 403 quando a sessão administrativa está expirada 5ms
+     × bloqueia admin sem permissao de pedidos ao tentar acessar pedidos pela API direta 8ms
+     × bloqueia tentativa de criar super admin via payload por admin que não é super admin 5ms
+     × bloqueia tentativa de promover admin existente via payload por admin que não é super admin 5ms
+     × filtra o retorno de settings para expor apenas o grupo autorizado ao admin limitado 10ms
+     × bloqueia atualizacao de grupos nao autorizados em settings 6ms
+     × permite atualizar apenas o grupo autorizado em settings 7ms
+     × bloqueia upload de produto para admin sem permissao de produtos 5ms
+     × permite listar assinantes da newsletter para admin autorizado 4ms
+     × bloqueia acesso de newsletter para admin sem a tela autorizada 4ms
+     × permite carregar estatisticas de avisos de estoque para admin autorizado 5ms
+     × bloqueia avisos de estoque para admin sem permissao da tela 8ms
+     × permite acessar configuracao ERP para admin com permissão de integrações 5ms
+     × bloqueia ERP para admin sem permissão de integrações 4ms
+     × permite acessar configuracao Olist para admin com permissão de integrações 6ms
+     × bloqueia Olist para admin sem permissão de integrações 5ms
+     × permite listar cupons para admin com a tela autorizada 7ms
+     × bloqueia cupons para admin sem a tela autorizada 4ms
+     × permite listar regras de frete para admin com a tela autorizada 4ms
+     × bloqueia regras de frete para admin sem a tela autorizada 5ms
+     × permite criar regra de cashback para admin com a tela autorizada 5ms
+     × bloqueia criação de cashback para admin sem a tela autorizada 4ms
+     × permite criar banner para admin com permissão de conteúdo 4ms
+     × bloqueia criação de banner para admin sem permissão de conteúdo 5ms
+     × permite listar search trends para admin com permissão de conteúdo 7ms
+     × bloqueia search trends para admin sem permissão de conteúdo 9ms
+stdout | tests/security/api-security.test.js > Seguranca da API > bloqueia acesso admin sem autenticacao
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: ⚙️  write to custom object with { processEnv: myObject }
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: 🔐 prevent building .env in docker: https://dotenvx.com/prebuild
+
+ ❯ tests/security/api-security.test.js (12 tests | 12 failed) 275ms
+     × bloqueia acesso admin sem autenticacao 157ms
+     × bloqueia usuario comum em rota admin 8ms
+     × rejeita token invalido em rota protegida 11ms
+     × invalida sessao apos logout do usuario 10ms
+     × recalcula total no backend e ignora manipulacao de preco enviada pelo frontend 15ms
+     × rejeita tentativa de SQL Injection em campos com validacao de email 12ms
+     × escapa payload malicioso (XSS) no cadastro 8ms
+     × nao expoe user_id em perguntas publicas 13ms
+     × nao expoe order_id e user_id em reviews publicas 10ms
+     × retorna apenas campos minimos em categorias e marcas publicas 10ms
+     × ignora include_inactive sem sessao admin valida 7ms
+     × nao retorna metadados desnecessarios em regras de cashback publicas 12ms
+ ❯ tests/security/products-public-security.test.js (4 tests | 4 failed) 15ms
+     × ignora show_all para publico e remove campos sensiveis da listagem 6ms
+     × permite show_all para admin autenticado e preserva campos internos 3ms
+     × bloqueia acesso publico a produto inativo mesmo com show_all=true 3ms
+     × permite detalhe completo de produto inativo para admin autenticado 2ms
+ ❯ tests/security/brand-image-support.test.js (2 tests | 2 failed) 10ms
+     × lista marcas com image_path e cria marca persistindo a imagem 6ms
+     × atualiza a imagem da marca e remove o arquivo antigo sem referência 3ms
+stdout | tests/security/secure-fallbacks.test.js > Fallbacks seguros > usa jsonTransport no auth em ambiente nao produtivo sem credenciais SMTP
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: 👥 sync secrets across teammates & machines: https://dotenvx.com/ops
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: ⚙️  override existing env vars with { override: true }
+
+ ✓ tests/security/secure-fallbacks.test.js (4 tests) 172ms
+stdout | tests/security/settings-preserve.test.js > Seguranca de configuracoes > preserva configuracoes visuais ao salvar payload parcial em /api/settings
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: 🔐 encrypt with Dotenvx: https://dotenvx.com
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: ⚙️  write to custom object with { processEnv: myObject }
+
+ ❯ tests/security/settings-preserve.test.js (1 test | 1 failed) 73ms
+     × preserva configuracoes visuais ao salvar payload parcial em /api/settings 73ms
+ ❯ tests/unit/analytics.test.js (6 tests | 4 failed) 24ms
+     × gera e reutiliza o id de sessao de analytics 14ms
+     ✓ nao envia requisicao quando o nome do evento e vazio 2ms
+     × envia evento com token e csrf ja armazenados 2ms
+     × busca csrf antes de enviar evento quando necessario 3ms
+     × continua enviando o evento mesmo se nao conseguir obter csrf 2ms
+     ✓ silencia erro de envio do evento 1ms
+stdout | tests/security/admin-observability-overview.test.js > Admin observability overview > retorna resumo consolidado quando tabelas existem
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: 🛠️  run anywhere with `dotenvx run -- yourcommand`
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: ⚙️  enable debug logging with { debug: true }
+
+stderr | tests/security/admin-observability-overview.test.js > Admin observability overview > retorna resumo consolidado quando tabelas existem
+Erro ao carregar contexto administrativo: Error: 
+    at PromisePool.query (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/mysql2/lib/promise/pool.js:36:22)
+    at loadAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:27:29)
+    at ensureAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:79:28)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:170:9
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at next (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:157:13)
+    at Route.dispatch (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:117:3)
+    at handle (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:435:11)
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:295:15 {
+  code: 'ECONNREFUSED',
+  errno: undefined,
+  sql: undefined,
+  sqlState: undefined,
+  sqlMessage: undefined
+}
+
+stderr | tests/security/admin-observability-overview.test.js > Admin observability overview > retorna payload vazio quando tabelas ainda nao existem
+Erro ao carregar contexto administrativo: Error: 
+    at PromisePool.query (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/mysql2/lib/promise/pool.js:36:22)
+    at loadAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:27:29)
+    at ensureAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:79:28)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:170:9
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at next (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:157:13)
+    at Route.dispatch (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:117:3)
+    at handle (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:435:11)
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:295:15 {
+  code: 'ECONNREFUSED',
+  errno: undefined,
+  sql: undefined,
+  sqlState: undefined,
+  sqlMessage: undefined
+}
+
+ ❯ tests/security/admin-observability-overview.test.js (2 tests | 2 failed) 100ms
+     × retorna resumo consolidado quando tabelas existem 91ms
+     × retorna payload vazio quando tabelas ainda nao existem 8ms
+stderr | tests/integration/auth-context.test.jsx > AuthContext integration > retorna erro de login com captcha quando API falha
+Login error object: {
+  response: {
+    data: {
+      message: 'Tentativas excedidas',
+      requiresCaptcha: true,
+      captchaId: 'cap-1',
+      captchaQuestion: '2 + 2 = ?'
+    }
+  }
+}
+Login error response: {
+  message: 'Tentativas excedidas',
+  requiresCaptcha: true,
+  captchaId: 'cap-1',
+  captchaQuestion: '2 + 2 = ?'
+}
+
+ ❯ tests/integration/auth-context.test.jsx (2 tests | 1 failed) 1099ms
+     × executa login de usuario e persiste token + usuario 1084ms
+     ✓ retorna erro de login com captcha quando API falha 12ms
+ ❯ tests/security/alerts-integration.test.js (2 tests | 2 failed) 16ms
+     × dispara rotina de alerta em falha do health check 13ms
+     × dispara rotina de alerta quando ocorre erro 5xx em rota api 2ms
+ ❯ tests/security/health-check.test.js (2 tests | 2 failed) 16ms
+     × retorna 200 quando o banco responde 13ms
+     × retorna 503 quando o banco falha no health check 2ms
+ ❯ tests/security/performance-metrics.test.js (1 test | 1 failed) 13ms
+     × registra métrica para requisição de API 12ms
+ ❯ tests/security/status-endpoint.test.js (2 tests | 2 failed) 16ms
+     × retorna 200 com dependencias configuradas 12ms
+     × retorna 503 quando banco esta indisponivel 2ms
+stdout | tests/security/settings-public-security.test.js > Seguranca da rota publica de settings > nao expõe maintenanceIpWhitelist e preserva maintenanceBypass
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: 🔐 prevent committing .env to code: https://dotenvx.com/precommit
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: ⚙️  write to custom object with { processEnv: myObject }
+
+ ❯ tests/security/settings-public-security.test.js (1 test | 1 failed) 73ms
+     × nao expõe maintenanceIpWhitelist e preserva maintenanceBypass 73ms
+stderr | tests/integration/data-context.test.jsx > DataContext integration > nao usa fallback local de banners quando flag nao esta habilitada
+Erro ao buscar banners: Error: backend offline
+    at Object.<anonymous> (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/integration/data-context.test.jsx:42:31)
+    at Object.Mock [as get] (file:///home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/@vitest/spy/dist/index.js:332:34)
+    at fetchBanners (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:172:36)
+    at bootstrap (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:279:9)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:290:5
+    at commitHookEffectListMount (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:23189:26)
+    at commitPassiveMountOnFiber (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24970:11)
+    at commitPassiveMountEffects_complete (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24930:9)
+    at commitPassiveMountEffects_begin (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24917:7)
+    at commitPassiveMountEffects (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24905:3)
+
+stderr | tests/integration/data-context.test.jsx > DataContext integration > mostra erro especifico de sessao expirada ao salvar settings sem autorizacao
+Erro ao buscar banners: Error: backend offline
+    at Object.<anonymous> (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/integration/data-context.test.jsx:42:31)
+    at Object.Mock [as get] (file:///home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/@vitest/spy/dist/index.js:332:34)
+    at fetchBanners (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:172:36)
+    at bootstrap (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:279:9)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/src/context/DataContext.jsx:290:5
+    at commitHookEffectListMount (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:23189:26)
+    at commitPassiveMountOnFiber (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24970:11)
+    at commitPassiveMountEffects_complete (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24930:9)
+    at commitPassiveMountEffects_begin (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24917:7)
+    at commitPassiveMountEffects (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/node_modules/react-dom/cjs/react-dom.development.js:24905:3)
+Erro ao atualizar configurações: { response: { status: 401 } }
+
+ ✓ tests/integration/data-context.test.jsx (2 tests) 145ms
+ ❯ tests/security/upload-svg-security.test.js (1 test | 1 failed) 34ms
+     × sanitiza o SVG antes de salvar mantendo o upload funcional 33ms
+ ✓ tests/unit/media-and-category-visibility.test.js (9 tests) 5ms
+ ✓ tests/security/admin-security.test.js (4 tests) 5ms
+ ✓ tests/security/analytics-events.test.js (2 tests) 21ms
+stdout | tests/security/admin-analytics-funnel.test.js > Admin analytics funnel summary > retorna funil com taxas calculadas
+[dotenv@17.2.3] injecting env (0) from server/.env.test -- tip: 🔄 add secrets lifecycle management: https://dotenvx.com/ops
+[dotenv@17.2.3] injecting env (0) from server/.env -- tip: ✅ audit secrets and track compliance: https://dotenvx.com/ops
+
+stderr | tests/security/admin-analytics-funnel.test.js > Admin analytics funnel summary > retorna funil com taxas calculadas
+Erro ao carregar contexto administrativo: Error: 
+    at PromisePool.query (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/mysql2/lib/promise/pool.js:36:22)
+    at loadAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:27:29)
+    at ensureAdminContext (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:79:28)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/middleware/adminAccess.js:170:9
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at next (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:157:13)
+    at Route.dispatch (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/route.js:117:3)
+    at handle (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:435:11)
+    at Layer.handleRequest (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/lib/layer.js:152:17)
+    at /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/node_modules/router/index.js:295:15 {
+  code: 'ECONNREFUSED',
+  errno: undefined,
+  sql: undefined,
+  sqlState: undefined,
+  sqlMessage: undefined
+}
+
+ ❯ tests/security/admin-analytics-funnel.test.js (1 test | 1 failed) 87ms
+     × retorna funil com taxas calculadas 86ms
+stderr | tests/unit/toast-store.test.jsx > toast store > mantem apenas um toast ativo (TOAST_LIMIT=1)
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+
+stderr | tests/unit/toast-store.test.jsx > toast store > remove toast automaticamente apos duracao
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+
+stderr | tests/unit/toast-store.test.jsx > toast store > permite atualizar e dispensar manualmente o toast
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+
+stderr | tests/unit/toast-store.test.jsx > toast store > permite atualizar e dispensar manualmente o toast
+Warning: An update to ToastProbe inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act
+    at ToastProbe (/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/unit/toast-store.test.jsx:13:55)
+
+ ✓ tests/unit/toast-store.test.jsx (3 tests) 54ms
+ ✓ tests/unit/utils.test.js (5 tests) 18ms
+ ✓ tests/security/event-queue.test.js (2 tests) 12ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 65 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/security/admin-analytics-funnel.test.js > Admin analytics funnel summary > retorna funil com taxas calculadas
+AssertionError: expected 500 to be 200 // Object.is equality
+
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ tests/security/admin-analytics-funnel.test.js:53:29
+     51|       .set('Authorization', '***');
+     52|
+     53|     expect(response.status).toBe(200);
+       |                             ^
+     54|     expect(response.body.success).toBe(true);
+     55|     expect(response.body.funnel.pageViews).toBe(100);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/65]⎯
+
+ FAIL  tests/security/admin-observability-overview.test.js > Admin observability overview > retorna resumo consolidado quando tabelas existem
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ Test Files  15 failed | 8 passed (23)
+ ❯ tests/security/admin-observability-overview.test.js:50:29
+      Tests  65 failed | 34 passed (99)
+     48|       .set('Authorization', '***');
+     Errors  1 error
+     49|
+   Start at  02:25:19
+   Duration  9.34s (transform 275ms, setup 878ms, import 1.41s, tests 2.47s, environment 2.34s)
+
+
+Error: AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ tests/security/admin-analytics-funnel.test.js:53:29
+
+
+     50|     expect(response.status).toBe(200);
+
+Error: AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ tests/security/admin-observability-overview.test.js:50:29
+
+
+
+Error: AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ tests/security/admin-observability-overview.test.js:78:29
+
+
+       |                             ^
+     51|     expect(response.body.success).toBe(true);
+
+     52|     expect(response.body.summary.securityLogsTotal).toBe(100);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/65]⎯
+
+ FAIL  tests/security/admin-observability-overview.test.js > Admin observability overview > retorna payload vazio quando tabelas ainda nao existem
+AssertionError: expected 500 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 500
+
+ ❯ tests/security/admin-observability-overview.test.js:78:29
+     76|       .set('Authorization', '***');
+     77|
+     78|     expect(response.status).toBe(200);
+       |                             ^
+     79|     expect(response.body.success).toBe(true);
+     80|     expect(response.body.summary.securityLogsTotal).toBe(0);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/65]⎯
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite que admin com funcao de administradores visualize a lista de admins
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > retorna 401 quando a rota administrativa é chamada sem token
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > retorna 403 quando a rota administrativa recebe token inválido
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > retorna 403 quando a sessão administrativa está expirada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia admin sem permissao de pedidos ao tentar acessar pedidos pela API direta
+Error: AssertionError: expected null to be 'jwt-token-123' // Object.is equality
+
+Ignored nodes: comments, script, style
+<html>
+  <head />
+  <body>
+    <div>
+      <div>
+        <button>
+          Login Usuario
+        </button>
+        <span
+          data-testid="user-email"
+        >
+          user@email.com
+        </span>
+      </div>
+    </div>
+  </body>
+</html>
+
+- Expected:
+"jwt-token-123"
+
++ Received:
+null
+
+ ❯ tests/integration/auth-context.test.jsx:84:55
+ ❯ runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia tentativa de criar super admin via payload por admin que não é super admin
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia tentativa de promover admin existente via payload por admin que não é super admin
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > filtra o retorno de settings para expor apenas o grupo autorizado ao admin limitado
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia atualizacao de grupos nao autorizados em settings
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite atualizar apenas o grupo autorizado em settings
+Error: AssertionError: expected null to be '1789784722024_3o26muzz' // Object.is equality
+
+- Expected:
+"1789784722024_3o26muzz"
+
++ Received:
+null
+
+ ❯ tests/unit/analytics.test.js:18:74
+
+
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia upload de produto para admin sem permissao de produtos
+Error: AssertionError: expected "fetch" to be called 1 times, but got 2 times
+ ❯ tests/unit/analytics.test.js:43:22
+
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite listar assinantes da newsletter para admin autorizado
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia acesso de newsletter para admin sem a tela autorizada
+Error: AssertionError: expected 1st "fetch" call to have been called with [ '/api/auth/csrf', …(1) ]
+
+- Expected
++ Received
+
+  [
+-   "/api/auth/csrf",
++   "http://localhost:3000/api/auth/csrf",
+    {
+      "credentials": "include",
+      "method": "GET",
+    },
+  ]
+
+ ❯ tests/unit/analytics.test.js:82:22
+
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite carregar estatisticas de avisos de estoque para admin autorizado
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia avisos de estoque para admin sem permissao da tela
+Error: AssertionError: expected 2nd "fetch" call to have been called with [ '/api/analytics/events', …(1) ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,7 @@
+  [
+-   "/api/analytics/events",
++   "http://localhost:3000/api/analytics/events",
+    {
+      "body": "{\"event_name\":\"banner_click\",\"page\":\"/pagina-teste\",\"session_id\":\"1789784722039_m6sj5916\",\"metadata\":{}}",
+      "credentials": "include",
+      "headers": {
+        "Content-Type": "application/json",
+
+ ❯ tests/unit/analytics.test.js:113:22
+
+
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite acessar configuracao ERP para admin com permissão de integrações
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia ERP para admin sem permissão de integrações
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite acessar configuracao Olist para admin com permissão de integrações
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia Olist para admin sem permissão de integrações
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite listar cupons para admin com a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia cupons para admin sem a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite listar regras de frete para admin com a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia regras de frete para admin sem a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite criar regra de cashback para admin com a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia criação de cashback para admin sem a tela autorizada
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite criar banner para admin com permissão de conteúdo
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia criação de banner para admin sem permissão de conteúdo
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > permite listar search trends para admin com permissão de conteúdo
+ FAIL  tests/security/admin-permissions-regression.test.js > Regressao de permissoes administrativas > bloqueia search trends para admin sem permissão de conteúdo
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/settings.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/admin-permissions-regression.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/65]⎯
+
+ FAIL  tests/security/alerts-integration.test.js > Alertas automáticos críticos > dispara rotina de alerta em falha do health check
+ FAIL  tests/security/alerts-integration.test.js > Alertas automáticos críticos > dispara rotina de alerta quando ocorre erro 5xx em rota api
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/server.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/alerts-integration.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/65]⎯
+
+ FAIL  tests/security/api-security.test.js > Seguranca da API > bloqueia acesso admin sem autenticacao
+ FAIL  tests/security/api-security.test.js > Seguranca da API > bloqueia usuario comum em rota admin
+ FAIL  tests/security/api-security.test.js > Seguranca da API > rejeita token invalido em rota protegida
+ FAIL  tests/security/api-security.test.js > Seguranca da API > invalida sessao apos logout do usuario
+ FAIL  tests/security/api-security.test.js > Seguranca da API > recalcula total no backend e ignora manipulacao de preco enviada pelo frontend
+ FAIL  tests/security/api-security.test.js > Seguranca da API > rejeita tentativa de SQL Injection em campos com validacao de email
+ FAIL  tests/security/api-security.test.js > Seguranca da API > escapa payload malicioso (XSS) no cadastro
+ FAIL  tests/security/api-security.test.js > Seguranca da API > nao expoe user_id em perguntas publicas
+ FAIL  tests/security/api-security.test.js > Seguranca da API > nao expoe order_id e user_id em reviews publicas
+ FAIL  tests/security/api-security.test.js > Seguranca da API > retorna apenas campos minimos em categorias e marcas publicas
+ FAIL  tests/security/api-security.test.js > Seguranca da API > ignora include_inactive sem sessao admin valida
+ FAIL  tests/security/api-security.test.js > Seguranca da API > nao retorna metadados desnecessarios em regras de cashback publicas
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/products.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/api-security.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/65]⎯
+
+ FAIL  tests/security/brand-image-support.test.js > Suporte a imagem de marca > lista marcas com image_path e cria marca persistindo a imagem
+ FAIL  tests/security/brand-image-support.test.js > Suporte a imagem de marca > atualiza a imagem da marca e remove o arquivo antigo sem referência
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/products.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/brand-image-support.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/65]⎯
+
+ FAIL  tests/security/health-check.test.js > Health check detalhado > retorna 200 quando o banco responde
+ FAIL  tests/security/health-check.test.js > Health check detalhado > retorna 503 quando o banco falha no health check
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/server.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/health-check.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/65]⎯
+
+ FAIL  tests/security/performance-metrics.test.js > Métricas de performance HTTP > registra métrica para requisição de API
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/server.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/performance-metrics.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/65]⎯
+
+ FAIL  tests/security/products-public-security.test.js > Seguranca da API publica de produtos > ignora show_all para publico e remove campos sensiveis da listagem
+ FAIL  tests/security/products-public-security.test.js > Seguranca da API publica de produtos > permite show_all para admin autenticado e preserva campos internos
+ FAIL  tests/security/products-public-security.test.js > Seguranca da API publica de produtos > bloqueia acesso publico a produto inativo mesmo com show_all=true
+ FAIL  tests/security/products-public-security.test.js > Seguranca da API publica de produtos > permite detalhe completo de produto inativo para admin autenticado
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/products.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/products-public-security.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/65]⎯
+
+ FAIL  tests/security/settings-preserve.test.js > Seguranca de configuracoes > preserva configuracoes visuais ao salvar payload parcial em /api/settings
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/settings.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/settings-preserve.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/65]⎯
+
+ FAIL  tests/security/settings-public-security.test.js > Seguranca da rota publica de settings > nao expõe maintenanceIpWhitelist e preserva maintenanceBypass
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/routes/settings.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/settings-public-security.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/65]⎯
+
+ FAIL  tests/security/status-endpoint.test.js > Status endpoint detalhado > retorna 200 com dependencias configuradas
+ FAIL  tests/security/status-endpoint.test.js > Status endpoint detalhado > retorna 503 quando banco esta indisponivel
+Error: Cannot find module 'node-cache'
+Require stack:
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/cache.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/server/server.js
+- /home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/security/status-endpoint.test.js
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/cache.js:1:19
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/65]⎯
+
+ FAIL  tests/security/upload-svg-security.test.js > Seguranca do upload de SVG > sanitiza o SVG antes de salvar mantendo o upload funcional
+Error: Could not load the "sharp" module using the linux-x64 runtime
+Possible solutions:
+- Ensure optional dependencies can be installed:
+    npm install --include=optional sharp
+- Ensure your package manager supports multi-platform installation:
+    See https://sharp.pixelplumbing.com/install#cross-platform
+- Add platform-specific dependencies:
+    npm install --os=linux --cpu=x64 sharp
+- Consult the installation documentation:
+    See https://sharp.pixelplumbing.com/install
+ ❯ Object.<anonymous> server/node_modules/sharp/lib/sharp.js:120:9
+ ❯ Object.require.extensions.<computed> node_modules/proxyquire/lib/proxyquire.js:311:43
+ ❯ Proxyquire._require node_modules/proxyquire/lib/proxyquire.js:201:19
+ ❯ Object.<anonymous> server/node_modules/sharp/lib/constructor.js:10:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/65]⎯
+
+ FAIL  tests/integration/auth-context.test.jsx > AuthContext integration > executa login de usuario e persiste token + usuario
+AssertionError: expected null to be 'jwt-token-123' // Object.is equality
+
+Ignored nodes: comments, script, style
+<html>
+  <head />
+  <body>
+    <div>
+      <div>
+        <button>
+          Login Usuario
+        </button>
+        <span
+          data-testid="user-email"
+        >
+          user@email.com
+        </span>
+      </div>
+    </div>
+  </body>
+</html>
+
+- Expected:
+"jwt-token-123"
+
++ Received:
+null
+
+ ❯ tests/integration/auth-context.test.jsx:84:55
+     82|
+     83|     await waitFor(() => {
+     84|       expect(localStorage.getItem('Bela AmoriToken')).toBe('jwt-token-…
+       |                                                       ^
+     85|       expect(localStorage.getItem('Bela AmoriUser')).toContain('user@e…
+     86|       expect(screen.getByTestId('user-email')).toHaveTextContent('user…
+ ❯ runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/65]⎯
+
+ FAIL  tests/unit/analytics.test.js > lib/analytics > gera e reutiliza o id de sessao de analytics
+AssertionError: expected null to be '1789784722024_3o26muzz' // Object.is equality
+
+- Expected:
+"1789784722024_3o26muzz"
+
++ Received:
+null
+
+ ❯ tests/unit/analytics.test.js:18:74
+     16|     expect(first).toBeTruthy();
+     17|     expect(second).toBe(first);
+     18|     expect(window.sessionStorage.getItem('BelaAmoriAnalyticsSessionId'…
+       |                                                                          ^
+     19|   });
+     20|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/65]⎯
+
+ FAIL  tests/unit/analytics.test.js > lib/analytics > envia evento com token e csrf ja armazenados
+AssertionError: expected "fetch" to be called 1 times, but got 2 times
+ ❯ tests/unit/analytics.test.js:43:22
+     41|     await trackEvent('produto_visualizado', { sku: 'ABC123' });
+     42|
+     43|     expect(fetchSpy).toHaveBeenCalledTimes(1);
+       |                      ^
+     44|     expect(fetchSpy).toHaveBeenCalledWith(
+     45|       '/api/analytics/events',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/65]⎯
+
+ FAIL  tests/unit/analytics.test.js > lib/analytics > busca csrf antes de enviar evento quando necessario
+AssertionError: expected 1st "fetch" call to have been called with [ '/api/auth/csrf', …(1) ]
+
+- Expected
++ Received
+
+  [
+-   "/api/auth/csrf",
++   "http://localhost:3000/api/auth/csrf",
+    {
+      "credentials": "include",
+      "method": "GET",
+    },
+  ]
+
+ ❯ tests/unit/analytics.test.js:82:22
+     80|
+     81|     expect(fetchSpy).toHaveBeenCalledTimes(2);
+     82|     expect(fetchSpy).toHaveBeenNthCalledWith(
+       |                      ^
+     83|       1,
+     84|       '/api/auth/csrf',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/65]⎯
+
+ FAIL  tests/unit/analytics.test.js > lib/analytics > continua enviando o evento mesmo se nao conseguir obter csrf
+AssertionError: expected 2nd "fetch" call to have been called with [ '/api/analytics/events', …(1) ]
+
+- Expected
++ Received
+
+@@ -1,7 +1,7 @@
+  [
+-   "/api/analytics/events",
++   "http://localhost:3000/api/analytics/events",
+    {
+      "body": "{\"event_name\":\"banner_click\",\"page\":\"/pagina-teste\",\"session_id\":\"1789784722039_m6sj5916\",\"metadata\":{}}",
+      "credentials": "include",
+      "headers": {
+        "Content-Type": "application/json",
+
+ ❯ tests/unit/analytics.test.js:113:22
+    111|
+    112|     expect(fetchSpy).toHaveBeenCalledTimes(2);
+    113|     expect(fetchSpy).toHaveBeenNthCalledWith(
+       |                      ^
+    114|       2,
+    115|       '/api/analytics/events',
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/65]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+{
+  response: { status: 401 },
+  VITEST_TEST_NAME: 'mostra erro especifico de sessao expirada ao salvar settings sem autorizacao',
+  VITEST_TEST_PATH: '/home/runner/work/SITE_FACULDADE/SITE_FACULDADE/tests/integration/data-context.test.jsx',
+  type: 'Unhandled Rejection',
+  stacks: []
+}
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { response: { status: 401 } }
+This error originated in "tests/integration/data-context.test.jsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The latest test that might've caused the error is "mostra erro especifico de sessao expirada ao salvar settings sem autorizacao". It might mean one of the following:
+- The error was thrown, while Vitest was running this test.
+- If the error occurred after the test had been completed, this was the last documented test before it was thrown.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+Error: Process completed with exit code 1.

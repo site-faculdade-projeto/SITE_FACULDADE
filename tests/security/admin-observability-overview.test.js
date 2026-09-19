@@ -7,12 +7,19 @@ const require = createRequire(import.meta.url);
 const proxyquire = require('proxyquire').noCallThru();
 const express = require('../../server/node_modules/express');
 
-const createRouter = (dbMock) =>
-  proxyquire('../../server/routes/admin', {
+const createRouter = (dbMock) => {
+  const jwtMock = {
+    verifyAdminJwt: (token, cb) => cb(null, { isAdmin: true, adminId: 1, sessionId: 'session-ok' })
+  };
+  const adminAccess = proxyquire('../../server/middleware/adminAccess', {
     '../database': dbMock,
-    '../jwt': {
-      verifyAdminJwt: (token, cb) => cb(null, { isAdmin: true, adminId: 1, sessionId: 'session-ok' })
-    },
+    '../jwt': jwtMock
+  });
+
+  return proxyquire('../../server/routes/admin', {
+    '../database': dbMock,
+    '../jwt': jwtMock,
+    '../middleware/adminAccess': adminAccess,
     '../services/adminSecurityService': {
       registerAdminMutationEvent: async () => {},
       registerAdminPermissionChangeEvent: async () => {}
@@ -21,6 +28,7 @@ const createRouter = (dbMock) =>
       sendCampaignEmail: async () => {}
     }
   });
+};
 
 describe('Admin observability overview', () => {
   it('retorna resumo consolidado quando tabelas existem', async () => {
@@ -29,6 +37,10 @@ describe('Admin observability overview', () => {
         const normalized = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
         if (normalized.includes('from admin_sessions')) return [[{ id: 1 }]];
         if (normalized.includes('update admin_sessions set last_active')) return [{ affectedRows: 1 }];
+        if (normalized.includes('select id, name, email, role, is_active from admin_users')) {
+          return [[{ id: 1, name: 'Admin', email: 'admin@test.com', role: 'superadmin', is_active: 1 }]];
+        }
+        if (normalized.includes('select id from admin_users where id = ? and is_active = 1')) return [[{ id: 1 }]];
         if (normalized.includes('select id, role from admin_users')) return [[{ id: 1, role: 'superadmin' }]];
         if (normalized.includes('from security_logs')) return [[{ total: 100, recent: 20 }]];
         if (normalized.includes('from system_logs')) return [[{ total: 50, criticalRecent: 3 }]];
@@ -82,4 +94,3 @@ describe('Admin observability overview', () => {
     expect(response.body.topAnalyticsEvents).toEqual([]);
   });
 });
-

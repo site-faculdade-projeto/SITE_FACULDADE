@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿// @vitest-environment node
+﻿﻿﻿﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { describe, expect, it } from 'vitest';
@@ -63,6 +63,9 @@ describe('Seguranca de configuracoes', () => {
         const normalized = String(sql).replace(/\s+/g, ' ').trim().toLowerCase();
         if (normalized.includes('select id from admin_sessions')) return [[{ id: 1 }]];
         if (normalized.includes('update admin_sessions set last_active')) return [{ affectedRows: 1 }];
+        if (normalized.includes('select id, name, email, role, is_active from admin_users')) {
+          return [[{ id: 1, name: 'Admin', email: 'admin@test.com', role: 'superadmin', is_active: 1 }]];
+        }
         if (normalized.includes('select id from admin_users where id = ? and is_active = 1')) return [[{ id: 1 }]];
         if (normalized.includes('select * from site_settings limit 1')) return [[currentSettings]];
         if (normalized.startsWith('update site_settings set')) {

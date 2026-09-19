@@ -1,7 +1,45 @@
 import { getApiBaseUrl } from './mediaUrl';
 
-const SESSION_KEY = 'ArtesaoConectadoAnalyticsSessionId';
-const CSRF_STORAGE_KEY = 'Artesão ConectadoCsrfToken';
+const trimTrailingSlash = (value) => String(value || '').replace(/\/+$/, '');
+
+const SESSION_KEYS = [
+  'ArtesaoConectadoAnalyticsSessionId',
+  'BelaAmoriAnalyticsSessionId'
+];
+
+const CSRF_STORAGE_KEYS = [
+  'Artesão ConectadoCsrfToken',
+  'ArtesaoConectadoCsrfToken',
+  'Bela AmoriCsrfToken',
+  'BelaAmoriCsrfToken'
+];
+
+const TOKEN_STORAGE_KEYS = [
+  'Artesão ConectadoToken',
+  'ArtesaoConectadoToken',
+  'Bela AmoriToken',
+  'BelaAmoriToken'
+];
+
+const getStorageValue = (storage, keys) => {
+  for (const key of keys) {
+    const value = storage.getItem(key);
+    if (value) return value;
+  }
+  return '';
+};
+
+const setStorageValue = (storage, keys, value) => {
+  keys.forEach((key) => storage.setItem(key, value));
+};
+
+const buildApiUrl = (path) => {
+  const apiBase = trimTrailingSlash(getApiBaseUrl());
+  if (typeof window === 'undefined') return `${apiBase}${path}`;
+  const origin = trimTrailingSlash(window.location.origin);
+  if (origin && apiBase === origin) return path;
+  return `${apiBase}${path}`;
+};
 
 const createSessionId = () => {
   const random = Math.random().toString(36).slice(2, 10);
@@ -10,16 +48,16 @@ const createSessionId = () => {
 
 export const getAnalyticsSessionId = () => {
   if (typeof window === 'undefined') return 'server';
-  const existing = window.sessionStorage.getItem(SESSION_KEY);
+  const existing = getStorageValue(window.sessionStorage, SESSION_KEYS);
   if (existing) return existing;
   const generated = createSessionId();
-  window.sessionStorage.setItem(SESSION_KEY, generated);
+  setStorageValue(window.sessionStorage, SESSION_KEYS, generated);
   return generated;
 };
 
 const getStoredCsrfToken = () => {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(CSRF_STORAGE_KEY) || '';
+  return getStorageValue(window.sessionStorage, CSRF_STORAGE_KEYS);
 };
 
 const ensureCsrfToken = async () => {
@@ -28,8 +66,7 @@ const ensureCsrfToken = async () => {
   if (existing) return existing;
 
   try {
-    const apiBase = getApiBaseUrl();
-    const response = await fetch(`${apiBase}/api/auth/csrf`, {
+    const response = await fetch(buildApiUrl('/api/auth/csrf'), {
       method: 'GET',
       credentials: 'include'
     });
@@ -37,7 +74,7 @@ const ensureCsrfToken = async () => {
     const data = await response.json().catch(() => ({}));
     const csrfToken = String(data?.csrfToken || '').trim();
     if (csrfToken) {
-      window.sessionStorage.setItem(CSRF_STORAGE_KEY, csrfToken);
+      setStorageValue(window.sessionStorage, CSRF_STORAGE_KEYS, csrfToken);
     }
     return csrfToken;
   } catch (_) {
@@ -46,9 +83,8 @@ const ensureCsrfToken = async () => {
 };
 
 const postEvent = async (payload) => {
-  const apiBase = getApiBaseUrl();
-const endpoint = `${apiBase}/api/analytics/events`;
-  const token = window.localStorage.getItem('Artesão ConectadoToken') || window.localStorage.getItem('ArtesaoConectadoToken');
+  const endpoint = buildApiUrl('/api/analytics/events');
+  const token = getStorageValue(window.localStorage, TOKEN_STORAGE_KEYS);
   const csrfToken = await ensureCsrfToken();
   const headers = {
     'Content-Type': 'application/json',

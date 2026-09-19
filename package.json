@@ -12,6 +12,7 @@
     "dev:ports:clear": "powershell -ExecutionPolicy Bypass -File .\\scripts\\clear-dev-ports.ps1",
     "dev:full": "npm run dev:ports:clear && concurrently \"npm run server\" \"npm run server:json\" \"npm run dev\"",
     "prepare": "husky",
+    "postinstall": "npm --prefix server install",
     "rotate:db-password": "node scripts/rotate-db-password.cjs",
     "test": "vitest run",
     "test:security": "vitest run tests/security",
