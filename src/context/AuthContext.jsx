@@ -9,6 +9,9 @@ const shouldInvalidateAdminSession = (error) => {
   if (status === 401) return true;
   if (status !== 403) return false;
 
+  // Previne que erros de CSRF (que contêm a palavra "token") causem logout acidental
+  if (message.includes('csrf')) return false;
+
   return (
     message.includes('token inválido')
     || message.includes('token invalido')
@@ -160,13 +163,16 @@ export const AuthProvider = ({ children }) => {
                  setUser(response.data.user);
                  localStorage.setItem('Artesão ConectadoUser', JSON.stringify(response.data.user));
              }
-        }).catch(() => {
-            // Invalid token
-            // logoutUser is defined later, so we implement the logic directly here or move definition up
-            setUser(null);
-            localStorage.removeItem('Artesão ConectadoUser');
-            localStorage.removeItem('Artesão ConectadoToken');
-            delete axios.defaults.headers.common['Authorization'];
+        }).catch((error) => {
+            // Invalid token ou sessão expirada (apenas 401 ou 403 não-CSRF)
+            const status = error.response?.status;
+            const msg = String(error.response?.data?.message || '').toLowerCase();
+            if (status === 401 || (status === 403 && !msg.includes('csrf'))) {
+              setUser(null);
+              localStorage.removeItem('Artesão ConectadoUser');
+              localStorage.removeItem('Artesão ConectadoToken');
+              delete axios.defaults.headers.common['Authorization'];
+            }
         });
     }
   }, []);
