@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
@@ -131,6 +131,7 @@ const ArtisanManager = () => {
   const [profileAdminReply, setProfileAdminReply] = useState('');
   const [profileImage, setProfileImage] = useState(null);
   const [profileImagePreview, setProfileImagePreview] = useState(null);
+  const [removeProfileImage, setRemoveProfileImage] = useState(false);
 
   // Formulário de produto
   const [showProductForm, setShowProductForm] = useState(false);
@@ -142,6 +143,7 @@ const ArtisanManager = () => {
   const [productImage, setProductImage] = useState(null);
   const [productImagePreview, setProductImagePreview] = useState(null);
   const [moderatorMessage, setModeratorMessage] = useState('');
+  const profileImageInputRef = useRef(null);
 
   const fetchProfileAndProducts = async () => {
     setIsLoading(true);
@@ -159,6 +161,7 @@ const ArtisanManager = () => {
         setProfileMessage(profileRes.data.profile.moderator_message || '');
         setProfileAdminReply(profileRes.data.profile.admin_reply || '');
         setProfileImagePreview(profileRes.data.profile.profile_image ? import.meta.env.VITE_API_URL + profileRes.data.profile.profile_image : null);
+        setRemoveProfileImage(false);
       }
       if (productsRes.data.products) {
         setProducts(productsRes.data.products);
@@ -182,6 +185,7 @@ const ArtisanManager = () => {
         const preparedFile = await compressImageForUpload(file, MAX_PROFILE_IMAGE_DIMENSION);
         setProfileImage(preparedFile);
         setProfileImagePreview(URL.createObjectURL(preparedFile));
+        setRemoveProfileImage(false);
       } catch (error) {
         e.target.value = '';
         setProfileImage(null);
@@ -200,6 +204,7 @@ const ArtisanManager = () => {
     formData.append('instagram_url', instagramUrl);
     formData.append('facebook_url', facebookUrl);
     formData.append('website_url', websiteUrl);
+    formData.append('remove_profile_image', removeProfileImage ? '1' : '0');
     if (profileImage) {
       formData.append('profile_image', profileImage);
     }
@@ -209,10 +214,28 @@ const ArtisanManager = () => {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
       });
       toast({ description: 'Perfil atualizado com sucesso!' });
+      setRemoveProfileImage(false);
       fetchProfileAndProducts();
     } catch (error) {
       toast({ description: error.response?.data?.message || 'Erro ao atualizar perfil.', variant: 'destructive' });
     }
+  };
+
+  const confirmRemoveProfileImage = () => {
+    setProfileImage(null);
+    setProfileImagePreview(null);
+    setRemoveProfileImage(true);
+    if (profileImageInputRef.current) {
+      profileImageInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveProfileImage = () => {
+    confirmRemoveProfileImage();
+  };
+
+  const handlePickProfileImage = () => {
+    profileImageInputRef.current?.click();
   };
 
   const handleSaveProfileMessage = async (e) => {
@@ -312,33 +335,49 @@ const ArtisanManager = () => {
           <div className="flex flex-col sm:flex-row gap-6">
             <div className="flex-shrink-0">
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Foto de Perfil</label>
-              <div className="relative h-64 w-64 max-w-full overflow-hidden rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 group">
+              <div className="space-y-3">
+              <div
+                className={`relative h-64 w-64 max-w-full overflow-hidden rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-800 ${profileImagePreview ? 'cursor-zoom-in' : ''}`}
+                onClick={() => {
+                  if (profileImagePreview) {
+                    openLightbox(profileImagePreview, 'Foto de perfil');
+                  }
+                }}
+                role={profileImagePreview ? 'button' : undefined}
+                tabIndex={profileImagePreview ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (profileImagePreview && (event.key === 'Enter' || event.key === ' ')) {
+                    event.preventDefault();
+                    openLightbox(profileImagePreview, 'Foto de perfil');
+                  }
+                }}
+                aria-label={profileImagePreview ? 'Abrir foto de perfil em tela cheia' : undefined}
+              >
                 {profileImagePreview ? (
-                  <>
-                    <img src={profileImagePreview} alt="Perfil" className="h-full w-full object-contain p-3" draggable={false} onDragStart={(e) => e.preventDefault()} />
-                    <button
-                      type="button"
-                      onClick={() => openLightbox(profileImagePreview, 'Foto de perfil')}
-                      className="absolute bottom-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/75"
-                      aria-label="Ampliar foto de perfil"
-                    >
-                      <Expand className="h-4 w-4" />
-                    </button>
-                  </>
+                  <img src={profileImagePreview} alt="Perfil" className="h-full w-full object-contain p-3" draggable={false} onDragStart={(e) => e.preventDefault()} />
                 ) : (
                   <div className="h-full w-full flex items-center justify-center text-gray-400">
                     <Camera size={40} />
                   </div>
                 )}
-                <label className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
-                  <Camera className="text-white" />
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                    onChange={handleProfileImageChange}
-                  />
-                </label>
+              </div>
+                <input
+                  ref={profileImageInputRef}
+                  type="file"
+                  className="hidden"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                  onChange={handleProfileImageChange}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" onClick={handlePickProfileImage}>
+                    {profileImagePreview ? 'Trocar imagem' : 'Escolher imagem'}
+                  </Button>
+                  {profileImagePreview ? (
+                    <Button type="button" variant="outline" onClick={handleRemoveProfileImage}>
+                      Excluir imagem
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </div>
             

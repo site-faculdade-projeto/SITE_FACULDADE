@@ -155,9 +155,10 @@ router.post('/profile/message', authenticate, async (req, res) => {
 router.post('/profile', authenticate, upload.single('profile_image'), async (req, res) => {
   let filePath = '';
   try {
-    const { bio, instagram_url, facebook_url, website_url } = req.body;
+    const { bio, instagram_url, facebook_url, website_url, remove_profile_image } = req.body;
     let imageUrl = null;
     let previousProfileImagePath = '';
+    const shouldRemoveProfileImage = String(remove_profile_image || '') === '1';
 
     const [existing] = await db.query('SELECT * FROM artisan_profiles WHERE user_id = ?', [req.userId]);
     if (existing.length > 0) {
@@ -186,6 +187,12 @@ router.post('/profile', authenticate, upload.single('profile_image'), async (req
         await db.query(
           'UPDATE artisan_profiles SET bio = ?, profile_image = ?, instagram_url = ?, facebook_url = ?, website_url = ? WHERE user_id = ?',
           [bio, imageUrl, instagram_url, facebook_url, website_url, req.userId]
+        );
+        await safeDeleteFile(previousProfileImagePath);
+      } else if (shouldRemoveProfileImage) {
+        await db.query(
+          'UPDATE artisan_profiles SET bio = ?, profile_image = NULL, instagram_url = ?, facebook_url = ?, website_url = ? WHERE user_id = ?',
+          [bio, instagram_url, facebook_url, website_url, req.userId]
         );
         await safeDeleteFile(previousProfileImagePath);
       } else {
