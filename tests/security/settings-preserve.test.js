@@ -1,4 +1,4 @@
-﻿﻿﻿﻿// @vitest-environment node
+﻿﻿﻿﻿﻿// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { describe, expect, it } from 'vitest';
@@ -76,11 +76,17 @@ describe('Seguranca de configuracoes', () => {
       }
     };
 
+    const jwtMock = {
+      verifyAdminJwt: (token, cb) => cb(null, { id: 1, isAdmin: true, sessionId: 'sess-admin-1' })
+    };
+    const adminAccess = proxyquire('../../server/middleware/adminAccess', {
+      '../database': dbMock,
+      '../jwt': jwtMock
+    });
     const settingsRoutes = proxyquire('../../server/routes/settings', {
       '../database': dbMock,
-      '../jwt': {
-        verifyAdminJwt: (token, cb) => cb(null, { id: 1, isAdmin: true, sessionId: 'sess-admin-1' })
-      }
+      '../jwt': jwtMock,
+      '../middleware/adminAccess': adminAccess
     });
 
     const app = express();

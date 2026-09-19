@@ -355,10 +355,27 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message: response.data.message || 'Erro ao entrar.' };
     } catch (error) {
-      console.error("Login error object:", error);
-      if (error.response) {
-          console.error("Login error response:", error.response.data);
-      }
+      // #region debug-point A:loginUser-catch
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'login-500-error',
+          runId: 'pre',
+          hypothesisId: 'A',
+          location: 'AuthContext.jsx:loginUser',
+          msg: '[DEBUG] loginUser failed',
+          data: {
+            message: error?.message,
+            status: error?.response?.status,
+            data: error?.response?.data,
+            url: error?.config?.url,
+            method: error?.config?.method
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       const data = error.response?.data;
       const msg = data?.message || 'Erro ao conectar com o servidor.';
       return { 
@@ -402,7 +419,48 @@ export const AuthProvider = ({ children }) => {
       if (!getStoredCsrfToken()) {
         await fetchCsrfToken();
       }
+      // #region debug-point D:register-request
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'D',
+          location: 'AuthContext.jsx:registerUser',
+          msg: '[DEBUG] sending register request',
+          data: {
+            email: userData?.email,
+            cpfLength: String(userData?.cpf || '').length,
+            birthDate: userData?.birthDate,
+            gender: userData?.gender,
+            hasPhone: Boolean(userData?.phone)
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       const response = await axios.post('/api/auth/register', userData);
+      // #region debug-point E:register-response
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'E',
+          location: 'AuthContext.jsx:registerUser',
+          msg: '[DEBUG] register response received',
+          data: {
+            status: response?.status,
+            success: Boolean(response?.data?.success),
+            message: response?.data?.message,
+            userId: response?.data?.userId ?? null
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       
       if (response.data.success) {
         // No longer auto-login. User must verify email.
@@ -410,6 +468,27 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message: 'Erro ao criar conta.' };
     } catch (error) {
+      // #region debug-point E:register-error
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'E',
+          location: 'AuthContext.jsx:registerUser',
+          msg: '[DEBUG] register request failed',
+          data: {
+            message: error?.message,
+            status: error?.response?.status,
+            data: error?.response?.data,
+            url: error?.config?.url,
+            method: error?.config?.method
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       console.error("Register error:", error);
       // Format validation errors if available
       if (error.response?.data?.errors) {

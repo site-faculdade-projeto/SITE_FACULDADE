@@ -290,4 +290,15 @@ router.delete('/products/:id', authenticate, async (req, res) => {
   }
 });
 
+router.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      const limitMB = Math.round(maxUploadSize / (1024 * 1024));
+      return res.status(413).json({ success: false, message: `O arquivo é muito grande. O limite permitido é de ${limitMB}MB.` });
+    }
+    return res.status(400).json({ success: false, message: `Erro no upload: ${err.message}` });
+  }
+  next(err);
+});
+
 module.exports = router;

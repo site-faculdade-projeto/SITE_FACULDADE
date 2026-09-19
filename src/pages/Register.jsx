@@ -102,6 +102,7 @@ const Register = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    const traceId = `register-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     // Validation
     if (!strength.hasUpper || !strength.hasLower || !strength.hasNumber || !strength.hasMinLength) {
@@ -145,7 +146,49 @@ const Register = () => {
 
     setLoading(true);
     try {
+      // #region debug-point A:register-submit
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'A',
+          traceId,
+          location: 'Register.jsx:handleSubmit',
+          msg: '[DEBUG] register submit started',
+          data: {
+            email: dataToSubmit.email,
+            cpfLength: String(dataToSubmit.cpf || '').length,
+            birthDate: dataToSubmit.birthDate,
+            gender: dataToSubmit.gender,
+            hasPhone: Boolean(dataToSubmit.phone)
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       const result = await registerUser(dataToSubmit);
+      // #region debug-point B:register-result
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'B',
+          traceId,
+          location: 'Register.jsx:handleSubmit',
+          msg: '[DEBUG] register submit completed',
+          data: {
+            success: Boolean(result?.success),
+            message: result?.message,
+            requiresCaptcha: Boolean(result?.requiresCaptcha)
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       
       if (result.success) {
         setRegistrationSuccess(true);
@@ -154,6 +197,24 @@ const Register = () => {
         setError(result.message);
       }
     } catch (err) {
+      // #region debug-point C:register-exception
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'C',
+          traceId,
+          location: 'Register.jsx:handleSubmit',
+          msg: '[DEBUG] register submit threw exception',
+          data: {
+            message: err?.message
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       setError('Erro ao criar conta.');
     } finally {
       setLoading(false);
@@ -201,176 +262,193 @@ const Register = () => {
                 Criar nova conta
               </h2>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {error && (
-                  <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm border border-red-100">
-                    {error}
+              {registrationSuccess ? (
+                <div className="space-y-4">
+                  <div className="bg-green-50 text-green-700 p-4 rounded-md text-sm border border-green-100">
+                    <p className="font-semibold">Conta criada com sucesso.</p>
+                    <p className="whitespace-pre-line mt-1">
+                      {successMessage || 'Você já pode entrar com seu e-mail e senha.'}
+                    </p>
                   </div>
-                )}
 
-                <div className="space-y-1">
-                  <input
-                    type="text"
-                    name="name"
-                    placeholder="Nome completo"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.name}
-                    onChange={handleChange}
-                    required
-                  />
+                  <Link
+                    to="/login"
+                    className="w-full bg-[#00AEC7] hover:bg-[#009bb3] text-white py-3 px-8 rounded-md font-bold text-lg transition-colors shadow-sm text-center block"
+                  >
+                    Ir para Login
+                  </Link>
                 </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {error && (
+                    <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm border border-red-100">
+                      {error}
+                    </div>
+                  )}
 
-                <div className="space-y-1">
-                  <input
-                    type="email"
-                    name="email"
-                    placeholder="Ex.: exemplo@mail.com"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <input
-                    type="text"
-                    name="cpf"
-                    placeholder="CPF (apenas números)"
-                    maxLength="11"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.cpf}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="block text-xs text-gray-500 ml-1 mb-1">Data de Nascimento</label>
                     <input
                       type="text"
-                      name="birthDate"
-                      placeholder="DD/MM/AAAA"
-                      maxLength="10"
+                      name="name"
+                      placeholder="Nome completo"
                       className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                      value={formData.birthDate}
+                      value={formData.name}
                       onChange={handleChange}
                       required
                     />
                   </div>
+
                   <div className="space-y-1">
-                    <label className="block text-xs text-gray-500 ml-1 mb-1">Gênero</label>
-                    <select
-                      name="gender"
+                    <input
+                      type="email"
+                      name="email"
+                      placeholder="Ex.: exemplo@mail.com"
                       className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                      value={formData.gender}
+                      value={formData.email}
                       onChange={handleChange}
                       required
-                    >
-                      <option value="nao_informar">Prefiro não dizer</option>
-                      <option value="masculino">Masculino</option>
-                      <option value="feminino">Feminino</option>
-                      <option value="outro">Outro</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <input
-                    type="tel"
-                    name="phone"
-                    placeholder="Telefone / WhatsApp (Opcional)"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.phone}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                <div className="space-y-1 relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    placeholder="Crie uma senha"
-                    className="w-full pl-4 pr-12 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                  </button>
-                </div>
-
-                {/* Password Strength Indicators */}
-                <div className="bg-gray-50 p-4 rounded-md space-y-2 text-sm">
-                  <div className={`flex items-center gap-2 ${strength.hasUpper ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="font-mono font-bold w-8 text-center">ABC</span>
-                    <span>1 letra maiúscula</span>
-                    {strength.hasUpper && <Check size={16} />}
-                  </div>
-                  <div className={`flex items-center gap-2 ${strength.hasLower ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="font-mono font-bold w-8 text-center">abc</span>
-                    <span>1 letra minúscula</span>
-                    {strength.hasLower && <Check size={16} />}
-                  </div>
-                  <div className={`flex items-center gap-2 ${strength.hasNumber ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="font-mono font-bold w-8 text-center">123</span>
-                    <span>1 número</span>
-                    {strength.hasNumber && <Check size={16} />}
-                  </div>
-                  <div className={`flex items-center gap-2 ${strength.hasMinLength ? 'text-green-600' : 'text-red-500'}`}>
-                    <span className="font-mono font-bold w-8 text-center">***</span>
-                    <span>No mínimo 8 caracteres</span>
-                    {strength.hasMinLength && <Check size={16} />}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <input
-                    type="password"
-                    name="confirmPassword"
-                    placeholder="Confirmar senha"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
-                    value={formData.confirmPassword}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      name="newsletter"
-                      checked={formData.newsletter}
-                      onChange={handleChange}
-                      className="mt-1 w-4 h-4 text-[#00AEC7] border-gray-300 rounded focus:ring-[#00AEC7]"
                     />
-                    <span className="text-sm text-gray-600">
-                      Quero receber ofertas e novidades por e-mail (Opcional).
-                    </span>
-                  </label>
-                </div>
+                  </div>
 
-                <div className="flex justify-between items-center pt-4">
-                  <Link to="/login" className="text-sm text-blue-600 hover:underline flex items-center gap-1">
-                    <ArrowLeft size={16} /> Voltar
-                  </Link>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="bg-[#00AEC7] hover:bg-[#009bb3] text-white py-3 px-8 rounded-md font-bold text-lg transition-colors shadow-sm disabled:opacity-70 disabled:cursor-not-allowed"
-                  >
-                    {loading ? 'Criando...' : 'Criar'}
-                  </button>
-                </div>
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      name="cpf"
+                      placeholder="CPF (apenas números)"
+                      maxLength="11"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                      value={formData.cpf}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
 
-              </form>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="block text-xs text-gray-500 ml-1 mb-1">Data de Nascimento</label>
+                      <input
+                        type="text"
+                        name="birthDate"
+                        placeholder="DD/MM/AAAA"
+                        maxLength="10"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                        value={formData.birthDate}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-xs text-gray-500 ml-1 mb-1">Gênero</label>
+                      <select
+                        name="gender"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                        value={formData.gender}
+                        onChange={handleChange}
+                        required
+                      >
+                        <option value="nao_informar">Prefiro não dizer</option>
+                        <option value="masculino">Masculino</option>
+                        <option value="feminino">Feminino</option>
+                        <option value="outro">Outro</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <input
+                      type="tel"
+                      name="phone"
+                      placeholder="Telefone / WhatsApp (Opcional)"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                      value={formData.phone}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div className="space-y-1 relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      placeholder="Crie uma senha"
+                      className="w-full pl-4 pr-12 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                      value={formData.password}
+                      onChange={handleChange}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
+                    >
+                      {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-md space-y-2 text-sm">
+                    <div className={`flex items-center gap-2 ${strength.hasUpper ? 'text-green-600' : 'text-red-500'}`}>
+                      <span className="font-mono font-bold w-8 text-center">ABC</span>
+                      <span>1 letra maiúscula</span>
+                      {strength.hasUpper && <Check size={16} />}
+                    </div>
+                    <div className={`flex items-center gap-2 ${strength.hasLower ? 'text-green-600' : 'text-red-500'}`}>
+                      <span className="font-mono font-bold w-8 text-center">abc</span>
+                      <span>1 letra minúscula</span>
+                      {strength.hasLower && <Check size={16} />}
+                    </div>
+                    <div className={`flex items-center gap-2 ${strength.hasNumber ? 'text-green-600' : 'text-red-500'}`}>
+                      <span className="font-mono font-bold w-8 text-center">123</span>
+                      <span>1 número</span>
+                      {strength.hasNumber && <Check size={16} />}
+                    </div>
+                    <div className={`flex items-center gap-2 ${strength.hasMinLength ? 'text-green-600' : 'text-red-500'}`}>
+                      <span className="font-mono font-bold w-8 text-center">***</span>
+                      <span>No mínimo 8 caracteres</span>
+                      {strength.hasMinLength && <Check size={16} />}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <input
+                      type="password"
+                      name="confirmPassword"
+                      placeholder="Confirmar senha"
+                      className="w-full px-4 py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#00AEC7] focus:border-transparent"
+                      value={formData.confirmPassword}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="flex items-start gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        name="newsletter"
+                        checked={formData.newsletter}
+                        onChange={handleChange}
+                        className="mt-1 w-4 h-4 text-[#00AEC7] border-gray-300 rounded focus:ring-[#00AEC7]"
+                      />
+                      <span className="text-sm text-gray-600">
+                        Quero receber ofertas e novidades por e-mail (Opcional).
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex justify-between items-center pt-4">
+                    <Link to="/login" className="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                      <ArrowLeft size={16} /> Voltar
+                    </Link>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="bg-[#00AEC7] hover:bg-[#009bb3] text-white py-3 px-8 rounded-md font-bold text-lg transition-colors shadow-sm disabled:opacity-70 disabled:cursor-not-allowed"
+                    >
+                      {loading ? 'Criando...' : 'Criar'}
+                    </button>
+                  </div>
+
+                </form>
+              )}
             </div>
 
           </div>

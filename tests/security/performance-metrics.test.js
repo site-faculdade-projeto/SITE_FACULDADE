@@ -36,6 +36,7 @@ const createApp = (dbMock, performanceCalls) =>
     './routes/admin': createRouterStub(),
     './routes/wishlist': createRouterStub(),
     './routes/newsletter': createRouterStub(),
+    './routes/stockAlerts': createRouterStub(),
     './routes/shipping': createRouterStub(),
     './routes/payment': createRouterStub(),
     './routes/orders': createRouterStub(),
@@ -47,7 +48,14 @@ const createApp = (dbMock, performanceCalls) =>
     './routes/simulations': createRouterStub(),
     './routes/upload': createRouterStub(),
     './routes/search': createRouterStub(),
-    './routes/banners': createRouterStub()
+    './routes/banners': createRouterStub(),
+    './routes/customPages': createRouterStub(),
+    './routes/analytics': createRouterStub(),
+    './routes/erp': createRouterStub(),
+    './routes/olist': createRouterStub(),
+    './routes/artisan': createRouterStub(),
+    './routes/adminArtisan': createRouterStub(),
+    './routes/publicArtisan': createRouterStub()
   });
 
 describe('Métricas de performance HTTP', () => {

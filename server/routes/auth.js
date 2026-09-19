@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -390,7 +390,14 @@ const registerValidation = [
 // REGISTER
 router.post('/register', registerValidation, async (req, res) => {
   const errors = validationResult(req);
+  const traceId = crypto.randomUUID();
+  // #region debug-point A:register-entry
+  (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'A',traceId,location:'auth.js:/register',msg:'[DEBUG] register route entered',data:{email:req.body?.email,cpf:req.body?.cpf,birthDate:req.body?.birthDate,gender:req.body?.gender},ts:Date.now()})}).catch(()=>{})})();
+  // #endregion
   if (!errors.isEmpty()) {
+    // #region debug-point B:register-validation
+    (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'B',traceId,location:'auth.js:/register',msg:'[DEBUG] register validation failed',data:{errors:errors.array()},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     return res.status(400).json({ success: false, errors: errors.array() });
   }
 
@@ -402,13 +409,18 @@ router.post('/register', registerValidation, async (req, res) => {
       'SELECT id, email FROM users WHERE email = ? OR cpf = ?', 
       [email, cpf]
     );
+    // #region debug-point C:register-existing-check
+    (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'C',traceId,location:'auth.js:/register',msg:'[DEBUG] register existing user check completed',data:{email,cpf,existingCount:existingUsers.length},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
 
     if (existingUsers.length > 0) {
-      // Retorna sucesso aparente para ofuscar a enumeracao de usuarios.
-      // Em um cenario ideal, aqui se dispararia um email avisando sobre a tentativa de cadastro duplo.
-      return res.status(201).json({ 
-        success: true, 
-        message: 'Conta criada com sucesso! Verifique seu email.' 
+      const duplicateMessage = 'Já existe uma conta cadastrada com este e-mail ou CPF.';
+      // #region debug-point C:register-duplicate
+      (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'C',traceId,location:'auth.js:/register',msg:'[DEBUG] duplicate register detected',data:{email,cpf,message:duplicateMessage},ts:Date.now()})}).catch(()=>{})})();
+      // #endregion
+      return res.status(409).json({
+        success: false,
+        message: duplicateMessage
       });
     }
 
@@ -431,6 +443,9 @@ router.post('/register', registerValidation, async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, false, ?, ?)`,
       [firstName, lastName, email, passwordHash, cpf, gender, birthDate, phone, newsletter, verificationToken, tokenExpires]
     );
+    // #region debug-point D:register-inserted
+    (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'D',traceId,location:'auth.js:/register',msg:'[DEBUG] user inserted during register',data:{insertId:result?.insertId,email,cpf},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
 
     // Send Verification Email
     const verificationLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/verificar-email?token=${verificationToken}`;
@@ -467,6 +482,9 @@ router.post('/register', registerValidation, async (req, res) => {
     });
 
   } catch (error) {
+    // #region debug-point E:register-catch
+    (()=>{const fs=require('fs'),p='.dbg/register-not-saving.env';let u='http://127.0.0.1:7777/event',s='register-not-saving';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'post-fix',hypothesisId:'E',traceId,location:'auth.js:/register',msg:'[DEBUG] register route failed',data:{message:error?.message,code:error?.code,errno:error?.errno,sqlState:error?.sqlState,sqlMessage:error?.sqlMessage,sql:error?.sql,stack:String(error?.stack||'').slice(0,1200)},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro no servidor.' });
   }
@@ -517,8 +535,12 @@ router.post('/login', authLimiter, [
   const { email, password, captchaId, captchaAnswer } = req.body;
   const ipAddress = getIpAddress(req);
   const userAgent = (req.headers['user-agent'] || '').slice(0, 255);
+  const traceId = crypto.randomUUID();
   const attempt = getAttemptEntry(ipAddress);
   const needsCaptcha = attempt.count >= captchaAfterAttempts;
+  // #region debug-point A:login-entry
+  (()=>{const fs=require('fs'),p='.dbg/login-500-error.env';let u='http://127.0.0.1:7777/event',s='login-500-error';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre',hypothesisId:'A',location:'auth.js:/login',msg:'[DEBUG] /api/auth/login entry',data:{traceId,email,ipAddress,needsCaptcha,attemptCount:attempt.count},ts:Date.now()})}).catch(()=>{})})();
+  // #endregion
   if (needsCaptcha && !validateCaptcha(ipAddress, captchaId, captchaAnswer)) {
     const challenge = issueCaptcha(ipAddress);
     await logAudit('LOGIN_FAILED_THRESHOLD', {
@@ -538,6 +560,9 @@ router.post('/login', authLimiter, [
 
   try {
     const [users] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
+    // #region debug-point B:users-query
+    (()=>{const fs=require('fs'),p='.dbg/login-500-error.env';let u='http://127.0.0.1:7777/event',s='login-500-error';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre',hypothesisId:'B',location:'auth.js:/login',msg:'[DEBUG] users query ok',data:{traceId,usersCount:users.length},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     
     if (users.length === 0) {
       const attemptResult = recordFailure(ipAddress);
@@ -611,18 +636,20 @@ router.post('/login', authLimiter, [
     // }
 
     // Capture Session Info
-    const userAgent = req.headers['user-agent'];
-    const parser = new UAParser(userAgent);
+    const rawUserAgent = req.headers['user-agent'] || '';
+    const parser = new UAParser(rawUserAgent);
     const result = parser.getResult();
     const deviceType = result.device.type || 'Desktop'; // ua-parser-js returns undefined for desktop usually
     const browser = `${result.browser.name || 'Unknown'} ${result.browser.version || ''}`;
     const os = `${result.os.name || 'Unknown'} ${result.os.version || ''}`;
-    const ipAddress = req.ip || req.connection.remoteAddress;
     
     // Generate Session ID (UUID)
     const sessionId = crypto.randomUUID();
 
     // Store Session
+    // #region debug-point C:insert-session
+    (()=>{const fs=require('fs'),p='.dbg/login-500-error.env';let u='http://127.0.0.1:7777/event',s='login-500-error';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre',hypothesisId:'C',location:'auth.js:/login',msg:'[DEBUG] inserting user_sessions',data:{traceId,userId:user.id,sessionIdPresent:Boolean(sessionId)},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     await db.query(
       `INSERT INTO user_sessions (user_id, session_token, device_type, browser, os, ip_address) 
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -637,6 +664,9 @@ router.post('/login', authLimiter, [
     const address = addresses.length > 0 ? addresses[0] : null;
 
     // Generate Token with Session ID
+    // #region debug-point D:sign-jwt
+    (()=>{const fs=require('fs'),p='.dbg/login-500-error.env';let u='http://127.0.0.1:7777/event',s='login-500-error';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre',hypothesisId:'D',location:'auth.js:/login',msg:'[DEBUG] signing jwt',data:{traceId,userId:user.id,role:user.role||'cliente'},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     const token = signUserJwt({ id: user.id, sessionId, role: user.role || 'cliente' }, { expiresIn: '7d' });
     clearAttempts(ipAddress);
     await logAudit('LOGIN_SUCCESS', {
@@ -673,6 +703,9 @@ router.post('/login', authLimiter, [
     });
 
   } catch (error) {
+    // #region debug-point E:login-catch
+    (()=>{const fs=require('fs'),p='.dbg/login-500-error.env';let u='http://127.0.0.1:7777/event',s='login-500-error';try{const e=fs.readFileSync(p,'utf8');u=e.match(/DEBUG_SERVER_URL=(.+)/)?.[1]||u;s=e.match(/DEBUG_SESSION_ID=(.+)/)?.[1]||s}catch{}fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:s,runId:'pre',hypothesisId:'E',location:'auth.js:/login',msg:'[DEBUG] login failed (exception)',data:{traceId,errorMessage:error?.message,errorCode:error?.code,errno:error?.errno,sqlState:error?.sqlState,sqlMessage:error?.sqlMessage,sql:error?.sql,stack:String(error?.stack||'').slice(0,1200)},ts:Date.now()})}).catch(()=>{})})();
+    // #endregion
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro no servidor.' });
   }

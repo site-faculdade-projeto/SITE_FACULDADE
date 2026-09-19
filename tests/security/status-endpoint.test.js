@@ -33,6 +33,7 @@ const createApp = ({ dbMock, statusSnapshot }) =>
     './routes/admin': createRouterStub(),
     './routes/wishlist': createRouterStub(),
     './routes/newsletter': createRouterStub(),
+    './routes/stockAlerts': createRouterStub(),
     './routes/shipping': createRouterStub(),
     './routes/payment': createRouterStub(),
     './routes/orders': createRouterStub(),
@@ -45,7 +46,13 @@ const createApp = ({ dbMock, statusSnapshot }) =>
     './routes/upload': createRouterStub(),
     './routes/search': createRouterStub(),
     './routes/banners': createRouterStub(),
-    './routes/analytics': createRouterStub()
+    './routes/customPages': createRouterStub(),
+    './routes/analytics': createRouterStub(),
+    './routes/erp': createRouterStub(),
+    './routes/olist': createRouterStub(),
+    './routes/artisan': createRouterStub(),
+    './routes/adminArtisan': createRouterStub(),
+    './routes/publicArtisan': createRouterStub()
   });
 
 describe('Status endpoint detalhado', () => {

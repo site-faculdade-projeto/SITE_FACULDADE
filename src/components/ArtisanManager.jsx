@@ -3,9 +3,116 @@ import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
-import { Image, Camera, Trash2, Plus, Package, Expand } from 'lucide-react';
+import { Image, Camera, Trash2, Plus, Package, Expand, Instagram, MessageCircle, FileText, MessageSquare } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import ArtisanImageLightbox from '@/components/ArtisanImageLightbox';
+
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_PROFILE_IMAGE_DIMENSION = 1200;
+const MAX_PRODUCT_IMAGE_DIMENSION = 1600;
+const SUPPORTED_ARTISAN_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+const getWebpFileName = (fileName) => {
+  const baseName = String(fileName || 'imagem').replace(/\.[^.]+$/, '').trim();
+  return `${baseName || 'imagem'}.webp`;
+};
+
+const loadImageElement = (file) => new Promise((resolve, reject) => {
+  const objectUrl = URL.createObjectURL(file);
+  const imageElement = new window.Image();
+
+  imageElement.onload = () => {
+    URL.revokeObjectURL(objectUrl);
+    resolve(imageElement);
+  };
+
+  imageElement.onerror = () => {
+    URL.revokeObjectURL(objectUrl);
+    reject(new Error('Não foi possível ler a imagem selecionada.'));
+  };
+
+  imageElement.src = objectUrl;
+});
+
+const canvasToWebpBlob = (canvas, quality) => new Promise((resolve, reject) => {
+  canvas.toBlob((blob) => {
+    if (blob) {
+      resolve(blob);
+      return;
+    }
+
+    reject(new Error('Não foi possível comprimir a imagem.'));
+  }, 'image/webp', quality);
+});
+
+const compressImageForUpload = async (file, maxDimension) => {
+  if (!file) return null;
+
+  if (!SUPPORTED_ARTISAN_IMAGE_TYPES.has(String(file.type || '').toLowerCase())) {
+    throw new Error('Formato não permitido. Use JPG, PNG ou WebP.');
+  }
+
+  if (file.size <= MAX_FILE_SIZE) {
+    return file;
+  }
+
+  const imageElement = await loadImageElement(file);
+  const width = imageElement.naturalWidth || imageElement.width || 0;
+  const height = imageElement.naturalHeight || imageElement.height || 0;
+
+  if (!width || !height) {
+    throw new Error('Não foi possível identificar as dimensões da imagem.');
+  }
+
+  const scale = Math.min(1, maxDimension / Math.max(width, height));
+  let targetWidth = Math.max(1, Math.round(width * scale));
+  let targetHeight = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+
+  if (!context) {
+    throw new Error('O navegador não suportou a compressão desta imagem.');
+  }
+
+  let quality = 0.86;
+  let bestBlob = null;
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    context.clearRect(0, 0, targetWidth, targetHeight);
+    context.drawImage(imageElement, 0, 0, targetWidth, targetHeight);
+
+    const compressedBlob = await canvasToWebpBlob(canvas, quality);
+    if (!bestBlob || compressedBlob.size < bestBlob.size) {
+      bestBlob = compressedBlob;
+    }
+
+    if (compressedBlob.size <= MAX_FILE_SIZE) {
+      return new File([compressedBlob], getWebpFileName(file.name), {
+        type: 'image/webp',
+        lastModified: Date.now()
+      });
+    }
+
+    if (quality > 0.52) {
+      quality = Math.max(0.52, quality - 0.12);
+    } else {
+      targetWidth = Math.max(1, Math.round(targetWidth * 0.85));
+      targetHeight = Math.max(1, Math.round(targetHeight * 0.85));
+      quality = 0.82;
+    }
+  }
+
+  if (bestBlob && bestBlob.size <= MAX_FILE_SIZE) {
+    return new File([bestBlob], getWebpFileName(file.name), {
+      type: 'image/webp',
+      lastModified: Date.now()
+    });
+  }
+
+  throw new Error('Não foi possível reduzir a imagem para menos de 5MB. Tente outra imagem.');
+};
 
 const ArtisanManager = () => {
   const { toast } = useToast();
@@ -68,11 +175,21 @@ const ArtisanManager = () => {
     if (token) fetchProfileAndProducts();
   }, [token]);
 
-  const handleProfileImageChange = (e) => {
+  const handleProfileImageChange = async (e) => {
     const file = e.target.files[0];
     if (file) {
-      setProfileImage(file);
-      setProfileImagePreview(URL.createObjectURL(file));
+      try {
+        const preparedFile = await compressImageForUpload(file, MAX_PROFILE_IMAGE_DIMENSION);
+        setProfileImage(preparedFile);
+        setProfileImagePreview(URL.createObjectURL(preparedFile));
+      } catch (error) {
+        e.target.value = '';
+        setProfileImage(null);
+        toast({
+          description: error.message || 'Erro ao preparar a imagem de perfil.',
+          variant: 'destructive'
+        });
+      }
     }
   };
 
@@ -111,11 +228,22 @@ const ArtisanManager = () => {
     }
   };
 
-  const handleProductImageChange = (e) => {
+  const handleProductImageChange = async (e) => {
     const file = e.target.files[0];
     if (file) {
-      setProductImage(file);
-      setProductImagePreview(URL.createObjectURL(file));
+      try {
+        const preparedFile = await compressImageForUpload(file, MAX_PRODUCT_IMAGE_DIMENSION);
+        setProductImage(preparedFile);
+        setProductImagePreview(URL.createObjectURL(preparedFile));
+      } catch (error) {
+        e.target.value = '';
+        setProductImage(null);
+        setProductImagePreview(null);
+        toast({
+          description: error.message || 'Erro ao preparar a imagem do produto.',
+          variant: 'destructive'
+        });
+      }
     }
   };
 
@@ -204,7 +332,12 @@ const ArtisanManager = () => {
                 )}
                 <label className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity">
                   <Camera className="text-white" />
-                  <input type="file" className="hidden" accept="image/*" onChange={handleProfileImageChange} />
+                  <input
+                    type="file"
+                    className="hidden"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    onChange={handleProfileImageChange}
+                  />
                 </label>
               </div>
             </div>
@@ -355,7 +488,13 @@ const ArtisanManager = () => {
                       <p className="mt-2 text-xs">A pré-visualização mantém a imagem inteira, sem cortes.</p>
                     </div>
                   )}
-                  <input required type="file" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept="image/*" onChange={handleProductImageChange} />
+                  <input
+                    required
+                    type="file"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    onChange={handleProductImageChange}
+                  />
                 </div>
               </div>
             </div>
@@ -397,19 +536,78 @@ const ArtisanManager = () => {
                     {product.status === 'rejected' && <span className="bg-red-100 text-red-800 text-xs font-bold px-2 py-1 rounded-full shadow-sm" title={product.rejection_reason}>Rejeitado</span>}
                   </div>
                 </div>
-                <div className="p-4">
-                  <h3 className="font-semibold text-gray-900 dark:text-white truncate">{product.name}</h3>
-                  {product.category_name ? (
-                    <p className="mt-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{product.category_name}</p>
-                  ) : null}
-                  {product.admin_reply && (
-                    <div className="mt-3 rounded-lg bg-blue-50 p-2 text-xs text-blue-800 dark:bg-blue-900/20 dark:text-blue-200 border border-blue-100 dark:border-blue-900/30">
-                      <p className="font-semibold mb-0.5">Resposta do Moderador:</p>
-                      <p className="whitespace-pre-line">{product.admin_reply}</p>
+                <div className="p-4 space-y-3">
+                  <div>
+                    <h3 className="font-semibold text-gray-900 dark:text-white truncate">{product.name}</h3>
+                    {product.category_name && (
+                      <p className="mt-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{product.category_name}</p>
+                    )}
+                  </div>
+
+                  {product.description && (
+                    <div className="flex gap-2 text-sm text-gray-600 dark:text-gray-400">
+                      <FileText size={16} className="shrink-0 mt-0.5 opacity-60" />
+                      <p className="line-clamp-2">{product.description}</p>
                     </div>
                   )}
-                  <div className="mt-4 flex justify-end gap-2">
-                    <button onClick={() => handleDeleteProduct(product.id)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors">
+
+                  <div className="flex flex-wrap gap-3">
+                    {product.whatsapp_url && (
+                      <a
+                        href={product.whatsapp_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 text-xs font-medium text-green-600 hover:text-green-700 transition-colors"
+                      >
+                        <MessageCircle size={14} />
+                        WhatsApp
+                      </a>
+                    )}
+                    {product.instagram_url && (
+                      <a
+                        href={product.instagram_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 text-xs font-medium text-pink-600 hover:text-pink-700 transition-colors"
+                      >
+                        <Instagram size={14} />
+                        Instagram
+                      </a>
+                    )}
+                  </div>
+
+                  {product.moderator_message && (
+                    <div className="flex gap-2 text-xs bg-gray-50 dark:bg-gray-800/50 p-2 rounded-lg border border-gray-100 dark:border-gray-800">
+                      <MessageSquare size={14} className="shrink-0 mt-0.5 text-gray-400" />
+                      <div>
+                        <p className="font-semibold text-gray-500 dark:text-gray-400 mb-0.5">Sua mensagem:</p>
+                        <p className="text-gray-600 dark:text-gray-400 line-clamp-2">{product.moderator_message}</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {(product.admin_reply || product.rejection_reason) && (
+                    <div className={`rounded-lg p-3 text-xs border ${
+                      product.status === 'rejected' 
+                        ? 'bg-red-50 text-red-800 border-red-100 dark:bg-red-900/20 dark:text-red-200 dark:border-red-900/30'
+                        : 'bg-blue-50 text-blue-800 border-blue-100 dark:bg-blue-900/20 dark:text-blue-200 dark:border-blue-900/30'
+                    }`}>
+                      <p className="font-semibold mb-1 flex items-center gap-1.5">
+                        <span className={`h-1.5 w-1.5 rounded-full ${product.status === 'rejected' ? 'bg-red-500' : 'bg-blue-500'}`}></span>
+                        {product.status === 'rejected' ? 'Motivo da Rejeição:' : 'Resposta do Moderador:'}
+                      </p>
+                      <p className="whitespace-pre-line ml-3">
+                        {product.admin_reply || product.rejection_reason}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      onClick={() => handleDeleteProduct(product.id)}
+                      className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                      title="Excluir produto"
+                    >
                       <Trash2 size={18} />
                     </button>
                   </div>

@@ -73,11 +73,65 @@ const CustomerManagement = () => {
   const fetchUsers = async () => {
     setLoading(true);
     try {
+      // #region debug-point B:customers-fetch-start
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'B',
+          location: 'CustomerManagement.jsx:fetchUsers',
+          msg: '[DEBUG] customer list fetch started',
+          data: {
+            searchTerm
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       const response = await axios.get('/api/admin/users');
       if (response.data.success) {
+        // #region debug-point B:customers-fetch-success
+        fetch('http://127.0.0.1:7777/event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: 'register-not-saving',
+            runId: 'post-fix',
+            hypothesisId: 'B',
+            location: 'CustomerManagement.jsx:fetchUsers',
+            msg: '[DEBUG] customer list fetch succeeded',
+            data: {
+              count: Array.isArray(response.data.users) ? response.data.users.length : null,
+              firstUserEmail: Array.isArray(response.data.users) && response.data.users[0] ? response.data.users[0].email : null
+            },
+            ts: Date.now()
+          })
+        }).catch(() => {});
+        // #endregion
         setUsers(response.data.users);
       }
     } catch (error) {
+      // #region debug-point B:customers-fetch-error
+      fetch('http://127.0.0.1:7777/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'register-not-saving',
+          runId: 'post-fix',
+          hypothesisId: 'B',
+          location: 'CustomerManagement.jsx:fetchUsers',
+          msg: '[DEBUG] customer list fetch failed',
+          data: {
+            message: error?.message,
+            status: error?.response?.status,
+            data: error?.response?.data
+          },
+          ts: Date.now()
+        })
+      }).catch(() => {});
+      // #endregion
       console.error("Erro ao buscar usuários:", error);
       toast({
         variant: "destructive",

@@ -48,6 +48,7 @@ const createApp = ({ dbMock, alertSpy }) =>
     './routes/admin': createEmptyRouter(),
     './routes/wishlist': createEmptyRouter(),
     './routes/newsletter': createEmptyRouter(),
+    './routes/stockAlerts': createEmptyRouter(),
     './routes/shipping': createEmptyRouter(),
     './routes/payment': createEmptyRouter(),
     './routes/orders': createEmptyRouter(),
@@ -59,7 +60,14 @@ const createApp = ({ dbMock, alertSpy }) =>
     './routes/simulations': createEmptyRouter(),
     './routes/upload': createEmptyRouter(),
     './routes/search': createEmptyRouter(),
-    './routes/banners': createEmptyRouter()
+    './routes/banners': createEmptyRouter(),
+    './routes/customPages': createEmptyRouter(),
+    './routes/analytics': createEmptyRouter(),
+    './routes/erp': createEmptyRouter(),
+    './routes/olist': createEmptyRouter(),
+    './routes/artisan': createEmptyRouter(),
+    './routes/adminArtisan': createEmptyRouter(),
+    './routes/publicArtisan': createEmptyRouter()
   });
 
 describe('Alertas automáticos críticos', () => {

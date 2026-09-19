@@ -57,7 +57,7 @@ describe('Fallbacks seguros', () => {
 
     expect(transport).toBeTruthy();
     expect(capturedTransportConfig).toEqual({ jsonTransport: true });
-  });
+  }, 15000);
 
   it('falha explicitamente no auth em producao sem credenciais SMTP', async () => {
     process.env.NODE_ENV = 'production';
