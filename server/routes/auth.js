@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
 const { signUserJwt, signAdminJwt, verifyUserJwt, verifyAdminJwt } = require('../jwt');
@@ -364,11 +364,14 @@ const sendAdminTwoFactorCode = async ({ admin, requestId, ipAddress, userAgent }
 };
 
 router.get('/csrf', (req, res) => {
-  const csrfToken = crypto.randomBytes(32).toString('hex');
-  res.cookie(csrfCookieName, csrfToken, {
-    ...cookieOptions,
-    path: '/'
-  });
+  let csrfToken = req.cookies ? req.cookies[csrfCookieName] : null;
+  if (!csrfToken) {
+    csrfToken = crypto.randomBytes(32).toString('hex');
+    res.cookie(csrfCookieName, csrfToken, {
+      ...cookieOptions,
+      path: '/'
+    });
+  }
   res.json({ csrfToken });
 });
 

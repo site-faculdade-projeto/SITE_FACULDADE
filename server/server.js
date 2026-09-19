@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -369,7 +369,7 @@ app.use((req, res, next) => {
   const method = req.method ? req.method.toUpperCase() : 'GET';
   if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return next();
   if (req.path === '/api/auth/csrf') return next();
-  if (req.path.startsWith('/api/admin/upload') || req.path.startsWith('/api/upload')) return next(); // Bypasses CSRF for file uploads
+  if (req.path.startsWith('/api/admin/upload') || req.path.startsWith('/api/upload') || req.path.startsWith('/api/analytics/events')) return next(); // Bypasses CSRF for file uploads and analytics
   
   const cookieToken = req.cookies ? req.cookies[csrfCookieName] : null;
   const headerToken = req.headers[csrfHeaderName] || req.headers[csrfHeaderName.toLowerCase()];
