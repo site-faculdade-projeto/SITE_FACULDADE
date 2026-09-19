@@ -3,9 +3,10 @@ import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
 import { Button } from '@/components/ui/button';
-import { Image, Camera, Trash2, Plus, Package, Expand, Instagram, MessageCircle, FileText, MessageSquare } from 'lucide-react';
+import { Image, Camera, Trash2, Plus, Package, Expand, Instagram, MessageCircle, FileText, MessageSquare, Pencil } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import ArtisanImageLightbox from '@/components/ArtisanImageLightbox';
+import { resolveMediaUrl } from '@/lib/mediaUrl';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_PROFILE_IMAGE_DIMENSION = 1200;
@@ -143,6 +144,15 @@ const ArtisanManager = () => {
   const [productImage, setProductImage] = useState(null);
   const [productImagePreview, setProductImagePreview] = useState(null);
   const [moderatorMessage, setModeratorMessage] = useState('');
+  const [editModal, setEditModal] = useState({ isOpen: false, productId: null });
+  const [editProductName, setEditProductName] = useState('');
+  const [editProductWhatsapp, setEditProductWhatsapp] = useState('');
+  const [editProductInstagram, setEditProductInstagram] = useState('');
+  const [editModeratorMessage, setEditModeratorMessage] = useState('');
+  const [editProductImage, setEditProductImage] = useState(null);
+  const [editProductImagePreview, setEditProductImagePreview] = useState(null);
+  const [editProductOriginalImagePreview, setEditProductOriginalImagePreview] = useState(null);
+  const [editProductCategoryName, setEditProductCategoryName] = useState('');
   const profileImageInputRef = useRef(null);
 
   const fetchProfileAndProducts = async () => {
@@ -270,6 +280,61 @@ const ArtisanManager = () => {
     }
   };
 
+  const resetCreateProductForm = () => {
+    setShowProductForm(false);
+    setProductName('');
+    setProductCategoryId('');
+    setProductDesc('');
+    setProductWhatsapp('');
+    setProductInstagram('');
+    setModeratorMessage('');
+    setProductImage(null);
+    setProductImagePreview(null);
+  };
+
+  const closeEditModal = () => {
+    setEditModal({ isOpen: false, productId: null });
+    setEditProductName('');
+    setEditProductWhatsapp('');
+    setEditProductInstagram('');
+    setEditModeratorMessage('');
+    setEditProductImage(null);
+    setEditProductImagePreview(null);
+    setEditProductOriginalImagePreview(null);
+    setEditProductCategoryName('');
+  };
+
+  const openEditModal = (product) => {
+    setEditModal({ isOpen: true, productId: product.id });
+    setEditProductName(product.name || '');
+    setEditProductWhatsapp(product.whatsapp_url || '');
+    setEditProductInstagram(product.instagram_url || '');
+    setEditModeratorMessage(product.moderator_message || '');
+    setEditProductImage(null);
+    setEditProductImagePreview(null);
+    setEditProductOriginalImagePreview(resolveMediaUrl(product.image || ''));
+    setEditProductCategoryName(product.category_name || '');
+  };
+
+  const handleEditProductImageChange = async (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      try {
+        const preparedFile = await compressImageForUpload(file, MAX_PRODUCT_IMAGE_DIMENSION);
+        setEditProductImage(preparedFile);
+        setEditProductImagePreview(URL.createObjectURL(preparedFile));
+      } catch (error) {
+        e.target.value = '';
+        setEditProductImage(null);
+        setEditProductImagePreview(null);
+        toast({
+          description: error.message || 'Erro ao preparar a nova imagem do produto.',
+          variant: 'destructive'
+        });
+      }
+    }
+  };
+
   const handleSaveProduct = async (e) => {
     e.preventDefault();
     if (!productImage) {
@@ -290,18 +355,36 @@ const ArtisanManager = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast({ description: 'Produto enviado para análise!' });
-      setShowProductForm(false);
-      setProductName('');
-      setProductCategoryId('');
-      setProductDesc('');
-      setProductWhatsapp('');
-      setProductInstagram('');
-      setModeratorMessage('');
-      setProductImage(null);
-      setProductImagePreview(null);
+      resetCreateProductForm();
       fetchProfileAndProducts();
     } catch (error) {
       toast({ description: error.response?.data?.message || 'Erro ao salvar produto.', variant: 'destructive' });
+    }
+  };
+
+  const handleUpdateProduct = async (e) => {
+    e.preventDefault();
+    if (!editModal.productId) return;
+
+    const formData = new FormData();
+    formData.append('name', editProductName);
+    formData.append('whatsapp_url', editProductWhatsapp);
+    formData.append('instagram_url', editProductInstagram);
+    formData.append('moderator_message', editModeratorMessage);
+
+    if (editProductImage) {
+      formData.append('image', editProductImage);
+    }
+
+    try {
+      await axios.put(`${import.meta.env.VITE_API_URL || ''}/api/artisan/products/${editModal.productId}`, formData, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      toast({ description: 'Produto atualizado e reenviado para análise!' });
+      closeEditModal();
+      fetchProfileAndProducts();
+    } catch (error) {
+      toast({ description: error.response?.data?.message || 'Erro ao atualizar produto.', variant: 'destructive' });
     }
   };
 
@@ -555,7 +638,7 @@ const ArtisanManager = () => {
               <div key={product.id} className="border border-gray-100 dark:border-gray-800 rounded-xl overflow-hidden shadow-sm group">
                 <div className="relative flex min-h-[22rem] items-center justify-center bg-gray-100 px-4 py-4 dark:bg-gray-800">
                   <img
-                    src={import.meta.env.VITE_API_URL + product.image}
+                    src={resolveMediaUrl(product.image)}
                     alt={product.name}
                     className="max-h-[20rem] w-full object-contain"
                     draggable={false}
@@ -563,7 +646,7 @@ const ArtisanManager = () => {
                   />
                   <button
                     type="button"
-                    onClick={() => openLightbox(import.meta.env.VITE_API_URL + product.image, product.name)}
+                    onClick={() => openLightbox(resolveMediaUrl(product.image), product.name)}
                     className="absolute bottom-3 right-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/75"
                     aria-label={`Ampliar imagem de ${product.name}`}
                   >
@@ -641,8 +724,17 @@ const ArtisanManager = () => {
                     </div>
                   )}
 
-                  <div className="flex justify-end pt-1">
+                  <div className="flex justify-end gap-2 pt-1">
                     <button
+                      type="button"
+                      onClick={() => openEditModal(product)}
+                      className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                      title="Editar produto"
+                    >
+                      <Pencil size={18} />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleDeleteProduct(product.id)}
                       className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                       title="Excluir produto"
@@ -663,6 +755,125 @@ const ArtisanManager = () => {
         imageAlt={lightboxImage?.alt || ''}
         onClose={() => setLightboxImage(null)}
       />
+
+      {editModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white">Editar produto</h3>
+                <p className="mt-1 text-sm text-gray-500">
+                  Ao salvar, o produto volta para análise da moderação antes de aparecer novamente no site.
+                </p>
+                {editProductCategoryName ? (
+                  <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-400">
+                    Categoria atual: {editProductCategoryName}
+                  </p>
+                ) : null}
+              </div>
+              <Button type="button" variant="outline" onClick={closeEditModal}>Fechar</Button>
+            </div>
+
+            <form onSubmit={handleUpdateProduct} className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Nome do Produto *</label>
+                  <input
+                    required
+                    type="text"
+                    value={editProductName}
+                    onChange={(e) => setEditProductName(e.target.value)}
+                    className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Link do Produto no WhatsApp</label>
+                  <input
+                    type="url"
+                    value={editProductWhatsapp}
+                    onChange={(e) => setEditProductWhatsapp(e.target.value)}
+                    placeholder="https://wa.me/..."
+                    className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Link do Produto no Instagram</label>
+                  <input
+                    type="url"
+                    value={editProductInstagram}
+                    onChange={(e) => setEditProductInstagram(e.target.value)}
+                    placeholder="https://instagram.com/..."
+                    className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Mensagem ao Moderador (Opcional)</label>
+                  <textarea
+                    value={editModeratorMessage}
+                    onChange={(e) => setEditModeratorMessage(e.target.value)}
+                    placeholder="Explique o que foi alterado no produto."
+                    className="h-28 w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Imagem do Produto</label>
+                  <div className="relative flex h-[24rem] w-full flex-col items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
+                    {editProductImagePreview || editProductOriginalImagePreview ? (
+                      <>
+                        <img
+                          src={editProductImagePreview || editProductOriginalImagePreview}
+                          alt={editProductName || 'Pré-visualização do produto'}
+                          className="h-full w-full object-contain p-4"
+                          draggable={false}
+                          onDragStart={(event) => event.preventDefault()}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => openLightbox(editProductImagePreview || editProductOriginalImagePreview, editProductName || 'Produto')}
+                          className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full bg-black/65 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-black/80"
+                        >
+                          <Expand className="h-4 w-4" />
+                          Ampliar
+                        </button>
+                      </>
+                    ) : (
+                      <div className="p-4 text-center text-gray-400">
+                        <Image size={56} className="mx-auto mb-3 opacity-50" />
+                        <p className="text-sm font-medium">Selecione uma nova imagem, se quiser trocar.</p>
+                        <p className="mt-2 text-xs">O upload continua aceitando apenas JPG, PNG e WebP.</p>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleEditProductImageChange}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500">
+                    Se nenhuma nova imagem for selecionada, a imagem atual será mantida.
+                  </p>
+                </div>
+              </div>
+
+              <div className="md:col-span-2 flex justify-end gap-3">
+                <Button type="button" variant="outline" onClick={closeEditModal}>
+                  Cancelar
+                </Button>
+                <Button type="submit">
+                  Salvar e reenviar para análise
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 };

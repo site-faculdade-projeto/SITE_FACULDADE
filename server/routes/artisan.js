@@ -103,6 +103,39 @@ const sanitizeHtml = (str) => {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 
+const createValidationError = (message) => {
+  const error = new Error(message);
+  error.statusCode = 400;
+  return error;
+};
+
+const sanitizeOptionalText = (value, maxLength) => {
+  const sanitized = sanitizeHtml(value || '').trim();
+  if (!sanitized) return '';
+  if (maxLength && sanitized.length > maxLength) {
+    throw createValidationError(`O texto informado excede o limite de ${maxLength} caracteres.`);
+  }
+  return sanitized;
+};
+
+const normalizeOptionalUrl = (value, fieldLabel) => {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+
+  let parsed;
+  try {
+    parsed = new URL(raw.includes('://') ? raw : `https://${raw}`);
+  } catch {
+    throw createValidationError(`${fieldLabel} inválido. Informe uma URL completa.`);
+  }
+
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw createValidationError(`${fieldLabel} inválido. Use apenas links HTTP ou HTTPS.`);
+  }
+
+  return parsed.toString();
+};
+
 router.use(async (req, res, next) => {
   try {
     await ensureArtisanSchema();
@@ -224,7 +257,7 @@ router.get('/products', authenticate, async (req, res) => {
       FROM artisan_products p
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.user_id = ?
-      ORDER BY p.created_at DESC
+      ORDER BY p.updated_at DESC, p.created_at DESC
     `, [req.userId]);
     res.json({ success: true, products: rows });
   } catch (error) {
@@ -238,10 +271,18 @@ router.post('/products', authenticate, upload.single('image'), async (req, res) 
   try {
     const { name, description, whatsapp_url, instagram_url, category_id, moderator_message } = req.body;
     const normalizedCategoryId = Number.parseInt(category_id, 10);
-    const safeModeratorMessage = sanitizeHtml(moderator_message || '').trim();
+    const safeName = sanitizeOptionalText(name, 120);
+    const safeDescription = sanitizeOptionalText(description, 5000);
+    const safeModeratorMessage = sanitizeOptionalText(moderator_message, 5000);
+    const normalizedWhatsappUrl = normalizeOptionalUrl(whatsapp_url, 'O link do WhatsApp');
+    const normalizedInstagramUrl = normalizeOptionalUrl(instagram_url, 'O link do Instagram');
     
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'A imagem do produto é obrigatória' });
+    }
+
+    if (!safeName) {
+      return res.status(400).json({ success: false, message: 'Informe o nome do produto.' });
     }
 
     if (!Number.isInteger(normalizedCategoryId) || normalizedCategoryId <= 0) {
@@ -270,14 +311,85 @@ router.post('/products', authenticate, upload.single('image'), async (req, res) 
 
     await db.query(
       'INSERT INTO artisan_products (user_id, category_id, name, description, image, whatsapp_url, instagram_url, moderator_message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [req.userId, normalizedCategoryId, name, description, imageUrl, whatsapp_url, instagram_url, safeModeratorMessage, 'pending']
+      [req.userId, normalizedCategoryId, safeName, safeDescription, imageUrl, normalizedWhatsappUrl, normalizedInstagramUrl, safeModeratorMessage, 'pending']
     );
 
     res.json({ success: true, message: 'Produto enviado para análise com sucesso' });
   } catch (error) {
     console.error(error);
     await safeDeleteFile(filePath);
-    res.status(500).json({ success: false, message: error.message || 'Erro ao cadastrar produto' });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Erro ao cadastrar produto' });
+  }
+});
+
+router.put('/products/:id', authenticate, upload.single('image'), async (req, res) => {
+  let newFilePath = '';
+  try {
+    const { name, whatsapp_url, instagram_url, moderator_message } = req.body;
+    const safeName = sanitizeOptionalText(name, 120);
+    const safeModeratorMessage = sanitizeOptionalText(moderator_message, 5000);
+    const normalizedWhatsappUrl = normalizeOptionalUrl(whatsapp_url, 'O link do WhatsApp');
+    const normalizedInstagramUrl = normalizeOptionalUrl(instagram_url, 'O link do Instagram');
+
+    if (!safeName) {
+      return res.status(400).json({ success: false, message: 'Informe o nome do produto.' });
+    }
+
+    const [rows] = await db.query(
+      'SELECT id, image FROM artisan_products WHERE id = ? AND user_id = ?',
+      [req.params.id, req.userId]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Produto não encontrado ou não pertence a você.' });
+    }
+
+    const currentProduct = rows[0];
+    let nextImageUrl = currentProduct.image;
+
+    if (req.file) {
+      const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+      const fileName = `product-${req.userId}-${uniqueSuffix}.webp`;
+      const uploadDir = path.join(uploadsRoot, 'artisans', 'products');
+      ensureDir(uploadDir);
+      newFilePath = path.join(uploadDir, fileName);
+
+      await processImageToWebp(req.file.buffer, newFilePath, {
+        width: 1600,
+        height: 1600,
+        fit: 'inside',
+        withoutEnlargement: true
+      });
+
+      nextImageUrl = `/uploads/artisans/products/${fileName}`;
+    }
+
+    await db.query(
+      `UPDATE artisan_products
+       SET name = ?,
+           image = ?,
+           whatsapp_url = ?,
+           instagram_url = ?,
+           moderator_message = ?,
+           admin_reply = NULL,
+           status = 'pending',
+           rejection_reason = NULL,
+           moderated_by = NULL,
+           moderated_at = NULL
+       WHERE id = ? AND user_id = ?`,
+      [safeName, nextImageUrl, normalizedWhatsappUrl, normalizedInstagramUrl, safeModeratorMessage, req.params.id, req.userId]
+    );
+
+    if (req.file) {
+      const previousImagePath = toSafeArtisanUploadPath(currentProduct.image);
+      await safeDeleteFile(previousImagePath);
+    }
+
+    res.json({ success: true, message: 'Produto atualizado e enviado para nova análise.' });
+  } catch (error) {
+    console.error(error);
+    await safeDeleteFile(newFilePath);
+    res.status(error.statusCode || 500).json({ success: false, message: error.message || 'Erro ao atualizar produto' });
   }
 });
 

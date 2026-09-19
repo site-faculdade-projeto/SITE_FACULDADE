@@ -52,7 +52,7 @@ router.get('/products', authenticateAdmin, async (req, res) => {
       LEFT JOIN artisan_profiles pr ON p.user_id = pr.user_id
       LEFT JOIN categories c ON p.category_id = c.id
       JOIN users u ON p.user_id = u.id
-      ORDER BY p.created_at DESC
+      ORDER BY p.updated_at DESC, p.created_at DESC
     `);
     res.json({ success: true, products: rows });
   } catch (error) {
