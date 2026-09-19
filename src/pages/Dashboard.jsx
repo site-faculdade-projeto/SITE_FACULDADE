@@ -47,7 +47,7 @@ const Dashboard = () => {
   const location = useLocation();
   const contentSectionRefs = useRef({});
   const pendingMobileScrollTabRef = useRef(null);
-  const [activeTab, setActiveTab] = useState('orders');
+  const [activeTab, setActiveTab] = useState('artisan');
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -233,9 +233,16 @@ const Dashboard = () => {
     const allowedIds = new Set(customerDashboardSettings.visibleMenuItems || []);
     return menuItems.filter((item) => allowedIds.has(item.id));
   }, [customerDashboardSettings.visibleMenuItems]);
-  const fallbackActiveTab = visibleMenuItems[0]?.id || 'personal';
   const visibleTabIds = useMemo(() => new Set(visibleMenuItems.map((item) => item.id)), [visibleMenuItems]);
+  const fallbackActiveTab = visibleTabIds.has('artisan')
+    ? 'artisan'
+    : (visibleMenuItems[0]?.id || 'personal');
   const showNewsletterCard = customerDashboardSettings.showNewsletterCard !== false;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
