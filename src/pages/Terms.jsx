@@ -218,19 +218,7 @@ const TermsPage = () => {
                 </AnimatePresence>
               </div>
 
-              {/* Card de Contato Rápido */}
-              <div className="mt-8 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-3xl p-8 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-purple-200">
-                <div className="text-center md:text-left">
-                  <h3 className="text-xl font-bold mb-2">Ainda tem dúvidas?</h3>
-                  <p className="text-purple-100">Nossa equipe está pronta para te ajudar com qualquer questão sobre nossos termos.</p>
-                </div>
-                <button 
-                  onClick={() => navigate('/fale-conosco')}
-                  className="bg-white text-purple-600 px-8 py-3 rounded-2xl font-black hover:bg-purple-50 transition-colors shadow-lg"
-                >
-                  Falar com Suporte
-                </button>
-              </div>
+
             </div>
           </div>
         </div>
