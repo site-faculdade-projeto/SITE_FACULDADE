@@ -48,6 +48,7 @@ router.get('/products', async (req, res) => {
       SELECT
         p.*,
         c.name AS category_name,
+        c.slug AS category_slug,
         pr.bio,
         pr.profile_image,
         pr.instagram_url AS artisan_instagram,

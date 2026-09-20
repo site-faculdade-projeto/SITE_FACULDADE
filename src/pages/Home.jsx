@@ -385,8 +385,9 @@ function Home() {
     const selectedRange = priceRanges.find(range => range.id === filters.priceRange);
     
     const hasAnySidebarFilter = filters.categories.length > 0 || filters.brands.length > 0 || !!filters.priceRange;
+    const shouldIncludeArtisanProducts = Boolean(searchQuery) || selectedCategory !== 'all' || filters.categories.length > 0;
 
-    let result = activeProducts.filter(product => {
+    const ecommerceMatches = activeProducts.filter(product => {
       // Search Filter
       if (searchQuery) {
         const query = normalizeSearchText(searchQuery, searchMatchingOptions);
@@ -413,19 +414,41 @@ function Home() {
       return categoryMatch && brandMatch && priceMatch;
     });
 
-    if (searchQuery) {
-      const query = normalizeSearchText(searchQuery, searchMatchingOptions);
-      const artisanMatches = approvedArtisanProducts.filter((product) => {
+    const artisanMatches = shouldIncludeArtisanProducts ? approvedArtisanProducts.filter((product) => {
+      if (searchQuery) {
+        const query = normalizeSearchText(searchQuery, searchMatchingOptions);
         const matchesSearch =
           includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
           includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
           includesNormalizedSearch(product.category_name, query, searchMatchingOptions) ||
           includesNormalizedSearch(product.artisan_name, query, searchMatchingOptions);
 
-        return matchesSearch;
-      });
+        if (!matchesSearch) return false;
+      }
 
-      result = [...result, ...artisanMatches];
+      const productCategory = String(product.category ?? product.categorySlug ?? product.categoryId ?? '');
+      const categoryMatch = !hasAnySidebarFilter || filters.categories.length === 0
+        ? true
+        : filters.categories.includes(productCategory);
+
+      const priceMatch = !selectedRange;
+
+      return categoryMatch && priceMatch;
+    }) : [];
+
+    let result = [...ecommerceMatches, ...artisanMatches];
+
+    if (searchQuery && artisanMatches.length === 0) {
+      const query = normalizeSearchText(searchQuery, searchMatchingOptions);
+      result = [
+        ...ecommerceMatches,
+        ...approvedArtisanProducts.filter((product) => (
+          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.category_name, query, searchMatchingOptions) ||
+          includesNormalizedSearch(product.artisan_name, query, searchMatchingOptions)
+        ))
+      ];
     }
 
     const showAllProductsInNavigationOrder = selectedCategory === 'all'

@@ -63,6 +63,9 @@ export const normalizeArtisanProductForShowcase = (product) => ({
   ...product,
   id: `artisan-${String(product?.id || '')}`,
   artisanId: String(product?.id || ''),
+  category: String(product?.category_slug ?? product?.category_id ?? product?.category ?? ''),
+  categoryId: String(product?.category_id ?? ''),
+  categorySlug: String(product?.category_slug ?? ''),
   isArtisanProduct: true,
   imageThumb: String(product?.image || ''),
   image: String(product?.image || '')

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -142,6 +142,21 @@ const Header = ({
     setIsHeaderOverlayHovered(true);
     if (isNarrowViewport) {
       setIsMobileTransparencyDismissed(true);
+    }
+  };
+  const closeSearchInteractions = () => {
+    setIsSearchFocused(false);
+
+    if (typeof document === 'undefined') return;
+
+    const activeElement = document.activeElement;
+    if (!(activeElement instanceof HTMLElement)) return;
+
+    const isDesktopSearchActive = searchContainerRef.current?.contains(activeElement);
+    const isMobileSearchActive = mobileSearchRef.current?.contains(activeElement);
+
+    if (isDesktopSearchActive || isMobileSearchActive) {
+      activeElement.blur();
     }
   };
   const scrollToTop = () => {
@@ -737,7 +752,7 @@ const Header = ({
       const isMobileClick = mobileSearchRef.current && mobileSearchRef.current.contains(event.target);
       
       if (isSearchFocused && !isDesktopClick && !isMobileClick) {
-        setIsSearchFocused(false);
+        closeSearchInteractions();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -873,7 +888,7 @@ const Header = ({
     navigate(`/produto/${productId}`);
     setSearchTerm('');
     suppressQuerySyncRef.current = true;
-    setIsSearchFocused(false);
+    closeSearchInteractions();
     setIsMobileMenuOpen(false);
   };
 
@@ -1082,6 +1097,7 @@ const Header = ({
   };
 
   const resetSearch = () => {
+    closeSearchInteractions();
     setSearchTerm('');
     if (location.pathname !== '/' || location.search) {
       suppressQuerySyncRef.current = true;
@@ -1112,7 +1128,7 @@ const Header = ({
       navigate(`/?q=${encodeURIComponent(termToSearch.trim())}`);
       setSearchTerm(termToSearch.trim());
       setIsMobileMenuOpen(false);
-      setIsSearchFocused(false);
+      closeSearchInteractions();
       
       // Scroll to products section if on home page
       setTimeout(() => {
