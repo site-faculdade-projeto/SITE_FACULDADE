@@ -65,7 +65,7 @@ const ProductGrid = ({
         product={product}
         index={index}
         viewMode={viewMode}
-        onClick={() => navigate(`/produto/${product.id}`)}
+        onClick={() => navigate('/')}
         onAddToCart={onAddToCart}
       />
     );

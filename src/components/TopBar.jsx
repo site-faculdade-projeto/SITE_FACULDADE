@@ -193,11 +193,6 @@ const TopBar = () => {
       return;
     }
 
-    if (linkType === 'product') {
-      navigate(`/produto/${normalizedValue}`);
-      return;
-    }
-
     if (linkType === 'showcase') {
       navigate(`/vitrine/${encodeURIComponent(normalizedValue)}`);
     }

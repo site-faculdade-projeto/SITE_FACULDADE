@@ -1,24 +1,12 @@
 const SCREEN_PERMISSIONS = [
   'dashboard',
   'products',
-  'suppliers',
-  'brands',
   'categories',
-  'calculator',
-  'orders',
-  'shipping_rules',
-  'shipping_packages',
   'settings',
-  'payments',
-  'coupons',
-  'cashback_rules',
-  'reviews',
-  'qa',
   'contact_messages',
   'stock_alerts',
   'newsletter',
   'audit_logs',
-  'observability',
   'custom_pages'
 ];
 
@@ -27,15 +15,13 @@ const LEGACY_FUNCTION_PERMISSION_GROUPS = {
     'manage_settings_category_showcases',
     'manage_settings_banners',
     'manage_settings_search_trends',
-    'manage_settings_virtual_try_on',
     'manage_settings_nav',
     'manage_settings_topbar',
     'manage_settings_visual'
   ],
   manage_integrations: [
     'manage_settings_email',
-    'manage_settings_oauth_google',
-    'manage_settings_olist'
+    'manage_settings_oauth_google'
   ],
   manage_site_security: [
     'manage_settings_maintenance',
@@ -51,7 +37,6 @@ const FUNCTION_PERMISSIONS = [
   'manage_settings_category_showcases',
   'manage_settings_banners',
   'manage_settings_search_trends',
-  'manage_settings_virtual_try_on',
   'manage_settings_nav',
   'manage_settings_topbar',
   'manage_settings_visual',
@@ -59,7 +44,6 @@ const FUNCTION_PERMISSIONS = [
   'manage_settings_maintenance',
   'manage_settings_oauth_google',
   'manage_settings_security',
-  'manage_settings_olist',
   'manage_settings_legal',
   'manage_settings_customers',
   'manage_settings_admin_users',

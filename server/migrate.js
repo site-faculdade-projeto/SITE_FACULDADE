@@ -79,8 +79,6 @@ async function migrate() {
     await ensureColumn('products', 'color_display_svg_path', 'VARCHAR(255) NULL');
     await ensureColumn('products', 'color_image_fit', "VARCHAR(20) DEFAULT 'cover'");
     await ensureColumn('products', 'card_color_swatch_size', 'INT DEFAULT 32');
-    await ensureColumn('products', 'virtual_try_on_enabled', 'BOOLEAN DEFAULT true');
-    await ensureColumn('products', 'virtual_try_on_target', "VARCHAR(30) DEFAULT 'auto'");
     await ensureColumn('products', 'copy_image_path', 'VARCHAR(255) NULL');
     await ensureColumn('products', 'show_description', 'BOOLEAN DEFAULT true');
     await ensureColumn('products', 'show_details', 'BOOLEAN DEFAULT true');
@@ -132,12 +130,6 @@ async function migrate() {
       ADD CONSTRAINT fk_products_supplier_id
       FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
     `).catch(() => {});
-
-    await connection.query(`
-      UPDATE products
-      SET virtual_try_on_target = 'auto'
-      WHERE virtual_try_on_target IS NULL OR TRIM(virtual_try_on_target) = ''
-    `);
 
     console.log('✅ Migração concluída com sucesso!');
     connection.release();

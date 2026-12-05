@@ -25,10 +25,6 @@ const createApp = ({ dbMock, alertSpy }) =>
     './jwt': {
       verifyAdminJwtSync: () => ({ isAdmin: true })
     },
-    './services/eventService': {
-      enqueueEvent: async () => {},
-      enqueuePerformanceMetric: async () => {}
-    },
     './services/alertService': {
       registerRateLimitEvent: async () => {},
       register5xxEvent: async (payload) => {
@@ -55,8 +51,6 @@ const createApp = ({ dbMock, alertSpy }) =>
     './routes/cashback': createEmptyRouter(),
     './routes/coupons': createEmptyRouter(),
     './routes/wallet': createEmptyRouter(),
-    './routes/reviews': createEmptyRouter(),
-    './routes/qa': createEmptyRouter(),
     './routes/simulations': createEmptyRouter(),
     './routes/upload': createEmptyRouter(),
     './routes/search': createEmptyRouter(),

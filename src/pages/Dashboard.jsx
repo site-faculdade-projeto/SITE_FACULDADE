@@ -12,7 +12,6 @@ import {
   LogOut,
   Camera,
   ChevronLeft,
-  Wallet,
   Store
 } from 'lucide-react';
 import Header from '../components/Header';
@@ -21,13 +20,11 @@ import Cart from '../components/Cart';
 import AddressManager from '../components/AddressManager';
 import AuthenticationManager from '../components/AuthenticationManager';
 import WishlistManager from '../components/WishlistManager';
-import OrdersManager from '../components/OrdersManager';
-import WalletManager from '../components/WalletManager';
 import ArtisanManager from '../components/ArtisanManager';
 import { useData } from '../context/DataContext';
 
 const getDefaultCustomerDashboardSettings = () => ({
-  visibleMenuItems: ['orders', 'wallet', 'artisan', 'personal', 'addresses', 'wishlist', 'auth'],
+  visibleMenuItems: ['artisan', 'personal', 'addresses', 'wishlist', 'auth'],
   showNewsletterCard: true
 });
 
@@ -221,8 +218,6 @@ const Dashboard = () => {
   }
 
   const menuItems = [
-    { id: 'orders', label: 'Pedidos', icon: Package, color: 'text-green-500', bgIcon: 'bg-green-100' },
-    { id: 'wallet', label: 'Meu Cashback', icon: Wallet, color: 'text-purple-600', bgIcon: 'bg-purple-100' },
     { id: 'artisan', label: 'Minha Área', icon: Store, color: 'text-amber-500', bgIcon: 'bg-amber-100' },
     { id: 'personal', label: 'Dados pessoais', icon: User, color: 'text-gray-600', bgIcon: 'bg-gray-100' },
     { id: 'addresses', label: 'Endereços', icon: MapPin, color: 'text-purple-600', bgIcon: 'bg-purple-100' },
@@ -796,26 +791,6 @@ const Dashboard = () => {
               </div>
             )}
 
-            {activeTab === 'orders' && (
-              <div
-                ref={(element) => {
-                  contentSectionRefs.current.orders = element;
-                }}
-              >
-                <OrdersManager />
-              </div>
-            )}
-
-            {activeTab === 'wallet' && (
-              <div
-                ref={(element) => {
-                  contentSectionRefs.current.wallet = element;
-                }}
-              >
-                <WalletManager />
-              </div>
-            )}
-
             {activeTab === 'artisan' && (
               <div
                 ref={(element) => {
@@ -826,7 +801,7 @@ const Dashboard = () => {
               </div>
             )}
 
-            {activeTab !== 'personal' && activeTab !== 'addresses' && activeTab !== 'auth' && activeTab !== 'wishlist' && activeTab !== 'orders' && activeTab !== 'wallet' && activeTab !== 'artisan' && (
+            {activeTab !== 'personal' && activeTab !== 'addresses' && activeTab !== 'auth' && activeTab !== 'wishlist' && activeTab !== 'artisan' && (
               <div className="bg-white rounded-lg shadow-sm p-12 text-center">
                 <div className="bg-gray-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
                    {React.createElement(visibleMenuItems.find(i => i.id === activeTab)?.icon || menuItems.find(i => i.id === activeTab)?.icon || User, { size: 32, className: "text-gray-400" })}

@@ -6,7 +6,6 @@ import Header from '@/components/Header';
 import HeroCarousel from '@/components/HeroCarousel';
 import ProductGrid from '@/components/ProductGrid';
 import Footer from '@/components/Footer';
-import ProductDetail from '@/components/ProductDetail';
 import Cart from '@/components/Cart';
 import BackToTop from '@/components/BackToTop';
 import ProductFilters from '@/components/ProductFilters';
@@ -51,17 +50,13 @@ const includesNormalizedSearch = (source, query, options) => {
 
 function Home() {
   const { user, logoutUser } = useAuth();
-  const { products, artisanProducts, categories: dbCategories, settings } = useData();
+  const { artisanProducts, categories: dbCategories, settings } = useData();
   const publicDbCategories = useMemo(
     () => (dbCategories || []).filter(isCategoryPublic),
     [dbCategories]
   );
   const activeProducts = useMemo(
-    () => (products || []).filter((product) => isActiveFlag(product?.is_active ?? product?.isActive)),
-    [products]
-  );
-  const approvedArtisanProducts = useMemo(
-    () => (artisanProducts || []).map(normalizeArtisanProductForShowcase),
+    () => (artisanProducts || []).map(normalizeArtisanProductForShowcase).filter((product) => isActiveFlag(product?.is_active ?? product?.isActive ?? true)),
     [artisanProducts]
   );
   const publicCategoryIds = useMemo(
@@ -385,36 +380,7 @@ function Home() {
     const selectedRange = priceRanges.find(range => range.id === filters.priceRange);
     
     const hasAnySidebarFilter = filters.categories.length > 0 || filters.brands.length > 0 || !!filters.priceRange;
-    const shouldIncludeArtisanProducts = Boolean(searchQuery) || selectedCategory !== 'all' || filters.categories.length > 0;
-
-    const ecommerceMatches = activeProducts.filter(product => {
-      // Search Filter
-      if (searchQuery) {
-        const query = normalizeSearchText(searchQuery, searchMatchingOptions);
-        const matchesSearch =
-          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.brand, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.category, query, searchMatchingOptions);
-        
-        if (!matchesSearch) return false;
-      }
-
-      const productCategory = String(product.category ?? '');
-      const categoryMatch = !hasAnySidebarFilter || filters.categories.length === 0
-        ? true
-        : filters.categories.includes(productCategory);
-      const brandMatch = filters.brands.length === 0 || filters.brands.includes(product.brand);
-      
-      const currentPrice = product.promotionalPrice || product.price;
-      const priceMatch = !selectedRange
-        ? true
-        : currentPrice >= selectedRange.min && (selectedRange.max === null || currentPrice <= selectedRange.max);
-
-      return categoryMatch && brandMatch && priceMatch;
-    });
-
-    const artisanMatches = shouldIncludeArtisanProducts ? approvedArtisanProducts.filter((product) => {
+    let result = activeProducts.filter((product) => {
       if (searchQuery) {
         const query = normalizeSearchText(searchQuery, searchMatchingOptions);
         const matchesSearch =
@@ -430,26 +396,10 @@ function Home() {
       const categoryMatch = !hasAnySidebarFilter || filters.categories.length === 0
         ? true
         : filters.categories.includes(productCategory);
-
       const priceMatch = !selectedRange;
 
       return categoryMatch && priceMatch;
-    }) : [];
-
-    let result = [...ecommerceMatches, ...artisanMatches];
-
-    if (searchQuery && artisanMatches.length === 0) {
-      const query = normalizeSearchText(searchQuery, searchMatchingOptions);
-      result = [
-        ...ecommerceMatches,
-        ...approvedArtisanProducts.filter((product) => (
-          includesNormalizedSearch(product.name, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.description, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.category_name, query, searchMatchingOptions) ||
-          includesNormalizedSearch(product.artisan_name, query, searchMatchingOptions)
-        ))
-      ];
-    }
+    });
 
     const showAllProductsInNavigationOrder = selectedCategory === 'all'
       && !searchQuery
@@ -498,7 +448,7 @@ function Home() {
     }
 
     return result;
-  }, [activeProducts, approvedArtisanProducts, categoryDisplayOrder, filters, searchQuery, searchMatchingOptions, selectedCategory, sortBy]);
+  }, [activeProducts, categoryDisplayOrder, filters, searchQuery, searchMatchingOptions, selectedCategory, sortBy]);
 
   const dynamicBrandOptions = useMemo(
     () => Array.from(new Set(sortedAndFilteredProducts.map((product) => product.brand).filter(Boolean)))
@@ -651,18 +601,15 @@ function Home() {
       }))
       .filter((item) => item.active);
 
-    const productsById = new Map((products || []).map((product) => [String(product.id), product]));
-    const artisanProductsById = new Map((approvedArtisanProducts || []).map((product) => [String(product.artisanId), product]));
+    const artisanProductsById = new Map(activeProducts.map((product) => [String(product.artisanId ?? product.id), product]));
 
     const showcasesWithProducts = normalized
       .map((item) => {
         const showcaseProducts = item.productRefs
           .map((ref) => parseShowcaseProductRef(ref))
           .map((entry) => {
-            if (!entry) return null;
-            return entry.source === SHOWCASE_PRODUCT_SOURCE_ARTISAN
-              ? artisanProductsById.get(String(entry.id))
-              : productsById.get(String(entry.id));
+            if (!entry || entry.source !== SHOWCASE_PRODUCT_SOURCE_ARTISAN) return null;
+            return artisanProductsById.get(String(entry.id));
           })
           .filter(Boolean);
         return {
@@ -674,7 +621,7 @@ function Home() {
               .map((slide) => ({
                 ...slide,
                 products: (slide.productIds || [])
-                  .map((productId) => productsById.get(String(productId)))
+                  .map((productId) => artisanProductsById.get(String(productId)))
                   .filter(Boolean)
               }))
               .filter((slide) => slide.image)
@@ -691,8 +638,7 @@ function Home() {
     filters.brands,
     filters.priceRange,
     settings,
-    products,
-    approvedArtisanProducts
+    activeProducts
   ]);
   const showLooseCardsOnHome = toBooleanSetting(settings?.homeLooseCardsEnabled, true);
   const canUseHomeShowcasesOnly = selectedCategory === 'all'

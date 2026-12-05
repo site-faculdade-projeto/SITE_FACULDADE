@@ -24,7 +24,7 @@ const DataProbe = () => {
   return (
     <div>
       <span data-testid="banners-count">{banners.length}</span>
-      <button onClick={() => updateSettings({ siteName: 'Novo Nome' })}>
+      <button onClick={() => { void updateSettings({ siteName: 'Novo Nome' }).catch(() => {}); }}>
         Salvar Settings
       </button>
     </div>
@@ -48,9 +48,6 @@ describe('DataContext integration', () => {
         return Promise.resolve({ data: { siteName: 'Bela Amori' } });
       }
       if (url === '/api/products') {
-        return Promise.resolve({ data: [] });
-      }
-      if (url === '/api/cashback-rules') {
         return Promise.resolve({ data: [] });
       }
       if (url === '/api/products/categories/all') {

@@ -157,11 +157,6 @@ const HeroCarousel = ({ paused, onSelectCategory }) => {
       return;
     }
 
-    if (linkType === 'product' && linkValue) {
-      navigate(`/produto/${linkValue}`);
-      return;
-    }
-
     if (linkType === 'showcase' && linkValue) {
       navigate(`/vitrine/${encodeURIComponent(linkValue)}`);
       return;

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -8,14 +8,12 @@ const rateLimit = require('express-rate-limit');
 const db = require('./database');
 const cache = require('./cache');
 const { verifyAdminJwtSync } = require('./jwt');
-const { enqueueEvent, enqueuePerformanceMetric } = require('./services/eventService');
 const {
   registerRateLimitEvent,
   register5xxEvent,
   registerHealthcheckFailure,
   registerHealthcheckSuccess
 } = require('./services/alertService');
-const { buildStatusSnapshot } = require('./services/statusService');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const productRoutes = require('./routes/products');
@@ -24,22 +22,12 @@ const adminRoutes = require('./routes/admin');
 const wishlistRoutes = require('./routes/wishlist');
 const newsletterRoutes = require('./routes/newsletter');
 const stockAlertRoutes = require('./routes/stockAlerts');
-const shippingRoutes = require('./routes/shipping');
-const paymentRoutes = require('./routes/payment');
-const ordersRoutes = require('./routes/orders');
-const cashbackRoutes = require('./routes/cashback');
-const couponRoutes = require('./routes/coupons');
-const walletRoutes = require('./routes/wallet');
-const reviewRoutes = require('./routes/reviews');
-const qaRoutes = require('./routes/qa');
 const simulationRoutes = require('./routes/simulations');
 const uploadRoutes = require('./routes/upload');
 const searchRoutes = require('./routes/search');
 const bannerRoutes = require('./routes/banners');
 const customPagesRoutes = require('./routes/customPages');
 const analyticsRoutes = require('./routes/analytics');
-const erpRoutes = require('./routes/erp');
-const olistRoutes = require('./routes/olist');
 const artisanRoutes = require('./routes/artisan');
 const adminArtisanRoutes = require('./routes/adminArtisan');
 const publicArtisanRoutes = require('./routes/publicArtisan');
@@ -307,25 +295,6 @@ app.use(cors({
   },
   credentials: true, // Allow cookies
 }));
-app.use((req, res, next) => {
-  if (!req.path.startsWith('/api')) return next();
-  const startedAt = process.hrtime.bigint();
-  res.on('finish', () => {
-    const elapsedNs = process.hrtime.bigint() - startedAt;
-    const durationMs = Number(elapsedNs) / 1e6;
-    enqueuePerformanceMetric({
-      metricName: 'http_request',
-      route: req.originalUrl?.split('?')[0] || req.path || '',
-      method: req.method,
-      durationMs,
-      statusCode: res.statusCode,
-      metadata: {
-        contentLength: Number(res.getHeader('content-length') || 0) || 0
-      }
-    });
-  });
-  return next();
-});
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
@@ -335,27 +304,12 @@ app.use('/api', rateLimit({
     const method = String(req.method || '').toUpperCase();
     const requestPath = String(req.originalUrl || req.path || '').split('?')[0];
     return (
-      requestPath.startsWith('/api/admin/chat')
-      || requestPath.startsWith('/api/auth/admin/verify')
+      requestPath.startsWith('/api/auth/admin/verify')
       || (method === 'GET' && requestPath.startsWith('/api/auth/csrf'))
     );
   },
   handler: async (req, res) => {
     const ipAddress = getIpAddress(req);
-    enqueueEvent({
-      category: 'security',
-      action: 'RATE_LIMIT_EXCEEDED',
-      severity: 'warning',
-      source: 'server-rate-limit',
-      actorType: 'ip',
-      actorId: ipAddress || null,
-      ipAddress,
-      userAgent: (req.headers['user-agent'] || '').slice(0, 255),
-      details: {
-        path: req.originalUrl,
-        method: req.method
-      }
-    });
     await registerRateLimitEvent({
       ipAddress,
       path: req.originalUrl,
@@ -458,22 +412,12 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/stock-alerts', stockAlertRoutes);
-app.use('/api/shipping', shippingRoutes);
-app.use('/api/payment', paymentRoutes);
-app.use('/api/orders', ordersRoutes);
-app.use('/api/cashback-rules', cashbackRoutes);
-app.use('/api/coupons', couponRoutes);
-app.use('/api/wallet', walletRoutes);
-app.use('/api/reviews', reviewRoutes);
-app.use('/api/qa', qaRoutes);
 app.use('/api/simulations', simulationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/banners', bannerRoutes);
 app.use('/api/custom-pages', customPagesRoutes);
 app.use('/api/analytics', analyticsRoutes);
-app.use('/api/erp', erpRoutes);
-app.use('/api/olist', olistRoutes);
 app.use('/api/artisan', artisanRoutes);
 app.use('/api/admin/artisan', adminArtisanRoutes);
 app.use('/api/public/artisan', publicArtisanRoutes);
@@ -531,16 +475,6 @@ const initializeDb = async () => {
     console.log('[Startup] Verified users.cpf as nullable with a single unique index.');
 
     await db.query(`
-      CREATE TABLE IF NOT EXISTS suppliers (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        name VARCHAR(120) NOT NULL UNIQUE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    console.log('[Startup] Verified suppliers table.');
-
-    await db.query(`
       CREATE TABLE IF NOT EXISTS user_sessions (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id INT NOT NULL,
@@ -558,50 +492,8 @@ const initializeDb = async () => {
     `);
     console.log('[Startup] Verified user_sessions table.');
 
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS admin_chat_messages (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        sender_admin_id INT NOT NULL,
-        recipient_admin_id INT NOT NULL,
-        message_text TEXT NOT NULL,
-        should_pop_on_recipient TINYINT(1) NOT NULL DEFAULT 1,
-        read_at TIMESTAMP NULL DEFAULT NULL,
-        sender_deleted_at TIMESTAMP NULL DEFAULT NULL,
-        recipient_deleted_at TIMESTAMP NULL DEFAULT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_admin_chat_sender_recipient (sender_admin_id, recipient_admin_id, id),
-        INDEX idx_admin_chat_recipient_unread (recipient_admin_id, read_at, id),
-        INDEX idx_admin_chat_created_at (created_at)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    console.log('[Startup] Verified admin_chat_messages table.');
-    await ensureColumn('admin_chat_messages', 'should_pop_on_recipient', 'TINYINT(1) NOT NULL DEFAULT 1');
-    await ensureColumn('admin_chat_messages', 'sender_deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
-    await ensureColumn('admin_chat_messages', 'recipient_deleted_at', 'TIMESTAMP NULL DEFAULT NULL');
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS admin_chat_typing_status (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        sender_admin_id INT NOT NULL,
-        recipient_admin_id INT NOT NULL,
-        expires_at TIMESTAMP NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_admin_chat_typing_pair (sender_admin_id, recipient_admin_id),
-        INDEX idx_admin_chat_typing_recipient (recipient_admin_id, expires_at),
-        INDEX idx_admin_chat_typing_sender (sender_admin_id, expires_at)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    console.log('[Startup] Verified admin_chat_typing_status table.');
-
-    await ensureColumn('products', 'supplier_id', 'INT NULL');
     await ensureColumn('products', 'observations', 'TEXT NULL');
     await ensureColumn('products', 'saved_kits', 'LONGTEXT NULL');
-
-    await db.query(`
-      ALTER TABLE products
-      ADD CONSTRAINT fk_products_supplier_id
-      FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON DELETE SET NULL
-    `).catch(() => {});
     
     // Check and add variation shipping fields to product_color_options
     await ensureColumn('product_color_options', 'packaging_type', 'VARCHAR(50) DEFAULT "envelope"');
@@ -609,8 +501,6 @@ const initializeDb = async () => {
     await ensureColumn('product_color_options', 'width', 'DECIMAL(10,2) DEFAULT NULL');
     await ensureColumn('product_color_options', 'height', 'DECIMAL(10,2) DEFAULT NULL');
     await ensureColumn('product_color_options', 'depth', 'DECIMAL(10,2) DEFAULT NULL');
-    await ensureColumn('shipping_packages', 'image_path', 'VARCHAR(500) DEFAULT NULL');
-
     // Clear existing dummy CPFs
     await db.query('UPDATE users SET cpf = NULL WHERE cpf = "00000000000" OR (cpf LIKE "17%" AND length(cpf) = 11)');
   } catch (error) {
@@ -636,16 +526,6 @@ app.get('/api/health', async (req, res) => {
       }
     });
   } catch (error) {
-    enqueueEvent({
-      category: 'system',
-      action: 'HEALTHCHECK_FAILED',
-      severity: 'error',
-      source: 'healthcheck',
-      actorType: 'system',
-      details: {
-        message: error?.message || 'unknown_error'
-      }
-    });
     await registerHealthcheckFailure({
       message: error?.message || 'healthcheck_failed'
     });
@@ -661,15 +541,6 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-// Detailed dependencies status
-app.get('/api/status', async (req, res) => {
-  const snapshot = await buildStatusSnapshot();
-  if (snapshot.ok) {
-    return res.json(snapshot);
-  }
-  return res.status(503).json(snapshot);
-});
-
 // Frontend SPA fallback for non-API routes
 app.get(/^\/(?!api\/).*/, (req, res) => {
   if (!hasFrontendBuild) {
@@ -681,20 +552,6 @@ app.get(/^\/(?!api\/).*/, (req, res) => {
 // Error Handling Middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  enqueueEvent({
-    category: 'system',
-    action: 'UNHANDLED_API_ERROR',
-    severity: 'error',
-    source: 'express-error-middleware',
-    actorType: 'system',
-    ipAddress: getIpAddress(req),
-    userAgent: (req.headers['user-agent'] || '').slice(0, 255),
-    details: {
-      method: req.method,
-      path: req.originalUrl,
-      message: err?.message || 'internal_error'
-    }
-  });
   register5xxEvent({
     method: req.method,
     path: req.originalUrl,

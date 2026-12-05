@@ -32,9 +32,8 @@ const canSendByCooldown = (key) => {
 const getAlertEmailSettings = async () => {
   const [rows] = await db.query(
     `SELECT
-      orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from,
       smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
-      orders_notification_email
+      email_from
      FROM site_settings
      LIMIT 1`
   );
@@ -44,13 +43,13 @@ const getAlertEmailSettings = async () => {
 const sendEmailAlert = async ({ subject, content }) => {
   try {
     const settings = await getAlertEmailSettings();
-    const host = settings?.orders_smtp_host || settings?.smtp_host;
-    const port = Number(settings?.orders_smtp_port || settings?.smtp_port || 587);
-    const user = settings?.orders_smtp_user || settings?.smtp_user;
-    const pass = settings?.orders_smtp_pass || settings?.smtp_pass;
-    const secure = Boolean(settings?.orders_smtp_secure ?? settings?.smtp_secure ?? (port === 465));
-    const from = settings?.orders_email_from || settings?.email_from || user;
-    const to = process.env.ALERT_TO_EMAIL || settings?.orders_notification_email || settings?.email_from;
+    const host = settings?.smtp_host;
+    const port = Number(settings?.smtp_port || 587);
+    const user = settings?.smtp_user;
+    const pass = settings?.smtp_pass;
+    const secure = Boolean(settings?.smtp_secure ?? (port === 465));
+    const from = settings?.email_from || user;
+    const to = process.env.ALERT_TO_EMAIL || settings?.email_from;
 
     if (!host || !to) {
       return false;

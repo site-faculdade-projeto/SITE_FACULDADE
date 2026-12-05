@@ -78,12 +78,8 @@ const shouldInvalidateAdminSession = (error) => {
 if (typeof window !== 'undefined') {
   const adminPaths = [
     '/api/admin',
-    '/api/products',
     '/api/settings',
     '/api/newsletter',
-    '/api/shipping',
-    '/api/cashback-rules',
-    '/api/coupons',
     '/api/simulations',
     '/api/upload',
     '/api/banners'

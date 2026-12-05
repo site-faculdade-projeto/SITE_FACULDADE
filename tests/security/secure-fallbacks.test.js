@@ -118,38 +118,4 @@ describe('Fallbacks seguros', () => {
     expect(secret).not.toBe('Bela Amori-admin-2fa');
   });
 
-  it('usa placeholder efemero no Mercado Pago fora de producao e falha em producao sem token', () => {
-    process.env.NODE_ENV = 'test';
-    delete process.env.MP_ACCESS_TOKEN;
-
-    const paymentRoutes = proxyquire('../../server/routes/payment', {
-      mercadopago: {
-        MercadoPagoConfig: class MercadoPagoConfig {},
-        Payment: class Payment {}
-      },
-      '../database': {},
-      '../services/cashbackService': {
-        calculateCashback: () => 0
-      },
-      '../services/erpIntegrationService': {
-        scheduleOrderPush: async () => {}
-      },
-      '../services/stockAlertService': {
-        processPendingStockAlertsForItems: async () => {}
-      },
-      '../jwt': {
-        verifyUserJwt: (_token, cb) => cb(null, { id: 1, sessionId: 'sess-user-1' })
-      },
-      nodemailer: {
-        createTransport: () => ({ sendMail: async () => ({ accepted: [] }) })
-      }
-    });
-
-    const nonProdToken = paymentRoutes.__private__.resolveMercadoPagoAccessToken('');
-    expect(nonProdToken).toContain('dev-mp-placeholder-');
-    expect(nonProdToken).not.toBe('TEST-00000000-0000-0000-0000-000000000000');
-
-    process.env.NODE_ENV = 'production';
-    expect(() => paymentRoutes.__private__.resolveMercadoPagoAccessToken('')).toThrow('MP_ACCESS_TOKEN não configurado para produção.');
-  });
 });

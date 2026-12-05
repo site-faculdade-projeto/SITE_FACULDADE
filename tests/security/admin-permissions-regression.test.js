@@ -1,4 +1,3 @@
-// @vitest-environment node
 import request from 'supertest';
 import { createRequire } from 'module';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -12,28 +11,20 @@ const createDbMock = () => {
     settingsUpdates: [],
     admins: [
       { id: 1, name: 'Root', email: 'root@bibimix.com', role: 'superadmin', is_active: 1, created_at: '2026-08-10 10:00:00' },
-      { id: 2, name: 'Financeiro', email: 'financeiro@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 11:00:00' },
+      { id: 2, name: 'Email', email: 'email@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 11:00:00' },
       { id: 3, name: 'Gestor', email: 'gestor@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 12:00:00' },
       { id: 4, name: 'Produtos', email: 'produtos@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 13:00:00' },
       { id: 5, name: 'Marketing', email: 'marketing@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 14:00:00' },
       { id: 6, name: 'Estoque', email: 'estoque@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 15:00:00' },
-      { id: 7, name: 'Integracoes', email: 'integracoes@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 16:00:00' },
-      { id: 8, name: 'Cupons', email: 'cupons@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 17:00:00' },
-      { id: 9, name: 'Frete', email: 'frete@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 18:00:00' },
-      { id: 10, name: 'Cashback', email: 'cashback@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 19:00:00' },
-      { id: 11, name: 'Conteudo', email: 'conteudo@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 20:00:00' }
+      { id: 7, name: 'Conteudo', email: 'conteudo@bibimix.com', role: 'editor', is_active: 1, created_at: '2026-08-10 16:00:00' }
     ],
     accessByAdminId: {
-      2: { screens: ['payments'], functions: [] },
+      2: { screens: [], functions: ['manage_settings_email'] },
       3: { screens: [], functions: ['manage_admin_users'] },
       4: { screens: ['products'], functions: [] },
       5: { screens: ['newsletter'], functions: [] },
       6: { screens: ['stock_alerts'], functions: [] },
-      7: { screens: [], functions: ['manage_integrations'] },
-      8: { screens: ['coupons'], functions: [] },
-      9: { screens: ['shipping_rules'], functions: [] },
-      10: { screens: ['cashback_rules'], functions: [] },
-      11: { screens: [], functions: ['manage_storefront_content'] }
+      7: { screens: [], functions: ['manage_storefront_content'] }
     },
     settingsRow: {
       id: 1,
@@ -49,15 +40,6 @@ const createDbMock = () => {
       newsletter_smtp_pass: 'news-secret',
       newsletter_smtp_secure: 1,
       newsletter_email_from: 'news@bibimix.com',
-      orders_smtp_host: 'smtp.orders.com',
-      orders_smtp_port: 465,
-      orders_smtp_user: 'orders@bibimix.com',
-      orders_smtp_pass: 'orders-secret',
-      orders_smtp_secure: 1,
-      orders_email_from: 'orders@bibimix.com',
-      orders_notification_email: 'pedidos@bibimix.com',
-      mp_public_key: 'APP_USR_PUBLIC',
-      mp_access_token: 'APP_USR_SECRET',
       siteName: 'BibiMix',
       contactEmail: 'contato@bibimix.com',
       headerLogo: '/uploads/visual/logo.png',
@@ -111,7 +93,6 @@ const createDbMock = () => {
       navItems: JSON.stringify([]),
       navHiddenIds: JSON.stringify([]),
       categoryShowcases: JSON.stringify([]),
-      virtualTryOnSettings: JSON.stringify({ enabled: true }),
       privacyPolicyText: '<p>privacidade</p>',
       termsOfServiceText: '<p>termos</p>',
       created_at: '2026-08-10 10:00:00',
@@ -186,59 +167,6 @@ const createDbMock = () => {
       ]];
     }
 
-    if (normalized.includes('select * from coupons order by created_at desc')) {
-      return [[
-        { id: 501, code: 'BEMVINDO', type: 'percentage', value: 10, status: 'active', created_at: '2026-08-10 08:00:00' }
-      ]];
-    }
-
-    if (normalized.includes('select * from shipping_rules')) {
-      return [[
-        { id: 601, rule_type: 'weight', criteria: '1', method_name: 'PAC', price: 19.9, api_service: 'manual' }
-      ]];
-    }
-
-    if (normalized.includes('select * from shipping_settings limit 1')) {
-      return [[
-        {
-          free_shipping_enabled: 1,
-          free_shipping_threshold: 199.9,
-          pickup_enabled: 1,
-          pickup_cost: 0,
-          pickup_label: 'Retirada',
-          melhor_envio_enabled: 0,
-          melhor_envio_token: '',
-          origin_cep: '01001000'
-        }
-      ]];
-    }
-
-    if (normalized.includes('select * from shipping_methods order by name asc')) {
-      return [[
-        { id: 701, name: 'PAC' },
-        { id: 702, name: 'SEDEX' }
-      ]];
-    }
-
-    if (normalized.includes('insert into cashback_rules')) {
-      return [{ insertId: 801 }];
-    }
-
-    if (normalized.includes('select id, name, type, value, min_order_value, start_at, end_at, status from cashback_rules where id = ?')) {
-      return [[
-        {
-          id: 801,
-          name: 'Cashback Agosto',
-          type: 'percentage',
-          value: 15,
-          min_order_value: 100,
-          start_at: '2026-08-10 00:00:00',
-          end_at: '2026-08-31 23:59:59',
-          status: 'active'
-        }
-      ]];
-    }
-
     if (normalized.includes('select * from search_trends order by count desc, created_at desc')) {
       return [[
         { id: 901, term: 'batom vermelho', count: 10, active: 1 }
@@ -248,10 +176,6 @@ const createDbMock = () => {
     if (normalized.startsWith('update site_settings set')) {
       state.settingsUpdates.push({ sql, params });
       return [{ affectedRows: 1 }];
-    }
-
-    if (normalized.includes('from orders')) {
-      return [[[]]];
     }
 
     return [[]];
@@ -317,16 +241,12 @@ const createDbMock = () => {
 const createJwtMock = () => ({
   verifyAdminJwtSync: (token) => {
     const adminIdByToken = {
-      'payments-token': 2,
+      'email-settings-token': 2,
       'manage-admins-token': 3,
       'products-token': 4,
       'newsletter-token': 5,
       'stock-alerts-token': 6,
-      'integrations-token': 7,
-      'coupons-token': 8,
-      'shipping-token': 9,
-      'cashback-token': 10,
-      'storefront-token': 11,
+      'storefront-token': 7,
       'expired-session-token': 3,
       'superadmin-token': 1
     };
@@ -344,16 +264,12 @@ const createJwtMock = () => ({
   },
   verifyAdminJwt: (token, cb) => {
     const adminIdByToken = {
-      'payments-token': 2,
+      'email-settings-token': 2,
       'manage-admins-token': 3,
       'products-token': 4,
       'newsletter-token': 5,
       'stock-alerts-token': 6,
-      'integrations-token': 7,
-      'coupons-token': 8,
-      'shipping-token': 9,
-      'cashback-token': 10,
-      'storefront-token': 11,
+      'storefront-token': 7,
       'expired-session-token': 3,
       'superadmin-token': 1
     };
@@ -427,87 +343,7 @@ const createTestApp = () => {
     }
   });
 
-  const erpRoutes = proxyquire('../../server/routes/erp', {
-    '../database': dbMock,
-    '../jwt': jwtMock,
-    '../middleware/adminAccess': adminAccess,
-    '../services/erpIntegrationService': {
-      getErpConfigOverview: async () => ({ success: true, providers: [{ provider: 'bling', connected: true }] }),
-      getErpOverview: async () => ({ success: true, overview: {} }),
-      getErpLogs: async () => ({ success: true, logs: [] }),
-      startProviderOAuth: async () => ({ url: 'https://oauth.example.com' }),
-      disconnectProviderConnection: async () => ({ success: true }),
-      testActiveErpConnection: async () => ({ ok: true }),
-      pullProductsFromActiveErp: async () => ({ pulled: 1 }),
-      syncProductFromActiveErp: async () => ({ synced: true }),
-      pushOrderToActiveErp: async () => ({ pushed: true }),
-      syncOrderFromActiveErp: async () => ({ synced: true }),
-      syncInvoiceFromActiveErp: async () => ({ synced: true }),
-      reconcileColorMappingsFromActiveErp: async () => ({ updated: 1 })
-    },
-    '../services/blingIntegrationService': {
-      handleOAuthCallback: async () => ({ success: true }),
-      renderCallbackPage: () => '<html>ok</html>',
-      validateWebhookRequest: () => ({ allowed: true }),
-      registerWebhookEvent: async () => ({ id: 1 }),
-      enqueueWebhookProcessing: async () => {}
-    }
-  });
-
-  const olistRoutes = proxyquire('../../server/routes/olist', {
-    '../database': {
-      ...dbMock,
-      getConnection: async () => ({
-        query: async () => [[{ total: 0 }]],
-        release: () => {}
-      })
-    },
-    '../jwt': jwtMock,
-    '../middleware/adminAccess': adminAccess,
-    '../services/olistIntegrationService': {
-      getOlistConfig: () => ({
-        enabled: true,
-        baseUrl: 'https://api.olist.com',
-        timeoutMs: 30000,
-        autoCreateProducts: false,
-        autoExportOrders: true,
-        token: 'configured',
-        webhookToken: 'configured',
-        webhookIpAllowlist: []
-      }),
-      getWebhookUrls: () => ({ order: 'https://example.com/webhook' }),
-      ensureSchema: async () => {},
-      testOlistConnection: async () => ({ ok: true }),
-      pushOrderToOlist: async () => ({ pushed: true }),
-      pullProductsFromOlist: async () => ({ pulled: 1 }),
-      syncProductFromOlist: async () => ({ synced: true }),
-      syncOrderFromOlist: async () => ({ synced: true }),
-      syncInvoiceFromOlist: async () => ({ synced: true }),
-      isWebhookRequestAllowed: () => true,
-      extractRemoteId: () => '123'
-    }
-  });
-
   const bannersRoutes = proxyquire('../../server/routes/banners', {
-    '../database': dbMock,
-    '../jwt': jwtMock,
-    '../middleware/adminAccess': adminAccess
-  });
-
-  const couponsRoutes = proxyquire('../../server/routes/coupons', {
-    '../database': dbMock,
-    '../jwt': jwtMock,
-    '../middleware/adminAccess': adminAccess
-  });
-
-  const shippingRoutes = proxyquire('../../server/routes/shipping', {
-    '../database': dbMock,
-    '../jwt': jwtMock,
-    '../middleware/adminAccess': adminAccess,
-    '../services/melhorEnvio': {}
-  });
-
-  const cashbackRoutes = proxyquire('../../server/routes/cashback', {
     '../database': dbMock,
     '../jwt': jwtMock,
     '../middleware/adminAccess': adminAccess
@@ -520,12 +356,7 @@ const createTestApp = () => {
   app.use('/api/upload', uploadRoutes);
   app.use('/api/newsletter', newsletterRoutes);
   app.use('/api/stock-alerts', stockAlertsRoutes);
-  app.use('/api/erp', erpRoutes);
-  app.use('/api/olist', olistRoutes);
   app.use('/api/banners', bannersRoutes);
-  app.use('/api/coupons', couponsRoutes);
-  app.use('/api/shipping', shippingRoutes);
-  app.use('/api/cashback', cashbackRoutes);
 
   return {
     app,
@@ -551,7 +382,7 @@ describe('Regressao de permissoes administrativas', () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(Array.isArray(response.body.admins)).toBe(true);
-    expect(response.body.admins).toHaveLength(11);
+    expect(response.body.admins).toHaveLength(7);
   });
 
   it('retorna 401 quando a rota administrativa é chamada sem token', async () => {
@@ -582,16 +413,6 @@ describe('Regressao de permissoes administrativas', () => {
     expect(response.body.message).toMatch(/sessão expirada|sessao expirada/i);
   });
 
-  it('bloqueia admin sem permissao de pedidos ao tentar acessar pedidos pela API direta', async () => {
-    const response = await request(app)
-      .get('/api/admin/orders')
-      .set('Authorization', 'Bearer manage-admins-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-    expect(response.body.message).toMatch(/não possui permissão|nao possui permissao/i);
-  });
-
   it('bloqueia tentativa de criar super admin via payload por admin que não é super admin', async () => {
     const response = await request(app)
       .post('/api/admin/admins')
@@ -602,7 +423,7 @@ describe('Regressao de permissoes administrativas', () => {
         password: '123456',
         role: 'superadmin',
         permissions: {
-          screens: ['orders'],
+          screens: ['products'],
           functions: ['authorize_admin_access']
         }
       });
@@ -617,12 +438,12 @@ describe('Regressao de permissoes administrativas', () => {
       .put('/api/admin/admins/2')
       .set('Authorization', 'Bearer manage-admins-token')
       .send({
-        name: 'Financeiro',
-        email: 'financeiro@bibimix.com',
+        name: 'Email',
+        email: 'email@bibimix.com',
         role: 'superadmin',
         isActive: true,
         permissions: {
-          screens: ['dashboard', 'orders'],
+          screens: ['dashboard', 'products'],
           functions: ['authorize_admin_access']
         }
       });
@@ -635,12 +456,12 @@ describe('Regressao de permissoes administrativas', () => {
   it('filtra o retorno de settings para expor apenas o grupo autorizado ao admin limitado', async () => {
     const response = await request(app)
       .get('/api/settings')
-      .set('Authorization', 'Bearer payments-token');
+      .set('Authorization', 'Bearer email-settings-token');
 
     expect(response.status).toBe(200);
-    expect(response.body.mp_public_key).toBe('APP_USR_PUBLIC');
-    expect(response.body.mp_access_token).toBe('__configured__');
-    expect(response.body.smtp_host).toBeUndefined();
+    expect(response.body.smtp_host).toBe('smtp.hostinger.com');
+    expect(response.body.smtp_pass).toBe('');
+    expect(response.body.newsletter_smtp_host).toBe('smtp.news.com');
     expect(response.body.maintenanceTitle).toBeUndefined();
     expect(response.body.headerLogo).toBeUndefined();
   });
@@ -648,9 +469,9 @@ describe('Regressao de permissoes administrativas', () => {
   it('bloqueia atualizacao de grupos nao autorizados em settings', async () => {
     const response = await request(app)
       .put('/api/settings')
-      .set('Authorization', 'Bearer payments-token')
+      .set('Authorization', 'Bearer email-settings-token')
       .send({
-        mp_public_key: 'APP_USR_PUBLIC_NEW',
+        smtp_host: 'smtp.novo.com',
         maintenanceEnabled: true
       });
 
@@ -663,9 +484,9 @@ describe('Regressao de permissoes administrativas', () => {
   it('permite atualizar apenas o grupo autorizado em settings', async () => {
     const response = await request(app)
       .put('/api/settings')
-      .set('Authorization', 'Bearer payments-token')
+      .set('Authorization', 'Bearer email-settings-token')
       .send({
-        mp_public_key: 'APP_USR_PUBLIC_NEW'
+        smtp_host: 'smtp.novo.com'
       });
 
     expect(response.status).toBe(200);
@@ -676,7 +497,7 @@ describe('Regressao de permissoes administrativas', () => {
   it('bloqueia upload de produto para admin sem permissao de produtos', async () => {
     const response = await request(app)
       .post('/api/upload/products')
-      .set('Authorization', 'Bearer payments-token');
+      .set('Authorization', 'Bearer email-settings-token');
 
     expect(response.status).toBe(403);
     expect(response.body.success).toBe(false);
@@ -695,7 +516,7 @@ describe('Regressao de permissoes administrativas', () => {
   it('bloqueia acesso de newsletter para admin sem a tela autorizada', async () => {
     const response = await request(app)
       .get('/api/newsletter/subscribers')
-      .set('Authorization', 'Bearer payments-token');
+      .set('Authorization', 'Bearer email-settings-token');
 
     expect(response.status).toBe(403);
     expect(response.body.success).toBe(false);
@@ -714,118 +535,7 @@ describe('Regressao de permissoes administrativas', () => {
   it('bloqueia avisos de estoque para admin sem permissao da tela', async () => {
     const response = await request(app)
       .get('/api/stock-alerts/admin/stats')
-      .set('Authorization', 'Bearer payments-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite acessar configuracao ERP para admin com permissão de integrações', async () => {
-    const response = await request(app)
-      .get('/api/erp/config')
-      .set('Authorization', 'Bearer integrations-token');
-
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.body.providers).toEqual([{ provider: 'bling', connected: true }]);
-  });
-
-  it('bloqueia ERP para admin sem permissão de integrações', async () => {
-    const response = await request(app)
-      .get('/api/erp/config')
-      .set('Authorization', 'Bearer payments-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite acessar configuracao Olist para admin com permissão de integrações', async () => {
-    const response = await request(app)
-      .get('/api/olist/config')
-      .set('Authorization', 'Bearer integrations-token');
-
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.body.config.enabled).toBe(true);
-    expect(response.body.config.tokenConfigured).toBe(true);
-  });
-
-  it('bloqueia Olist para admin sem permissão de integrações', async () => {
-    const response = await request(app)
-      .get('/api/olist/config')
-      .set('Authorization', 'Bearer payments-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite listar cupons para admin com a tela autorizada', async () => {
-    const response = await request(app)
-      .get('/api/coupons')
-      .set('Authorization', 'Bearer coupons-token');
-
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.body.coupons).toHaveLength(1);
-  });
-
-  it('bloqueia cupons para admin sem a tela autorizada', async () => {
-    const response = await request(app)
-      .get('/api/coupons')
-      .set('Authorization', 'Bearer payments-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite listar regras de frete para admin com a tela autorizada', async () => {
-    const response = await request(app)
-      .get('/api/shipping')
-      .set('Authorization', 'Bearer shipping-token');
-
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.body.data.weightRules).toHaveLength(1);
-    expect(response.body.data.shippingMethods).toHaveLength(2);
-  });
-
-  it('bloqueia regras de frete para admin sem a tela autorizada', async () => {
-    const response = await request(app)
-      .get('/api/shipping')
-      .set('Authorization', 'Bearer payments-token');
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite criar regra de cashback para admin com a tela autorizada', async () => {
-    const response = await request(app)
-      .post('/api/cashback')
-      .set('Authorization', 'Bearer cashback-token')
-      .send({
-        name: 'Cashback Agosto',
-        type: 'percentage',
-        value: 15,
-        min_order_value: 100,
-        start_at: '2026-08-10 00:00:00',
-        end_at: '2026-08-31 23:59:59',
-        status: 'active'
-      });
-
-    expect(response.status).toBe(201);
-    expect(response.body.id).toBe(801);
-    expect(response.body.name).toBe('Cashback Agosto');
-  });
-
-  it('bloqueia criação de cashback para admin sem a tela autorizada', async () => {
-    const response = await request(app)
-      .post('/api/cashback')
-      .set('Authorization', 'Bearer payments-token')
-      .send({
-        name: 'Cashback Agosto',
-        type: 'percentage',
-        value: 15
-      });
+      .set('Authorization', 'Bearer email-settings-token');
 
     expect(response.status).toBe(403);
     expect(response.body.success).toBe(false);
@@ -852,30 +562,11 @@ describe('Regressao de permissoes administrativas', () => {
   it('bloqueia criação de banner para admin sem permissão de conteúdo', async () => {
     const response = await request(app)
       .post('/api/banners')
-      .set('Authorization', 'Bearer payments-token')
+      .set('Authorization', 'Bearer email-settings-token')
       .send({
         id: 'banner-home',
         title: 'Banner Home'
       });
-
-    expect(response.status).toBe(403);
-    expect(response.body.success).toBe(false);
-  });
-
-  it('permite listar search trends para admin com permissão de conteúdo', async () => {
-    const response = await request(app)
-      .get('/api/admin/search-trends')
-      .set('Authorization', 'Bearer storefront-token');
-
-    expect(response.status).toBe(200);
-    expect(response.body.success).toBe(true);
-    expect(response.body.trends).toHaveLength(1);
-  });
-
-  it('bloqueia search trends para admin sem permissão de conteúdo', async () => {
-    const response = await request(app)
-      .get('/api/admin/search-trends')
-      .set('Authorization', 'Bearer payments-token');
 
     expect(response.status).toBe(403);
     expect(response.body.success).toBe(false);

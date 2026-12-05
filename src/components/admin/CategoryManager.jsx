@@ -434,7 +434,7 @@ const CategoryManager = () => {
           <div>
             <h3 className="font-bold text-gray-700 dark:text-gray-100">{title}</h3>
             <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Defina a imagem da categoria e como ela será exibida no provador virtual.
+              Defina a imagem da categoria e como ela será exibida no site.
             </p>
           </div>
           <Button variant="outline" onClick={onCancel} className="dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
@@ -564,7 +564,7 @@ const CategoryManager = () => {
               <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                 <label className="block text-xs font-bold text-gray-500 uppercase dark:text-gray-400">Imagem da categoria</label>
                 <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                  Usada no seletor da categoria do provador virtual.
+                  Usada na apresentação visual da categoria.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <label className="inline-flex cursor-pointer items-center rounded-md bg-theme-primary px-3 py-2 text-sm font-medium text-white hover:bg-theme-primary-dark">

@@ -1,12 +1,9 @@
-﻿﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
+﻿﻿﻿﻿﻿﻿import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
-  Package, 
-  Truck, 
   RefreshCw, 
-  CreditCard, 
   HelpCircle, 
   User,
   ChevronDown,
@@ -57,32 +54,11 @@ const HelpCenter = () => {
 
   const categories = [
     {
-      id: 'orders',
-      title: 'Meus Pedidos',
-      icon: Package,
-      description: 'Rastreamento, status e alterações',
-      color: 'bg-blue-100 text-blue-600'
-    },
-    {
-      id: 'delivery',
-      title: 'Entregas',
-      icon: Truck,
-      description: 'Prazos, frete e envio',
-      color: 'bg-green-100 text-green-600'
-    },
-    {
       id: 'returns',
       title: 'Trocas e Devoluções',
       icon: RefreshCw,
       description: 'Política de trocas e reembolsos',
       color: 'bg-orange-100 text-orange-600'
-    },
-    {
-      id: 'payments',
-      title: 'Pagamentos',
-      icon: CreditCard,
-      description: 'Formas de pagamento e aprovação',
-      color: 'bg-purple-100 text-purple-600'
     },
     {
       id: 'account',
@@ -102,24 +78,9 @@ const HelpCenter = () => {
 
   const faqs = [
     {
-      question: 'Como rastrear meu pedido?',
-      answer: 'Para rastrear seu pedido, acesse "Minha Conta" > "Meus Pedidos". Lá você encontrará o código de rastreio e o link da transportadora assim que seu pedido for enviado. Também enviamos essas informações por e-mail.',
-      category: 'orders'
-    },
-    {
-      question: 'Qual o prazo de entrega?',
-      answer: 'O prazo de entrega varia de acordo com seu CEP e a modalidade de frete escolhida. Você pode simular o prazo e valor do frete na página do produto ou no carrinho de compras antes de finalizar o pedido.',
-      category: 'delivery'
-    },
-    {
       question: 'Como funciona a política de trocas?',
       answer: 'Você tem até 7 dias corridos após o recebimento para solicitar a troca ou devolução por arrependimento. Para defeitos de fabricação, o prazo é de 90 dias. Entre em contato conosco para iniciar o processo.',
       category: 'returns'
-    },
-    {
-      question: 'Quais as formas de pagamento aceitas?',
-      answer: 'Aceitamos cartão de crédito (parcelamento em até 12x), boleto bancário e PIX. Pagamentos via PIX geralmente têm aprovação imediata e podem ter desconto especial.',
-      category: 'payments'
     },
     {
       question: 'Esqueci minha senha, como recuperar?',
@@ -130,11 +91,6 @@ const HelpCenter = () => {
       question: 'Os brinquedos possuem garantia?',
       answer: 'Sim, todos os nossos produtos possuem garantia legal de 90 dias contra defeitos de fabricação. Alguns fabricantes podem oferecer prazos estendidos, consulte a descrição do produto.',
       category: 'products'
-    },
-    {
-      question: 'Posso alterar meu endereço de entrega?',
-      answer: 'Se o pedido ainda não foi enviado, entre em contato imediatamente com nosso suporte. Se já estiver em transporte, infelizmente não é possível alterar o endereço.',
-      category: 'delivery'
     }
   ];
 

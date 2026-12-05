@@ -44,8 +44,6 @@ const requireProductsApp = () => {
     color_display_svg_path: '/uploads/products/forma.svg',
     color_image_fit: 'cover',
     card_color_swatch_size: 32,
-    virtual_try_on_enabled: 1,
-    virtual_try_on_target: 'auto',
     copy_image_path: '',
     show_description: 1,
     show_details: 1,

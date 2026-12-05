@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { ChevronRight } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -30,7 +30,7 @@ const ShowcasePage = () => {
   const { showcaseId } = useParams();
   const [searchParams] = useSearchParams();
   const { user, logoutUser } = useAuth();
-  const { settings, products, artisanProducts } = useData();
+  const { settings, artisanProducts } = useData();
   const { cartItems, cartItemsCount, isCartOpen, setIsCartOpen, addToCart, updateCartQuantity, removeFromCart, clearCart } = useCart();
   const [sortBy, setSortBy] = useState('newest');
   const [headerVisualAspectRatio, setHeaderVisualAspectRatio] = useState(null);
@@ -43,7 +43,6 @@ const ShowcasePage = () => {
 
   const showcaseProducts = useMemo(() => {
     if (!showcase) return [];
-    const productsMap = new Map((products || []).map((product) => [String(product.id), product]));
     const artisanProductsMap = new Map(
       (artisanProducts || []).map((product) => [String(product.id), normalizeArtisanProductForShowcase(product)])
     );
@@ -51,16 +50,14 @@ const ShowcasePage = () => {
     return refs
       .map((ref) => parseShowcaseProductRef(ref))
       .map((entry) => {
-        if (!entry) return null;
-        return entry.source === SHOWCASE_PRODUCT_SOURCE_ARTISAN
-          ? artisanProductsMap.get(String(entry.id))
-          : productsMap.get(String(entry.id));
+        if (!entry || entry.source !== SHOWCASE_PRODUCT_SOURCE_ARTISAN) return null;
+        return artisanProductsMap.get(String(entry.id));
       })
       .filter(Boolean);
-  }, [showcase, products, artisanProducts]);
+  }, [showcase, artisanProducts]);
   const productsMap = useMemo(
-    () => new Map((products || []).map((product) => [String(product.id), product])),
-    [products]
+    () => new Map((artisanProducts || []).map((product) => [String(product.id), normalizeArtisanProductForShowcase(product)])),
+    [artisanProducts]
   );
 
   const selectedRoundItem = useMemo(() => {

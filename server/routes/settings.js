@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿const express = require('express');
 const router = express.Router();
 const db = require('../database');
 const nodemailer = require('nodemailer');
@@ -6,7 +6,6 @@ const {
   ensureAdminContext,
   requireAnyAdminPermission,
   requireAdminFunctionPermission,
-  hasScreenPermission,
   hasFunctionPermission
 } = require('../middleware/adminAccess');
 const { sanitizeLegalSectionsPayload, sanitizeLegalSettingsPayload } = require('../services/legalContentSanitizer');
@@ -28,14 +27,11 @@ const VISUAL_SETTINGS_FIELDS = [
   'homeButtonsEffects', 'productCardStyle', 'homeLooseCardsEnabled', 'productAddButtonMode',
   'searchBarStyle', 'headerStarsEffect', 'mainBackground', 'titlesStyle', 'themeColors'
 ];
-const VIRTUAL_TRY_ON_SETTINGS_FIELDS = ['virtualTryOnSettings'];
 const EMAIL_SETTINGS_FIELDS = [
   'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_secure', 'email_from',
-  'newsletter_smtp_host', 'newsletter_smtp_port', 'newsletter_smtp_user', 'newsletter_smtp_pass', 'newsletter_smtp_secure', 'newsletter_email_from',
-  'orders_smtp_host', 'orders_smtp_port', 'orders_smtp_user', 'orders_smtp_pass', 'orders_smtp_secure', 'orders_email_from', 'orders_notification_email'
+  'newsletter_smtp_host', 'newsletter_smtp_port', 'newsletter_smtp_user', 'newsletter_smtp_pass', 'newsletter_smtp_secure', 'newsletter_email_from'
 ];
 const OAUTH_GOOGLE_SETTINGS_FIELDS = ['googleOauthEnabled', 'googleClientId', 'googleSupportEmail', 'googleAllowedDomain'];
-const PAYMENT_SETTINGS_FIELDS = ['mp_public_key', 'mp_access_token'];
 const MAINTENANCE_SETTINGS_FIELDS = [
   'maintenanceEnabled', 'maintenanceTitle', 'maintenanceMessage', 'maintenanceEstimatedEnd', 'maintenanceShowContact',
   'maintenanceContactEmail', 'maintenanceContactPhone', 'maintenanceCtaLabel', 'maintenanceCtaUrl',
@@ -47,7 +43,6 @@ const SETTINGS_ROUTE_ACCESS_FUNCTIONS = [
   'manage_settings_category_showcases',
   'manage_settings_banners',
   'manage_settings_search_trends',
-  'manage_settings_virtual_try_on',
   'manage_settings_nav',
   'manage_settings_topbar',
   'manage_settings_visual',
@@ -55,7 +50,6 @@ const SETTINGS_ROUTE_ACCESS_FUNCTIONS = [
   'manage_settings_maintenance',
   'manage_settings_oauth_google',
   'manage_settings_security',
-  'manage_settings_olist',
   'manage_settings_legal',
   'manage_settings_customers',
   'manage_settings_admin_users'
@@ -83,11 +77,6 @@ const SETTINGS_GROUPS = [
     allowed: (req) => hasFunctionPermission(req, 'manage_settings_visual')
   },
   {
-    name: 'virtual_try_on',
-    fields: VIRTUAL_TRY_ON_SETTINGS_FIELDS,
-    allowed: (req) => hasFunctionPermission(req, 'manage_settings_virtual_try_on')
-  },
-  {
     name: 'email',
     fields: EMAIL_SETTINGS_FIELDS,
     allowed: (req) => hasFunctionPermission(req, 'manage_settings_email')
@@ -96,11 +85,6 @@ const SETTINGS_GROUPS = [
     name: 'oauth_google',
     fields: OAUTH_GOOGLE_SETTINGS_FIELDS,
     allowed: (req) => hasFunctionPermission(req, 'manage_settings_oauth_google')
-  },
-  {
-    name: 'payments',
-    fields: PAYMENT_SETTINGS_FIELDS,
-    allowed: (req) => hasScreenPermission(req, 'payments')
   },
   {
     name: 'security',
@@ -250,10 +234,6 @@ const sanitizeSensitiveSettingsResponse = (payload) => {
   const nextPayload = { ...payload };
   if (Object.prototype.hasOwnProperty.call(nextPayload, 'smtp_pass')) nextPayload.smtp_pass = '';
   if (Object.prototype.hasOwnProperty.call(nextPayload, 'newsletter_smtp_pass')) nextPayload.newsletter_smtp_pass = '';
-  if (Object.prototype.hasOwnProperty.call(nextPayload, 'orders_smtp_pass')) nextPayload.orders_smtp_pass = '';
-  if (Object.prototype.hasOwnProperty.call(nextPayload, 'mp_access_token')) {
-    nextPayload.mp_access_token = nextPayload.mp_access_token ? '__configured__' : '';
-  }
   return nextPayload;
 };
 
@@ -277,15 +257,6 @@ const ensureSettingsColumns = async () => {
     { name: 'newsletter_smtp_pass', ddl: "VARCHAR(255) NULL" },
     { name: 'newsletter_smtp_secure', ddl: "TINYINT(1) NULL DEFAULT '0'" },
     { name: 'newsletter_email_from', ddl: "VARCHAR(255) NULL" },
-    { name: 'mp_public_key', ddl: "VARCHAR(255) NULL" },
-    { name: 'mp_access_token', ddl: "VARCHAR(255) NULL" },
-    { name: 'orders_smtp_host', ddl: "VARCHAR(255) NULL" },
-    { name: 'orders_smtp_port', ddl: "INT NULL" },
-    { name: 'orders_smtp_user', ddl: "VARCHAR(255) NULL" },
-    { name: 'orders_smtp_pass', ddl: "VARCHAR(255) NULL" },
-    { name: 'orders_smtp_secure', ddl: "TINYINT(1) NULL DEFAULT '0'" },
-    { name: 'orders_email_from', ddl: "VARCHAR(255) NULL" },
-    { name: 'orders_notification_email', ddl: "VARCHAR(255) NULL" },
     { name: 'header_logo', ddl: "VARCHAR(500) NULL" },
     { name: 'header_background', ddl: "VARCHAR(500) NULL" },
     { name: 'nav_background', ddl: "VARCHAR(500) NULL" },
@@ -346,7 +317,6 @@ const ensureSettingsColumns = async () => {
     { name: 'home_loose_cards_enabled', ddl: "TINYINT(1) NOT NULL DEFAULT '1'" },
     { name: 'browser_tab_text', ddl: "VARCHAR(255) NULL" },
     { name: 'product_add_button_mode', ddl: "VARCHAR(20) NULL" },
-    { name: 'virtual_try_on_settings', ddl: "TEXT NULL" },
     { name: 'privacy_policy_text', ddl: "LONGTEXT NULL" },
     { name: 'terms_of_service_text', ddl: "LONGTEXT NULL" }
   ];
@@ -390,10 +360,9 @@ const authenticateAdmin = ensureAdminContext;
 // POST test-email
 router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('manage_settings_email'), async (req, res) => {
   const { 
-    type = 'transactional', // 'transactional', 'newsletter', 'orders'
+    type = 'transactional', // 'transactional', 'newsletter'
     smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
-    newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
-    orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from
+    newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from
   } = req.body;
 
   try {
@@ -406,13 +375,6 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
         pass = newsletter_smtp_pass;
         secure = newsletter_smtp_secure;
         from = newsletter_email_from;
-    } else if (type === 'orders') {
-        host = orders_smtp_host;
-        port = orders_smtp_port;
-        user = orders_smtp_user;
-        pass = orders_smtp_pass;
-        secure = orders_smtp_secure;
-        from = orders_email_from;
     } else {
         host = smtp_host;
         port = smtp_port;
@@ -425,10 +387,9 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
     // Se a senha não foi enviada (campo vazio no form), buscar do banco
     let passwordToUse = pass;
     if (!passwordToUse) {
-        const [rows] = await db.query('SELECT smtp_pass, newsletter_smtp_pass, orders_smtp_pass FROM site_settings LIMIT 1');
+        const [rows] = await db.query('SELECT smtp_pass, newsletter_smtp_pass FROM site_settings LIMIT 1');
         if (rows.length > 0) {
             if (type === 'newsletter') passwordToUse = rows[0].newsletter_smtp_pass;
-            else if (type === 'orders') passwordToUse = rows[0].orders_smtp_pass;
             else passwordToUse = rows[0].smtp_pass;
         }
     }
@@ -468,7 +429,7 @@ router.post('/test-email', authenticateAdmin, requireAdminFunctionPermission('ma
   }
 });
 
-// GET public settings (for frontend checkout/layout)
+// GET public settings (for frontend layout)
 router.get('/public', async (req, res) => {
   try {
     const cachedSettings = cache.get(SETTINGS_PUBLIC_CACHE_KEY);
@@ -479,7 +440,6 @@ router.get('/public', async (req, res) => {
     await ensureSettingsColumns();
     const [rows] = await db.query(`
       SELECT
-        mp_public_key,
         email_from,
         site_name AS siteName,
         contact_email AS contactEmail,
@@ -541,7 +501,6 @@ router.get('/public', async (req, res) => {
         nav_hidden_ids AS navHiddenIds,
         category_showcases AS categoryShowcases,
         customer_dashboard_settings AS customerDashboardSettings,
-        virtual_try_on_settings AS virtualTryOnSettings,
         privacy_policy_text AS privacyPolicyText,
         terms_of_service_text AS termsOfServiceText
   FROM site_settings
@@ -558,7 +517,6 @@ if (rows.length > 0) {
   settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
   settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
   settings.customerDashboardSettings = parseJsonField(settings.customerDashboardSettings, null);
-  settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
   const [categories] = await db.query('SELECT id, name, slug, is_active FROM categories');
   settings.navItems = normalizeNavItemsOrder(filterRestrictedNavItems(settings.navItems, categories));
   settings.navBackground = parseMixedField(settings.navBackground);
@@ -647,7 +605,6 @@ router.get(
   '/',
   authenticateAdmin,
   requireAnyAdminPermission({
-    screens: ['payments'],
     functions: SETTINGS_ROUTE_ACCESS_FUNCTIONS
   }),
   async (req, res) => {
@@ -668,15 +625,6 @@ router.get(
         newsletter_smtp_pass,
         newsletter_smtp_secure,
         newsletter_email_from,
-        orders_smtp_host,
-        orders_smtp_port,
-        orders_smtp_user,
-        orders_smtp_pass,
-        orders_smtp_secure,
-        orders_email_from,
-        orders_notification_email,
-        mp_public_key,
-        mp_access_token,
         site_name AS siteName,
         contact_email AS contactEmail,
         header_logo AS headerLogo,
@@ -737,7 +685,6 @@ router.get(
         nav_hidden_ids AS navHiddenIds,
         category_showcases AS categoryShowcases,
         customer_dashboard_settings AS customerDashboardSettings,
-        virtual_try_on_settings AS virtualTryOnSettings,
         privacy_policy_text AS privacyPolicyText,
         terms_of_service_text AS termsOfServiceText,
         created_at,
@@ -757,7 +704,6 @@ router.get(
       settings.navHiddenIds = parseJsonField(settings.navHiddenIds, []);
       settings.categoryShowcases = parseJsonField(settings.categoryShowcases, []);
       settings.customerDashboardSettings = parseJsonField(settings.customerDashboardSettings, null);
-      settings.virtualTryOnSettings = parseJsonField(settings.virtualTryOnSettings, null);
       settings.navBackground = parseMixedField(settings.navBackground);
       settings.headerBackground = parseMixedField(settings.headerBackground);
       settings.footerBackground = parseMixedField(settings.footerBackground);
@@ -806,15 +752,12 @@ router.put(
   '/',
   authenticateAdmin,
   requireAnyAdminPermission({
-    screens: ['payments'],
     functions: SETTINGS_ROUTE_ACCESS_FUNCTIONS
   }),
   async (req, res) => {
   const { 
     smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
     newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
-    orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email,
-    mp_public_key, mp_access_token,
     siteName, contactEmail,
     headerLogo, headerBackground, navBackground, headerFrieze, footerLogo, footerBackground, footerTextColor, scrollbar,
     topBarItems, navItems, navHiddenIds, categoryShowcases,
@@ -832,7 +775,6 @@ router.put(
     titlesStyle,
     themeColors,
     customerDashboardSettings,
-    virtualTryOnSettings,
     privacyPolicyText,
     termsOfServiceText,
     maintenanceEnabled, maintenanceTitle, maintenanceMessage, maintenanceEstimatedEnd, maintenanceShowContact, maintenanceContactEmail, maintenanceContactPhone, maintenanceCtaLabel, maintenanceCtaUrl, maintenanceScheduleEnabled, maintenanceWindowStart, maintenanceWindowEnd, maintenanceIpWhitelist
@@ -885,7 +827,6 @@ router.put(
       const productCardStyleJson = serializeJsonField(pickPayload('productCardStyle', current.product_card_style), null);
       const searchBarStyleJson = serializeJsonField(pickPayload('searchBarStyle', current.search_bar_style), null);
       const headerStarsEffectJson = serializeJsonField(pickPayload('headerStarsEffect', current.header_stars_effect), null);
-      const virtualTryOnSettingsJson = serializeJsonField(pickPayload('virtualTryOnSettings', current.virtual_try_on_settings), null);
       const params = [
         pickPayload('smtp_host', current.smtp_host),
         pickPayload('smtp_port', current.smtp_port),
@@ -897,13 +838,6 @@ router.put(
         pickPayload('newsletter_smtp_user', current.newsletter_smtp_user),
         pickPayload('newsletter_smtp_secure', current.newsletter_smtp_secure),
         pickPayload('newsletter_email_from', current.newsletter_email_from),
-        pickPayload('orders_smtp_host', current.orders_smtp_host),
-        pickPayload('orders_smtp_port', current.orders_smtp_port),
-        pickPayload('orders_smtp_user', current.orders_smtp_user),
-        pickPayload('orders_smtp_secure', current.orders_smtp_secure),
-        pickPayload('orders_email_from', current.orders_email_from),
-        pickPayload('orders_notification_email', current.orders_notification_email),
-        pickPayload('mp_public_key', current.mp_public_key),
         Number(Boolean(pickPayload('maintenanceEnabled', current.maintenance_enabled ?? 0))),
         pickPayload('maintenanceTitle', current.maintenance_title ?? null),
         pickPayload('maintenanceMessage', current.maintenance_message ?? null),
@@ -964,13 +898,10 @@ router.put(
         pickPayload('amazonUrl', current.amazon_url ?? null),
         categoryShowcasesJson,
         customerDashboardSettingsJson,
-        virtualTryOnSettingsJson,
         sanitizedPrivacyPolicyText,
         sanitizedTermsOfServiceText,
         hasField('smtp_pass') && smtp_pass ? smtp_pass : null,
         hasField('newsletter_smtp_pass') && newsletter_smtp_pass ? newsletter_smtp_pass : null,
-        hasField('orders_smtp_pass') && orders_smtp_pass ? orders_smtp_pass : null,
-        hasField('mp_access_token') && mp_access_token ? mp_access_token : null,
         current.id
       ];
 
@@ -978,8 +909,6 @@ router.put(
         `UPDATE site_settings SET 
           smtp_host=?, smtp_port=?, smtp_user=?, smtp_secure=?, email_from=?, 
           newsletter_smtp_host=?, newsletter_smtp_port=?, newsletter_smtp_user=?, newsletter_smtp_secure=?, newsletter_email_from=?,
-          orders_smtp_host=?, orders_smtp_port=?, orders_smtp_user=?, orders_smtp_secure=?, orders_email_from=?, orders_notification_email=?,
-          mp_public_key=?,
           maintenance_enabled=?,
           maintenance_title=?,
           maintenance_message=?,
@@ -1040,13 +969,10 @@ router.put(
           amazon_url=?,
           category_showcases=?,
           customer_dashboard_settings=?,
-          virtual_try_on_settings=?,
           privacy_policy_text=?,
           terms_of_service_text=?,
           smtp_pass=COALESCE(?, smtp_pass),
           newsletter_smtp_pass=COALESCE(?, newsletter_smtp_pass),
-          orders_smtp_pass=COALESCE(?, orders_smtp_pass),
-          mp_access_token=COALESCE(?, mp_access_token),
           updated_at=NOW()
          WHERE id=?`,
         params
@@ -1070,14 +996,11 @@ router.put(
       const homeButtonsEffectsJson = serializeJsonField(homeButtonsEffects, null);
       const productCardStyleJson = serializeJsonField(productCardStyle, null);
       const searchBarStyleJson = serializeJsonField(searchBarStyle, null);
-      const virtualTryOnSettingsJson = serializeJsonField(virtualTryOnSettings, null);
       await db.query(
-        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email, mp_public_key, mp_access_token, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_icon_enabled, tiktok_icon_enabled, youtube_icon_enabled, shopee_icon_enabled, mercadolivre_icon_enabled, amazon_icon_enabled, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, customer_dashboard_settings, virtual_try_on_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO site_settings (smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from, newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from, maintenance_enabled, maintenance_title, maintenance_message, maintenance_estimated_end, maintenance_show_contact, maintenance_contact_email, maintenance_contact_phone, maintenance_cta_label, maintenance_cta_url, maintenance_schedule_enabled, maintenance_window_start, maintenance_window_end, maintenance_ip_whitelist, google_oauth_enabled, google_client_id, google_support_email, google_allowed_domain, header_logo, header_background, nav_background, header_frieze, scrollbar, home_button_effects, product_card_style, home_loose_cards_enabled, browser_tab_text, product_add_button_mode, search_bar_style, main_background, titles_style, theme_colors, footer_logo, footer_background, footer_text_color, top_bar_items, nav_items, nav_hidden_ids, instagram_icon, tiktok_icon, youtube_icon, shopee_icon, mercadolivre_icon, amazon_icon, instagram_icon_enabled, tiktok_icon_enabled, youtube_icon_enabled, shopee_icon_enabled, mercadolivre_icon_enabled, amazon_icon_enabled, instagram_url, tiktok_url, youtube_url, shopee_url, mercadolivre_url, amazon_url, category_showcases, customer_dashboard_settings, privacy_policy_text, terms_of_service_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           smtp_host, smtp_port, smtp_user, smtp_pass, smtp_secure, email_from,
           newsletter_smtp_host, newsletter_smtp_port, newsletter_smtp_user, newsletter_smtp_pass, newsletter_smtp_secure, newsletter_email_from,
-          orders_smtp_host, orders_smtp_port, orders_smtp_user, orders_smtp_pass, orders_smtp_secure, orders_email_from, orders_notification_email,
-          mp_public_key, mp_access_token,
           Number(Boolean(maintenanceEnabled ?? false)),
           maintenanceTitle || null,
           maintenanceMessage || null,
@@ -1135,7 +1058,6 @@ router.put(
           amazonUrl || null,
           categoryShowcasesJson,
           customerDashboardSettingsJson,
-          virtualTryOnSettingsJson,
           sanitizedPrivacyPolicyText,
           sanitizedTermsOfServiceText
         ]

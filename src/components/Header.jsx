@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -33,12 +33,12 @@ import SidebarMenu from '@/components/SidebarMenu';
 import TopBar from '@/components/TopBar';
 import { useData } from '@/context/DataContext';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
-import { formatCurrency } from '@/lib/utils';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
 import { isCategoryPublic } from '@/lib/categoryVisibility';
 import { getCustomPagePath, getVisibleCustomNavPages } from '@/lib/customPages';
 import { getDefaultSearchMatchingOptions, matchesSearchText, normalizeSearchMatchingOptions, normalizeSearchText } from '@/lib/searchText';
 import useResponsiveViewport from '@/hooks/useResponsiveViewport';
+import { normalizeArtisanProductForShowcase } from '@/lib/showcaseProducts';
 
 const BagPlusIcon = ({ className, style }) => (
   <svg viewBox="0 0 24 24" className={className} style={style} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -59,7 +59,7 @@ const Header = ({
   overlayOnHeroEnabled = false,
   activateLogoEffectWhenOpaque = false
 }) => {
-  const { settings, categories, products, customPages } = useData();
+  const { settings, categories, artisanProducts, customPages } = useData();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -843,36 +843,33 @@ const Header = ({
   const productSuggestions = React.useMemo(() => {
     const normalizedTerm = normalizeSearchText(searchTerm, searchMatchingOptions);
     if (!normalizedTerm) return [];
-    return (products || [])
+    return (artisanProducts || [])
+      .map(normalizeArtisanProductForShowcase)
       .filter((product) => {
         const name = String(product.name || '');
-        const sku = String(product.sku || '');
-        return matchesSearchText(name, normalizedTerm, searchMatchingOptions) || matchesSearchText(sku, normalizedTerm, searchMatchingOptions);
+        const artisanName = String(product.artisan_name || '');
+        return matchesSearchText(name, normalizedTerm, searchMatchingOptions) || matchesSearchText(artisanName, normalizedTerm, searchMatchingOptions);
       })
       .slice(0, 6)
       .map((product) => {
-        const promoPrice = product.promotionalPrice ?? product.promotional_price;
-        const basePrice = product.price ?? 0;
-        const images = Array.isArray(product.images) ? product.images : [];
-        const detailedImages = Array.isArray(product.imagesDetailed) ? product.imagesDetailed : [];
-        const detailedImage = detailedImages[0];
-        const imageSource = product.imageThumb || product.image || detailedImage?.thumb_path || detailedImage?.url || detailedImage || images[0] || '';
+        const imageSource = product.imageThumb || product.image || '';
         return {
-          id: product.id,
+          id: product.artisanId || product.id,
           name: product.name || 'Produto',
-          price: promoPrice ?? basePrice,
-          originalPrice: promoPrice ? basePrice : null,
+          subtitle: product.artisan_name ? `Artesão: ${product.artisan_name}` : '',
+          price: null,
+          originalPrice: null,
           image: imageSource
         };
       });
-  }, [products, searchMatchingOptions, searchTerm]);
+  }, [artisanProducts, searchMatchingOptions, searchTerm]);
 
   const textSuggestions = React.useMemo(() => {
     const normalizedTerm = normalizeSearchText(searchTerm, searchMatchingOptions);
     if (!normalizedTerm) return [];
     const uniqueNames = [];
     const seen = new Set();
-    (products || []).forEach((product) => {
+    (artisanProducts || []).forEach((product) => {
       const name = String(product.name || '').trim();
       if (!name) return;
       if (!matchesSearchText(name, normalizedTerm, searchMatchingOptions)) return;
@@ -882,10 +879,10 @@ const Header = ({
       uniqueNames.push(name);
     });
     return uniqueNames.slice(0, 6);
-  }, [products, searchMatchingOptions, searchTerm]);
+  }, [artisanProducts, searchMatchingOptions, searchTerm]);
 
-  const handleProductSelect = (productId) => {
-    navigate(`/produto/${productId}`);
+  const handleProductSelect = (productName) => {
+    navigate(`/?q=${encodeURIComponent(String(productName || '').trim())}`);
     setSearchTerm('');
     suppressQuerySyncRef.current = true;
     closeSearchInteractions();
@@ -1563,7 +1560,7 @@ const Header = ({
                                 {productSuggestions.map((product) => (
                                   <button
                                     key={`prod-${product.id}`}
-                                    onClick={() => handleProductSelect(product.id)}
+                                    onClick={() => handleProductSelect(product.name)}
                                     className="w-full text-left p-3 bg-gray-50 hover:bg-theme-primary/10 rounded-xl transition-colors border border-gray-100 hover:border-theme-primary/30"
                                   >
                                     <div className="flex flex-col gap-3">
@@ -1583,16 +1580,11 @@ const Header = ({
                                         <p className="text-sm font-semibold text-gray-800 line-clamp-2 min-h-[2.5rem]">
                                           {product.name}
                                         </p>
-                                        <div className="mt-2 flex items-center gap-2">
-                                          {product.originalPrice ? (
-                                            <span className="text-xs text-gray-400 line-through">
-                                              {formatCurrency(product.originalPrice)}
-                                            </span>
-                                          ) : null}
-                                          <span className="text-sm font-bold text-theme-primary">
-                                            {formatCurrency(product.price)}
-                                          </span>
-                                        </div>
+                                        {product.subtitle ? (
+                                          <p className="mt-2 text-xs font-medium text-gray-500 line-clamp-2">
+                                            {product.subtitle}
+                                          </p>
+                                        ) : null}
                                       </div>
                                     </div>
                                   </button>
@@ -1762,16 +1754,6 @@ const Header = ({
                                   <>
                                     <button
                                       onClick={() => {
-                                        navigate('/minha-conta?tab=orders');
-                                        setIsUserMenuOpen(false);
-                                      }}
-                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                    >
-                                      <Package className="w-4 h-4 text-theme-primary" />
-                                      Meus Pedidos
-                                    </button>
-                                    <button
-                                      onClick={() => {
                                         navigate('/minha-conta?tab=wishlist');
                                         setIsUserMenuOpen(false);
                                       }}
@@ -1834,15 +1816,6 @@ const Header = ({
                                 </button>
                                 {showUserMenuOptions && (
                                   <>
-                                    <button
-                                      onClick={() => {
-                                        navigateToLoginTop();
-                                      }}
-                                      className="w-full text-left px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
-                                    >
-                                      <Package className="w-4 h-4 text-theme-primary" />
-                                      Meus Pedidos
-                                    </button>
                                     <button
                                       onClick={() => {
                                         navigateToLoginTop();
@@ -1990,7 +1963,7 @@ const Header = ({
                                     {productSuggestions.map((product) => (
                                       <button
                                         key={`m-prod-${product.id}`}
-                                        onClick={() => handleProductSelect(product.id)}
+                                        onClick={() => handleProductSelect(product.name)}
                                         className="w-full text-left p-3 bg-gray-50 hover:bg-theme-primary/10 rounded-xl transition-colors border border-gray-100 hover:border-theme-primary/30"
                                       >
                                         <div className="flex flex-col gap-3">
@@ -2010,16 +1983,11 @@ const Header = ({
                                             <p className="text-sm font-semibold text-gray-800 line-clamp-2 min-h-[2.5rem]">
                                               {product.name}
                                             </p>
-                                            <div className="mt-2 flex items-center gap-2">
-                                              {product.originalPrice ? (
-                                                <span className="text-xs text-gray-400 line-through">
-                                                  {formatCurrency(product.originalPrice)}
-                                                </span>
-                                              ) : null}
-                                              <span className="text-sm font-bold text-theme-primary">
-                                                {formatCurrency(product.price)}
-                                              </span>
-                                            </div>
+                                            {product.subtitle ? (
+                                              <p className="mt-2 text-xs font-medium text-gray-500 line-clamp-2">
+                                                {product.subtitle}
+                                              </p>
+                                            ) : null}
                                           </div>
                                         </div>
                                       </button>

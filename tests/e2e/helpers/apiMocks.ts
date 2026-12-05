@@ -30,22 +30,12 @@ export async function mockCommonApi(page: Page) {
     if (url.includes('/api/products') && method === 'GET') {
       return json(route, []);
     }
-    if (url.includes('/api/cashback-rules') && method === 'GET') {
-      return json(route, []);
-    }
     if (url.includes('/api/banners') && method === 'GET') {
       return json(route, []);
-    }
-    if (url.includes('/api/admin/orders/count') && method === 'GET') {
-      return json(route, { success: true, count: 0 });
     }
     if (url.includes('/api/admin/contact/messages/count') && method === 'GET') {
       return json(route, { success: true, count: 0 });
     }
-    if (url.includes('/api/admin/qa/questions/count') && method === 'GET') {
-      return json(route, { success: true, count: 0 });
-    }
-
     return json(route, {});
   });
 }

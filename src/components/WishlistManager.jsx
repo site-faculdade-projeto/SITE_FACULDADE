@@ -65,7 +65,7 @@ const WishlistManager = () => {
             product={product}
             index={index}
             onAddToCart={addToCart}
-            onClick={() => navigate(`/produto/${product.id}`)}
+            onClick={() => navigate('/')}
             viewMode="grid"
           />
         ))}

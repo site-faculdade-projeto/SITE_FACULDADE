@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Trash2, Search, X, Check, AlertCircle, Plus, Shield, AlertTriangle, Edit2, Monitor, KeyRound, MessageCircleMore } from 'lucide-react';
+import { Trash2, Search, X, Check, AlertCircle, Plus, Shield, AlertTriangle, Edit2, Monitor, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import HorizontalDragScrollArea from '@/components/ui/horizontal-drag-scroll-area';
@@ -13,7 +13,6 @@ import {
   describeAdminAccess,
   normalizeAdminPermissions
 } from '@/lib/adminPermissions';
-import { openAdminChat } from '@/lib/adminChat';
 
 const DEFAULT_PERMISSIONS = {
   screens: ['dashboard'],
@@ -201,16 +200,6 @@ const AdminUserManagement = () => {
     if (!isSuperAdmin) return;
     setAdminToDelete(admin);
     setIsDeleteModalOpen(true);
-  };
-
-  const handleChatClick = (admin) => {
-    if (!admin?.id || Number(admin.id) === Number(adminUser?.id)) return;
-    openAdminChat({
-      id: admin.id,
-      name: admin.name,
-      email: admin.email,
-      role: admin.role
-    });
   };
 
   const buildPayload = () => ({
@@ -529,11 +518,6 @@ const AdminUserManagement = () => {
                     </td>
                     <td className="p-4">
                       <div className="flex justify-end gap-1">
-                        {Number(admin.id) !== Number(adminUser?.id) ? (
-                          <Button variant="ghost" size="sm" onClick={() => handleChatClick(admin)} title="Abrir chat com administrador">
-                            <MessageCircleMore className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                          </Button>
-                        ) : null}
                         {isSuperAdmin && (
                           <Button variant="ghost" size="sm" onClick={() => handleEditClick(admin)} title="Editar administrador">
                             <Edit2 className="h-4 w-4 text-gray-600 dark:text-gray-300" />

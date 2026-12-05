@@ -108,10 +108,6 @@ CREATE TABLE IF NOT EXISTS products (
   low_stock_alert_threshold INT NULL DEFAULT NULL,
   sku VARCHAR(50) UNIQUE,
   is_active BOOLEAN DEFAULT true,
-  virtual_try_on_enabled BOOLEAN DEFAULT true,
-  virtual_try_on_target VARCHAR(30) DEFAULT 'auto',
-  virtual_try_on_custom_calibration BOOLEAN DEFAULT false,
-  virtual_try_on_calibration TEXT NULL,
   color_display_shape VARCHAR(20) DEFAULT 'round',
   color_display_svg_path VARCHAR(255) NULL,
   color_image_fit VARCHAR(20) DEFAULT 'cover',
@@ -388,15 +384,6 @@ CREATE TABLE IF NOT EXISTS site_settings (
   newsletter_smtp_pass VARCHAR(255),
   newsletter_smtp_secure BOOLEAN DEFAULT false,
   newsletter_email_from VARCHAR(255),
-  orders_smtp_host VARCHAR(255),
-  orders_smtp_port INT,
-  orders_smtp_user VARCHAR(255),
-  orders_smtp_pass VARCHAR(255),
-  orders_smtp_secure BOOLEAN DEFAULT false,
-  orders_email_from VARCHAR(255),
-  orders_notification_email VARCHAR(255),
-  mp_public_key VARCHAR(255),
-  mp_access_token VARCHAR(255),
   header_logo VARCHAR(500),
   header_background VARCHAR(500),
   nav_background VARCHAR(500),
@@ -411,45 +398,6 @@ CREATE TABLE IF NOT EXISTS site_settings (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS system_logs (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  action VARCHAR(120) NOT NULL,
-  severity ENUM('info', 'warning', 'error', 'critical') NOT NULL DEFAULT 'info',
-  source VARCHAR(120) NULL,
-  actor_type VARCHAR(30) NULL,
-  actor_id VARCHAR(120) NULL,
-  ip_address VARCHAR(45) NULL,
-  user_agent VARCHAR(255) NULL,
-  details JSON NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS security_logs (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  action VARCHAR(120) NOT NULL,
-  severity ENUM('info', 'warning', 'error', 'critical') NOT NULL DEFAULT 'warning',
-  source VARCHAR(120) NULL,
-  actor_type VARCHAR(30) NULL,
-  actor_id VARCHAR(120) NULL,
-  ip_address VARCHAR(45) NULL,
-  user_agent VARCHAR(255) NULL,
-  details JSON NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS admin_logs (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  admin_id INT NULL,
-  action VARCHAR(120) NOT NULL,
-  entity_type VARCHAR(80) NULL,
-  entity_id VARCHAR(120) NULL,
-  old_value JSON NULL,
-  new_value JSON NULL,
-  ip_address VARCHAR(45) NULL,
-  details JSON NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS analytics_events (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   event_name VARCHAR(120) NOT NULL,
@@ -457,17 +405,6 @@ CREATE TABLE IF NOT EXISTS analytics_events (
   actor_id VARCHAR(120) NULL,
   session_id VARCHAR(120) NULL,
   page VARCHAR(255) NULL,
-  metadata JSON NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS performance_metrics (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  metric_name VARCHAR(120) NOT NULL,
-  route VARCHAR(255) NULL,
-  method VARCHAR(10) NULL,
-  duration_ms DECIMAL(10, 2) NULL,
-  status_code INT NULL,
   metadata JSON NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -33,7 +33,6 @@ describe('Seguranca da rota publica de settings', () => {
             navItems: '[]',
             navHiddenIds: '[]',
             categoryShowcases: '[]',
-            virtualTryOnSettings: null,
             navBackground: null,
             headerBackground: null,
             footerBackground: null,

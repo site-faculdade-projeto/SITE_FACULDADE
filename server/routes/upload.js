@@ -7,9 +7,7 @@ const sharp = require('sharp');
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const {
-  requireAdminScreenPermission,
-  requireAdminFunctionPermission,
-  requireAnyAdminPermission
+  requireAdminFunctionPermission
 } = require('../middleware/adminAccess');
 // A importacao do file-type foi completamente removida para evitar problemas de modulos no servidor
 // const fileType = require('file-type');
@@ -52,17 +50,6 @@ const fileFilter = (req, file, cb) => {
     return cb(null, true);
   }
   return cb(new Error('Apenas imagens são permitidas!'), false);
-};
-const svgFileFilter = (req, file, cb) => {
-  if (isBlockedExtension(file.originalname)) {
-    return cb(new Error('Tipo de arquivo não permitido.'), false);
-  }
-  const extension = getExtension(file.originalname);
-  const mime = String(file.mimetype || '').toLowerCase();
-  if (extension === '.svg' || mime === 'image/svg+xml') {
-    return cb(null, true);
-  }
-  return cb(new Error('Apenas arquivos SVG são permitidos!'), false);
 };
 const videoFileFilter = (req, file, cb) => {
   if (isBlockedExtension(file.originalname)) {
@@ -248,23 +235,6 @@ const ensureDir = (dirPath) => {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 };
-const sanitizeSvgBuffer = (buffer) => {
-  let svgContent = String(buffer ? buffer.toString('utf8') : '').replace(/^\uFEFF/, '').trim();
-  if (!/<svg[\s>]/i.test(svgContent)) {
-    throw new Error('Arquivo SVG inválido.');
-  }
-
-  svgContent = svgContent
-    .replace(/<\?xml[\s\S]*?\?>/gi, '')
-    .replace(/<!doctype[\s\S]*?>/gi, '')
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\son[a-z0-9:_-]+\s*=\s*(".*?"|'.*?'|[^\s>]+)/gi, '')
-    .replace(/\s(?:href|xlink:href)\s*=\s*("javascript:[^"]*"|'javascript:[^']*'|javascript:[^\s>]+)/gi, '')
-    .replace(/\s(?:href|xlink:href)\s*=\s*("data:text\/html[^"]*"|'data:text\/html[^']*')/gi, '');
-
-  return Buffer.from(svgContent, 'utf8');
-};
 const toSafeVisualPath = (urlPath) => {
   if (!urlPath || typeof urlPath !== 'string') return '';
   const normalized = urlPath.startsWith('/uploads/visual/')
@@ -305,176 +275,6 @@ const uploadProduct = multer({
   fileFilter: fileFilter,
   limits: {
     fileSize: maxUploadSize
-  }
-});
-const uploadSvg = multer({
-  storage: multer.memoryStorage(),
-  fileFilter: svgFileFilter,
-  limits: {
-    fileSize: maxUploadSize
-  }
-});
-const requireShippingPackagesUploadAccess = requireAnyAdminPermission({
-  screens: ['shipping_packages', 'shipping_rules'],
-  message: 'Você não possui permissão para enviar imagens de embalagens.'
-});
-
-router.post('/products', authenticateAdmin, requireAdminScreenPermission('products'), uploadProduct.single('image'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
-    }
-
-    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
-    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const baseName = `${productSlug}-${uniqueSuffix}`;
-    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
-    ensureDir(uploadDir);
-    const variant = String(req.body.variant || '').toLowerCase();
-
-    const originalExtension = getSafeImageExtension(req.file);
-    const mainFile = variant === 'color' ? `${baseName}${originalExtension}` : `${baseName}.webp`;
-    const thumbFile = `${baseName}-thumb.webp`;
-    const mainPath = path.join(uploadDir, mainFile);
-    const thumbPath = path.join(uploadDir, thumbFile);
-
-    if (variant === 'thumb') {
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 70 })
-        .toFile(thumbPath);
-    } else if (variant === 'color') {
-      await fs.promises.writeFile(mainPath, req.file.buffer);
-
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .toFile(thumbPath);
-    } else {
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize(1000, 1000, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 82 })
-        .toFile(mainPath);
-
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 70 })
-        .toFile(thumbPath);
-    }
-
-    const imageUrl = variant === 'thumb'
-      ? ''
-      : `/uploads/products/${categorySlug}/${productSlug}/${mainFile}`;
-    const thumbUrl = `/uploads/products/${categorySlug}/${productSlug}/${thumbFile}`;
-
-    res.json({
-      success: true,
-      message: 'Upload realizado com sucesso',
-      imageUrl: imageUrl,
-      thumbUrl: thumbUrl
-    });
-  } catch (error) {
-    console.error('Upload error:', error);
-    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem' });
-  }
-});
-
-router.post('/products-video', authenticateAdmin, requireAdminScreenPermission('products'), uploadVisualVideo.single('video'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Nenhum vídeo enviado' });
-    }
-
-    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
-    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const extension = getExtension(req.file.originalname) || '.mp4';
-    const fileName = `${productSlug}-video-${uniqueSuffix}${extension}`;
-    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
-    ensureDir(uploadDir);
-    const filePath = path.join(uploadDir, fileName);
-
-    await fs.promises.writeFile(filePath, req.file.buffer);
-
-    const videoUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
-
-    res.json({
-      success: true,
-      message: 'Upload de vídeo realizado com sucesso',
-      videoUrl: videoUrl
-    });
-  } catch (error) {
-    console.error('Video upload error:', error);
-    res.status(500).json({ success: false, message: 'Erro ao fazer upload do vídeo' });
-  }
-});
-
-router.post('/products-shape-svg', authenticateAdmin, requireAdminScreenPermission('products'), uploadSvg.single('image'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Nenhum arquivo SVG enviado' });
-    }
-
-    const categorySlug = slugify(req.body.category_slug || 'sem-categoria');
-    const productSlug = slugify(req.body.product_slug || req.body.product_name || 'produto');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const fileName = `${productSlug}-shape-${uniqueSuffix}.svg`;
-    const uploadDir = path.join(uploadsRoot, 'products', categorySlug, productSlug);
-    ensureDir(uploadDir);
-
-    const filePath = path.join(uploadDir, fileName);
-    const sanitizedSvgBuffer = sanitizeSvgBuffer(req.file.buffer);
-    await fs.promises.writeFile(filePath, sanitizedSvgBuffer);
-
-    const imageUrl = `/uploads/products/${categorySlug}/${productSlug}/${fileName}`;
-
-    res.json({
-      success: true,
-      message: 'Upload do SVG realizado com sucesso',
-      imageUrl
-    });
-  } catch (error) {
-    console.error('SVG upload error:', error);
-    res.status(500).json({ success: false, message: 'Erro ao fazer upload do SVG' });
-  }
-});
-
-router.post('/shipping-packages', authenticateAdmin, requireShippingPackagesUploadAccess, uploadProduct.single('image'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Nenhuma imagem enviada' });
-    }
-
-    const packageSlug = slugify(req.body.package_name || 'embalagem');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const baseName = `${packageSlug}-${uniqueSuffix}`;
-    const uploadDir = path.join(uploadsRoot, 'shipping-packages');
-    ensureDir(uploadDir);
-
-    const mainFile = `${baseName}.webp`;
-    const mainPath = path.join(uploadDir, mainFile);
-
-    await sharp(req.file.buffer)
-      .rotate()
-      .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toFile(mainPath);
-
-    const imageUrl = `/uploads/shipping-packages/${mainFile}`;
-
-    res.json({
-      success: true,
-      message: 'Upload realizado com sucesso',
-      imageUrl
-    });
-  } catch (error) {
-    console.error('Shipping package upload error:', error);
-    res.status(500).json({ success: false, message: 'Erro ao fazer upload da imagem da embalagem' });
   }
 });
 

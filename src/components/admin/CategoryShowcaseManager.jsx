@@ -489,14 +489,16 @@ const normalizeTitleStyle = (value) => {
 const normalizeShowcase = (item, fallbackOrder = 0) => {
   const source = item || {};
   const bannerLayout = source.bannerLayout === 'side' ? 'side' : 'top';
+  const artisanRefsOnly = normalizeShowcaseProductRefs(source.productRefs, source.productIds)
+    .filter((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ARTISAN}:`));
   return {
     id: String(source.id || `showcase-${Date.now()}-${Math.round(Math.random() * 1e6)}`),
     active: source.active !== false,
     name: String(source.name || '').slice(0, 120),
     subtitle: String(source.subtitle || '').slice(0, 220),
     panelBackgroundColor: normalizeHexColor(source.panelBackgroundColor, pickDefaultShowcasePanelColor(fallbackOrder)),
-    productIds: Array.isArray(source.productIds) ? source.productIds.map((id) => String(id)) : [],
-    productRefs: normalizeShowcaseProductRefs(source.productRefs, source.productIds),
+    productIds: [],
+    productRefs: artisanRefsOnly,
     bannerImage: String(source.bannerImage || ''),
     bannerAlt: String(source.bannerAlt || '').slice(0, 120),
     bannerHeight: clampInt(source.bannerHeight, BANNER_HEIGHT_MIN, BANNER_HEIGHT_MAX, BANNER_HEIGHT_FALLBACK),
@@ -559,7 +561,7 @@ const applyDisplayPosition = (list, targetId, nextOrder) => {
 };
 
 const CategoryShowcaseManager = () => {
-  const { settings, updateSettings, products, artisanProducts } = useData();
+  const { settings, updateSettings, artisanProducts } = useData();
   const { toast } = useToast();
   const envApiBase = import.meta.env.VITE_API_URL;
   const browserFallbackApiBase = typeof window !== 'undefined'
@@ -641,19 +643,7 @@ const CategoryShowcaseManager = () => {
     });
   }, [items]);
 
-  const ecommerceProductOptions = useMemo(
-    () => (products || []).map((product) => ({
-      id: String(product.id),
-      name: String(product.name || ''),
-      sku: String(product.sku || ''),
-      category: String(product.categoryName || product.category || ''),
-      brand: String(product.brandName || product.brand || ''),
-      imageThumb: String(product.imageThumb || product.image || ''),
-      isActive: product.isActive !== false,
-      source: SHOWCASE_PRODUCT_SOURCE_ECOMMERCE
-    })),
-    [products]
-  );
+  const ecommerceProductOptions = useMemo(() => [], []);
   const artisanProductOptions = useMemo(
     () => (artisanProducts || []).map((product) => ({
       id: String(product.id),
@@ -668,19 +658,16 @@ const CategoryShowcaseManager = () => {
     })),
     [artisanProducts]
   );
-  const productOptions = ecommerceProductOptions;
+  const productOptions = artisanProductOptions;
 
   const categoryOptions = useMemo(
     () => ({
-      [SHOWCASE_PRODUCT_SOURCE_ECOMMERCE]: Array.from(new Set(ecommerceProductOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      [SHOWCASE_PRODUCT_SOURCE_ECOMMERCE]: [],
       [SHOWCASE_PRODUCT_SOURCE_ARTISAN]: Array.from(new Set(artisanProductOptions.map((p) => p.category).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'))
     }),
-    [ecommerceProductOptions, artisanProductOptions]
+    [artisanProductOptions]
   );
-  const brandOptions = useMemo(
-    () => Array.from(new Set(ecommerceProductOptions.map((p) => p.brand).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [ecommerceProductOptions]
-  );
+  const brandOptions = useMemo(() => [], []);
   const orderedShowcaseItems = useMemo(
     () => [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [items]
@@ -710,19 +697,10 @@ const CategoryShowcaseManager = () => {
     return `${apiBase}${url}`;
   };
   const getCurrentShowcaseSource = (showcaseId) => {
-    const explicit = sourceFilterByShowcase[showcaseId];
-    if (explicit === SHOWCASE_PRODUCT_SOURCE_ARTISAN || explicit === SHOWCASE_PRODUCT_SOURCE_ECOMMERCE) {
-      return explicit;
-    }
-    const currentItem = items.find((item) => item.id === showcaseId);
-    const refs = normalizeShowcaseProductRefs(currentItem?.productRefs, currentItem?.productIds);
-    const hasArtisanRefs = refs.some((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ARTISAN}:`));
-    return hasArtisanRefs ? SHOWCASE_PRODUCT_SOURCE_ARTISAN : SHOWCASE_PRODUCT_SOURCE_ECOMMERCE;
+    return SHOWCASE_PRODUCT_SOURCE_ARTISAN;
   };
   const getSelectableProductsByShowcase = (showcaseId) => (
-    getCurrentShowcaseSource(showcaseId) === SHOWCASE_PRODUCT_SOURCE_ARTISAN
-      ? artisanProductOptions
-      : ecommerceProductOptions
+    artisanProductOptions
   );
   const titlePreviewSiteBackgroundStyle = (() => {
     const mainBackground = settings?.mainBackground;
@@ -760,21 +738,8 @@ const CategoryShowcaseManager = () => {
   })();
 
   useEffect(() => {
-    const fetchRegisteredBrands = async () => {
-      try {
-        const response = await axios.get('/api/products/brands/all');
-        setRegisteredBrands(Array.isArray(response.data) ? response.data : []);
-      } catch (error) {
-        toast({
-          title: 'Erro ao carregar marcas',
-          description: 'Nao foi possivel carregar as marcas cadastradas.',
-          variant: 'destructive'
-        });
-      }
-    };
-
-    fetchRegisteredBrands();
-  }, [toast]);
+    setRegisteredBrands([]);
+  }, []);
 
   useEffect(() => {
     if (registeredBrandsById.size === 0) return;
@@ -5257,7 +5222,6 @@ const CategoryShowcaseManager = () => {
                     >
                       {(() => {
                         const selectedRefs = normalizeShowcaseProductRefs(item.productRefs, item.productIds);
-                        const ecommerceCount = selectedRefs.filter((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ECOMMERCE}:`)).length;
                         const artisanCount = selectedRefs.filter((ref) => String(ref).startsWith(`${SHOWCASE_PRODUCT_SOURCE_ARTISAN}:`)).length;
                         return (
                           <>
@@ -5265,7 +5229,7 @@ const CategoryShowcaseManager = () => {
                               Produtos da Vitrine ({selectedRefs.length} selecionados)
                             </span>
                             <span className="text-right text-[11px] font-semibold text-green-700 dark:text-green-300">
-                              {artisanCount > 0 || ecommerceCount > 0 ? `${ecommerceCount} e-commerce • ${artisanCount} artesãos` : null}
+                              {artisanCount > 0 ? `${artisanCount} artesãos` : null}
                               <span className="ml-2 text-sm">{expandedProductsByShowcase[item.id] ? 'Ocultar' : 'Mostrar'}</span>
                             </span>
                           </>
@@ -5286,28 +5250,16 @@ const CategoryShowcaseManager = () => {
 
                         return (
                           <>
-                      <div className={`grid grid-cols-1 gap-3 mb-3 ${isArtisanSource ? 'md:grid-cols-3' : 'md:grid-cols-4'}`}>
-                        <select
-                          value={currentSource}
-                          onChange={(e) => {
-                            const nextSource = e.target.value === SHOWCASE_PRODUCT_SOURCE_ARTISAN
-                              ? SHOWCASE_PRODUCT_SOURCE_ARTISAN
-                              : SHOWCASE_PRODUCT_SOURCE_ECOMMERCE;
-                            setSourceFilterByShowcase((prev) => ({ ...prev, [item.id]: nextSource }));
-                            setCategoryFilterByShowcase((prev) => ({ ...prev, [item.id]: '' }));
-                            setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: '' }));
-                          }}
-                          className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                        >
-                          <option value={SHOWCASE_PRODUCT_SOURCE_ECOMMERCE}>Produtos do e-commerce</option>
-                          <option value={SHOWCASE_PRODUCT_SOURCE_ARTISAN}>Produtos dos artesãos</option>
-                        </select>
+                      <div className="grid grid-cols-1 gap-3 mb-3 md:grid-cols-3">
+                        <div className="flex items-center rounded-lg border border-dashed border-theme-primary/30 px-3 text-sm font-semibold text-theme-primary dark:border-theme-primary/40">
+                          Fonte: produtos dos artesãos
+                        </div>
                         <div className="relative">
                           <input
                             type="text"
                             value={searchByShowcase[item.id] || ''}
                             onChange={(e) => setSearchByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                            placeholder={isArtisanSource ? 'Buscar por nome ou artesão...' : 'Buscar por nome, SKU ou marca...'}
+                            placeholder="Buscar por nome ou artesão..."
                             className="w-full p-2 pr-9 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
                           />
                           {searchByShowcase[item.id] ? (
@@ -5332,22 +5284,6 @@ const CategoryShowcaseManager = () => {
                             <option key={category} value={category}>{category}</option>
                           ))}
                         </select>
-                        {!isArtisanSource ? (
-                          <select
-                            value={brandFilterByShowcase[item.id] || ''}
-                            onChange={(e) => setBrandFilterByShowcase((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                            className="w-full p-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-theme-primary/20 focus:border-theme-primary outline-none dark:bg-gray-900 dark:border-gray-800 dark:text-gray-100"
-                          >
-                            <option value="">Todas as marcas</option>
-                            {brandOptions.map((brand) => (
-                              <option key={`${item.id}-${brand}`} value={brand}>{brand}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <div className="flex items-center rounded-lg border border-dashed border-gray-300 px-3 text-xs font-medium text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                            Filtro de marca indisponível para produtos dos artesãos
-                          </div>
-                        )}
                       </div>
                           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden dark:bg-gray-900 dark:border-gray-800">
                             <table className="w-full">

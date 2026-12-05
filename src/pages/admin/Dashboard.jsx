@@ -8,12 +8,10 @@ import { MessageCircle, X, Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const AdminDashboard = () => {
-  const { banners, products } = useData();
+  const { banners, artisanProducts } = useData();
   const { adminToken } = useAuth();
   const navigate = useNavigate();
-  const [ordersCount, setOrdersCount] = useState(0);
   const [newMessagesCount, setNewMessagesCount] = useState(0);
-  const [pendingQuestionsCount, setPendingQuestionsCount] = useState(0);
   const [artisanMessagesCount, setArtisanMessagesCount] = useState(0);
 
   useEffect(() => {
@@ -24,16 +22,7 @@ const AdminDashboard = () => {
           return;
         }
 
-        // Fetch orders count
-        const ordersRes = await axios.get('/api/admin/orders/count', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (ordersRes.data.success) {
-          setOrdersCount(ordersRes.data.count);
-        }
-
-        // Fetch new messages count & pending questions count
-        // New Messages
+        // Fetch new messages count
         const msgRes = await axios.get('/api/admin/contact/messages/count', {
           headers: { Authorization: `Bearer ${token}` }
         });
@@ -42,17 +31,6 @@ const AdminDashboard = () => {
           const count = Number(msgRes.data.count);
           if (count > 0) {
             setNewMessagesCount(count);
-          }
-        }
-
-        // Pending Questions
-        const qaRes = await axios.get('/api/admin/qa/questions/count', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (qaRes.data.success) {
-          const count = Number(qaRes.data.count);
-          if (count > 0) {
-            setPendingQuestionsCount(count);
           }
         }
 
@@ -130,57 +108,6 @@ const AdminDashboard = () => {
           </motion.div>
         )}
 
-        {pendingQuestionsCount > 0 && (
-          <motion.div
-            key="dashboard-pending-questions"
-            initial={{ opacity: 0, y: -20, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: 'auto' }}
-            exit={{ opacity: 0, y: -20, height: 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 30, delay: 0.1 }}
-            className="mb-8"
-          >
-            <div className="bg-gradient-to-r from-orange-500 to-pink-500 rounded-2xl p-1 shadow-lg shadow-orange-200">
-              <div className="bg-white/10 backdrop-blur-sm rounded-xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-                {/* Decorative background elements */}
-                <div className="absolute top-0 right-0 -mt-8 -mr-8 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
-                <div className="absolute bottom-0 left-0 -mb-8 -ml-8 w-32 h-32 bg-orange-500/20 rounded-full blur-2xl"></div>
-
-                <div className="flex items-center gap-6 relative z-10">
-                  <div className="relative">
-                    <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center shadow-lg transform -rotate-3 transition-transform group-hover:-rotate-6 dark:bg-gray-100">
-                      <MessageCircle className="w-8 h-8 text-orange-500" />
-                    </div>
-                    <span className="absolute -top-2 -right-2 flex h-6 w-6">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-6 w-6 bg-yellow-500 border-2 border-white items-center justify-center text-[10px] font-bold text-white">
-                        {pendingQuestionsCount}
-                      </span>
-                    </span>
-                  </div>
-                  
-                  <div>
-                    <h3 className="text-2xl font-black text-white mb-1">
-                      Novas Perguntas!
-                    </h3>
-                    <p className="text-orange-100 font-medium">
-                      Existem <span className="font-black text-white bg-white/20 px-2 py-0.5 rounded-lg">{pendingQuestionsCount}</span> perguntas de clientes aguardando resposta.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 relative z-10 w-full md:w-auto">
-                  <Button 
-                    onClick={() => navigate('/entrar-99x-log/qa')}
-                    className="bg-white text-orange-600 hover:bg-orange-50 font-black px-8 py-6 rounded-xl shadow-xl transition-all hover:scale-105 active:scale-95 w-full md:w-auto text-lg dark:bg-gray-100 dark:text-orange-700"
-                  >
-                    RESPONDER AGORA
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
         {artisanMessagesCount > 0 && (
           <motion.div
             key="dashboard-artisan-messages"
@@ -241,16 +168,12 @@ const AdminDashboard = () => {
         </div>
         
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
-          <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Produtos Cadastrados</h3>
+          <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Produtos de Artesãos</h3>
           <p className="text-4xl font-black text-gray-900 dark:text-gray-100">
-            {products.length}
+            {artisanProducts.length}
           </p>
         </div>
         
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800">
-          <h3 className="text-gray-500 font-medium mb-2 dark:text-gray-400">Pedidos</h3>
-          <p className="text-4xl font-black text-gray-900 dark:text-gray-100">{ordersCount}</p>
-        </div>
       </div>
     </div>
   );

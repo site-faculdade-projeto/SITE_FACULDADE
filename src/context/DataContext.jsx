@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿import React, { createContext, useContext, useState, useEffect } from 'react';
 import axios from 'axios';
 import { useToast } from '@/components/ui/use-toast';
 import { isActiveFlag } from '@/lib/categoryVisibility';
@@ -6,20 +6,14 @@ import { getApiBaseUrl } from '@/lib/mediaUrl';
 
 const DataContext = createContext({
   settings: {},
-  products: [],
   artisanProducts: [],
   banners: [],
   customPages: [],
-  cashbackRules: [],
-  shippingRules: null,
   criticalServiceDown: false,
   isBootstrapping: true,
   fetchSettings: () => {},
-  fetchProducts: () => {},
   fetchArtisanProducts: () => {},
-  fetchCashbackRules: () => {},
   fetchCustomPages: () => {},
-  fetchShippingRules: () => {},
   addBanner: () => {},
   updateBanner: () => {},
   deleteBanner: () => {},
@@ -37,7 +31,6 @@ const ENABLE_LOCAL_BANNERS_FALLBACK =
   import.meta.env.DEV && import.meta.env.VITE_ENABLE_BANNERS_LOCAL_FALLBACK === 'true';
 const SETTINGS_PUBLIC_URL = '/api/settings/public';
 const SETTINGS_ADMIN_URL = '/api/settings';
-const PRODUCTS_API_URL = '/api/products';
 const CUSTOM_PAGES_API_URL = '/api/custom-pages/public';
 
 const coerceArray = (value) => {
@@ -70,20 +63,6 @@ const coerceTopBarItems = (value) => {
   return [];
 };
 
-const normalizeLegacyVirtualTryOnSettings = (value) => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-
-  const legacyTextMap = {
-    'Ao iniciar o provador virtual, voce concorda com o uso da camera ou foto enviada para gerar a simulacao dos produtos. O resultado pode variar conforme iluminacao, qualidade da imagem e tom de pele.':
-      'Ao iniciar o provador virtual, você concorda com o uso da câmera ou foto enviada para gerar a simulação dos produtos. O resultado pode variar conforme iluminação, qualidade da imagem e tom de pele.'
-  };
-
-  return {
-    ...value,
-    consentText: legacyTextMap[value.consentText] || value.consentText
-  };
-};
-
 const normalizeSettingsPayload = (raw) => {
   if (!raw || typeof raw !== 'object') return {};
   return {
@@ -94,8 +73,7 @@ const normalizeSettingsPayload = (raw) => {
     customerDashboardSettings: raw.customerDashboardSettings && typeof raw.customerDashboardSettings === 'object'
       ? raw.customerDashboardSettings
       : {},
-    topBarItems: coerceTopBarItems(raw.topBarItems),
-    virtualTryOnSettings: normalizeLegacyVirtualTryOnSettings(raw.virtualTryOnSettings)
+    topBarItems: coerceTopBarItems(raw.topBarItems)
   };
 };
 
@@ -117,12 +95,9 @@ const createCriticalDataError = (message) => {
 
 export const DataProvider = ({ children }) => {
   const [banners, setBanners] = useState([]);
-  const [products, setProducts] = useState([]);
   const [artisanProducts, setArtisanProducts] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [cashbackRules, setCashbackRules] = useState([]);
   const [customPages, setCustomPages] = useState([]);
-  const [shippingRules, setShippingRules] = useState(null);
   const [settings, setSettings] = useState({});
   const [criticalServiceDown, setCriticalServiceDown] = useState(false);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
@@ -135,20 +110,6 @@ export const DataProvider = ({ children }) => {
   const flagCriticalServiceDown = (error) => {
     if (error?.forceCritical || isCriticalBackendFailure(error)) {
       setCriticalServiceDown(true);
-    }
-  };
-
-  const fetchProducts = async () => {
-    try {
-      const response = await axios.get(PRODUCTS_API_URL);
-      if (looksLikeHtmlPayload(response.data)) {
-        throw createCriticalDataError('API de produtos retornou HTML em vez de JSON.');
-      }
-      setProducts(ensureArrayPayload(response.data));
-    } catch (error) {
-      flagCriticalServiceDown(error);
-      console.warn('Backend indisponível ou erro na conexão. Lista de produtos vazia.');
-      setProducts([]);
     }
   };
 
@@ -211,20 +172,6 @@ export const DataProvider = ({ children }) => {
     }
   };
 
-  const fetchCashbackRules = async () => {
-    try {
-      const response = await axios.get('/api/cashback-rules');
-      if (looksLikeHtmlPayload(response.data)) {
-        throw createCriticalDataError('API de cashback retornou HTML em vez de JSON.');
-      }
-      setCashbackRules(ensureArrayPayload(response.data));
-    } catch (error) {
-      flagCriticalServiceDown(error);
-      console.error('Erro ao buscar regras de cashback:', error);
-      setCashbackRules([]);
-    }
-  };
-
   const fetchCustomPages = async () => {
     try {
       const response = await axios.get(CUSTOM_PAGES_API_URL);
@@ -236,21 +183,6 @@ export const DataProvider = ({ children }) => {
       flagCriticalServiceDown(error);
       console.error('Erro ao buscar páginas customizadas:', error);
       setCustomPages([]);
-    }
-  };
-
-  const fetchShippingRules = async () => {
-    try {
-      const response = await axios.get('/api/shipping/public-settings');
-      if (looksLikeHtmlPayload(response.data)) {
-        throw createCriticalDataError('API de frete retornou HTML em vez de JSON.');
-      }
-      if (response.data?.success) {
-        setShippingRules(response.data.data);
-      }
-    } catch (error) {
-      flagCriticalServiceDown(error);
-      console.error('Erro ao buscar regras de frete:', error);
     }
   };
 
@@ -278,11 +210,8 @@ export const DataProvider = ({ children }) => {
       await Promise.allSettled([
         fetchBanners(),
         fetchSettings(),
-        fetchProducts(),
         fetchArtisanProducts(),
-        fetchCashbackRules(),
         fetchCustomPages(),
-        fetchShippingRules(),
         fetchCategories()
       ]);
       setIsBootstrapping(false);
@@ -388,19 +317,13 @@ export const DataProvider = ({ children }) => {
   return (
     <DataContext.Provider value={{ 
       fetchSettings,
-      fetchProducts,
       fetchArtisanProducts,
-      fetchCashbackRules,
       fetchCustomPages,
-      fetchShippingRules,
       fetchCategories,
       banners, 
       customPages,
-      products,
       artisanProducts,
       categories,
-      cashbackRules,
-      shippingRules,
       settings,
       criticalServiceDown,
       isBootstrapping,

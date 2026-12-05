@@ -1,17 +1,12 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Plus, Minus, Trash2, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/components/ui/use-toast';
 import { useData } from '@/context/DataContext';
 import { formatCurrency } from '@/lib/utils';
-import { trackEvent } from '@/lib/analytics';
 import { getCartItemProductImage } from '@/lib/cartItem';
 const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearCart }) => {
-  const navigate = useNavigate();
-  const { toast } = useToast();
-  const { settings, shippingRules } = useData();
+  const { settings } = useData();
   const cartPanelTitle = String(settings?.homeButtonsEffects?.cartPanelTitle || settings?.homeButtonsEffects?.cartLabel || 'Minha sacola').trim() || 'Minha sacola';
   const cartClearButtonLabel = String(settings?.homeButtonsEffects?.cartClearButtonLabel || 'Limpar carrinho').trim() || 'Limpar carrinho';
   const cartEmptyIconUrl = String(settings?.homeButtonsEffects?.cartEmptyIconUrl || '').trim();
@@ -164,14 +159,6 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
     };
   }, [isOpen]);
 
-  const handleCheckout = () => {
-    trackEvent('begin_checkout', {
-      items_count: items.reduce((acc, item) => acc + Number(item.quantity || 0), 0),
-      subtotal
-    });
-    onClose();
-    navigate('/checkout');
-  };
   return <AnimatePresence>
       {isOpen && <>
           <motion.div initial={{
@@ -300,30 +287,6 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
             </div>
 
             {items.length > 0 && <div className="border-t border-gray-200 bg-gray-50 px-5 py-4">
-                {shippingRules?.freeShipping?.enabled && shippingRules.freeShipping.threshold > 0 && (
-                  <div className="mb-4 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
-                    {subtotal >= shippingRules.freeShipping.threshold ? (
-                      <div className="flex items-center gap-2 text-green-600 font-bold">
-                        <span className="text-xl">🎉</span>
-                        <span>Você ganhou frete grátis!</span>
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="flex items-center gap-2 text-gray-800 font-bold mb-2">
-                          <span className="text-lg">🔥</span>
-                          <span>Faltam {formatCurrency(shippingRules.freeShipping.threshold - subtotal)} para FRETE GRÁTIS!</span>
-                        </div>
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div 
-                            className="bg-green-500 h-2 rounded-full transition-all duration-500"
-                            style={{ width: `${Math.min(100, (subtotal / shippingRules.freeShipping.threshold) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-                
                 <div className="space-y-3 mb-4">
                   <div className="flex justify-between items-center">
                     <span className="text-gray-800 font-bold text-lg">Subtotal</span>
@@ -331,19 +294,13 @@ const Cart = ({ isOpen, onClose, items, onUpdateQuantity, onRemoveItem, onClearC
                   </div>
                 </div>
 
-                <Button onClick={handleCheckout} className="w-full btn-secondary font-bold py-5 rounded-full shadow-xl hover:shadow-2xl hover:shadow-secondary/20 transition-all duration-300 mb-3">
-                  Finalizar Compra
-                </Button>
-
                 <Button variant="outline" onClick={onClearCart} className="w-full border-2 border-gray-300 text-gray-600 hover:bg-gray-100 font-bold rounded-full">{cartClearButtonLabel}</Button>
                 
-                {(!shippingRules?.freeShipping?.enabled || shippingRules.freeShipping.threshold <= 0 || subtotal < shippingRules.freeShipping.threshold) && (
-                  <div className="mt-4 bg-primary-50 p-3 rounded-xl border border-primary/20">
-                    <p className="text-[11px] text-primary text-center font-medium leading-tight">
-                      O valor do frete e possíveis descontos serão aplicados na próxima etapa.
-                    </p>
-                  </div>
-                )}
+                <div className="mt-4 bg-primary-50 p-3 rounded-xl border border-primary/20">
+                  <p className="text-[11px] text-primary text-center font-medium leading-tight">
+                    Compras online, pedidos e pagamentos pelo site estao indisponiveis no momento.
+                  </p>
+                </div>
               </div>}
           </motion.div>
         </>}

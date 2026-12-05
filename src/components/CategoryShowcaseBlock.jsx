@@ -8,6 +8,7 @@ import ShowcaseDepthImageEffect from '@/components/ShowcaseDepthImageEffect';
 import { formatCurrency } from '@/lib/utils';
 import { useData } from '@/context/DataContext';
 import { resolveMediaUrl } from '@/lib/mediaUrl';
+import { normalizeArtisanProductForShowcase } from '@/lib/showcaseProducts';
 
 const clamp = (value, min, max, fallback) => {
   const number = Number(value);
@@ -88,7 +89,7 @@ const normalizeTitleStyle = (value) => {
 
 const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   const navigate = useNavigate();
-  const { products: allProducts = [], settings } = useData();
+  const { artisanProducts = [], settings } = useData();
   const railRef = useRef(null);
   const railContainerRef = useRef(null);
   const brandMarqueeViewportRef = useRef(null);
@@ -666,10 +667,6 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     if (uniqueSelectedProducts.length === 0) {
       return;
     }
-    if (uniqueSelectedProducts.length === 1) {
-      navigate(`/produto/${encodeURIComponent(String(uniqueSelectedProducts[0].id))}`);
-      return;
-    }
     if (typeof onOpenShowcase === 'function') {
       onOpenShowcase(showcase.id, { brandSlideId: String(slideId) });
       return;
@@ -978,11 +975,11 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
   );
   const activeRoundProducts = useMemo(() => {
     if (!activeRoundEntry || !Array.isArray(activeRoundEntry.productIds)) return [];
-    const byId = new Map((allProducts || []).map((product) => [String(product.id), product]));
+    const byId = new Map((artisanProducts || []).map((product) => [String(product.id), normalizeArtisanProductForShowcase(product)]));
     return activeRoundEntry.productIds
       .map((id) => byId.get(String(id)))
       .filter(Boolean);
-  }, [activeRoundEntry, allProducts]);
+  }, [activeRoundEntry, artisanProducts]);
   const addButtonIconType = String(settings?.homeButtonsEffects?.addIcon || 'shopping_cart');
   const addButtonIconUrl = String(settings?.homeButtonsEffects?.addIconUrl || '').trim();
   const addButtonIconSize = Math.max(12, Math.min(30, Number(settings?.homeButtonsEffects?.addIconSize) || 20));
@@ -1013,8 +1010,8 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
     return <AddButtonIcon className={`${shouldFillIcon ? 'fill-white text-white' : 'text-white'}`} style={iconStyle} />;
   };
   const allProductsById = useMemo(
-    () => new Map((allProducts || []).map((product) => [String(product.id), product])),
-    [allProducts]
+    () => new Map((artisanProducts || []).map((product) => [String(product.id), normalizeArtisanProductForShowcase(product)])),
+    [artisanProducts]
   );
   const roundPreviewProductById = useMemo(() => {
     const map = {};
@@ -1688,7 +1685,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    navigate(`/produto/${previewProduct.id}`);
+                    navigate('/');
                   }}
                 >
                   <span className="flex items-center gap-2 text-left">
@@ -1827,7 +1824,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                     onClick={() => {
                       if (roundPlayerProductsDragRef.current.suppressClick) return;
                       closeRoundPlayer();
-                      navigate(`/produto/${product.id}`);
+                      navigate('/');
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
@@ -1937,7 +1934,7 @@ const CategoryShowcaseBlock = ({ showcase, onAddToCart, onOpenShowcase }) => {
                       <ProductCard
                         product={currentProduct}
                         index={index}
-                        onClick={() => navigate(`/produto/${currentProduct.id}`)}
+                        onClick={() => navigate('/')}
                         onAddToCart={onAddToCart}
                         viewMode="grid"
                       />

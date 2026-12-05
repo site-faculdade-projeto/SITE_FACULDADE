@@ -1,11 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useCart } from '@/context/CartContext';
 import { trackEvent } from '@/lib/analytics';
 
 const AnalyticsTracker = () => {
   const location = useLocation();
-  const { cartItemsCount } = useCart();
   const lastPathRef = useRef('');
 
   useEffect(() => {
@@ -43,24 +41,6 @@ const AnalyticsTracker = () => {
       window.removeEventListener('unhandledrejection', onUnhandledRejection);
     };
   }, []);
-
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (location.pathname !== '/checkout') return;
-      if (cartItemsCount <= 0) return;
-      trackEvent(
-        'checkout_abandon',
-        {
-          cart_items_count: cartItemsCount,
-          path: location.pathname
-        },
-        { beacon: true }
-      );
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [location.pathname, cartItemsCount]);
 
   return null;
 };
