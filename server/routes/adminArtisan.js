@@ -3,6 +3,8 @@ const router = express.Router();
 const db = require('../database');
 const { verifyAdminJwt } = require('../jwt');
 const { ensureArtisanSchema } = require('../services/artisanSchema');
+const path = require('path');
+const fs = require('fs').promises;
 
 const decodeHtmlEntities = (value) => String(value || '')
   .replace(/&quot;/gi, '"')
@@ -33,6 +35,27 @@ const decodeArtisanTextFields = (record) => {
     }
     return acc;
   }, { ...record });
+};
+
+const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
+
+const safeDeleteFile = async (targetPath) => {
+  if (!targetPath) return;
+  await fs.unlink(targetPath).catch(() => {});
+};
+
+const toSafeArtisanUploadPath = (urlPath) => {
+  if (!urlPath || typeof urlPath !== 'string') return '';
+  const normalized = urlPath.startsWith('/uploads/artisans/')
+    ? urlPath
+    : (urlPath.includes('/uploads/artisans/') ? urlPath.substring(urlPath.indexOf('/uploads/artisans/')) : '');
+
+  if (!normalized.startsWith('/uploads/artisans/')) return '';
+
+  const relative = normalized.replace(/^\/uploads\//, '');
+  const resolved = path.resolve(uploadsRoot, relative);
+  const artisanBase = path.resolve(uploadsRoot, 'artisans');
+  return resolved.startsWith(artisanBase) ? resolved : '';
 };
 
 const authenticateAdmin = (req, res, next) => {
@@ -147,6 +170,29 @@ router.put('/reply', authenticateAdmin, async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: 'Erro ao enviar resposta' });
+  }
+});
+
+router.delete('/products/:id', authenticateAdmin, async (req, res) => {
+  try {
+    const [rows] = await db.query('SELECT image FROM artisan_products WHERE id = ?', [req.params.id]);
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Solicitação não encontrada.' });
+    }
+
+    const productImagePath = toSafeArtisanUploadPath(rows[0]?.image);
+    const [result] = await db.query('DELETE FROM artisan_products WHERE id = ?', [req.params.id]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Solicitação não encontrada.' });
+    }
+
+    await safeDeleteFile(productImagePath);
+    res.json({ success: true, message: 'Solicitação excluída com sucesso.' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: 'Erro ao excluir solicitação.' });
   }
 });
 

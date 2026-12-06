@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Image, CheckCircle2, XCircle, Search, Expand, Link as LinkIcon, Instagram, Globe, MessageSquareReply } from 'lucide-react';
+import { Image, CheckCircle2, XCircle, Search, Expand, Link as LinkIcon, Instagram, Globe, MessageSquareReply, Trash2, AlertTriangle } from 'lucide-react';
 import ArtisanImageLightbox from '@/components/ArtisanImageLightbox';
 
 const ArtisanProducts = () => {
@@ -19,6 +19,8 @@ const ArtisanProducts = () => {
   // Modal de Rejeição
   const [rejectModal, setRejectModal] = useState({ isOpen: false, id: '' });
   const [rejectReason, setRejectReason] = useState('');
+  const [deleteModal, setDeleteModal] = useState({ isOpen: false, id: '', name: '' });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchProducts = async () => {
     setIsLoading(true);
@@ -88,6 +90,32 @@ const ArtisanProducts = () => {
   const openReplyModal = (type, targetId) => {
     setReplyModal({ isOpen: true, type, targetId });
     setReplyText('');
+  };
+
+  const openDeleteModal = (product) => {
+    setDeleteModal({ isOpen: true, id: product.id, name: product.name || 'esta solicitação' });
+  };
+
+  const handleDeleteProduct = async () => {
+    if (!deleteModal.id || isDeleting) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await axios.delete(
+        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/admin/artisan/products/${deleteModal.id}`,
+        { headers: { Authorization: `Bearer ${adminToken}` } }
+      );
+
+      if (response.data.success) {
+        setDeleteModal({ isOpen: false, id: '', name: '' });
+        fetchProducts();
+      }
+    } catch (error) {
+      console.error('Erro ao excluir solicitação:', error);
+      alert(error.response?.data?.message || 'Erro ao excluir solicitação');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const filteredProducts = products.filter((p) => {
@@ -289,6 +317,15 @@ const ArtisanProducts = () => {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                            onClick={() => openDeleteModal(product)}
+                          >
+                            <Trash2 className="h-4 w-4 mr-1" />
+                            Excluir
+                          </Button>
                           {product.status !== 'approved' && (
                             <Button
                               variant="outline"
@@ -368,6 +405,38 @@ const ArtisanProducts = () => {
               </Button>
               <Button variant="destructive" onClick={() => updateStatus(rejectModal.id, 'rejected', rejectReason)}>
                 Confirmar Rejeição
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl dark:bg-gray-900 dark:border-red-900/40">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
+              <AlertTriangle className="h-6 w-6 text-red-600 dark:text-red-400" />
+            </div>
+            <h4 className="text-center text-lg font-bold text-gray-900 dark:text-gray-100">Confirmar exclusão</h4>
+            <p className="mt-2 text-center text-sm text-gray-600 dark:text-gray-300">
+              A solicitação <span className="font-semibold">"{deleteModal.name}"</span> será removida permanentemente.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeleteModal({ isOpen: false, id: '', name: '' })}
+                disabled={isDeleting}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={handleDeleteProduct}
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={isDeleting}
+              >
+                {isDeleting ? 'Excluindo...' : 'Confirmar Exclusão'}
               </Button>
             </div>
           </div>

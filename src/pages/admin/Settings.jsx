@@ -407,6 +407,7 @@ const SettingsManager = () => {
     [visibleSections]
   );
   const fallbackSection = visibleSidebarSections[0]?.id || visibleSections[0]?.id || 'category_showcases';
+  const isPromotedSectionActive = PROMOTED_SETTINGS_SECTION_IDS.includes(activeSection);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -8393,56 +8394,55 @@ const SettingsManager = () => {
 
   return (
     <div className="max-w-7xl mx-auto">
-      <h2 className="text-3xl font-bold text-gray-800 mb-8 dark:text-gray-100">Configurações do Site</h2>
-
-      <div className="flex flex-col lg:flex-row gap-8">
-        {/* Sidebar */}
-        <aside className="lg:w-80 shrink-0">
-           <div className="sticky top-8 bg-white p-2 lg:p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 overflow-hidden">
+      <div className={`flex flex-col gap-8 ${isPromotedSectionActive ? '' : 'lg:flex-row'}`}>
+        {!isPromotedSectionActive && (
+          <aside className="lg:w-80 shrink-0">
+            <div className="sticky top-8 bg-white p-2 lg:p-4 rounded-3xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 overflow-hidden">
               <p className="hidden lg:block text-xs font-bold text-gray-400 uppercase tracking-widest px-4 mb-4 dark:text-gray-500">Configurações</p>
               <div className="flex overflow-x-auto lg:overflow-x-visible lg:flex-col gap-2 lg:gap-0 lg:space-y-2 pb-2 lg:pb-0 custom-scrollbar">
-                 {visibleSidebarSections.map(section => {
-                    const Icon = section.icon;
-                    const isActive = activeSection === section.id;
-                    const itemClassName = `flex-none lg:w-full flex items-center gap-2 lg:gap-3 px-3 lg:px-4 py-2.5 lg:py-3 rounded-xl lg:rounded-2xl transition-all duration-300 group ${
-                      isActive
-                        ? 'bg-theme-primary text-theme-primary-foreground shadow-md lg:shadow-lg shadow-theme-primary/20 lg:translate-x-2 dark:shadow-theme-primary/30'
-                        : 'border border-input bg-background text-gray-900 hover:bg-accent hover:text-accent-foreground dark:border-transparent dark:bg-transparent dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
-                    }`;
+                {visibleSidebarSections.map(section => {
+                  const Icon = section.icon;
+                  const isActive = activeSection === section.id;
+                  const itemClassName = `flex-none lg:w-full flex items-center gap-2 lg:gap-3 px-3 lg:px-4 py-2.5 lg:py-3 rounded-xl lg:rounded-2xl transition-all duration-300 group ${
+                    isActive
+                      ? 'bg-theme-primary text-theme-primary-foreground shadow-md lg:shadow-lg shadow-theme-primary/20 lg:translate-x-2 dark:shadow-theme-primary/30'
+                      : 'border border-input bg-background text-gray-900 hover:bg-accent hover:text-accent-foreground dark:border-transparent dark:bg-transparent dark:text-gray-300 dark:hover:bg-theme-primary/20 dark:hover:text-theme-sidebar-hover-text/90'
+                  }`;
 
-                    const content = (
-                      <>
-                        <Icon className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-500 group-hover:text-accent-foreground dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
-                        <span className="font-bold text-sm text-left whitespace-nowrap">{section.label}</span>
-                        <ChevronRight className={`hidden lg:block w-4 h-4 ml-auto transition-transform ${isActive ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`} />
-                      </>
-                    );
+                  const content = (
+                    <>
+                      <Icon className={`w-4 h-4 lg:w-5 lg:h-5 shrink-0 ${isActive ? 'text-theme-primary-foreground' : 'text-gray-500 group-hover:text-accent-foreground dark:text-gray-500 dark:group-hover:text-theme-sidebar-hover-text/80'}`} />
+                      <span className="font-bold text-sm text-left whitespace-nowrap">{section.label}</span>
+                      <ChevronRight className={`hidden lg:block w-4 h-4 ml-auto transition-transform ${isActive ? 'opacity-100 rotate-0' : 'opacity-0 -rotate-90'}`} />
+                    </>
+                  );
 
-                    if (section.path) {
-                      return (
-                        <Link
-                          key={section.id}
-                          to={section.path}
-                          className={itemClassName}
-                        >
-                          {content}
-                        </Link>
-                      );
-                    }
-
+                  if (section.path) {
                     return (
-                      <button
+                      <Link
                         key={section.id}
-                        onClick={() => setActiveSection(section.id)}
+                        to={section.path}
                         className={itemClassName}
                       >
                         {content}
-                      </button>
+                      </Link>
                     );
-                 })}
+                  }
+
+                  return (
+                    <button
+                      key={section.id}
+                      onClick={() => setActiveSection(section.id)}
+                      className={itemClassName}
+                    >
+                      {content}
+                    </button>
+                  );
+                })}
               </div>
-           </div>
-        </aside>
+            </div>
+          </aside>
+        )}
 
         {/* Content Area */}
         <div className="flex-1">
