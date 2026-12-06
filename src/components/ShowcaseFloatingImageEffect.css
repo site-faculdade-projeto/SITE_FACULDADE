@@ -1,0 +1,136 @@
+.showcase-floating-effect {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.showcase-floating-effect__positioner,
+.showcase-floating-effect__offset,
+.showcase-floating-effect__layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.showcase-floating-effect__layer {
+  opacity: 0;
+}
+
+.showcase-floating-effect__layer {
+  will-change: transform;
+}
+
+.showcase-floating-effect--mode-simple .showcase-floating-effect__layer {
+  animation:
+    showcase-floating-reveal 650ms ease-out var(--showcase-floating-display-delay, 0ms) forwards,
+    flutuar_suave var(--showcase-floating-duration, 10s) ease-in-out var(--showcase-floating-display-delay, 0ms) infinite alternate;
+}
+
+.showcase-floating-effect--mode-complex .showcase-floating-effect__layer {
+  animation:
+    showcase-floating-reveal 650ms ease-out var(--showcase-floating-display-delay, 0ms) forwards,
+    flutuar_complexo calc(var(--showcase-floating-duration, 10s) * 2) ease-in-out var(--showcase-floating-display-delay, 0ms) infinite alternate;
+}
+
+.showcase-floating-effect__image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-position: center bottom;
+  image-rendering: auto;
+  backface-visibility: hidden;
+}
+
+.showcase-floating-effect__asset {
+  position: relative;
+  display: flex;
+  align-items: inherit;
+  justify-content: inherit;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+  will-change: transform;
+}
+
+@keyframes flutuar_suave {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+
+  100% {
+    transform: translate3d(var(--showcase-floating-x, 5px), var(--showcase-floating-y, 8px), 0)
+      rotate(var(--showcase-floating-rotation, 0deg))
+      scale(var(--showcase-floating-animated-scale, 1));
+  }
+}
+
+@keyframes flutuar_complexo {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate3d(
+      calc(var(--showcase-floating-x, 5px) * 0.8 - var(--showcase-floating-y, 8px) * 0.3),
+      calc(var(--showcase-floating-y, 8px) * -0.5 + var(--showcase-floating-x, 5px) * 0.2),
+      0
+    )
+      rotate(calc(var(--showcase-floating-rotation, 0deg) * 0.5))
+      scale(calc(1 + (var(--showcase-floating-animated-scale, 1) - 1) * 0.3));
+  }
+  50% {
+    transform: translate3d(
+      calc(var(--showcase-floating-x, 5px) + var(--showcase-floating-y, 8px) * 0.2),
+      calc(var(--showcase-floating-y, 8px) - var(--showcase-floating-x, 5px) * 0.1),
+      0
+    )
+      rotate(var(--showcase-floating-rotation, 0deg))
+      scale(var(--showcase-floating-animated-scale, 1));
+  }
+  75% {
+    transform: translate3d(
+      calc(var(--showcase-floating-x, 5px) * -0.6 + var(--showcase-floating-y, 8px) * 0.4),
+      calc(var(--showcase-floating-y, 8px) * 1.2 + var(--showcase-floating-x, 5px) * 0.3),
+      0
+    )
+      rotate(calc(var(--showcase-floating-rotation, 0deg) * -0.5))
+      scale(calc(1 + (var(--showcase-floating-animated-scale, 1) - 1) * 0.7));
+  }
+  100% {
+    transform: translate3d(
+      calc(var(--showcase-floating-x, 5px) * -1.2 - var(--showcase-floating-y, 8px) * 0.2),
+      calc(var(--showcase-floating-y, 8px) * -0.8 - var(--showcase-floating-x, 5px) * 0.2),
+      0
+    )
+      rotate(calc(var(--showcase-floating-rotation, 0deg) * -1))
+      scale(calc(1 + (var(--showcase-floating-animated-scale, 1) - 1) * 1.2));
+  }
+}
+
+@keyframes showcase-floating-reveal {
+  0% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}

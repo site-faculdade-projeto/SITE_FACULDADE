@@ -1,0 +1,84 @@
+.showcase-depth-effect {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: size;
+}
+
+.showcase-depth-effect__layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.showcase-depth-effect__image {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-position: center bottom;
+  image-rendering: auto;
+  backface-visibility: hidden;
+}
+
+.showcase-depth-effect__asset {
+  display: flex;
+  align-items: inherit;
+  justify-content: inherit;
+  max-width: 100%;
+  max-height: 100%;
+  will-change: transform;
+}
+
+.showcase-depth-effect__layer--front {
+  z-index: 2;
+  opacity: 0;
+  animation: surgir-esquerda var(--showcase-depth-duration, 2000ms) cubic-bezier(0.39, 0.575, 0.565, 1) forwards;
+}
+
+.showcase-depth-effect__layer--back {
+  z-index: 1;
+  opacity: 0;
+  filter: blur(var(--showcase-depth-back-blur, 12px));
+  animation: surgir-direita var(--showcase-depth-duration, 2000ms) cubic-bezier(0.39, 0.575, 0.565, 1) forwards;
+  animation-delay: var(--showcase-depth-delay, 300ms);
+  transform-origin: center center;
+}
+
+@keyframes surgir-esquerda {
+  0% {
+    transform: translate3d(calc(-1 * var(--showcase-depth-distance, 50px)), 0, 0);
+    opacity: 0;
+  }
+
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes surgir-direita {
+  0% {
+    transform: translate3d(
+      calc(var(--showcase-depth-back-x, 12px) + var(--showcase-depth-back-travel-x, var(--showcase-depth-distance, 50px))),
+      calc(var(--showcase-depth-back-y, 0px) + var(--showcase-depth-back-travel-y, 0px)),
+      0
+    ) rotate(var(--showcase-depth-back-rotation, 0deg)) scale(var(--showcase-depth-back-scale, 0.985));
+    opacity: 0;
+  }
+
+  100% {
+    transform: translate3d(var(--showcase-depth-back-x, 12px), var(--showcase-depth-back-y, 0px), 0)
+      rotate(var(--showcase-depth-back-rotation, 0deg))
+      scale(var(--showcase-depth-back-scale, 0.985));
+    opacity: var(--showcase-depth-back-opacity, 0.38);
+  }
+}
