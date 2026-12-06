@@ -6,5 +6,5 @@ node_modules
 coverage
 playwright-report
 test-results
-HOSTINGER
+HOSTINGER/
 deploy_v13/
