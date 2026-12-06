@@ -14,7 +14,6 @@ import SettingsManager from '@/pages/admin/Settings';
 import AdminCategories from '@/pages/admin/Categories';
 import ContactMessages from '@/pages/admin/ContactMessages';
 import SearchTrendsManager from '@/pages/admin/SearchTrends';
-import AuditLogs from '@/pages/admin/AuditLogs';
 import CustomPagesManager from '@/pages/admin/CustomPages';
 import ArtisanProducts from '@/pages/admin/ArtisanProducts';
 import Login from '@/pages/Login';
@@ -46,12 +45,13 @@ const RequireAuth = ({ children }) => {
 
 const RequireAdminPermission = ({ permissionKey, children }) => {
   const { adminUser } = useAuth();
+  const permissionKeys = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
 
   if (!adminUser) {
     return null;
   }
 
-  if (hasAdminPermission(adminUser, permissionKey, 'screen')) {
+  if (permissionKeys.some((key) => hasAdminPermission(adminUser, key, 'screen'))) {
     return children;
   }
 
@@ -134,12 +134,12 @@ const App = () => {
               }>
                 <Route index element={<RequireAdminPermission permissionKey="dashboard"><AdminDashboard /></RequireAdminPermission>} />
                 <Route path="banners" element={<RequireAdminPermission permissionKey="settings"><BannersManager /></RequireAdminPermission>} />
-                <Route path="settings" element={<RequireAdminPermission permissionKey="settings"><SettingsManager /></RequireAdminPermission>} />
+                <Route path="settings" element={<RequireAdminPermission permissionKey={['settings', 'audit_logs']}><SettingsManager /></RequireAdminPermission>} />
                 <Route path="artisan-products" element={<RequireAdminPermission permissionKey="products"><ArtisanProducts /></RequireAdminPermission>} />
                 <Route path="categories" element={<RequireAdminPermission permissionKey="categories"><AdminCategories /></RequireAdminPermission>} />
                 <Route path="contact-messages" element={<RequireAdminPermission permissionKey="contact_messages"><ContactMessages /></RequireAdminPermission>} />
                 <Route path="search-trends" element={<RequireAdminPermission permissionKey="settings"><SearchTrendsManager /></RequireAdminPermission>} />
-                <Route path="audit-logs" element={<RequireAdminPermission permissionKey="audit_logs"><AuditLogs /></RequireAdminPermission>} />
+                <Route path="audit-logs" element={<RequireAdminPermission permissionKey="audit_logs"><Navigate to="/entrar-99x-log/settings?section=audit_logs" replace /></RequireAdminPermission>} />
                 <Route path="custom-pages" element={<RequireAdminPermission permissionKey="custom_pages"><CustomPagesManager /></RequireAdminPermission>} />
               </Route>
 

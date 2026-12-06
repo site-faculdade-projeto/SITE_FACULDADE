@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Image, LogOut, Package, Settings, Mail, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Tag } from 'lucide-react';
+import { LayoutDashboard, LayoutTemplate, Image, LogOut, Package, Settings, Mail, Menu, ChevronLeft, TrendingUp, Moon, Sun, Home, FileText, ArrowUp, Tag } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminPermission } from '@/lib/adminPermissions';
 
@@ -14,15 +14,43 @@ const LAYOUT_CONFIG = {
   sidebarWidth: "w-64",
 };
 
+const PROMOTED_SETTINGS_SECTION_IDS = ['category_showcases', 'banners', 'nav'];
+
 // Admin Navigation Items - Add or remove items here
 const MENU_ITEMS = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/entrar-99x-log', permissionKey: 'dashboard' },
   { icon: Package, label: 'Moderação Artesãos', path: '/entrar-99x-log/artisan-products', permissionKey: 'products' },
   { icon: Tag, label: 'Categorias', path: '/entrar-99x-log/categories', permissionKey: 'categories' },
-  { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings', permissionKey: 'settings' },
+  {
+    icon: LayoutTemplate,
+    label: 'Vitrine de Produtos',
+    path: '/entrar-99x-log/settings?section=category_showcases',
+    permissionChecks: [
+      { key: 'settings', type: 'screen' },
+      { key: 'manage_settings_category_showcases', type: 'function' }
+    ]
+  },
+  {
+    icon: Image,
+    label: 'Gerenciar Banners',
+    path: '/entrar-99x-log/settings?section=banners',
+    permissionChecks: [
+      { key: 'settings', type: 'screen' },
+      { key: 'manage_settings_banners', type: 'function' }
+    ]
+  },
+  {
+    icon: LayoutTemplate,
+    label: 'Barra de Navegação',
+    path: '/entrar-99x-log/settings?section=nav',
+    permissionChecks: [
+      { key: 'settings', type: 'screen' },
+      { key: 'manage_settings_nav', type: 'function' }
+    ]
+  },
   { icon: Mail, label: 'Fale Conosco', path: '/entrar-99x-log/contact-messages', permissionKey: 'contact_messages' },
   { icon: FileText, label: 'Páginas', path: '/entrar-99x-log/custom-pages', permissionKey: 'custom_pages' },
-  { icon: FileText, label: 'Auditoria', path: '/entrar-99x-log/audit-logs', permissionKey: 'audit_logs' },
+  { icon: Settings, label: 'Configurações', path: '/entrar-99x-log/settings', permissionKey: ['settings', 'audit_logs'], excludeSections: PROMOTED_SETTINGS_SECTION_IDS },
 ];
 
 const AdminLayout = () => {
@@ -83,7 +111,16 @@ const AdminLayout = () => {
     navigate('/entrar-99x-log/login');
   };
 
-  const visibleMenuItems = MENU_ITEMS.filter((item) => hasAdminPermission(adminUser, item.permissionKey, 'screen'));
+  const currentSection = new URLSearchParams(location.search).get('section');
+
+  const visibleMenuItems = MENU_ITEMS.filter((item) => {
+    if (Array.isArray(item.permissionChecks) && item.permissionChecks.length > 0) {
+      return item.permissionChecks.every(({ key, type = 'screen' }) => hasAdminPermission(adminUser, key, type));
+    }
+
+    const permissionKeys = Array.isArray(item.permissionKey) ? item.permissionKey : [item.permissionKey];
+    return permissionKeys.some((key) => hasAdminPermission(adminUser, key, 'screen'));
+  });
 
   return (
     <div className="flex h-screen bg-gray-100 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -121,7 +158,11 @@ const AdminLayout = () => {
         <nav className="p-4 space-y-2 flex-1 overflow-y-auto overflow-x-hidden">
           {visibleMenuItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path.includes('?') && (location.pathname + location.search) === item.path);
+            const exactPath = location.pathname + location.search;
+            const matchesExactPath = item.path.includes('?') && exactPath === item.path;
+            const matchesBasePath = !item.path.includes('?') && location.pathname === item.path;
+            const isExcludedBySection = matchesBasePath && item.excludeSections?.includes(currentSection);
+            const isActive = matchesExactPath || (matchesBasePath && !isExcludedBySection);
             
             return (
               <Link
