@@ -1,0 +1,81 @@
+{
+  "banners": [
+    {
+      "id": "1771639260252",
+      "title": "BANNER ELETRONICOS",
+      "image": "http://localhost:5000/uploads/banners/banner-1771639232102-246661825.png",
+      "active": true,
+      "gradient": "from-sky-500 via-purple-500 to-pink-500",
+      "bgGradient": "from-sky-50 via-purple-50 to-pink-50"
+    },
+    {
+      "id": "1771639307536",
+      "title": "NATAL",
+      "image": "http://localhost:5000/uploads/banners/banner-1771639295842-762705685.jpg",
+      "active": true,
+      "gradient": "from-sky-500 via-purple-500 to-pink-500",
+      "bgGradient": "from-sky-50 via-purple-50 to-pink-50"
+    }
+  ],
+  "settings": {
+    "headerLogo": "/uploads/visual/headerlogo-1771619842114-229458131.webp",
+    "footerLogo": "/uploads/visual/footerlogo-1771621762125-959131757.webp",
+    "topBarItems": [
+      {
+        "icon": "Truck",
+        "text": "Frete Grátis acima de R$ 250 para Sul e Sudeste"
+      },
+      {
+        "icon": "Percent",
+        "text": "5% OFF no PIX \"dizendo RICARDO é BONITÂO\""
+      },
+      {
+        "icon": "Tag",
+        "text": "10% OFF Cupom: PRIMEIRACOMPRA"
+      },
+      {
+        "icon": "CreditCard",
+        "text": "Parcelamento até 4x sem juros!"
+      },
+      {
+        "icon": "Bell",
+        "text": "Ricardo Gomes"
+      }
+    ],
+    "navItems": [
+      {
+        "icon": "/uploads/visual/nav-icon-1772327678162-728288308.webp",
+        "label": "BRINQUEDOS",
+        "id": "1"
+      },
+      {
+        "icon": "",
+        "label": "EDUCACIONAL",
+        "id": "5"
+      },
+      {
+        "icon": "",
+        "label": "ELETRÔNICOS",
+        "id": "4"
+      },
+      {
+        "icon": "",
+        "label": "PROMOÇÕES",
+        "id": "6"
+      },
+      {
+        "icon": "",
+        "label": "Ricardão",
+        "id": "1"
+      }
+    ],
+    "headerBackground": "/uploads/visual/headerbackground-1771621481403-607808754.webp",
+    "navBackground": "/uploads/visual/navbackground-1771620890194-525437176.webp",
+    "navHiddenIds": [
+      "accessories",
+      "2"
+    ]
+  },
+  "users": [],
+  "cashback_rules": []
+}
