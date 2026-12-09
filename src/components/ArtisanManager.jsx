@@ -548,8 +548,6 @@ const ArtisanManager = () => {
         {showProductForm && (
           <form onSubmit={handleSaveProduct} className="mb-8 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-800 space-y-4">
             <h3 className="font-semibold text-gray-800 dark:text-gray-200">Cadastrar Novo Produto</h3>
-            <p className="text-sm text-gray-500 mb-4">Os produtos enviados passarão por uma análise antes de serem exibidos na página inicial.</p>
-            
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-4">
                 <div>
@@ -584,7 +582,7 @@ const ArtisanManager = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mensagem ao Moderador (Opcional)</label>
-                  <textarea value={moderatorMessage} onChange={e => setModeratorMessage(e.target.value)} placeholder="Ex: Este produto é uma peça única e foi feita com..." className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white h-24" />
+                  <textarea value={moderatorMessage} onChange={e => setModeratorMessage(e.target.value)} className="w-full rounded-lg border border-gray-200 p-2 text-sm outline-none focus:border-theme-primary focus:ring-1 focus:ring-theme-primary dark:border-gray-800 dark:bg-gray-900 dark:text-white h-24" />
                 </div>
               </div>
               
@@ -605,9 +603,7 @@ const ArtisanManager = () => {
                     </>
                   ) : (
                     <div className="text-center text-gray-400 p-4">
-                      <Image size={56} className="mx-auto mb-3 opacity-50" />
-                      <p className="text-sm font-medium">Clique para adicionar uma imagem</p>
-                      <p className="mt-2 text-xs">A pré-visualização mantém a imagem inteira, sem cortes.</p>
+                      <Image size={56} className="mx-auto opacity-50" />
                     </div>
                   )}
                   <input
